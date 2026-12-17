@@ -296,3 +296,117 @@ Map 30 has the same high-level type-0-first / deferred-type-1 route as map 29, b
 - Event indexes 3, 4 and 5 are type 4 with 7, 10 and 10 nested commands respectively.
 
 This is a structural checkpoint only. The type-0/type-1 descriptor indices are reversed relative to map30; event indices must not be mistaken for execution order. The type-2 and type-4 records are not yet classified as part of startup. No flag meaning is assigned at this stage.
+
+
+### 4.1 Native itemScript behavior — paired ARMv6 / ARMv7 confirmation
+
+The first five commands of deferred event index 1 are opcode 7 and use the exact same native handler:
+
+| Slice | `Script::itemScript(std::string const&)` entry | Function return |
+|---|---:|---:|
+| ARMv7 | `0x6EB8C` | `0x6F0EC` |
+| ARMv6 | `0x70390` | `0x708EC` |
+
+The instruction bodies have matching basic-block order and register/control flow; corresponding PCs in this function are offset by `+0x804` from ARMv7 to ARMv6. Argument extraction is at ARMv7 `0x6EBA8–0x6EBC4` / ARMv6 `0x703AC–0x703C8`; the signed control-byte test is at ARMv7 `0x6EBC8–0x6EBE4` / ARMv6 `0x703CC–0x703E8`.
+
+Confirmed command semantics from the native branches:
+
+- String byte +1 is a signed STATE_DATA selector. Selector 4 loops over states 0–3; any other value selects only that state.
+- String byte +2 is the signed item value.
+- String byte +3 is a signed count/control. Zero returns without modifying inventory.
+- For a positive control, the handler scans the five integers at `STATE_DATA +0x28` from slot 0 through slot 4. It writes the item value into the first slot containing the empty sentinel `-1`, decreases the remaining positive count, and continues only while a positive remainder remains. It never replaces an occupied slot; when there is no free slot, the add cannot be completed.
+- For a negative control, the handler scans the same five slots in order for exact equality with the requested item value. Each match is cleared to `-1` and the negative remainder moves one step toward zero. It stops when the requested number of matches has been removed or the five slots have been checked.
+- The special value 90 has a separate path; a positive control logs an error and returns. None of the five map-31 item values uses that special value.
+
+The positive insertion path is ARMv7 `0x6ECAC` onward / ARMv6 `0x704B0` onward. The negative exact-match/clear path begins ARMv7 `0x6EC18` / ARMv6 `0x7041C`. Within those paths, each of the five slot indices is checked in sequence; the corresponding instruction sequence is structurally identical between the slices.
+
+**Consequence for map ID 31:** commands 0–4 each request one insertion into STATE_DATA[0]'s five-slot inventory, in this exact order: item value 0, 2, 3, 7, 5. Each goes to the first currently empty slot; if the state has no empty slot, that command does not overwrite an existing item. The pre-event inventory contents are not inferred here.
+
+### 4.2 Immediate type-0 event index 2 — six-command execution
+
+Descriptor bytes:
+`080015000101000000000000000000000000000000000000000000000000`
+
+| Index | Section offset | Raw command | Native decode |
+|---:|---:|---|---|
+| 0 | `0x20C4` | `25 01 00 02 00 2F 02` | `ifScript`, category 1, target 2; EventFlag(group 2, bit 47, operation 3/check) expects clear |
+| 1 | `0x20CC` | `23 01 00 05` | `skipGotoScript`: enable and configure target 5 |
+| 2 | `0x20D1` | `29` | Marker 41; shared command-cursor advance |
+| 3 | `0x20D3` | `02 00 6E C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00` | `sentenceScript`; handler does not read the command operands |
+| 4 | `0x20E7` | `1C 0F` | `waitScript(15)` |
+| 5 | `0x20EA` | `2A` | `ScriptFuncEnd` |
+
+When bit 47 is clear, command 0 branches to index 2 and bypasses the skipGoto configuration. When bit 47 is set, the condition is false and command 1 configures skip target 5. Command 2 is a marker/no-op. In the Free Map selector, sentenceScript does not take its Story-only ending branch; it increments Script+0x10C itself and the common ScriptFunc postamble increments it again. Starting at index 3, execution therefore advances directly to index 5 and does not execute waitScript(15). There is no BGM command in this immediate event.
+
+### 4.3 Deferred type-1 event index 1 — all 42 commands
+
+Descriptor bytes:
+`070116000101000000000000000000000000000000000000000000000000`
+
+| Index | Section offset | Raw command | Native decode |
+|---:|---:|---|---|
+| 0 | `0x1FC0` | `07 00 00 01` | `itemScript`: STATE_DATA 0, item value 0, count +1 |
+| 1 | `0x1FC5` | `07 00 02 01` | `itemScript`: STATE_DATA 0, item value 2, count +1 |
+| 2 | `0x1FCA` | `07 00 03 01` | `itemScript`: STATE_DATA 0, item value 3, count +1 |
+| 3 | `0x1FCF` | `07 00 07 01` | `itemScript`: STATE_DATA 0, item value 7, count +1 |
+| 4 | `0x1FD4` | `07 00 05 01` | `itemScript`: STATE_DATA 0, item value 5, count +1 |
+| 5 | `0x1FD9` | `25 01 00 07 00 2F 02` | `ifScript`, category 1, target 7; EventFlag(group 2, bit 47, operation 3/check) expects clear |
+| 6 | `0x1FE1` | `23 01 00 29` | `skipGotoScript`: enable and configure target 41 |
+| 7 | `0x1FE6` | `29` | Marker 41; shared command-cursor advance |
+| 8 | `0x1FE8` | `1C 0A` | `waitScript(10)` |
+| 9 | `0x1FEB` | `12 00 0B 02 02 00 00 00 00 00 01 00` | `effectScript`: selector 11, mode 2, STATE_DATA index 0, wait flag 1 |
+| 10 | `0x1FF8` | `13 00` | Marker 19; shared command-cursor advance |
+| 11 | `0x1FFB` | `1C 0A` | `waitScript(10)` |
+| 12 | `0x1FFE` | `00 6F 1F 01 15 01 09` | `addEventText(1,111,9,21)` |
+| 13 | `0x2006` | `1C 05` | `waitScript(5)` |
+| 14 | `0x2009` | `00 70 A9 00 05 01 02` | `addEventText(0,112,2,5)` |
+| 15 | `0x2011` | `1C 0A` | `waitScript(10)` |
+| 16 | `0x2014` | `00 71 1F 01 15 01 0C` | `addEventText(1,113,12,21)` |
+| 17 | `0x201C` | `1C 05` | `waitScript(5)` |
+| 18 | `0x201F` | `00 72 A9 00 05 01 02` | `addEventText(0,114,2,5)` |
+| 19 | `0x2027` | `1C 05` | `waitScript(5)` |
+| 20 | `0x202A` | `00 73 1F 01 15 01 0C` | `addEventText(1,115,12,21)` |
+| 21 | `0x2032` | `1C 05` | `waitScript(5)` |
+| 22 | `0x2035` | `00 74 A9 00 05 01 02` | `addEventText(0,116,2,5)` |
+| 23 | `0x203D` | `1C 05` | `waitScript(5)` |
+| 24 | `0x2040` | `00 75 1F 01 15 01 09` | `addEventText(1,117,9,21)` |
+| 25 | `0x2048` | `1C 05` | `waitScript(5)` |
+| 26 | `0x204B` | `00 76 A9 00 05 01 02` | `addEventText(0,118,2,5)` |
+| 27 | `0x2053` | `1C 05` | `waitScript(5)` |
+| 28 | `0x2056` | `00 77 1F 01 15 01 09` | `addEventText(1,119,9,21)` |
+| 29 | `0x205E` | `1C 05` | `waitScript(5)` |
+| 30 | `0x2061` | `00 78 A9 00 05 01 02` | `addEventText(0,120,2,5)` |
+| 31 | `0x2069` | `1C 0F` | `waitScript(15)` |
+| 32 | `0x206C` | `18 FF 08 00 08 00 01` | `mapScrollScript`: explicit matrix coordinate (8,0), selector -1 |
+| 33 | `0x2074` | `1C 0A` | `waitScript(10)` |
+| 34 | `0x2077` | `12 00 0B 02 00 08 00 00 00 00 01 01` | `effectScript`: selector 11, mode 0, matrix coordinate (8,0), wait flag 1 |
+| 35 | `0x2084` | `1C 0A` | `waitScript(10)` |
+| 36 | `0x2087` | `00 79 5B 02 17 01 00` | `addEventText(2,121,0,23)` |
+| 37 | `0x208F` | `1C 0A` | `waitScript(10)` |
+| 38 | `0x2092` | `18 00 1C 01 08 00 01` | `mapScrollScript`: selector 0, scroll to STATE_DATA[0]'s current head-base |
+| 39 | `0x209A` | `29` | Marker 41; shared command-cursor advance |
+| 40 | `0x209C` | `04 02 00 2F 01` | `flagScript` → EventFlag(group 2, bit 47, operation 1/set) |
+| 41 | `0x20A2` | `2A` | `ScriptFuncEnd` |
+
+The eleven numeric EventText argument tuples, in execution order, are:
+`(1,111,9,21)`, `(0,112,2,5)`, `(1,113,12,21)`, `(0,114,2,5)`, `(1,115,12,21)`, `(0,116,2,5)`, `(1,117,9,21)`, `(0,118,2,5)`, `(1,119,9,21)`, `(0,120,2,5)`, and `(2,121,0,23)`. These are native EventData arguments, not localized lines or assumed speaker labels.
+
+**Effect paths:** command 9 is selector 11/mode 2 targeting STATE_DATA[0]'s current head-base. Unlike map30's corresponding effect command, byte +10 is 1, so it enters Script control state 18 and waits for the base-point YAS animation to finish. Command 34 is selector 11/mode 0 at matrix coordinate (8,0), also with wait flag 1; it likewise waits for its base-point YAS animation. Command 32 first scrolls to the explicit (8,0) matrix coordinate; command 38 later scrolls to STATE_DATA[0]'s current head-base. No generic selector-18 cursor atlas effect occurs in this map31 deferred event.
+
+**Wait counters:** waitScript arguments are 10, 10, 5, 10, 5, 5, 5, 5, 5, 5, 5, 15, 10, 10, 10 at command indices 8, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37 respectively. Native waitScript stores twice the argument and decrements once per Script/EventCtrl wait-update pass; these values are not seconds or guaranteed rendered frames.
+
+### 4.4 Startup order, flag persistence and bounded interpretation
+
+The native startup path already established for the Free Map range 29–34 and 36 applies to map ID 31: the 0xBF mask has bit 2 set for ID31. updateMapView takes the process-1 Script continuation and calls RunStartScript. EventDataInit has already reserved type-0 event index 2 immediately, while it stores deferred type-1 event index 1 in Script+0x118. RunStartScript releases that deferred event behind the immediate type-0 event. Thus **event index 2 runs before event index 1**, despite the lower descriptor index of type 1.
+
+The type-2 record at event index 0 and type-4 records at indexes 3–5 are not part of this immediate/deferred startup pair. The native EventCheck dispatch distinguishes event types 2 (CheckBaseEvent) and 4 (CheckExtraEvent); do not merge these triggered-event records into the startup queue without an independent caller trace.
+
+**Flag gate and terminal write:**
+
+- Both startup events check the same EventFlag group 2, bit 47, operation 3 (read-only check), expected clear.
+- In the immediate type-0 event, clear → branch to command 2 and bypass skipGoto; set → configure skip target 5.
+- In the deferred type-1 event, the five itemScript additions occur first, before its bit check at command 5. Clear → branch to command 7 and bypass skipGoto; set → command 6 configures skip target 41.
+- Command 40 sets EventFlag(group 2, bit 47, operation 1). The group-2 native common tail persists its sixteen words through SaveData::Skip/direct_flag.dat.
+- Opcode 35 only configures Script+0x11C. The actual jump occurs later only when Script::skip() receives a skip request; it is not an automatic branch. Therefore a set bit enables the respective configured skip destinations but does not, by itself, skip the event.
+
+**Inferred:** bit 47 behaves as a persistent completion/skip-enable marker for this map-31 startup event pair. The player-facing name of the bit and whether an actual skip request is made remain Open. The first five inventory writes are confirmed as ordered attempts to add values 0, 2, 3, 7 and 5 to STATE_DATA[0], but the pre-event contents of that inventory and the localized names of those item IDs are not assigned here.
