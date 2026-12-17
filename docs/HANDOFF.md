@@ -9,31 +9,21 @@
 - **Most recent priority checkpoint:** `5044877189adfef104139a6b142135213e003907` recorded the owner-directed RE priority in WORKING_RULES, HANDOFF, RESEARCH_STATUS and ROADMAP. Its CI #49947165099 was queued at the last observation.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
 
-### First confirmed result saved
+### Confirmed native results saved
 
-`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` records the exact direct BL census from the original universal Mach-O:
+`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` now records:
 
-- `GameSceneInit()`: 11 direct callsites per architecture.
-- `GameStart(bool)`: 11 direct callsites per architecture.
-- `createTexture()`: 4 direct callsites per architecture.
-- `LoadMapData(bool)`: 1 direct callsite per architecture, from `GameStart(bool)`.
-- ARMv6 and ARMv7 caller sets/multiplicities match for all four functions.
-- LLVM 17.0.0 disassembly validation matched all 24,935 BL/BLX instruction PCs per architecture with zero missing/extra PCs.
-
-The note contains each direct call PC and caller, and explicitly excludes virtual/indirect dispatch from the direct census.
+- Exact direct BL census for GameSceneInit (11), GameStart (11), createTexture (4), and Game::LoadMapData (1) per architecture.
+- Correction: `createTexture()` also has two tail-B callers per architecture: `startEpilogue()` and `startFreeGame()`. Do not treat the BL-only table as the full control-flow entry set.
+- Manager scene ID 4 creates a fresh Game object (size 0xAC44), runs its constructor, then calls `Manager::startGame`; that helper has exactly one direct caller per slice, in the Game factory branch.
+- `Manager::startGame` dispatches normal mode via `Manager+0x44` (0 Story, 1 Free, 2 Tutorial, 3 Epilogue, 4 no-op, 5 Network), while byte `Manager+0x41` selects the separate Resume route.
+- The helper passes `Manager+0x48` as `FreeModeData const&` to Free/Network.
+- `GameStart(bool)` always calls `initState` then `LoadMapData(true)`; false executes the subsequent reset block, true skips it after a successful map load.
+- Story/Free/Tutorial/Epilogue pass false to GameStart. Network passes a non-canonical nonzero literal (low byte differs by architecture); source provenance remains Open.
 
 ### Next bounded reverse-engineering action
 
-Continue from this saved census. Decode the branch gates, argument setup and call order around:
-1. `Manager::sceneFactory(4)` → newly constructed Game → `Manager::startGame(Scene::Base*) const` and its dynamic startup dispatch;
-2. all caller-side sequences for Story, Free Map, Tutorial, Epilogue and Network;
-3. retry/re-entry and Result-driven `GameStart(false)`;
-4. the multi-branch `suspendLoad()` path (4 GameStart callsites and 3 GameSceneInit callsites);
-5. the separate `updateIntroduction()` → `createTexture()` call.
-
-Preserve each ARMv6/ARMv7 PC, condition, argument source, and object-lifetime distinction. Do not assume direct BL census covers Manager's virtual dispatch. Update the technical note with exact proof, then status + handoff; commit, verify main, and continue.
-
-**Out of scope:** implementing a Game host/factory, portable feature work, presentation, desktop/Android, and macOS/Apple CI. Do not fabricate missing native lifecycle owners.
+Decode the four `suspendLoad()` GameStart callsites and three GameSceneInit callsites as separate branch paths, recovering each branch predicate, raw bool argument, process selector, and state fields written before/after each call. Cross-check how `startResumeGame(int)` chooses Story vs Free key and the initial GameStart bool. Then decode `startNetworkGame()`'s odd address-valued bool literal provenance and preserve any ARMv6/ARMv7 difference. Do not implement or normalize behavior until the native source is understood.
 
 ## Current platform boundary (not active work)
 
