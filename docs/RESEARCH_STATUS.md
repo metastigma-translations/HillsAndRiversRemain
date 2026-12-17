@@ -93,7 +93,7 @@ Map35 event5 (type1, 27 commands) is also fully decoded in GAME_SCENE_STARTUP_CA
 
 ## Active native reverse-engineering task
 
-Decode map ID 32 / freemap.dat section 33 startup records: type-0 event index 0 (12 commands) and deferred type-1 event index 1 (29 commands). Verify their execution order from EventDataInit/RunStartScript and trace the group0 mutations, group2 bit predicate, skip configuration and final writer. Then follow only the triggered event types needed to explain startup effects. Do not carry bit47 from map31 or bits43/45 from earlier maps. No implementation.
+Decode the nested command body shared by the eight map32 type-3 area-event records (event indexes 5,6,8,9,12,13,14,15). Identify expressionScript inputs, branch graph, EventText tuples, state/army mutations and terminal behavior from native handlers. Compare the eight raw lists to separate common template from per-record parameter differences. Keep the four group-0 appearance gates and each map event's spatial/owner descriptor distinct. No implementation.
 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
@@ -147,4 +147,18 @@ Decode map ID 32 / freemap.dat section 33 startup records: type-0 event index 0 
 - **Confirmed:** all 16 event records parse exactly to section end with zero trailing bytes. Event0 type0/12 commands; event1 type1/29; events2–4 type4/16,23,51; events5,6 type3/28 each; event7 type4/9; events8,9 type3/28 each; events10,11 type2/9 each; events12–15 type3/28 each.
 - **Open:** native execution role of events2–15; the initial event index does not by itself establish order.
 - Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 5; source asset SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+- Stage 0–3 research remains **65.4% (17/26 weighted points)**.
+
+
+## Map ID 32 / section 33 — full startup and area-event gate trace (2026-12-17)
+
+- **Confirmed source/container:** original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; section bounds `[0x416F1,0x438F2)`, size `0x2201`; 21×21 dimensions; mode0 control `0x0C`; twelve prefix entries; all 256 signed-BE16 cursor reads reach event count 16 at section offset `0x1624`; all event records parse to section end with zero trailing bytes.
+- **Confirmed directory:** event0 type0/12 commands; event1 type1/29; event2 type4/16; event3 type4/23; event4 type4/51; event5,6,8,9,12,13,14,15 type3/28 each; event7 type4/9; event10,11 type2/9 each.
+- **Confirmed startup scheduling:** EventDataInit immediately reserves type0 event0; defers type1 event1 through Script+0x118; RunStartScript releases it after event0. MapID32 follows the set-bit branch of FreeMap mask0xBF.
+- **Confirmed startup script:** type0 sets EventFlag group0 bits1–4, checks group2 bit49 for clear, requests BGM selector2; Free-mode sentenceScript double-advances over waitScript(15). Deferred type1 checks group2 bit49 and, after its EventText/effect/mapScroll sequence, sets that bit. Group2 mutation follows SaveData::Skip/direct_flag.dat persistence.
+- **Inferred:** group2 bit49 is a map32 startup completion/skip-enable marker. Opcode35 only configures skip target; Script::skip() consumes it after a separate skip request. Do not copy bit43/45/47 labels from other maps.
+- **Confirmed startup-to-trigger link:** the four group0 bits set by event0 are read by IsEventAppear condition-category-1 predicates in eight type3 descriptors (indexes5,6,8,9,12,13,14,15). Bit→records: 1→5/8; 2→6/9; 3→12/13; 4→14/15. Each pair uses one identical 1×1 chip-area descriptor and complementary owner filters +19=0/1. All have +18=0,+20=0.
+- **Confirmed runtime caller:** BattleFunc checks EventCheck(3,0,armyIndex,0) for its 30 ARMY_DATA indexes (ARMv7 0x2F174 / ARMv6 0x30130). CheckAreaEvent resolves the descriptor anchor, tests the army's interpolated point inside the one-chip rectangle, filters by army owner, and records army/event attribution on a qualified match.
+- **Boundary:** static eligibility and native trigger logic are proved; a live army entering one of the map regions and the subsequent visible script are not asserted. The eight nested type3 bodies are the next task.
+- Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` sections 5.1–5.4; `docs/MAP_EVENT_NOTES.md` ConditionCheck/EventDataInit/EventCheck/CheckAreaEvent.
 - Stage 0–3 research remains **65.4% (17/26 weighted points)**.
