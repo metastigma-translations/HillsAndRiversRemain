@@ -94,3 +94,12 @@ Map35 event5 (type1, 27 commands) is also fully decoded in GAME_SCENE_STARTUP_CA
 ## Active native reverse-engineering task
 
 Trace map30 / freemap.dat section31 as the next comparison: type0 index1 and deferred type1 index2, 31 nested commands. Decode the material differences from map29 (ifScript flag predicate, first EventText tuples, effect/mapScroll and flag writes). Do not carry bit43 meaning across maps unless the data confirms it. No implementation.
+
+## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
+
+- **Confirmed:** original `freemap.dat` section 31 bounds are `[0x3DBAC,0x3F4FF)`, size `0x1953`. Native mode-0 prefix and all 256 chained signed-BE16 cursor reads lead to event-count offset `0x15EE` (file offset `0x3F19A`), count 6; the event parser consumes exactly through section end with zero trailing bytes.
+- **Confirmed:** event index 1 is type 0 with six nested commands; event index 2 is type 1 with 31 nested commands. Their descriptor offsets are `0x1637` and `0x1680` section-relative.
+- **Confirmed:** command 0 in both records is `25 01 00 02 00 2D 02`: category-1 ifScript to command 2, checking EventFlag group 2 bit 45 for clear. Immediate/deferred skipGoto configurations are raw targets 5 and 30.
+- Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md`, section 3; original asset SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+- **Open:** bit 45 player-facing meaning and whether its role parallels map29 bit43. No semantics are transferred between maps.
+- Research Stage 0–3 remains **65.4% (17/26 weighted points)**; this structural documentation checkpoint does not change the score.
