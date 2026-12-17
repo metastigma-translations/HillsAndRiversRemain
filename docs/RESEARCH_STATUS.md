@@ -93,7 +93,7 @@ Map35 event5 (type1, 27 commands) is also fully decoded in GAME_SCENE_STARTUP_CA
 
 ## Active native reverse-engineering task
 
-Decode the nested command body shared by the eight map32 type-3 area-event records (event indexes 5,6,8,9,12,13,14,15). Identify expressionScript inputs, branch graph, EventText tuples, state/army mutations and terminal behavior from native handlers. Compare the eight raw lists to separate common template from per-record parameter differences. Keep the four group-0 appearance gates and each map event's spatial/owner descriptor distinct. No implementation.
+Trace the remaining map32 event types 2 and 4 (event indexes 2,3,4,7,10,11) from their native EventCheck callers to the exact descriptor predicate. Establish which records can actually match which call arguments and runtime phase, then decode their nested command lists and cross-reference state mutations with startup/type3 effects. Keep event types numeric; do not infer player-facing names from descriptor byte values. No implementation.
 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
@@ -161,4 +161,17 @@ Decode the nested command body shared by the eight map32 type-3 area-event recor
 - **Confirmed runtime caller:** BattleFunc checks EventCheck(3,0,armyIndex,0) for its 30 ARMY_DATA indexes (ARMv7 0x2F174 / ARMv6 0x30130). CheckAreaEvent resolves the descriptor anchor, tests the army's interpolated point inside the one-chip rectangle, filters by army owner, and records army/event attribution on a qualified match.
 - **Boundary:** static eligibility and native trigger logic are proved; a live army entering one of the map regions and the subsequent visible script are not asserted. The eight nested type3 bodies are the next task.
 - Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` sections 5.1–5.4; `docs/MAP_EVENT_NOTES.md` ConditionCheck/EventDataInit/EventCheck/CheckAreaEvent.
+- Stage 0–3 research remains **65.4% (17/26 weighted points)**.
+
+
+## Map ID 32 / section 33 — common type-3 area script decoded (2026-12-17)
+
+- **Confirmed:** eight type-3 lists (event indexes 5,6,8,9,12,13,14,15) are 28 commands each. Raw comparison shows only four command positions differ: 9,17,26 select STATE_DATA row 0/1 to match the descriptor owner filter; 27 clears the same group0 bit that gated appearance.
+- **Confirmed:** each list starts by assigning Random(101) to Script+0x78[11], then conditionally branches to command27 when the value is >75. Remaining values pass through randomGoto's six target entries [3,3,3,11,11,20], giving encoded branch multiplicities 3:2:1, not measured frequencies.
+- **Confirmed:** the three branches queue EventText tuples (2,135,0,0), (2,136,0,0), or (2,137,0,0), then modify the current event army via Game+0xA800 / ARMY_DATA+0x08 by +3, +5 or +7 respectively, subject to the native 999 per-owner total cap. GeneralMessage uses the matched owner state and its runtime STATE_DATA[owner].+0x14 general ID.
+- **Confirmed:** all paths clear the matching group0 bit at command27; the >75 branch clears it without EventText/troop change. The lists have no opcode42; ScriptFunc ends them when cursor reaches list length. They contain no opcodes18/22/24/25/26.
+- **Inferred:** each bit gates a one-shot spatial opportunity shared by the owner0/owner1 descriptor pair; a completed script makes both descriptor variants fail IsEventAppear until a later writer sets the bit again.
+- **Open:** actual RNG outcomes, live army movement/visible UI, runtime general IDs and localized dialogue text.
+- Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 5.5; `docs/MAP_EVENT_NOTES.md` expressionScript outer selector5/6, ConditionCheck, opcode0/1/37/38/39.
+- **Next:** map32 event types 2/4 and their native EventCheck caller matching.
 - Stage 0–3 research remains **65.4% (17/26 weighted points)**.
