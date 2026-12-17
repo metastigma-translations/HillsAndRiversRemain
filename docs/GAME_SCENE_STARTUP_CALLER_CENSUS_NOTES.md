@@ -168,7 +168,7 @@ Entries: ARMv7 `0x00037F10`; ARMv6 `0x00039064`.
 
 Both slices use the same order:
 
-1. Preserve `this` and convert the incoming `GameStart(bool)` argument to an 8-bit value (`uxtb r6,r1)): ARMv7 `0x00037F24`; ARMv6 `0x00039078`.
+1. Preserve `this` and convert the incoming `GameStart(bool)` argument to an 8-bit value (`uxtb r6,r1`): ARMv7 `0x00037F24`; ARMv6 `0x00039078`.
 2. Call `initState()`: ARMv7 `0x00037F28`; ARMv6 `0x0003907C`.
 3. Explicitly set `r1=1` and call Game-level `LoadMapData(bool)`: ARMv7 `0x00037F30`–`0x00037F34`; ARMv6 `0x00039084`–`0x00039088`. Thus this call's argument is always true, regardless of the incoming GameStart bool.
 4. If LoadMapData returns zero, GameStart takes the early return (ARMv7 branch `0x00037F3C` → `0x00038028`; ARMv6 `0x00039090` → `0x0003917C`).
@@ -197,3 +197,95 @@ The original four-entry table above is an exact **BL-only** census, not the full
 
 Both are unconditional `B` transfers after restoring the caller's saved registers, so `createTexture()` returns directly to the original caller's caller. The complete identified direct-entry set is therefore four BL callers plus these two tail-B callers per architecture. The earlier wording that implied Free Map/Epilogue had no direct startup transfer to `createTexture()` is corrected: they do not BL it, but they do tail-branch to it. Story still reaches its separate `updateIntroduction()` BL path; Tutorial, Network and Resume use their listed BL paths.
 
+
+
+## Confirmed: complete Manager-to-Game Resume entry chain
+
+The Resume route has now been traced from the Manager request through the new Game object and into the native suspend loader. ARMv6 and ARMv7 agree on ordering and branch conditions.
+
+### Manager request and scene-4 transition
+
+Manager::startResumeGame(int) stores its mode argument in Manager+0x44, sets byte Manager+0x41 to 1, and requests scene ID 4 through Manager::setNextScene(4):
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Store mode argument to Manager+0x44 | 0x000E0010 | 0x000E1E10 |
+| Set Manager+0x41 = 1 | 0x000E0014 | 0x000E1E14 |
+| Request scene ID 4 | 0x000E0018–0x000E001C | 0x000E1E18–0x000E1E1C |
+
+This Resume flag is consumed by Manager::startGame(Game*); it is not the normal mode selector. The new Game is created by the already documented factory-key-4 path. Manager::startGame sees Manager+0x41 != 0 and passes Manager+0x44 to Game::startResumeGame(int).
+
+### Game-level Resume entry and ordering
+
+Game::startResumeGame(int) accepts only mode values 0 or 1. It stores the argument in Game +0xA7E4, checks that the argument is not greater than 1, then executes the following order:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Function entry | 0x0003A674 | 0x0003B8CC |
+| Compare mode against 1 | 0x0003A67C | 0x0003B8D8 |
+| Store mode in Game+0xA7E4 | 0x0003A688 | 0x0003B8E0 |
+| Assert path when mode > 1 | 0x0003A68C → 0x0003A6AC | 0x0003B8E4 → 0x0003B904 |
+| GameSceneInit() | 0x0003A6B0 | 0x0003B908 |
+| createTexture() | 0x0003A6B8 | 0x0003B910 |
+| suspendLoad() | 0x0003A6C0 | 0x0003B918 |
+| clearSuspendSaveData() | 0x0003A6C8 | 0x0003B920 |
+
+The clear call is unconditional after suspendLoad() returns normally. If the stored NSData lookup returns null, suspendLoad() takes its early epilogue return; the caller then still reaches clearSuspendSaveData(). The original key selection is tied to Game +0xA7E4: 0 selects story_suspend_data.dat, 1 selects free_suspend_data.dat (see suspend serialization note §11.26). No filesystem path is involved.
+
+### First phase inside suspendLoad: map identity, process selector, then GameStart(true)
+
+Entries: ARMv7 0x000389E8; ARMv6 0x00039BB8.
+
+Before the first GameStart call, the routine selects the Story/Free preference key using Game +0xA7E4, obtains the NSData bytes pointer, and rejects a null result:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Test Game+0xA7E4 for key selection | 0x00038A3C | 0x00039C10 |
+| Null-data test | 0x00038A8C–0x00038A90 | 0x00039C5C–0x00039C60 |
+| Restore Game+0xA7E0 from bytes+0x08 | 0x00038AA8–0x00038AB4 | 0x00039C78–0x00039C84 |
+| Restore Game+0xA844 from bytes+0x0C | 0x00038ABC–0x00038ACC | 0x00039C90–0x00039C9C |
+| Clear Game+0xA84C | 0x00038AC8–0x00038AD4 | 0x00039C94–0x00039CA4 |
+| Set r1=1; call GameStart(true) | 0x00038ADC–0x00038AE0 | 0x00039CAC–0x00039CB0 |
+
+Thus the first GameStart is reached only when the preference data pointer is non-null. It is explicitly passed true. GameStart then initializes the selected map through its already-confirmed initState() → LoadMapData(true) path, and skips its additional false-start reset block. The suspend routine subsequently restores the remaining saved Game, Script and world state.
+
+### Saved process dispatch and the three conditional GameStart(false) callsites
+
+After decoding the payload, suspendLoad() loads the restored process selector from Game +0xA844 and dispatches values 0–21. The paired table dispatch PCs are ARMv7 0x00039368 and ARMv6 0x0003A538.
+
+The three additional GameStart sites are not three independent Resume modes; they are continuations selected by the saved Game process:
+
+| Saved Game+0xA844 | Native continuation | GameStart(false) | GameSceneInit | Next process write |
+|---:|---|---:|---:|---:|
+| 1 | Restart IntroductionText path | V7 0x393D8 / V6 0x3A5A8 | V7 0x393E0 / V6 0x3A5B0 | 0 at V7 0x393EC / V6 0x3A5BC |
+| 3, 4, 5 | Reinitialize Game scene, then process 2 | V7 0x39418 / V6 0x3A5E8 | V7 0x39420 / V6 0x3A5F0 | 2 at V7 0x3942C / V6 0x3A5FC |
+| 2 | Resume script continuation; reinitialize only under the gate below | V7 0x394F8 / V6 0x3A6C8 | V7 0x39500 / V6 0x3A6D0 | 2 at V7 0x3950C / V6 0x3A6DC |
+
+All three secondary GameStart calls set r1=0 immediately before the call. For saved selector 2, the code first sets process 1 and calls Script::RunStartScript() (V7 0x394A4–0x394AC; V6 0x3A674–0x3A67C). Only then does it decide whether the additional false-start initialization is needed:
+
+1. If Game +0xA7E4 == 0 (Story), it skips the secondary GameStart(false) and keeps the Script continuation.
+2. If +0xA7E4 != 0, it reads Game +0xA7E0, subtracts 29, and checks whether the result is in unsigned range 0–7.
+3. An index outside 29–36 takes the secondary GameStart(false) path.
+4. For indices 29–36, it tests the corresponding bit in mask 0xBF (decimal 191). A set bit skips reinitialization; a clear bit takes GameStart(false) → GameSceneInit → setProcess(2). Within this range the clear-bit exception is map index 35 (offset 6).
+
+The relevant gates are paired:
+- ARMv7: read/compare Game+0xA7E4 at 0x000394B4–0x000394C0; range and mask at 0x000394C4–0x000394E4; false-start branch begins at 0x000394E8.
+- ARMv6: 0x0003A680–0x0003A690; range and mask at 0x0003A694–0x0003A6B4; false-start branch begins at 0x0003A6B8.
+
+For saved selectors 3, 4 or 5, the false GameStart and GameSceneInit occur unconditionally before a separate A7E4/map-index gate. That later gate only chooses between Game playBgm(3) and Manager playBgm(2); it does not suppress the initialization calls.
+
+The remaining process table routes selectors 6/7 through Script::RunStartScript and process 5 / BaseSelectInfo, selectors 11/12 through the Result condition path, 19 to GameOver, 20 to Ending, and 21 to Congraturation. The other selector values go through the common Script continuation. None of those branches reaches the three secondary GameStart callsites above.
+
+### Resume facts now established
+
+- A normal Resume creates a new Game object through scene ID 4; it does not reuse the previous Game object.
+- The mode argument (0 Story / 1 Free) is passed Manager → Game and stored into the new Game's +0xA7E4 before GameSceneInit/createTexture/suspendLoad.
+- The first GameStart(true) occurs only after NSData is found; it loads the saved map identity before the remainder of the payload is restored.
+- The saved process selector at Game+0xA844 decides whether a second GameStart(false) + GameSceneInit is required. The exact gates are above.
+- clearSuspendSaveData() follows the suspend loader unconditionally on normal return.
+
+## Open
+
+- The source-level reason for the selector-2 Free-mode map-index whitelist (29–36 with mask 0xBF) is not recoverable from these branches alone. Do not assign player-facing meaning to the exception at map index 35 without tracing its resource/process consumers.
+- The semantic labels and exact Script lifecycle effects for all saved process selectors still need to be cross-checked against the process dispatch/update routines. This note uses numeric selectors where that semantic proof is not part of this call path.
+- Live runtime Resume behavior remains unclaimed; these findings are static ARMv6/ARMv7 disassembly evidence.

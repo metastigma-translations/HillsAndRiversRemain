@@ -4,26 +4,25 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Current main before this RE evidence checkpoint:** `5044877189adfef104139a6b142135213e003907`.
+- **Current main before this RE evidence checkpoint:** 52e93c59fc2f226ac158a2e80c348ad6e3057423; main was verified at this exact SHA after the prior RE note commit.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
-- **Most recent priority checkpoint:** `5044877189adfef104139a6b142135213e003907` recorded the owner-directed RE priority in WORKING_RULES, HANDOFF, RESEARCH_STATUS and ROADMAP. Its CI #49947165099 was queued at the last observation.
+- **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
 
 ### Confirmed native results saved
 
-`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` now records:
+docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md records the paired ARMv6/ARMv7 direct-call census, Manager scene ID 4 Game construction, Manager startup dispatch, GameStart → LoadMapData(true), and the complete Manager → Game Resume entry chain.
 
-- Exact direct BL census for GameSceneInit (11), GameStart (11), createTexture (4), and Game::LoadMapData (1) per architecture.
-- Correction: `createTexture()` also has two tail-B callers per architecture: `startEpilogue()` and `startFreeGame()`. Do not treat the BL-only table as the full control-flow entry set.
-- Manager scene ID 4 creates a fresh Game object (size 0xAC44), runs its constructor, then calls `Manager::startGame`; that helper has exactly one direct caller per slice, in the Game factory branch.
-- `Manager::startGame` dispatches normal mode via `Manager+0x44` (0 Story, 1 Free, 2 Tutorial, 3 Epilogue, 4 no-op, 5 Network), while byte `Manager+0x41` selects the separate Resume route.
-- The helper passes `Manager+0x48` as `FreeModeData const&` to Free/Network.
-- `GameStart(bool)` always calls `initState` then `LoadMapData(true)`; false executes the subsequent reset block, true skips it after a successful map load.
-- Story/Free/Tutorial/Epilogue pass false to GameStart. Network passes a non-canonical nonzero literal (low byte differs by architecture); source provenance remains Open.
+**Newly closed Resume detail:**
+- Manager resume request stores mode in Manager+0x44, sets Manager+0x41=1 and requests scene 4.
+- The new Game stores mode 0/1 into Game+0xA7E4; order is GameSceneInit → createTexture → suspendLoad → clearSuspendSaveData.
+- On non-null NSData, suspendLoad restores map index +0xA7E0 and process selector +0xA844, then calls GameStart(true) before importing the remainder of the saved state.
+- It then dispatches the saved process selector. Three cases may call GameStart(false) and GameSceneInit: selector 1; selectors 3–5; selector 2 only under the Free-mode map-index/mask gate. Exact paired PCs are in the technical note.
+- clearSuspendSaveData follows suspendLoad unconditionally on normal return.
 
 ### Next bounded reverse-engineering action
 
-Decode the four `suspendLoad()` GameStart callsites and three GameSceneInit callsites as separate branch paths, recovering each branch predicate, raw bool argument, process selector, and state fields written before/after each call. Cross-check how `startResumeGame(int)` chooses Story vs Free key and the initial GameStart bool. Then decode `startNetworkGame()`'s odd address-valued bool literal provenance and preserve any ARMv6/ARMv7 difference. Do not implement or normalize behavior until the native source is understood.
+Continue from the numeric saved-process selector table in the same note. Cross-check selectors 1,2,3–5,6/7,11/12,19–21 against Game::update()/GameScene process dispatch and the corresponding state constructors, and derive the native UI/Script continuation each case is restoring. Do not infer labels from numbers. Prioritize the selector-2 Free-mode whitelist (Game+0xA7E0 29–36 with 0xBF mask): trace the matching stage/resource/Script consumers in both slices to establish why map index 35 alone takes the secondary reset path. Save the first proof in the technical note, update status/handoff, commit, verify main, continue.
 
 ## Current platform boundary (not active work)
 

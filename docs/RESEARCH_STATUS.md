@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-17
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Current verified native RE checkpoint:** `37a53fb14b150e07e993c8440f6910eade67d32a`; main was verified at this SHA. Exact-SHA Actions #49947591312 was in progress at the last observation.
+- **Current verified native RE checkpoint before this update:** 52e93c59fc2f226ac158a2e80c348ad6e3057423; main was verified at this SHA. The latest exact-SHA workflow observation for the prior note was not returned by the Actions lookup; no CI result is asserted here.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -23,6 +23,16 @@ Saved in `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`:
 - GameStart always executes initState then LoadMapData(true). False executes the subsequent reset block; true skips it after a successful map load.
 - Normal Story/Free/Tutorial/Epilogue pass false. Network passes an address-valued nonzero bool representation; its native source-level provenance remains Open.
 
+## Confirmed Resume lifecycle and saved-process gates
+
+Saved in docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md:
+
+- Manager::startResumeGame stores mode in Manager+0x44, sets Manager+0x41=1 and requests scene 4.
+- Game::startResumeGame accepts modes 0/1, stores Game+0xA7E4 and orders GameSceneInit → createTexture → suspendLoad → clearSuspendSaveData.
+- A non-null preference NSData path restores +0xA7E0 and +0xA844 before GameStart(true). The remainder of the payload is restored after map load.
+- Saved process selector 1, 3–5, and conditionally 2 trigger a secondary GameStart(false) + GameSceneInit. Selector 2’s gate is exact: Free mode only, map index outside 29–36 or a clear bit in mask 0xBF (map index 35 is the sole clear-bit member in that range).
+- ARMv6/ARMv7 call PCs and branch conditions match; key tables and all exact PCs are in the technical note.
+
 ## Active native reverse-engineering task
 
-Decode every `suspendLoad()` GameStart/GameSceneInit branch and the exact bool/process/state values, then trace the two Resume-mode routes end-to-end. Resolve the odd Network bool literal provenance in both slices. See `docs/HANDOFF.md` for PCs and sequence; do not switch to implementation.
+Cross-check numeric saved-process selectors against Game process/update dispatch and the native Script/UI consumers. Resolve the meaning of selector-2's Free-mode 29–36 / 0xBF whitelist (especially map index 35) from both ARM slices. Preserve numeric selectors until a direct consumer proves their semantic labels. No implementation while RE priority is active.
