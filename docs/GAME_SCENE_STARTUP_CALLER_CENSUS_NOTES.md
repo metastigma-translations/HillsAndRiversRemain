@@ -521,3 +521,62 @@ Both slices therefore establish A624 from the first STATE_DATA record before ent
 - **Confirmed:** only ARMv7's inspected Game C2 constructor provides an explicit -1 sentinel before GameSceneInit.
 - **Open:** ARMv6 A624's pre-GameSceneInit value; any indirect/bulk constructor alias outside the identified write ranges; complete A624 consumer provenance in longTap/item-cursor paths.
 - Do not use A624's ARMv7 sentinel to infer an initial value for A7DC. They are distinct fields with different evidence.
+
+## Confirmed: Free Map head-base selection starts `b_start_001.yas` and enters process 8
+
+`Game::toStartAnimation()` is the common native entry reached after the first or resumed Free Map head-base selection. The resource target and call sequence are independently resolved from the ARMv6 and ARMv7 PC-relative references.
+
+### Exact YAS filename in both executable slices
+
+| Slice | PC-relative load / literal | add-to-PC instruction | Computed string VA |
+|---|---|---|---|
+| ARMv7 | LDR at `0x151CC`; literal at `0x15214` = `0x000E186C` | `0x151D4` | `0x000F6A48` |
+| ARMv6 | LDR at `0x15CA0`; literal at `0x15CF0` = `0x000E2D90` | `0x15CB0` | `0x000F8A48` |
+
+Both string VAs resolve in the corresponding Mach-O slice to the exact NUL-terminated filename **`b_start_001.yas`**. The original archive contains `English.lproj/b_start_001.yas` (3,512 bytes; SHA-256 `aea5f617de9ddabb526a169561c18c34bd81a7a8a99ad8d70f97f9eadbf24d62`) and `English.lproj/b_start_001.png` (17,674 bytes; SHA-256 `3c3245837f8b76e9917f690cecdd92e77423e4acd9eff12428db4251563df0e5`). The PNG header is Apple CgBI, 256×128, RGBA; it was not treated as an ordinary desktop PNG.
+
+The YAS parser validates the file exactly: version field 1, 39 frames, 2 name slots (`name[0]` empty and `name[1]` = `b_start_001.png`), 58 texture records, 312 frame references, and a single frame-duration value of 1. Parser result: Validation OK. This is static resource/metadata validation, not proof of a live GPU upload.
+
+### Exact `toStartAnimation()` sequence
+
+The animation object is embedded at `Game+0x45DC` (`0x4500 + 0xDC`). Both slices execute the same sequence:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `toStartAnimation()` entry | `0x151A4` | `0x15C7C` |
+| compare `Game+0xA7E4` with Free Map selector 1 | `0x151B8` | `0x15C90` |
+| conditional `Script::RunStartScript()` | `0x151C4` | `0x15C9C` |
+| `yas::Animation::open("b_start_001.yas")` | `0x151DC` | `0x15CB4` |
+| `yas::Animation::loadTexture(nullptr)` | `0x151E8` | `0x15CC0` |
+| `yas::Animation::setVisible(true)` | `0x151F4` | `0x15CCC` |
+| `yas::Animation::play(1)` | `0x15200` | `0x15CD8` |
+| `Game::setProcess(8)` | `0x15210` | `0x15CE8` |
+
+`RunStartScript()` is called only when `Game+0xA7E4 == 1`; other modes skip it but still open/play the same YAS. In the Free Map path, Script::RunStartScript checks Script `+0x118`; when the pending ID is not -1 it calls `ReserveScript(id)`, clears `+0x118` to -1, and sets Script byte `+0xB48` to 1. Entries: ARMv7 `0x70CD0` (reserve `0x70CE8`, clear `0x70CF0`, set byte `0x70CFC`); ARMv6 `0x724FC` (reserve `0x72514`, clear `0x7251C`, set byte `0x72528`).
+
+### Process 8 is an animation-only gate before process 9
+
+GameScene checks process 8 before the ordinary `Script::EventCtrl()` / `Script::isRun()` path and dispatches directly to `updateStartAnimation()`. Thus the Free Map pending Script entry has been reserved, but EventCtrl does not advance it during the start animation.
+
+`updateStartAnimation()` uses the same embedded Animation at Game `+0x45DC`:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `updateStartAnimation()` entry | `0x17038` | `0x17BD8` |
+| `Animation::isPlayEnd()` | `0x17050` | `0x17BF0` |
+| unfinished path: `Animation::update()` | `0x170B8` | `0x17C58` |
+| completed path: `Animation::disposeTexture()` | `0x17060` | `0x17C00` |
+| set Game process 9 | `0x1706C` | `0x17C0C` |
+| reset Game `+0xA6A8` to -1 | `0x1707C` | `0x17C1C` |
+| call `Game::playBgm(3)` | `0x17084` | `0x17C24` |
+
+After setting process 9, an additional network-only branch checks `Game+0xA7E4 == 5`; when `Game::isHost()` is false it calls `sendFrameRateData()` (ARMv7 `0x170AC`, ARMv6 `0x17C4C`). It does not alter the Free Map selector-1 route.
+
+The process-8 GameScene early dispatch bypasses EventCtrl/isRun for the entire animation. After `isPlayEnd()` becomes true, the current updateStartAnimation invocation disposes the YAS texture and changes the process to 9, then returns. The next GameScene invocation reaches the normal process-9 admission path: EventCtrl runs before isRun and can advance the previously reserved Free Map Script event; if Script is still active, the process-9 GamePlay call is gated until it finishes. The ordinary process-9 switch tail is ARMv7 `0x38914` / ARMv6 `0x39AD8`, dispatching `updateGamePlay()`.
+
+### Confirmed / Open
+
+- **Confirmed:** Free Map selector 1 uses `b_start_001.yas`; both ARM slices resolve the same filename and identical open/loadTexture(null)/visible/play/process8 ordering.
+- **Confirmed:** the retained YAS resource has 39 validated frames and one referenced PNG name `b_start_001.png`; every frame duration is 1. No wall-clock duration is inferred.
+- **Confirmed:** Free Map RunStartScript reserves the deferred Script ID before process 8; process 8 bypasses EventCtrl/isRun; animation completion sets process 9, where the deferred script gets its next EventCtrl opportunity.
+- **Open:** live Animation::open success, CgBI texture upload success, actual frame presentation, and runtime seconds elapsed are not evidenced by static code/resource parsing alone.

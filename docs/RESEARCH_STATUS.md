@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-17
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Current verified native RE checkpoint before this update:** 488b59982d2193eb5f917e167a124c069e2488fc; main was verified at this SHA. No CI success is asserted for this documentation/analysis checkpoint.
+- **Current verified native RE checkpoint before this update:** `3d4425737ecb39b18fc0b332d3a5851f27607ce8`; main was verified at this SHA. No CI success is asserted for this documentation/analysis checkpoint.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -63,6 +63,12 @@ Saved in GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md:
 
 Saved in `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`: ARMv7 Game C2 stores -1 into Game+A624 at 0x339D4. No corresponding direct store or identified overlapping fill is present in the inspected ARMv6 C2 constructor; its pre-GameSceneInit value remains Open. Both slices then overwrite A624 in GameSceneInit from STATE_DATA[0]+0x04 before `setProcess(2)` (V7 0x38124; V6 0x39290). Do not transfer the ARMv7 sentinel claim to ARMv6 or to A7DC.
 
+## Confirmed Free Map start YAS and process-8 → process-9 gate
+
+Saved in `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`: both slices resolve `toStartAnimation()` to `b_start_001.yas` (V7 0xF6A48; V6 0xF8A48), then call open → loadTexture(nullptr) → setVisible(true) → play(1) → process8. The archive YAS validates to 39 frames with `b_start_001.png`, 58 texture records and all durations 1.
+
+Free Map mode first invokes RunStartScript, which reserves Script+0x118 and sets Script+0xB48. Process8 bypasses EventCtrl/isRun; updateStartAnimation advances the YAS until isPlayEnd, disposes its texture, sets process9, clears A6A8 and plays BGM3. EventCtrl gets its next chance on the following GameScene invocation, and process9 is gated by Script::isRun.
+
 ## Active native reverse-engineering task
 
-Resolve `Game::toStartAnimation()`'s exact YAS resource key from its PC-relative string pointer; trace open → loadTexture → visible → play → process 8 in both slices, then process-8 animation completion into Script/map startup. Keep Network WaitBaseSelect/sendHeadBase/process-7 as the parallel Open branch. No implementation.
+Trace the first Free Map Script event after the YAS gate, using actual freemap.dat selected-map sections. Follow EventDataInit deferred slot → RunStartScript/ReserveScript → ScriptFunc/opcode dispatch and identify the first executed command and its gates. Preserve numeric opcodes and map-specific differences; do not assume every map has a pending type-1 event. Network process-7 remains Open backlog. No implementation.

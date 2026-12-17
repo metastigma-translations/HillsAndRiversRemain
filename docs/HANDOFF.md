@@ -4,24 +4,25 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Current main before this RE evidence checkpoint:** 488b59982d2193eb5f917e167a124c069e2488fc; main was verified at this exact SHA after the prior RE note commit.
+- **Current main before this RE evidence checkpoint:** `3d4425737ecb39b18fc0b332d3a5851f27607ce8`; main was verified at this exact SHA.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
 
 ### Confirmed native results saved
 
-`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` records paired Game startup/Resume, Free Map process routing, BaseSelectInfo, A7DC candidate state, process-6 selection/commit, and A624 head-base index consumers.
+`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` contains the paired startup/Resume chain, Free Map map-35 routing, BaseSelectInfo/head-base selection, A624 architecture difference, and the complete `b_start_001.yas` process-8 transition.
 
-**Newly confirmed A624 initialization:**
-- ARMv7 Game C2 constructor explicitly stores -1 into Game+A624 at 0x339D4 (after deriving -1 from lr=0).
-- ARMv6 Game C2 constructor has no corresponding direct A624 store or identified overlapping constructor fill; its pre-GameSceneInit bit pattern remains Open.
-- Both architectures' GameSceneInit copy STATE_DATA[0]+0x04 into Game+A624 before `setProcess(2)` (V7 0x38110–0x38134; V6 0x3927C–0x392A0).
-- Do not generalize ARMv7 constructor sentinel to ARMv6 or to A7DC.
+**Newly confirmed Free Map startup animation:**
+- `toStartAnimation()` resolves the PC-relative name to `b_start_001.yas` in both slices (V7 VA 0xF6A48; V6 VA 0xF8A48). The embedded animation object is Game+0x45DC.
+- Free Map mode calls RunStartScript first, then `open(b_start_001.yas)`, `loadTexture(nullptr)`, `setVisible(true)`, `play(1)`, and `setProcess(8)`.
+- The original YAS resource parses cleanly: 39 frames, texture name `b_start_001.png`, 58 texture records, 312 frame references, durations all 1. Matching CgBI PNG is 256×128.
+- Process 8 bypasses EventCtrl/isRun and advances the animation. On `isPlayEnd()`, `updateStartAnimation()` disposes the texture, sets process 9, resets A6A8=-1, and plays BGM3. The next GameScene update is the first opportunity for EventCtrl to advance the reserved Free Map Script event; process 9 then runs when Script is no longer active.
+- Live asset upload/playback is not claimed.
 
 ### Next bounded reverse-engineering action
 
-Continue the previously selected branch from `toStartAnimation()` after head-base commit. Resolve the exact YAS resource key through its PC-relative string reference, record the open/loadTexture/setVisible/play/setProcess(8) sequence in both slices, then follow process 8's animation completion into the Script/map entry. Separately keep Network WaitBaseSelect/sendHeadBase/process-7 consumers open. No implementation.
+Trace the Free Map first Script event after the YAS gate: identify the actual map-section deferred-start ID in each supplied `freemap.dat` map, follow `ReserveScript` → `ScriptFunc` / opcode dispatch, and map the first executed command/branch to its native consumer. Use actual selected-map sections and preserve numeric opcodes; do not assume every map has a pending type-1 event. In parallel keep Network WaitBaseSelect/sendHeadBase/process-7 as an Open backlog, not the current active task. No implementation.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
