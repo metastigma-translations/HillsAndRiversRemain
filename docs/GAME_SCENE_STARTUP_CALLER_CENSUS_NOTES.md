@@ -370,3 +370,62 @@ Event type labels remain numeric. Existing EventDataInit evidence says types 0 a
 - Trace the producer of `Game+0x3818` and all writes/reads of `Game+0xA7DC`; do not name either field until a native consumer proves it.
 - Identify which specific Free-map event/descriptor or mode flag corresponds to the map-ID grouping; the type-4-heavy Map ID 35 data is only a lead.
 - Complete the other saved process selector continuations after the startup boundary; keep numeric labels until direct consumers are proved.
+
+## Confirmed: BaseSelectInfo dismissal latch and pending neutral-base candidate
+
+### Game+0x3818 is the mirrored TextWindow touch-end latch
+
+The Game embeds Scene::BaseSelectInfo at Game+0x37BC. Its TextWindow subobject begins at BaseSelectInfo+0x04. Therefore BaseSelectInfo+0x5C aliases Game+0x3818, while BaseSelectInfo+0x58 aliases TextWindow+0x54.
+
+| Native operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Game C2 constructs BaseSelectInfo at Game+0x37BC | 0x3262C–0x3263C | 0x3370C (BaseSelectInfo constructor) |
+| BaseSelectInfo::show() entry | 0xAE1E8 | 0xAFC28 |
+| show() resets BaseSelectInfo+0x5C | 0xAE1F8 | 0xAFC38 |
+| show() calls Text::getSystemText(kSelectHeadBase) | 0xAE204 | 0xAFC44 |
+| show() calls TextWindow::show(text,false) | 0xAE214 | 0xAFC54 |
+| TextWindow::show() resets TextWindow+0x54 | 0xDB89C | 0xDD630 |
+| TextWindow::touchEnd() sets TextWindow+0x54 = 1 | 0xDB48C | 0xDD220 |
+| TextWindow::update() | 0xDB444 (empty return) | 0xDD1D8 (empty return) |
+| BaseSelectInfo::update() copies TextWindow+0x54 to BaseSelectInfo+0x5C | 0xAE248–0xAE24C | 0xAFC88–0xAFC8C |
+| Game::updateBaseSelectInfo() reads Game+0x3818 | 0x1517C | 0x15C4C |
+| updateBaseSelectInfo() clears Game+A7DC to -1 and advances to process 6 | 0x15194–0x151A0 | 0x15C68–0x15C70 |
+
+The CFString reference resolves to kSelectHeadBase. The retained English.lproj/System.strings value is: **“Choose your headquarters. (From among the neutral bases.)”**
+
+Confirmed behavior: show() resets the latch; TextWindow touchEnd sets it; BaseSelectInfo::update mirrors it; Game process 5 observes it, clears the pending A7DC candidate to -1, then advances to process 6. Thus Game+0x3818 is not an independent timer/counter. It is the copied TextWindow touch-end latch that dismisses the neutral-headquarters prompt.
+
+### Game+0xA7DC is the pending neutral-base candidate index
+
+Game::drawUseBase() reads Game+A7DC for its selection marker except while process 16, where it reads the separate Game+A888 field. The singleTapEndSelectHeadBase(CGPoint const&) path obtains a BASE_DATA index from the tapped point and compares it with the current A7DC candidate:
+
+- If the tapped BASE_DATA index equals the already stored A7DC candidate, it calls selectPlayerHeadBase(index).
+- Otherwise it accepts a new candidate only when the BASE_DATA owner word at +0x04 is -1 (neutral) and the raw first word at +0x00 is zero; it stores that index in Game+A7DC and plays SE5.
+- Game::updateBaseSelectInfo() resets A7DC to -1 after the embedded TextWindow's touch-end latch is observed.
+
+Paired evidence:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Game::drawUseBase() entry; selects A7DC except process 16 | 0x16DF4–0x16E1C | 0x1797C–0x179A4 (A7DC literal at 0x17B0C) |
+| singleTapEndSelectHeadBase() entry | 0x2D9A4 | 0x2E940 |
+| derive candidate from point via getBaseIndex() | 0x2DA34 | corresponding call in the same routine |
+| compare candidate with A7DC / decide select vs new candidate | 0x2DAA0–0x2DAB4 | 0x2EA34–0x2EA50 |
+| store accepted neutral candidate in A7DC | 0x2DB58 | 0x2EAF4 |
+| play SE5 after candidate store | 0x2DB60 | 0x2EAFC |
+| selectPlayerHeadBase(int) entry | 0x2D8C8 | 0x2E85C |
+
+selectPlayerHeadBase() copies the selected base's soldier/dispatch data and calls SetBaseUser(candidateIndex, activeState) (ARMv7 0x2D964; ARMv6 0x2E8F8). The paired singleTapEndSelectHeadBase body also rereads A7DC at several points while resolving the current candidate.
+
+### A7DC initialization and persistence boundary
+
+**Open — initial value:** the paired Game constructor bodies were checked for explicit writes to offset +0xA7DC; none was found. The identified constructor bulk fills cover [Game+0xA830, Game+0xA844) and [Game+0xA854, Game+0xA87C), neither of which overlaps A7DC. Do not assume a constructor sentinel of -1 merely because process-5 dismissal later writes -1. The initial bit pattern/source remains Open, including any unidentified alias or allocator-derived value.
+
+**Confirmed limited save/load finding:** A7DC is not one of the mapped first 47 Game scalar-prefix words in GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md. The saved prefix maps A7E0, A844, A7EC, A7F0, A7F4, A7E8, A7F8, A7FC, A850 and the other enumerated fields, but not A7DC. The copied BASE_DATA and ARMY_DATA source spans also do not cover Game+A7DC. This establishes that A7DC is absent from the known mapped suspend fields/ranges; it is not a claim that every possible indirect writer or undocumented serializer path has been disproven.
+
+### Confirmed / Open summary
+
+- **Confirmed:** A7DC holds the pending/highlighted neutral-base candidate index consumed by drawUseBase and singleTapEndSelectHeadBase.
+- **Confirmed:** process-5 TextWindow dismissal mirrors its touch-end latch through Game+3818; then A7DC is cleared and process 6 begins.
+- **Confirmed:** a candidate is committed through selectPlayerHeadBase → SetBaseUser only when the candidate index matches the stored A7DC value.
+- **Open:** initial A7DC value before the first candidate; any generic/indirect alias writes not in the identified paths; whether its exclusion from mapped suspend payload is intentional or merely transient state.

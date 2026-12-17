@@ -4,25 +4,26 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Current main before this RE evidence checkpoint:** 7b2212b86057f9db9d3b93401131499469beec64; main was verified at this exact SHA after the prior RE note commit.
+- **Current main before this RE evidence checkpoint:** `6f43bda2390a919b42ff07ff631eef110cb38ed1`; main was verified at this exact SHA after the prior RE note commit.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
 
 ### Confirmed native results saved
 
-`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` records the paired ARMv6/ARMv7 direct-call census, Manager scene ID 4 Game construction, normal mode dispatch, GameStart → LoadMapData(true), and the Resume restore branches.
+`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` records paired ARMv6/ARMv7 Game creation/startup, Resume restore gates, the map-35 Free-map exception, BaseSelectInfo and the pending neutral-base selection state.
 
-**Newly resolved selector-2 / map-35 path:**
-- Process 1 = updatePreEvent; process 2 = updateFadeIn; process 3 = updateStageAnimation; process 4 = updateMapView; process 5 = updateBaseSelectInfo. Exact paired entry PCs are in the technical note.
-- The primary Free-map mask 0xBF is reused by Resume saved-process-2, updateMapView, and updatePreEvent.
-- IDs 29–34 and 36 take the Free-map toStartAnimation route. ID 35 is the only bit-clear ID in 29–36: updateMapView reaches process 1 through its secondary 0x2A06FFC3 mask after BGM3; updatePreEvent then selects process 5 and BaseSelectInfo::show instead of the YAS start animation.
-- Resume reruns GameStart(false) + GameSceneInit + process2 for ID35 and IDs outside 29–36, while preserving the restored continuation for IDs29–34/36.
-- freemap.dat section36 (mapID35) has 8 events: one type1 and seven type4. Other map sections 30–37 have numeric distributions in the technical note. This difference is a lead only; no causal link between event type counts and mask 0xBF is claimed.
+**Newly confirmed BaseSelectInfo/A7DC facts:**
+- `Game+0x3818` is a mirrored touch-end latch from `TextWindow+0x54` inside embedded BaseSelectInfo. TextWindow::show resets it, touchEnd sets it, BaseSelectInfo::update copies it, and Game process 5 observes it; exact PCs and paired architecture evidence are in the note.
+- `kSelectHeadBase` resolves in English to “Choose your headquarters. (From among the neutral bases.)”.
+- `Game+0xA7DC` is the pending neutral-base candidate index/highlight: drawUseBase displays it, singleTapEndSelectHeadBase stores accepted neutral candidates and calls selectPlayerHeadBase when the same candidate is selected again.
+- Dismissing BaseSelectInfo clears A7DC to -1 and advances process 5 → 6.
+- No explicit A7DC constructor store was found in the inspected paired constructors; mapped Game suspend prefix/world ranges do not include it. Initial bit pattern and any unknown alias remain Open.
 
 ### Next bounded reverse-engineering action
 
-Continue from the map-35 native BaseSelectInfo route. Trace the exact `BaseSelectInfo::show()` system-text key to its localization entry, identify the producer of `Game+0x3818` and the full consumer/writer set for `Game+0xA7DC`, and cross-check ARMv6/ARMv7. Keep numeric/opaque field names until direct consumers prove meaning. Then continue the remaining saved-process selector continuations. Do not implement.
+Trace the entire candidate-to-commit path from `singleTapEndSelectHeadBase` through `selectPlayerHeadBase` / `SetBaseUser`, including exact owner/state gates, field mutations and post-commit callback order. Also close the input caller chain that reaches this method and distinguish A7DC from the separate A888 process-16 cursor. Preserve the A7DC constructor-initialization unknown unless a concrete writer is found. No implementation.
+
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
