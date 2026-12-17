@@ -165,3 +165,26 @@ Its complete recovered behavior is different from map 29:
 - **Confirmed:** map-29 deferred event sets group-2 bit 43 with opcode 4; the native group-2 persistence tail saves it to SaveData::Skip.
 - **Inferred:** bit 43 functions as a repeat-visit completion/skip-enable marker because both startup events check it before configuring their skip targets and the deferred event sets it on completion.
 - **Open:** player-facing name/meaning of group-2 bit 43; localized text and portrait interpretation of the nine EventText tuples; live timing and actual rendered presentation.
+
+
+## 3. Map ID 30 — section 31 (first structural checkpoint)
+
+**Source:** original `freemap.dat`, SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`, 329,995 bytes. Game map ID 30 maps to 1-based section 31.
+
+**Confirmed section and native-format event directory:**
+
+- Section file bounds: `[0x3DBAC, 0x3F4FF)`; size `0x1953`.
+- Post-span data end / control-byte offset: `0x0BEF`; control byte `0x0C` selects native mode 0 with twelve prefix entries.
+- Prefix records end at section offset `0x0C68`; the 256 chained signed-BE16 cursor reads end at event-count offset `0x15EE` (file offset `0x3F19A`).
+- Event-count byte is `6`. The native-format parser consumes the complete section through `0x1953`; trailing bytes: zero.
+- Event index 1 is type 0, descriptor at section offset `0x1637` / file offset `0x3F1E3`, with six nested commands.
+- Event index 2 is type 1, descriptor at section offset `0x1680` / file offset `0x3F22C`, with 31 nested commands.
+
+**Confirmed first-command predicate (both records):**
+
+- Both event command 0 strings are `25 01 00 02 00 2D 02`.
+- Under the already-decoded native opcode-37 / ConditionCheck / EventFlag layout, this is category-1 `ifScript`, target command 2, checking EventFlag group 2, bit 45, operation 3 (read-only check), expected clear.
+- The immediate event's command 1 is `23 01 00 05`; the deferred event's command 1 is `23 01 00 1E`. These are skipGoto configuration strings with raw targets 5 and 30 respectively; the actual skip behavior is kept separate from the ifScript branch.
+
+This checkpoint establishes the section/event structure and the two records' shared bit-45 predicate only. It does **not** assign a player-facing meaning to bit 45, claim it is shared with map 29's bit 43, or infer the full first-visit/repeat-visit behavior. The full command-by-command decode is the next bounded action.
+
