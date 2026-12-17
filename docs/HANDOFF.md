@@ -68,9 +68,19 @@ Full records are in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 5; handl
 - BattleFunc checks EventCheck(3,0,armyIndex,0) for its 30 ARMY_DATA rows; CheckAreaEvent tests the interpolated army position against descriptor rectangle and owner filter before recording army/event attribution. Thus the four startup group0 flags gate eight spatial army events, not just isolated script state.
 - Still unproven: whether an army actually enters a target region in live play, and localized/game-facing meanings.
 
+### Map ID 32 / section 33 — all eight type-3 area scripts decoded
+
+Full raw template, offsets, parameter differences and branch analysis are saved in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 5.5; summary in `docs/RESEARCH_STATUS.md`.
+
+- All eight type3 command lists are 28 commands. Only indexes9/17/26/27 differ. Three generalMessage commands select STATE_DATA row matching owner filter0/1; final flagScript clears the pair's group0 bit.
+- Command0 assigns Random(101) to Script+0x78[11]. Command1 jumps to27 when this value >75. Otherwise randomGoto selects among [3,3,3,11,11,20], encoded multiplicities 3:2:1.
+- Branches submit EventText (2,135,0,0), (2,136,0,0) or (2,137,0,0), then use expression outer selector5/subselector1 to add +3/+5/+7 soldiers to the current EventArmy row at ARMY_DATA+0x08, subject to native row/owner-total cap999. GeneralMessage derives dynamic text key/offset from the selected state's STATE_DATA+0x14 field.
+- Every path clears the triggering group0 bit at command27. The >75 branch clears it without message/troop change. The 28-command lists end implicitly at index28; no explicit opcode42. No opcode18/22/24/25/26 occurs.
+- **Inferred:** each bit gates a one-shot spatial opportunity shared by its owner0/owner1 descriptor pair. Actual RNG outcome, live map traversal and dialogue names remain Open.
+
 ### Next bounded reverse-engineering action
 
-Decode the common 28-command body of the eight Map32 type3 area-event scripts and compare their raw lists byte-for-byte/field-by-field. Resolve expressionScript/ifScript/randomGoto control flow, EventText tuple differences, mapFill/mapWrite/effect/tone operations, army-data changes and ScriptFuncEnd. Use the already-mapped ConditionCheck and CheckAreaEvent native behavior. No implementation.
+Trace remaining map32 event types2 and4: event indexes2,3,4,7 (type4), and10,11 (type2). Start from their exact descriptor bytes and identify the actual EventCheck call arguments and runtime phases that can select them. Match descriptor +18, +19/+20 and +2..+5 against the native CheckExtraEvent / CheckBaseEvent implementations and all paired ARMv6/ARMv7 callers. Then decode only the nested scripts proven reachable by those callers. Do not assign player-facing labels to numeric descriptor values. No implementation.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
