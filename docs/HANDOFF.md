@@ -38,9 +38,17 @@ The full command trace is saved in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` s
 - The final command is EventFlag(group2,bit45,operation1/set). Group2's native common tail persists its sixteen words via SaveData::Skip. **Inferred:** bit45 is a persistent map30 event-pair completion/skip-enable marker; no player-facing name is assigned.
 - The 31-command event contains no opcode24 mapScrollScript. The generic selector18 atlas visual name is Open because base_flash.png is absent from the source archive.
 
+### Map ID 31 / section 32 — structural checkpoint
+
+Saved in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 4 and `docs/RESEARCH_STATUS.md`.
+
+- Section bounds: `[0x3F4FF,0x416F1)`, size `0x21F2`; native mode1 control `0x0D`; 13 prefix entries; all 256 signed-BE16 cursor reads end at event-count offset `0x1EAF`; six event records consume the section exactly.
+- Event0 is type2/38 commands; event1 is type1/42 commands; event2 is type0/6 commands; events3–5 are type4 (7/10/10 commands).
+- Descriptor index order differs from map30. Do not equate event index with execution order, and do not assume event0/type2 or type4 records are startup events.
+
 ### Next bounded reverse-engineering action
 
-Inspect map ID 31 / freemap.dat section 32 from the original asset. Re-run the exact native directory cursor, capture all descriptors and raw nested commands, then identify the startup event(s) and decode only the required native predicates/handlers. Do not copy bit43 or bit45 assumptions from earlier maps. No implementation.
+Decode map31's type-0 event index2 and type-1 event index1. Confirm their queue order from the already-established type-dispatch/EventDataInit path, then decode the five leading opcode-7 itemScript operations, bit predicate, skip target, all EventText/effect/mapScroll commands and terminal EventFlag write. Treat type2/type4 records as separate runtime events unless a native startup caller proves otherwise. Do not copy map29/30 flag assumptions; establish map31's own read/write pair. No implementation.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
