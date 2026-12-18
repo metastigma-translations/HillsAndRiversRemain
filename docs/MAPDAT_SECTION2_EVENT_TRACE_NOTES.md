@@ -506,7 +506,7 @@ Command2's `bgmFadeScript` has gate0 and is a no-op. There is no BGM-play comman
 | messageScript | `0x6F6E0` | `0x70F0C` |
 | bgmFadeScript | `0x6E428` | `0x6FC20` |
 | gameEndScript | `0x6E7B0` | `0x6FFA8` |
-| ScriptStackClear | `0x6E68C` | paired ARMv6 ScriptStackClear entry |
+| ScriptStackClear | `0x6E68C` | `0x6FE84` |
 | SetGameEnd state0 EventCheck | `0x15D1C` | `0x16830` |
 
 **Confirmed:** all four command strings are accounted for. Event4 runs wait20, submits numeric EventText `(2,16,1,0)`, executes an inactive BGM-fade gate, then ends via numeric gameEnd result2 and clears ScriptStack. It has no separate opcode42 terminator.
