@@ -575,3 +575,168 @@ There is no explicit opcode42 terminator. After command2 flagScript returns sync
 Paired handlers: waitScript ARMv7/ARMv6 `0x6DA08/0x6F204`; messageScript `0x6F6E0/0x70F0C`; flagScript `0x701FC/0x71A34`; ScriptFunc / command-limit / ScriptFuncEnd ARMv7 `0x73840` / `0x73BC4–0x73BD8` / `0x70D00`, ARMv6 `0x75088` / `0x75408–0x7541C` / `0x7252C`.
 
 **Confirmed:** all three records are accounted for; exact directory hash matches. This selector4/state1 body submits `EventText(1,44,2,17)`, sets group0 bit6 and ends at the native three-command vector limit after30 wait-update passes. **Open:** runtime state1 caller gates, whether the EventText becomes visible, localized text and symbolic meaning/persistence expectations of group0 bit6.
+
+## 14. Event7 — 65-command selector5 / SetBaseUser owner-change graph
+
+Event7 is the type4 descriptor at section offset `0x1DDF` / file offset `0x81AA`, raw +18..+20=`05 04 00`. Section6 proves the selector5 caller: `SetBaseUser` passes `EventCheck(4,5,newOwner,0)` only after coordinate/range validation, a valid BASE_DATA row (leading sentinel !=−1), and an actual old-owner/newOwner change. Selector5 reads signed descriptor byte +19 only; value4 is its wildcard and +20 is unused.
+
+### 14.1 Native stream integrity and full wire/native list
+
+The nested stream begins at section offset `0x1DFF` and ends at exclusive section end `0x1FCA`. It contains65 wire records; concatenated marker+payload native strings total394 bytes and SHA-256 to `4c028236e3e00e0784d2beb2d1a5f00c8fb72c29fa70dbe01ddf55888141fb94`, matching the event directory. `Wire` contains marker, signed-length byte and payload; `Native` excludes the signed-length byte.
+
+| Idx | Wire record | Native string | Decode |
+|---:|---|---|---|
+| 0 | `29 00` | `29` | Opcode41, shared cursor advance. |
+| 1 | `25 0D 00 00 40 01 00 00 04 00 00 00 00 00 0A` | `25 00 00 40 01 00 00 04 00 00 00 00 00 0A` | ifScript category0, target64; literal10 <= neutralBaseCount (neutral count >=10). |
+| 2 | `29 00` | `29` | Shared cursor advance. |
+| 3 | `25 06 01 00 0C 00 00 80` | `25 01 00 0C 00 00 80` | ifScript category1, target12; group0 bit0 expected set. |
+| 4 | `25 0D 00 00 06 01 00 03 04 00 00 00 00 00 14` | `25 00 00 06 01 00 03 04 00 00 00 00 00 14` | ifScript category0, target6; literal20 <= baseCount(state2), i.e. count >=20. |
+| 5 | `26 02 00 0C` | `26 00 0C` | gotoScript target12. |
+| 6 | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` | Tone-in: direction1, duration6 ToneFunc calls, RGB black, max alpha128, wait flag1. |
+| 7 | `00 06 73 A9 00 0B 01 01` | `00 73 A9 00 0B 01 01` | messageScript → `addEventText(0,115,1,11)`. |
+| 8 | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` | Tone-out: direction0, duration6, RGB black, max alpha128, wait1. |
+| 9 | `04 04 00 00 00 01` | `04 00 00 00 01` | flagScript: set group0 bit0. |
+| 10 | `04 04 00 00 03 00` | `04 00 00 03 00` | flagScript: clear group0 bit3. |
+| 11 | `26 02 00 3F` | `26 00 3F` | gotoScript target63. |
+| 12 | `29 00` | `29` | Shared cursor advance. |
+| 13 | `25 06 01 00 17 00 06 80` | `25 01 00 17 00 06 80` | ifScript category1, target23; group0 bit6 expected set. |
+| 14 | `25 06 01 00 17 00 01 80` | `25 01 00 17 00 01 80` | ifScript category1, target23; group0 bit1 expected set. |
+| 15 | `25 0D 00 00 11 01 00 02 04 00 00 00 00 00 14` | `25 00 00 11 01 00 02 04 00 00 00 00 00 14` | ifScript category0, target17; literal20 <= baseCount(state1), i.e. count >=20. |
+| 16 | `26 02 00 17` | `26 00 17` | gotoScript target23. |
+| 17 | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` | Tone-in, duration6, black RGB/max alpha128, wait1. |
+| 18 | `00 06 78 A9 00 0F 01 02` | `00 78 A9 00 0F 01 02` | messageScript → `addEventText(0,120,2,15)`. |
+| 19 | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` | Tone-out, duration6, black RGB/max alpha128, wait1. |
+| 20 | `04 04 00 00 01 01` | `04 00 00 01 01` | Set group0 bit1. |
+| 21 | `04 04 00 00 04 00` | `04 00 00 04 00` | Clear group0 bit4. |
+| 22 | `26 02 00 3F` | `26 00 3F` | gotoScript target63. |
+| 23 | `29 00` | `29` | Shared cursor advance. |
+| 24 | `25 06 01 00 21 00 02 80` | `25 01 00 21 00 02 80` | ifScript category1, target33; group0 bit2 expected set. |
+| 25 | `25 0D 00 00 1B 01 00 01 04 00 00 00 00 00 14` | `25 00 00 1B 01 00 01 04 00 00 00 00 00 14` | ifScript category0, target27; literal20 <= baseCount(state0), i.e. count >=20. |
+| 26 | `26 02 00 21` | `26 00 21` | gotoScript target33. |
+| 27 | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` | Tone-in, duration6, black RGB/max alpha128, wait1. |
+| 28 | `00 06 69 A9 00 01 01 03` | `00 69 A9 00 01 01 03` | messageScript → `addEventText(0,105,3,1)`. |
+| 29 | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` | Tone-out, duration6, black RGB/max alpha128, wait1. |
+| 30 | `04 04 00 00 02 01` | `04 00 00 02 01` | Set group0 bit2. |
+| 31 | `04 04 00 00 05 00` | `04 00 00 05 00` | Clear group0 bit5. |
+| 32 | `26 02 00 3F` | `26 00 3F` | gotoScript target63. |
+| 33 | `29 00` | `29` | Shared cursor advance. |
+| 34 | `25 06 01 00 2B 00 03 80` | `25 01 00 2B 00 03 80` | ifScript category1, target43; group0 bit3 expected set. |
+| 35 | `25 0D 00 00 25 01 00 03 05 00 00 00 00 00 04` | `25 00 00 25 01 00 03 05 00 00 00 00 00 04` | ifScript category0, target37; literal4 >= baseCount(state2), i.e. count <=4. |
+| 36 | `26 02 00 2B` | `26 00 2B` | gotoScript target43. |
+| 37 | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` | Tone-in, duration6, black RGB/max alpha128, wait1. |
+| 38 | `00 06 75 A9 00 0C 01 01` | `00 75 A9 00 0C 01 01` | messageScript → `addEventText(0,117,1,12)`. |
+| 39 | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` | Tone-out, duration6, black RGB/max alpha128, wait1. |
+| 40 | `04 04 00 00 00 00` | `04 00 00 00 00` | Clear group0 bit0. |
+| 41 | `04 04 00 00 03 01` | `04 00 00 03 01` | Set group0 bit3. |
+| 42 | `26 02 00 3F` | `26 00 3F` | gotoScript target63. |
+| 43 | `29 00` | `29` | Shared cursor advance. |
+| 44 | `25 06 01 00 36 00 06 80` | `25 01 00 36 00 06 80` | ifScript category1, target54; group0 bit6 expected set. |
+| 45 | `25 06 01 00 36 00 04 80` | `25 01 00 36 00 04 80` | ifScript category1, target54; group0 bit4 expected set. |
+| 46 | `25 0D 00 00 30 01 00 02 05 00 00 00 00 00 04` | `25 00 00 30 01 00 02 05 00 00 00 00 00 04` | ifScript category0, target48; literal4 >= baseCount(state1), i.e. count <=4. |
+| 47 | `26 02 00 36` | `26 00 36` | gotoScript target54. |
+| 48 | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` | Tone-in, duration6, black RGB/max alpha128, wait1. |
+| 49 | `00 06 7A A9 00 11 01 02` | `00 7A A9 00 11 01 02` | messageScript → `addEventText(0,122,2,17)`. |
+| 50 | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` | Tone-out, duration6, black RGB/max alpha128, wait1. |
+| 51 | `04 04 00 00 01 00` | `04 00 00 01 00` | Clear group0 bit1. |
+| 52 | `04 04 00 00 04 01` | `04 00 00 04 01` | Set group0 bit4. |
+| 53 | `26 02 00 3F` | `26 00 3F` | gotoScript target63. |
+| 54 | `29 00` | `29` | Shared cursor advance. |
+| 55 | `25 06 01 00 3F 00 05 80` | `25 01 00 3F 00 05 80` | ifScript category1, target63; group0 bit5 expected set. |
+| 56 | `25 0D 00 00 3A 01 00 01 05 00 00 00 00 00 04` | `25 00 00 3A 01 00 01 05 00 00 00 00 00 04` | ifScript category0, target58; literal4 >= baseCount(state0), i.e. count <=4. |
+| 57 | `26 02 00 3F` | `26 00 3F` | gotoScript target63. |
+| 58 | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` | Tone-in, duration6, black RGB/max alpha128, wait1. |
+| 59 | `00 06 6B A9 00 02 01 03` | `00 6B A9 00 02 01 03` | messageScript → `addEventText(0,107,3,2)`. |
+| 60 | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` | Tone-out, duration6, black RGB/max alpha128, wait1. |
+| 61 | `04 04 00 00 02 00` | `04 00 00 02 00` | Clear group0 bit2. |
+| 62 | `04 04 00 00 05 01` | `04 00 00 05 01` | Set group0 bit5. |
+| 63 | `29 00` | `29` | Shared cursor advance; then command64 is dispatched. |
+| 64 | `2A 00` | `2A` | Opcode42 ScriptFuncEnd. |
+
+### 14.2 Condition operands and native threshold direction
+
+Category0 resolves A with `GetExpressionVariable(type1,arg)` and compares the second operand B using the native `B op A` order from `docs/MAP_EVENT_NOTES.md` §ConditionCheck:
+
+- Command1: type1/arg0 = neutralBaseCount; operator4 with literal10 means `10 <= neutralBaseCount`. At count>=10, target64 terminates the script before any presentation action.
+- Command4: type1/arg3 = `getBaseCount(2)`; operator4/literal20 means count>=20.
+- Command15: type1/arg2 = `getBaseCount(1)`; operator4/literal20 means count>=20.
+- Command25: type1/arg1 = `getBaseCount(0)`; operator4/literal20 means count>=20.
+- Command35: type1/arg3 = `getBaseCount(2)`; operator5/literal4 means `4 >= count`, i.e. count<=4.
+- Command46: type1/arg2 = `getBaseCount(1)`; operator5/literal4 means count<=4.
+- Command56: type1/arg1 = `getBaseCount(0)`; operator5/literal4 means count<=4.
+
+Category1 guards read the numeric group0 EventFlag bits listed in §14.1 and compare their state with expected-set (high bit1). A set marker skips that action block; a clear marker allows the subsequent base-count predicate to be evaluated.
+
+### 14.3 Complete branch graph and six mutually exclusive action bodies
+
+All26 branch edges are forward; ifScript stores target−1 and the shared cursor increment resumes at the encoded absolute command index; gotoScript uses the same target−1/common-increment rule:
+
+| Source | Branch target | Guard |
+|---:|---:|---|
+| 1 | 64 | neutralBaseCount>=10 → immediate ScriptFuncEnd |
+| 3 | 12 | group0 bit0 already set |
+| 4 | 6 | baseCount(state2)>=20 |
+| 5 | 12 | state2 high threshold failed |
+| 11 | 63 | selected state2 high action ends |
+| 13 | 23 | group0 bit6 already set |
+| 14 | 23 | group0 bit1 already set |
+| 15 | 17 | baseCount(state1)>=20 |
+| 16 | 23 | state1 high threshold failed |
+| 22 | 63 | selected state1 high action ends |
+| 24 | 33 | group0 bit2 already set |
+| 25 | 27 | baseCount(state0)>=20 |
+| 26 | 33 | state0 high threshold failed |
+| 32 | 63 | selected state0 high action ends |
+| 34 | 43 | group0 bit3 already set |
+| 35 | 37 | baseCount(state2)<=4 |
+| 36 | 43 | state2 low threshold failed |
+| 42 | 63 | selected state2 low action ends |
+| 44 | 54 | group0 bit6 already set |
+| 45 | 54 | group0 bit4 already set |
+| 46 | 48 | baseCount(state1)<=4 |
+| 47 | 54 | state1 low threshold failed |
+| 53 | 63 | selected state1 low action ends |
+| 55 | 63 | group0 bit5 already set |
+| 56 | 58 | baseCount(state0)<=4 |
+| 57 | 63 | state0 low threshold failed |
+
+The script's action sequence is state2 high → state1 high → state0 high → state2 low → state1 low → state0 low. Each successful body jumps to shared command63 and then command64; therefore **at most one body is selected per event invocation**. If all high/low conditions fail or their marker bits are already set, execution falls through to command63/64 with no presentation mutation.
+
+| Body | Selected state | Commands | Base-count gate | EventText tuple | Group0 writes |
+|---|---:|---:|---|---|---|
+| A / high | 2 | 6–11 | count>=20 | `(0,115,1,11)` | set bit0; clear bit3 |
+| B / high | 1 | 17–22 | count>=20 | `(0,120,2,15)` | set bit1; clear bit4 |
+| C / high | 0 | 27–32 | count>=20 | `(0,105,3,1)` | set bit2; clear bit5 |
+| D / low | 2 | 37–42 | count<=4 | `(0,117,1,12)` | clear bit0; set bit3 |
+| E / low | 1 | 48–53 | count<=4 | `(0,122,2,17)` | clear bit1; set bit4 |
+| F / low | 0 | 58–63 | count<=4 | `(0,107,3,2)` | clear bit2; set bit5 |
+
+The paired marker bits form three literal high/low pairs: `(0,3)`, `(1,4)`, `(2,5)`. All mutations target group0; the special group2-to-SaveData::Skip persistence tail is not taken for these EventFlag calls.
+
+### 14.4 Presentation and execution behavior
+
+Each selected body performs one black tone-in, one numeric EventText submission, one black tone-out and two group0 flag writes. Tone strings use direction1/0, duration6 ToneFunc calls, RGB `(0,0,0)`, maximum alpha128 and wait flag1. Tone-in leaves the black overlay active at maximum alpha; tone-out releases its state22 wait and disables the overlay at completion. These are ToneFunc update calls, not waitScript counts or seconds.
+
+All six EventText records are opcode0/messageScript calls with numeric field tuples in the table; their localized text is unresolved. There are no opcode28 waitScript records, no SE/BGM, flash, effect or map-scroll commands. The only asynchronous presentation is the tone state22 completion; EventText submissions are their own messageScript yields.
+
+### 14.5 Paired ARMv6 / ARMv7 handler verification
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ScriptFunc / command dispatch | `0x73840` | `0x75088` |
+| ifScript | `0x737AC` | `0x74FF4` |
+| gotoScript | `0x6E138` | `0x6F934` |
+| ConditionCheck | `0x73408` | `0x74C50` |
+| GetExpressionVariable | `0x70240` | `0x71A78` |
+| toneScript | `0x6D990` | `0x6F18C` |
+| ToneFunc | `0x70960` | `0x72188` |
+| messageScript | `0x6F6E0` | `0x70F0C` |
+| flagScript | `0x701FC` | `0x71A34` |
+| EventFlag | `0x700C4` | `0x718FC` |
+| shared command advance | `0x73BB8` | `0x753FC` |
+| ScriptFuncEnd | `0x70D00` | `0x7252C` |
+
+The category0 B-op-A order, type1 expression variable mapping, category1 EventFlag test, command targets and tone RGB/alpha/wait fields are common native handlers already cross-checked in the two executable slices. The six command strings were independently extracted from the original section and match the event-directory hash.
+
+**Confirmed:** all65 records, 394 native bytes, the directory SHA, 26 forward branch edges, neutral-count short circuit and six exclusive state/count action paths are accounted for. The predicates are neutralBaseCount>=10; high base counts state2/1/0>=20; low counts state2/1/0<=4. Each action updates one paired group0 marker set. The 65-command script is acyclic and has no waitScript, SE/BGM, flash, effect or map-scroll commands.
+
+**Open:** runtime neutral/state base counts, group0 marker entry values, owner-change and SetBaseUser occurrence, exact selected state path, localized EventText text, rendered tone behavior at event time and authored meaning of the marker pairs.
