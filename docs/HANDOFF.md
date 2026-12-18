@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `ef6ed7c9f52b638110dc2b38c261590bf51d5593`; main was verified at this exact SHA after Map39 short type4 bodies and startup scripts.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `44882a110c426a935a8cbc785b8d988755ad34ea`; main was verified at this exact SHA after Map39 event0's corrected two-threshold graph.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -153,7 +153,7 @@ Technical evidence: docs/MAP38_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: d
 - Four short command streams are byte-identical to independently traced Map37 bodies; Map38 routes were separately matched. The 99-command event3 graph has 48 forward-only edges, neutral-count short circuit>=20, high state-count>=36, low state-count<=4 and eight mutually exclusive tone/generalMessage/flag branches.
 - Preserve event3 anomalies: command39 checks isEntryState(2)==0 in state1's first phase; final low state1 action clears group0 bit16, not bit17.
 - Open only runtime flags/counts, entry/ruin/union relations, dynamic generalIds, audio/text outcomes and authored
-### Map ID 39 / section 40 — callers, startup pair and short type4 bodies traced (2026-12-18)
+### Map ID 39 / section 40 — callers, startup pair, short bodies and event0 graph traced (2026-12-18)
 
 Technical evidence: docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: docs/MAP_EVENT_NOTES.md.
 
@@ -161,15 +161,17 @@ Technical evidence: docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: d
 - Directory: event0 type4/15 raw01 27 0F; event1 type0/1; events2/3/4 type4/5 raw04 02 00 / 04 01 00 / 04 03 00; event5 type1/3; event6 type4/99 raw05 04 00; event7 type4/7 raw04 00 00; event8 type4/5 raw07 00 00.
 - All seven type4 caller routes confirmed in paired ARMv6/ARMv7: event0 selector1 turnEnd wildcard0x270F; events2/3/4/7 selector4 SetGameEnd states2/1/3/0; event6 selector5 guarded SetBaseUser owner change; event8 selector7 reference0 entry/ruin/union predicate through SetGameEnd.
 - Startup queue confirmed: event1/type0 immediately reserves index1; event5/type1 is stored in Script+0x118. Map ID39 fails mask0xBF then passes bit29 of 0x2A06FFC3 after BGM3 request; updateMapView RunStartScript reserves event5 behind event1 and clears +0x118.
-- Startup body event1: opcode9 writes -1 to BASE_DATA[23]. The cleanup also resets +0x1C/+0x28/+0x30, conditionally repairs Game+0xA624 and clears confirmed STATE_DATA row references. Event5: wait20, numeric EventText(2,219,0,0), wait20.
-- Short type4 bodies events2/3/4/7/8 are decoded. Events2/3/4 tone/generalMessage/tone/set group0 bits9/10/8/ScriptFuncEnd; event7 state0 message, bit7, wait and result1; event8 two waits, EventText(2,0,0,0), dynamic state0 generalMessage, result0.
-- Open: event0's 15-command turnEnd script; event6's 99-command SetBaseUser script; runtime gate values; actual localized/audio outcomes and authored meanings.
+- Startup bodies: event1/type0 writes base_type_index=-1 to explicit BASE_DATA[23] and runs the native reference cleanup; event5/type1 is wait20 → numeric EventText(2,219,0,0) → wait20.
+- Short type4 bodies events2/3/4/7/8 are decoded. Events2/3/4 set group0 bits9/10/8 after tone/generalMessage/tone; event7 selects state0, sets bit7, waits20, submits EventText(2,1,0,0), result1; event8 waits20, submits EventText(2,0,0,0), waits20, dynamic state0 generalMessage, result0.
+- Event0's 15-command turnEnd graph is now closed. It increments Script+0x78[4], tests count==3 then count==7. Count3 sets BASE_DATA[23] type4, waits6 and appends the `(3,2)` overlay via opcode26 mapWriteScript. Count7 clears the first OverrideMapChip vector via opcode25 mapFillScript, waits6, resets base_type_index to -1 with cleanup and sets counter0. All other counter values end. Initial counter and live trigger cadence remain Open.
+- Shared opcode correction: mapWriteScript is opcode26 (`0x1A`), mapFillScript is opcode25 (`0x19`); the stale shared-note heading for mapWriteScript was corrected.
+- Open: event6's 99-command selector5 SetBaseUser graph, initial Script+0x78[4], live trigger frequency, runtime BASE_DATA[23], localized text/audio and authored presentation meaning.
 
 ### Next bounded native action
 
-Decode event0's 15-command selector1/turnEnd body. Preserve marker+payload bytes, map all ifScript/gotoScript targets and verify each native operand/side effect in both ARMv6 and ARMv7. Keep event6's 99-command selector5 owner-change graph as the next separate task. Do not assign player-facing text/resource names without source evidence.
+Decode event6's 99-command selector5 SetBaseUser owner-change graph. Preserve marker+payload strings; map all ifScript/gotoScript targets and shared cursor advances; trace every state/count gate, tone/generalMessage/flag mutation and branch in both ARMv6 and ARMv7. Keep dynamic generalIds and text labels numeric; do not infer authored story intent. No implementation/platform/CI work is active.
 
-## Progress measuress measures
+## Progress measures
 
 Stage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
 
