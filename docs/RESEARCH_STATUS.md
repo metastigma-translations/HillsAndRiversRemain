@@ -147,20 +147,21 @@ This supersedes the earlier structural-only and type-3-only status entries above
 
 
 
-## Map ID 36 / section 37 — structure, type4 bodies and startup order confirmed (2026-12-18)
+## Map ID 36 / section 37 — all native routes and event0 body traced (2026-12-18)
 
-- **Confirmed source/container:** original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; Map ID36 is one-based section37. Bounds [0x490FE,0x4AAAF), size 0x19B1; dimensions factors 15,30 at section offsets 0x597/0x598.
-- **Confirmed native directory path:** control byte 0x0C at 0x0CA3 selects mode0 with twelve prefix entries in three groups of four; table starts at 0x0D1C, first signed BE16 is +26; all 256 chained reads end at event-count offset 0x15E4. Event count is5.
-- **Confirmed event directory:** event0 type0/6 commands, event1 type1/34, event2 type4/7, event3 type4/39, event4 type4/51. All five nested streams parse exactly to section end 0x19B1; zero trailing bytes.
-- **Confirmed paired type4 callers:** event2 → selector4, SetGameEnd state0 (V7 0x15D1C; V6 0x16830); event3 → selector4, state1 (V7 0x15DA0; V6 0x168B4). Both calls require Game+0xA7EC state bit, unset completion slot and GetSoldier(state)==0.
-- **Confirmed paired type4 caller:** event4 → selector5, SetBaseUser only after the BASE_DATA sentinel check and only when existing owner differs from newOwner. EventCheck arguments (4,5,newOwner,0); V7 entry/compare/call 0x2CE2C/0x2CF10/0x2CF38; V6 0x2DDA4/0x2DE88/0x2DEB0.
-- **Event2 closed:** seven-command selector4/state0 script: tone-in, numeric EventText tuple, tone-out, wait, numeric EventText tuple, inactive bgmFadeScript gate, gameEnd result1. No branch or back-edge.
-- **Event3 closed:** 39-command selector4/state1 script: group2 bit57 condition, optional user-skip target37, BGM2 request, 13 numeric EventText submissions, two fade phases and waits, set/save group2 bit57, then gameEnd result0; trailing ScriptFuncEnd is unreachable on normal completion.
-- **Event4 closed:** all 51 selector5 commands accounted. Forward-only graph with four mutually exclusive tone/EventText/flag branches and neutral-base short-circuit. Category0 operator4 tests literal <= variable (counts >=15/22); operator5 tests literal >= variable (counts <=4). Branch D clears group0 bit16 (not bit17).
-- **Shared comparison correction:** ARMv6/ARMv7 ConditionCheck category0 compares second resolved operand B against first operand A. Shared note states B op A; prior Map33/34/35 threshold prose corrected.
-- **Confirmed startup scheduling:** event0/type0 descriptor +6=0 passes IsEventAppear and ReserveScript(0) is called during LoadMapEvent's EventDataInit loop. Event1/type1 +6=0 passes and writes index1 to Script+0x118. Map36 ID36 has bit7 set in 0xBF, so updateMapView calls RunStartScript (V7 0x17288 / V6 0x17E38), which reserves event1 behind active event0 and clears +0x118. Event0 dispatches first, then event1; both get EventCtrl opportunities before the later toStartAnimation/YAS path.
-- **Open:** native command bodies for event0's six commands and event1's 34 commands; runtime caller-gate values; localized EventText text and authored narrative intent.
-- Evidence: docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md; docs/MAP_EVENT_NOTES.md; docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md; corrected docs/MAP33_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP34_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md; source freemap.dat hash above.
+- **Structure:** original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; section37 [0x490FE,0x4AAAF), size 0x19B1; dimensions 15×30; mode0/control 0x0C; 12 prefix entries; all 256 chained BE16 cursor reads end at 0x15E4; five events; nested parse exact to end, zero trailing.
+- **Directory:** event0 type0/6 commands, event1 type1/34, event2 type4/7, event3 type4/39, event4 type4/51.
+- **Type4 callers:** event2 → selector4 SetGameEnd state0; event3 → selector4 state1; event4 → selector5 SetBaseUser only after BASE_DATA sentinel and owner-change gate. Paired ARMv6/ARMv7 PCs and args in docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md §4.
+- **Type4 bodies:** event2 (7) and event3 (39) selector4, event4 (51) selector5 fully decoded. Event3 uses group2 bit57 and sets/saves it; Event4 is a forward-only four-branch graph with category0 operand order B op A. Branch D clears group0 bit16 (not bit17).
+- **Startup route:** event0/type0 descriptor +6=0 immediately reserves index0 during EventDataInit; event1/type1 +6=0 stores index1 in Script+0x118. Map ID36 sets mask0xBF bit7; updateMapView RunStartScript V7 0x17288 / V6 0x17E38 reserves event1 behind active event0 and clears +0x118. Event0 dispatches first, then event1, both before the later YAS transition.
+- **Event0 body closed (6 commands):** category1 checks group2 bit56 clear; when already set, opcode35 configures skip target5; opcode31 requests BGM2; opcode2 is sentenceScript, not effectScript. In Free Map it ignores its payload, self-increments Script+0x10C then returns0, so common ScriptFunc postamble increments again and skips command4 waitScript(15). Opcode42 ScriptFuncEnd then completes event0 and promotes queued event1. No group2 flag mutation by event0.
+- **Shared correction:** category0 compares B op A; Map33/34/35 threshold prose corrected. Exact details and architecture PCs in docs/MAP_EVENT_NOTES.md plus their trace files.
+- **Open:** 34-command event1 body; live runtime values of startup/caller gates and group2 bits; actual BGM playback; localized messages and authored intent.
+- **Evidence:** docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_NOTES.md, docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md, original freemap.dat and paired ARMv6/ARMv7 universal Mach-O.
+
+## Active native reverse-engineering task
+
+Continue **Map ID 36 / section 37**. All trigger routes, startup ordering and event0 are closed. Next bounded action: decode event1's 34-command type1 startup body. Preserve each marker+payload string, track ifScript and skip semantics against group2 bit56, decode all EventText tuples numerically, and confirm the effect/flash/SoundEffect/BGM/flag handlers in both ARMv6 and ARMv7. Keep localized content and authored intent Open unless resolved from actual resources. Stage 0–3 remains 65.4% (17/26 weighted points); do not change the score from documentation alone.
 
 ## Active native reverse-engineering task
 
