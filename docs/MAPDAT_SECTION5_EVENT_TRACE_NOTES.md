@@ -538,3 +538,40 @@ Command6 tones a black overlay in over eight ToneFunc calls, leaving its nonzero
 There are eight opcode0 EventText submissions with exact numeric tuples: `(2,30,0,15)`, `(0,33,3,0)`, `(1,34,4,20)`, `(0,35,3,0)`, `(0,26,1,10)`, `(1,27,2,15)`, `(0,28,1,10)`, `(1,29,2,15)`. No localized labels are inferred. There are eight waitScript sites with encoded values `[10,10,5,5,20,5,5,10]`, sum70, hence140 Script/EventCtrl wait-update passes. This count excludes the two eight-call ToneFunc fades.
 
 **Confirmed:** all26 native strings and wire records are accounted; native hash matches directory. The category1 check tests group2 bit17; an already-set bit configures optional skip24. Normal completion requests BGM2, performs black tone-in/out, submits eight numeric EventText records and eight waits totaling140 passes, sets/saves bit17, then gameEnd result0 clears ScriptStack. The final ScriptFuncEnd record is unreachable after opcode40. **Open:** runtime bit17 and SetGameEnd state2 gates, any skip action, BGM audibility, localized message content and authored flag/result meaning.
+
+## 12. Event5 — four-command selector4 / SetGameEnd state0 result body
+
+Caller route is proven in §6.2: event5 descriptor raw +18..+20=`04 00 00` matches selector4 state0. `SetGameEnd()` calls `EventCheck(4,4,0,0)` only under its state0 Game+0xA7EC bit, completion-flag-false and `GetSoldier(0)==0` gates.
+
+| Index | Wire marker/length/payload | Native marker+payload | Decode |
+|---:|---|---|---|
+| 0 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 Script/EventCtrl update passes. |
+| 1 | `00 06 1F 5B 02 00 01 00` | `00 1F 5B 02 00 01 00` | messageScript → `addEventText(2,31,0,0)`. |
+| 2 | `1E 04 00 01 00 14` | `1E 00 01 00 14` | bgmFadeScript gate byte+1=0; immediate no-op, no Manager::playBgm call. |
+| 3 | `28 01 02` | `28 02` | Opcode40 gameEndScript signed result2; writes Game+0xA850=2, calls ScriptStackClear and returns1. |
+
+Concatenated native strings contain16 bytes; SHA-256 `0bba125bb078cf36819a8945f889a275acbf195d95474bcecd0aedcf5a7d0467` matches the section5 directory.
+
+The body is linear. The wait consumes20 Script/EventCtrl updates; messageScript submits one numeric EventText tuple; opcode30 is inactive because its gate is zero; opcode40 writes the exact numeric result2 and clears the active/pending Script stack. There is no explicit opcode42 ScriptFuncEnd record and no fifth nested command. The message's localized text and the player-facing interpretation of result2 remain Open.
+
+Paired handlers: waitScript ARMv7/ARMv6 `0x6DA08/0x6F204`; messageScript `0x6F6E0/0x70F0C`; bgmFadeScript `0x6E428/0x6FC20`; gameEndScript `0x6E7B0/0x6FFA8`.
+
+**Confirmed:** all four records are accounted for; exact directory hash matches. The event waits20, submits `EventText(2,31,0,0)`, makes no BGM request, then ends with numeric result2 and ScriptStackClear. **Open:** caller gate/live state, actual visibility of the EventText, localized text and meaning of result2.
+
+## 13. Event6 — three-command selector4 / SetGameEnd state1 flag body
+
+Caller route is proven in §6.2: event6 descriptor raw +18..+20=`04 01 00` matches selector4 state1. `SetGameEnd()` calls `EventCheck(4,4,1,0)` only when the state1 A7EC bit is enabled, completion flag is still false and `GetSoldier(1)==0`.
+
+| Index | Wire marker/length/payload | Native marker+payload | Decode |
+|---:|---|---|---|
+| 0 | `1C 01 0F` | `1C 0F` | waitScript(15)=30 Script/EventCtrl update passes. |
+| 1 | `00 06 2C 1F 01 11 01 02` | `00 2C 1F 01 11 01 02` | messageScript → `addEventText(1,44,2,17)`. |
+| 2 | `04 04 00 00 06 01` | `04 00 00 06 01` | flagScript: EventFlag group0, bit6, operation1 (set). Group0 does not take the group2-specific SaveData::Skip persistence tail. |
+
+Concatenated native strings contain14 bytes; SHA-256 `d32886507ca67c0a8f9aba04880603b67619d2c0431d13a4cbd80c716b94f027` matches the section5 directory.
+
+There is no explicit opcode42 terminator. After command2 flagScript returns synchronously, ScriptFunc's common cursor increment advances from command index2 to3; because the per-event command limit is three, the dispatcher invokes ScriptFuncEnd through its normal command-limit path. The body is therefore wait30 → numeric EventText tuple → set group0 bit6 → implicit end at the vector limit.
+
+Paired handlers: waitScript ARMv7/ARMv6 `0x6DA08/0x6F204`; messageScript `0x6F6E0/0x70F0C`; flagScript `0x701FC/0x71A34`; ScriptFunc / command-limit / ScriptFuncEnd ARMv7 `0x73840` / `0x73BC4–0x73BD8` / `0x70D00`, ARMv6 `0x75088` / `0x75408–0x7541C` / `0x7252C`.
+
+**Confirmed:** all three records are accounted for; exact directory hash matches. This selector4/state1 body submits `EventText(1,44,2,17)`, sets group0 bit6 and ends at the native three-command vector limit after30 wait-update passes. **Open:** runtime state1 caller gates, whether the EventText becomes visible, localized text and symbolic meaning/persistence expectations of group0 bit6.
