@@ -176,3 +176,72 @@ For event4's generalMessageScript, cmd[+1]=11, cmd[+3]=0, selected state0 and cm
 **Confirmed:** all four short Map38 bodies are exact byte copies of already traced Map37 bodies. Their new Map38 caller routes are independently proved; the command stream match is used only after route matching. Event0 has gameEnd result1; event4 has gameEnd result0; events1/2 end with ScriptFuncEnd.
 
 **Open:** runtime caller gates and state generalId values, localized message names, and whether the corresponding Map38 trigger predicates occur in a live session. The distinct 99-command event3 body remains to be decoded.
+
+## 6. Event3 — 99-command selector5 / SetBaseUser body
+
+Event3 is type4, descriptor file offset `0x4E957`, and is reached through the guarded SetBaseUser owner-change route in §4.2. Its complete 99-command stream is compared byte-by-byte against Map37 event5 (also a 99-command selector5 stream). The two command lists have the same opcode at every index and are byte-identical except for exactly five threshold bytes:
+
+| Command index | Map37 event5 final byte | Map38 event3 final byte | Native predicate in Map38 |
+|---:|---:|---:|---|
+| 1 | `0x12` (18) | `0x14` (20) | `20 <= neutralBaseCount` → short-circuit when neutral count **>=20** |
+| 6 | `0x1E` (30) | `0x24` (36) | `36 <= state0 base count` → first-pass gate **>=36** |
+| 18 | `0x1E` (30) | `0x24` (36) | `36 <= state3 base count` → first-pass gate **>=36** |
+| 30 | `0x1E` (30) | `0x24` (36) | `36 <= state2 base count` → first-pass gate **>=36** |
+| 42 | `0x1E` (30) | `0x24` (36) | `36 <= state1 base count` → first-pass gate **>=36** |
+
+All other bytes in all 99 resulting native command strings match Map37 event5 exactly. The second/low-count phase thresholds remain literal4 with operator5, i.e. `4 >= baseCount` → base count **<=4**. Category0 uses the shared native B op A operand order described in docs/MAP_EVENT_NOTES.md.
+
+### 6.1 Verified command graph and opcode inventory
+
+The Map38 body has the same 99-record command inventory and forward-only branch graph as Map37 event5:
+
+| Opcode | Count | Role |
+|---:|---:|---|
+| `0x25` | 33 | ifScript / category checks |
+| `0x26` | 15 | gotoScript |
+| `0x29` | 10 | shared command-cursor advance |
+| `0x16` | 16 | toneScript |
+| `0x01` | 8 | generalMessageScript |
+| `0x04` | 16 | flagScript |
+| `0x2A` | 1 | ScriptFuncEnd |
+
+An independent pass over all command records validates 48 conditional/unconditional branch edges; every target is strictly greater than its source index and the maximum target is98. There are no backward edges or cycles. The global command1 short-circuit goes to command98. The four high-count state blocks are in order state0,3,2,1 at command groups 3–13, 15–25, 27–37 and 39–49. The low-count blocks repeat state order0,3,2,1 at groups51–61,63–73,75–85 and87–96. A successful body exits through command97 shared advance and command98 ScriptFuncEnd.
+
+Type1 expression arguments are: arg0=`getNeutralBaseCount()`; arg1..4=`getBaseCount(arg-1)` for state slots0..3. The four high-count tests are therefore state0/3/2/1 `>=36`, and the four low-count tests are state0/3/2/1 `<=4`.
+
+### 6.2 Eight mutually exclusive presentation/action bodies
+
+Every selected body uses the same tone-in/generalMessageScript/tone-out sequence and then updates two group0 marker bits. The action graph and all command indices are exactly those in Map37 event5 §8.3, with the five threshold substitutions above:
+
+| Phase | State slot | Body commands | General message | Group0 writes | Exit |
+|---|---:|---:|---:|---|---:|
+| High, count >=36 | 0 | 8–12 | 9 | set bit14; clear bit21 | goto13 → 97 |
+| High, count >=36 | 3 | 20–24 | 21 | set bit15; clear bit22 | goto25 → 97 |
+| High, count >=36 | 2 | 32–36 | 33 | set bit16; clear bit23 | goto37 → 97 |
+| High, count >=36 | 1 | 44–48 | 45 | set bit17; clear bit24 | goto49 → 97 |
+| Low, count <=4 | 0 | 56–60 | 57 | clear bit14; set bit21 | goto61 → 97 |
+| Low, count <=4 | 3 | 68–72 | 69 | clear bit15; set bit22 | goto73 → 97 |
+| Low, count <=4 | 2 | 80–84 | 81 | clear bit16; set bit23 | goto85 → 97 |
+| Low, count <=4 | 1 | 92–96 | 93 | **clear bit16**; set bit24 | fall through97 |
+
+All tone-in commands are `16 01 06 00 00 00 80 01`; tone-out commands are `16 00 06 00 00 00 80 01`. Duration is six ToneFunc update calls, blue128, maximum alpha1, wait flag1. Each action body performs one dynamic generalMessageScript between the two tone commands, then the group0 mutations.
+
+### 6.3 Dynamic generalMessageScript and raw command anomalies
+
+The eight opcode1 commands are byte-identical to Map37 event5. They select STATE_DATA states0,3,2,1 in each of the two phases and derive the EventText tuple from each state's runtime `generalId` g. The native tuple is `(cmd[+3], cmd[+1]+g, g+1, cmd[6+g]+generalOffset[g])`. For valid in-string g=0..6:
+
+| Commands | Selected states | cmd[+1] | cmd[+6..+12] | field3 for g=0..6 |
+|---|---|---:|---|---|
+| 9,21,33 | 0,3,2 | 61 | `1,1,1,0,1,1,1` | `1,6,11,15,25,30,35` |
+| 45 | 1 | 61 | `1,1,1,1,0,1,1` | `1,6,11,16,24,30,35` |
+| 57,69,81,93 | 0,3,2,1 | 75 | `2,2,2,2,2,2,0` | `2,7,12,17,26,31,34` |
+
+The command strings are 13 bytes long; the native handler has no local bounds check for `cmd[6+g]`. Values g>6 therefore retain the native out-of-string read behavior and are not assigned fabricated keys or text. The generalOffset table and paired handler PCs are in Map37 §8.4 / docs/MAP_EVENT_NOTES.md.
+
+Two raw-data anomalies from the common graph are preserved in Map38 without correction:
+- Command39 checks `isEntryState(2)==0`, while the associated marker/count group is state1; the later low-count state1 group at command87 checks `isEntryState(1)==0`.
+- The final low-count state1 action's command95 clears group0 bit16 (`04 00 00 10 00`), not bit17.
+
+**Confirmed:** all 99 Map38 event3 commands are accounted for. Relative to Map37 event5, only the global neutral-base threshold changes18→20 and the four high-count thresholds change30→36. The body otherwise has the same 48 forward-only edges, eight mutually exclusive tone/message/flag bodies, marker writes, dynamic generalMessage operands and the same two raw anomalies.
+
+**Open:** live neutral/state base counts, entry-state and group0 bits, runtime generalIds, whether SetBaseUser's outer trigger and any body branch occur in a live Map38 session, localized message content and authored flag meaning.
