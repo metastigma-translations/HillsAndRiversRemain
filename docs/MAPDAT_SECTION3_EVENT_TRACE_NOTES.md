@@ -545,3 +545,95 @@ Command2's bgmFadeScript gate0 is a no-op. This four-command body has no BGM-pla
 **Confirmed:** all four event4 strings are accounted for. The selector4/state0 body waits20 update passes, submits `addEventText(2,17,0,0)`, executes an inactive BGM fade, then writes Game+0xA850=1 and clears the Script stack. No explicit ScriptFuncEnd follows.
 
 **Open:** runtime state0 caller gates; localized EventText; player-facing meaning of result1; any subsequent Result/WinAnimation transition at runtime.
+
+## 11. Event5 — 23-command selector5 / SetBaseUser owner-change body
+
+Event5 is the type4 descriptor at section offset `0x1504`, file offset `0x4379`, raw descriptor +18..+20=`05 04 00`. Section5.4 proves the native route: `Scene::Game::SetBaseUser(int x,int y,int newOwner)` calls `EventCheck(4,5,newOwner,0)` after coordinate/range validation, after the selected BASE_DATA row passes its leading -1 sentinel guard, and only when its old owner differs from `newOwner`. Selector5 reads descriptor signed byte +19; value4 is the wildcard, and +20 is unused.
+
+The descriptor's signed BE16 nested-string count is23. The command stream begins at file offset `0x4399` (section offset `0x1524`) and ends at exclusive file offset `0x4438` (section offset `0x15C3`). All 23 strings are decoded from the original `map.dat` section3. Concatenated marker+payload SHA-256, excluding the signed-length wire bytes, is `eae561e482cb2081bca924e7f6206f1648cbd090e8e3a136bc922fe67149860f`, matching the directory in §3.
+
+### 11.1 Exact native command strings
+
+| Index | Native string hex | Decode / operands |
+|---:|---|---|
+| 0 | `29` | Opcode41, shared command advance. |
+| 1 | `25 00 00 16 01 00 00 04 00 00 00 00 00 06` | Opcode37 ifScript, category0, target22. Condition is `GetExpressionVariable(type1,arg0)` (neutral base count) with operator4 and literal6: native B<=A order means `6 <= neutralBaseCount`, i.e. count>=6. |
+| 2 | `29` | Opcode41, shared command advance. |
+| 3 | `25 01 00 16 00 00 80` | Opcode37 ifScript, category1, target22; EventFlag group0 bit0 is expected set. |
+| 4 | `25 00 00 06 01 00 01 04 00 00 00 00 00 0F` | Opcode37 ifScript, category0, target6. `GetExpressionVariable(type1,arg1)` = state0 base count; operator4 with literal15 means `15 <= state0BaseCount`, i.e. count>=15. |
+| 5 | `26 00 0C` | Opcode38 gotoScript, absolute target12. Skips the first presentation branch when state0 base count is below15. |
+| 6 | `16 01 06 00 00 00 80 01` | Opcode22 toneScript: direction1 fade-in, duration6 ToneFunc calls, RGB(0,0,0), maximum alpha128, wait flag1. |
+| 7 | `00 69 A9 00 04 01 02` | Opcode0 messageScript → `addEventText(0,105,2,4)`. |
+| 8 | `16 00 06 00 00 00 80 01` | Opcode22 toneScript: direction0 fade-out, duration6 ToneFunc calls, RGB(0,0,0), maximum alpha128, wait flag1. |
+| 9 | `04 00 00 00 01` | Opcode4 flagScript: EventFlag group0 bit0, operation1 (set). |
+| 10 | `04 00 00 01 00` | Opcode4 flagScript: EventFlag group0 bit1, operation0 (clear). |
+| 11 | `26 00 15` | Opcode38 gotoScript, absolute target21. Ends the first presentation branch and skips the second branch. |
+| 12 | `29` | Opcode41, shared command advance. |
+| 13 | `25 01 00 16 00 01 80` | Opcode37 ifScript, category1, target22; EventFlag group0 bit1 is expected set. |
+| 14 | `25 00 00 10 01 00 01 05 00 00 00 00 00 03` | Opcode37 ifScript, category0, target16. `GetExpressionVariable(type1,arg1)` = state0 base count; operator5 with literal3 means `3 >= state0BaseCount`, i.e. count<=3. |
+| 15 | `26 00 15` | Opcode38 gotoScript, absolute target21. Ends the second test when state0 base count is above3. |
+| 16 | `16 01 06 00 00 00 80 01` | Opcode22 toneScript: direction1 fade-in, duration6 ToneFunc calls, RGB(0,0,0), maximum alpha128, wait flag1. |
+| 17 | `00 6B A9 00 02 01 02` | Opcode0 messageScript → `addEventText(0,107,2,2)`. |
+| 18 | `16 00 06 00 00 00 80 01` | Opcode22 toneScript: direction0 fade-out, duration6 ToneFunc calls, RGB(0,0,0), maximum alpha128, wait flag1. |
+| 19 | `04 00 00 00 00` | Opcode4 flagScript: EventFlag group0 bit0, operation0 (clear). |
+| 20 | `04 00 00 01 01` | Opcode4 flagScript: EventFlag group0 bit1, operation1 (set). |
+| 21 | `29` | Opcode41, shared command advance. |
+| 22 | `2A` | Opcode42 ScriptFuncEnd. |
+
+### 11.2 Branch graph and native comparison order
+
+The category0 tests use `ConditionCheck`'s documented operand order B op A (shared note §§ConditionCheck and GetExpressionVariable). Type1 argument0 is `Game::getNeutralBaseCount()`; type1 argument1 is `Game::getBaseCount(0)` (state0). Operator4 therefore tests literal<=count; operator5 tests literal>=count.
+
+```text
+0 advance
+1: neutralBaseCount >= 6 ?
+   true  -> 22 END
+   false -> 2 advance
+3: group0 bit0 set ?
+   true  -> 22 END
+   false -> 4
+4: state0BaseCount >= 15 ?
+   true  -> 6..11 (first presentation branch) -> 21 -> 22 END
+   false -> 5 goto12
+13: group0 bit1 set ?
+    true  -> 22 END
+    false -> 14
+14: state0BaseCount <= 3 ?
+    true  -> 16..20 (second presentation branch) -> 21 -> 22 END
+    false -> 15 goto21 -> 22 END
+```
+
+Every branch target is greater than its source index; there are no cycles. The complete conditions are therefore:
+- If neutral-base count>=6, the event ends without presentation or flag changes.
+- Otherwise, if group0 bit0 is already set, the event ends. This prevents the high-count presentation branch from repeating while bit0 remains set.
+- If bit0 is clear and state0 base count>=15, branch A runs: tone-in, EventText `(0,105,2,4)`, tone-out, set group0 bit0, clear group0 bit1, then end.
+- If the high-count threshold is false, branch B is considered. If group0 bit1 is already set, the event ends. Otherwise, state0 base count<=3 runs tone-in, EventText `(0,107,2,2)`, tone-out, clear group0 bit0, set group0 bit1, then end.
+- State0 base counts 4..14 reach the terminal path without a presentation or flag mutation.
+
+The two branch effects exchange group0 bits0/1. This is a confirmed flag transition, not proof of their authored labels or narrative purpose. Group0 EventFlag writes do not take the special group2 SaveData::Skip copy/save tail described in the shared EventFlag note.
+
+### 11.3 Tone and EventText behavior
+
+All four tone commands use RGB `(0,0,0)`, maximum alpha128, duration6 and wait flag1. ToneScript increments the command cursor, enters Script state22, and yields; ToneFunc advances once per eligible EventCtrl update and releases state22 after the sixth call. Direction1 fades the black overlay in to alpha128; direction0 fades it out and disables the tone at completion. These are native update calls, not seconds or proven rendered frames.
+
+The two message commands use exact `addEventText(field0,field1,field2,field3)` tuples `(0,105,2,4)` and `(0,107,2,2)`. Their text/speaker labels remain unresolved. There are no explicit opcode28 waits, no BGM or SoundEffect commands, no map/effect commands, and no direct state result writer.
+
+### 11.4 Paired native handler verification
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ifScript | `0x737AC` | `0x74FF4` |
+| gotoScript | `0x6E138` | `0x6F934` |
+| toneScript | `0x6D990` | `0x6F18C` |
+| messageScript | `0x6F6E0` | `0x70F0C` |
+| flagScript | `0x701FC` | `0x71A34` |
+| ScriptFuncEnd | `0x70D00` | `0x7252C` |
+| ConditionCheck | `0x73408` | `0x74C50` |
+| GetExpressionVariable | `0x70240` | `0x71A78` |
+| EventFlag | `0x700C4` | `0x718FC` |
+
+The paired slices consume the same command operand offsets, branch targets and flag arguments. The generic handler layouts and B-op-A comparison order are documented in `docs/MAP_EVENT_NOTES.md`; event5's exact marker+payload strings and hash above were checked against the original `map.dat` bytes.
+
+**Confirmed:** all23 commands are decoded; the active graph has one neutral-base short-circuit and two state0 base-count presentation branches. The high phase threshold is>=15 and sets group0 bit0/clears bit1; the low phase threshold is<=3 and clears bit0/sets bit1. The middle range4..14 and all failed guards terminate without mutation. No cycles or explicit waits/BGM/SE/effect commands are present.
+
+**Open:** live neutral/state0 base counts; runtime values of group0 bits0/1; actual SetBaseUser owner-change occurrences; whether either presentation branch is reached; localized EventText text and authored meaning of the alternating markers.
