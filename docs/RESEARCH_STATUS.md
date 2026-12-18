@@ -134,24 +134,32 @@ This supersedes the earlier structural-only and type-3-only status entries above
 - **Open:** localized text for numeric EventText tuples; exact appearance of the selector11 base-point YAS asset; live UI timing; runtime flag/base counts selecting branches. No Map34 event payload remains structurally or command-flow undecoded.
 - Evidence: `docs/MAP34_TRIGGER_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md`, `docs/MAP32_TRIGGER_EVENT_TRACE_NOTES.md` §2.1/2.3/2.7, `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`, `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`.
 
-## Map ID 35 / section 36 — seven type-4 trigger routes mapped (2026-12-18)
+## Map ID 35 / section 36 — all triggered-event bodies traced (2026-12-18)
 
-- **Confirmed section:** original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; bounds `[0x4707B,0x490FE)`, size `0x2083`; mode0/control `0x0C`; 12 prefix entries; 256 chained signed-BE16 cursor reads end at `0x1A36`; event count8; all records parse to section end, zero trailing bytes. No type0 record. Event5 is the already-audited type1/27-command deferred startup script.
-- **Confirmed selector4 mapping:** Map35 events0/1/2/3 have +19 values0/2/1/3 and match SetGameEnd states0/2/1/3 respectively via `EventCheck(4,4,state,state)`. Both slices call this once per state: V7 `0x15D1C/0x15DA0/0x15E28/0x15EB0`; V6 `0x16830/0x168B4/0x1693C/0x169C4`. Per-state Game+0xA7EC, completion-slot and zero-soldier guards precede the calls.
-- **Confirmed selector1 event4:** turnEnd calls `EventCheck(4,1,0,0)` before Game+0xA7F8 is incremented; V7 `0x1D550`, V6 `0x1E1F0`. Map35 event4's signed BE16 +19..+20 is `0x270F` (9999), selector1's unconditional wildcard.
-- **Confirmed selector5 event6:** SetBaseUser calls `EventCheck(4,5,newOwner,0)` only after old owner differs from new owner; V7 entry/compare/call `0x2CE2C/0x2CF10/0x2CF38`, V6 `0x2DDA4/0x2DE88/0x2DEB0`. Selector5 reads signed byte +19 only; Map35 +19=4 is wildcard; +20 is not read.
-- **Confirmed selector7 event7:** SetGameEnd also calls selector7 for each state after the per-state selector4 call; V7 `0x15D34/0x15DB8/0x15E40/0x15EC8`, V6 `0x16848/0x168CC/0x16954/0x169DC`. Selector7 uses descriptor +19 reference state0; it requires state0 to be entry and not ruin, and every other entry state to be either unioned with state0 or a ruin. Paired CheckExtraEvent branches V7 `0x6F9A4`, V6 `0x711D4`.
-- **Confirmed event7 body:** five commands: wait20 updates, EventText `(2,0,0,0)`, wait20, dynamic generalMessageScript selected STATE_DATA[0], gameEndScript result0.
-- **Open:** seven type4 nested bodies except event7; especially the 99-command owner-change event6 and the 33-command turnEnd event4. Numeric event text and state relationship UI meanings remain open.
-- Evidence: `docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md` (ConditionCheck and opcode handlers), `docs/MAP32_TRIGGER_EVENT_TRACE_NOTES.md` §2.1/2.3/2.7.
+- **Confirmed source/container:** original \`freemap.dat\` SHA-256 \`791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089\`; section bounds \`[0x4707B,0x490FE)\`, size \`0x2083\`; mode0/control \`0x0C\`; twelve prefix entries; all 256 signed-BE16 cursor reads end at \`0x1A36\`; event count8; every descriptor and nested command consumes to section end with zero trailing bytes. No type0 record. Event5 is the separate type1/27-command startup script.
+- **Confirmed selector/caller map:** events0/1/2/3 are selector4 values +19=\`0/2/1/3\` → SetGameEnd states \`0/2/1/3\`; event4 is selector1 turnEnd wildcard +19..+20=\`0x270F\`; event6 is selector5 SetBaseUser owner-change wildcard +19=4; event7 is selector7 reference state0 with entry/union/ruin relation predicate. Exact paired ARMv6/ARMv7 caller addresses and gates are in \`docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md\`.
+- **Confirmed command bodies:** all seven type4 scripts are fully decoded in \`docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md\`: event7's five-command result script; event6's 99-command owner-change state/flag graph; event4's 33-command turn/counter/map-link graph; and selector4 events0–3 (7/5/5/5 commands). Event6 and event4 graphs are forward-only; no Map32-style command loop exists.
+- **Confirmed map-specific effect:** event4's \`mapFill(1,3)\` / \`mapFill(4,5)\` paths are no-ops for Game+0xA7E0=36, while \`mapWrite(1,3)\` / \`mapWrite(4,5)\` use the scenario36 OverrideMapChip append path.
+- **Inferred:** event6's paired group0 bits track two presentation phases per entry state; event4's Script+0x78 slots4/5 count two separate map-link transitions. The mutations/control flow are Confirmed; authored intent and actual turn schedule are not.
+- **Open:** initial Script slots4/5, runtime state/count predicates and active armies at the affected links, runtime STATE_DATA generalId, localized message content and exact visual meaning of the overlay chips.
+- Evidence: \`docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md\`, \`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md\`, \`docs/MAP_EVENT_NOTES.md\`.
+
+## Map ID 36 / section 37 — first structural checkpoint (2026-12-18)
+
+- **Confirmed source/container:** the same verified original \`freemap.dat\`; Map ID36 maps to one-based section37. Bounds \`[0x490FE,0x4AAAF)\`, size \`0x19B1\`; dimensions factors \`15,30\` at section offsets \`0x597/0x598\`.
+- **Confirmed native directory path:** control byte \`0x0C\` at \`0x0CA3\` selects mode0 with twelve prefix entries in three groups of four; table starts at \`0x0D1C\`, first signed BE16 is +26; all 256 chained reads end at event-count offset \`0x15E4\`. Event count is5.
+- **Confirmed event directory:** event0 type0/6 commands, event1 type1/34, event2 type4/7, event3 type4/39, event4 type4/51. All five nested streams parse exactly to section end \`0x19B1\`; zero trailing bytes. Raw descriptor +18..+20 fields and native-string hashes are preserved in the technical trace; their caller meaning is not claimed yet.
+- **Open:** native caller routes for type4 events2–4; startup scheduling of type0/type1; command-level graphs, runtime predicates, localized names and visible effects.
+- Evidence: \`docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md\`; parser tool blobs match current main; original \`freemap.dat\` SHA above.
 
 ## Active native reverse-engineering task
 
-Continue **Map ID 35 / section 36**. All seven type4 caller/selector routes are now mapped and saved; event7's five-command body is decoded.
+Continue **Map ID 36 / section 37**. The first structural parse is saved and verified.
 
-Next bounded action: decode the 99-command event6 body (type4 selector5, SetBaseUser owner-change). Preserve exact ifScript targets and the shared cursor increment; category-5 operands are `isEntryState(index)==expectedBoolean`, distinct from category-5 event types. Follow all group0 bit tests and category0 Script array/count conditions, and annotate actual side effects for opcodes3/4/12/25/26. Check both ARMv6 and ARMv7. Then decode selector1 event4 and the four short selector4/state events0–3. The already-known event5 type1 startup script is separate and must not be reinterpreted as a type4 trigger.
+Next bounded action: audit the native caller routes for the three type4 records (events2–4), using descriptor bytes +18..+20 as leads rather than proof. Match selector/caller predicates, argument sources and branch gates in both ARMv6 and ARMv7; preserve exact PCs and negative callsite results. Then decode only the nested bodies reached by those routes. Keep Map36's type0/type1 startup scheduling separate until proven.
 
-Research stage metric remains **65.4% (17/26 weighted points)**. The Map35 selector audit does not change it.
+Research stage metric remains **65.4% (17/26 weighted points)**. The structural Map36 checkpoint and Map35 command-trace completion do not close the whole Stage 3 scripted-events milestone.
+ 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
 - **Confirmed:** original `freemap.dat` section 31 bounds are `[0x3DBAC,0x3F4FF)`, size `0x1953`. Native mode-0 prefix and all 256 chained signed-BE16 cursor reads lead to event-count offset `0x15EE` (file offset `0x3F19A`), count 6; the event parser consumes exactly through section end with zero trailing bytes.
