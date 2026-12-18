@@ -298,7 +298,7 @@ ScriptFunc's shared postamble increments Script+0x10C before checking the per-ev
 
 Consequently the actual cursor cycle is:
 `command 0 (opcode 41) → command 1 (ifScript category 13, always true) → encoded target 0 → command 0`.
-The two commands loop inside one ScriptFunc invocation in both architectures. The script does not reach command2, does not execute the remaining 48 command bodies, and does not reach opcode42 at index50. This is a native control-flow result from the command bytes plus both executable dispatchers, not an interpretation of the later command payloads. It means the Map32 selector5 event's selected script has a non-terminating synchronous command cycle; do not describe its remaining message/flag/tone records as effects that occur.
+The two commands loop inside one ScriptFunc invocation in both architectures. The script does not reach command2, does not execute the remaining 49 command records, and does not reach opcode42 at index50. This is a native control-flow result from the command bytes plus both executable dispatchers, not an interpretation of the later command payloads. It means the Map32 selector5 event's selected script has a non-terminating synchronous command cycle; do not describe its remaining message/flag/tone records as effects that occur.
 
 ### 4.3 Remaining raw records — parsed but unreachable
 
