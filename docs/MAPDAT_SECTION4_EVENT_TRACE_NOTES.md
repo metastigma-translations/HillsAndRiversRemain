@@ -701,3 +701,46 @@ The native handler proves only that result selector2 is stored and that the Game
 **Confirmed:** all four command records are decoded and hash-verified. Event5 waits20 update passes, submits numeric EventText `(2,31,0,0)`, executes an inactive BGM-fade record, then writes numeric result2 to Game+0xA850 and clears the Script stack. No explicit ScriptFuncEnd follows.
 
 **Open:** live state0 SetGameEnd gate values; actual EventText rendering; player-facing meaning of result2; whether the event is reached during a live Story stage3 run.
+
+## 13. Event7 — 41-command selector4 / SetGameEnd state1 body
+
+Event7 is the type4 descriptor at section offset `0x1E94`, file offset `0x62CC`, raw +18..+20=`04 01 00`. Section6.2 proves the selector4 caller route: `Scene::Game::SetGameEnd()` issues `EventCheck(4,4,1,0)` for state1 after its Game+0xA7EC bit/completion/GetSoldier(1)==0 gates. Selector4 compares descriptor signed byte +19 to caller argument3; byte +20 is unused.
+
+### 13.1 Original body identity and exact differences from event3/state2
+
+- Nested stream section offsets: start `0x1EB4`, exclusive end `0x1F93`; count41.
+- Concatenated marker+payload byte count:182; SHA-256 `37d57d907177199664b23a8fb5a6d96f612f1963cd1cd1cac5e084a6cb287c33`, matching the event directory in §3.
+- A direct comparison against event3's original native strings (event3 hash `f7b4d15b...bc007c5`) proves commands6–40 are byte-for-byte identical. The two 41-command streams differ at exactly three command indices: 2, 3 and4. This is a raw comparison of native marker+payload bytes, not a conclusion based only on shared opcode pattern.
+
+| Idx | Event7 wire record | Event7 native string | Difference from event3/state2 |
+|---:|---|---|---|
+| 0 | `29 00` | `29` | Identical. |
+| 1 | `1C 01 0F` | `1C 0F` | Identical waitScript(15)=30 passes. |
+| 2 | `25 06 01 00 06 00 07 80` | `25 01 00 06 00 07 80` | ifScript category1 target6; group0 bit7 expected set. Event3 checks group0 bit6. |
+| 3 | `00 06 2C 1F 01 11 01 05` | `00 2C 1F 01 11 01 05` | messageScript→`addEventText(1,44,5,17)`. Event3 instead submits `(1,45,1,12)`. |
+| 4 | `04 04 00 00 06 01` | `04 00 00 06 01` | flagScript sets group0 bit6 (operation1). Event3 sets group0 bit7. |
+| 5 | `2A 00` | `2A` | ScriptFuncEnd; ends the short branch when group0 bit7 is clear. Identical terminal opcode to event3's short branch. |
+
+### 13.2 Short branch and shared long branch
+
+Command2 condition payload is `00 07 80`: category1 tests EventFlag(group0, bit7, flopCheck=3) against expected state1. If bit7 is clear, the condition is false and execution falls through to command3, submits `EventText(1,44,5,17)`, sets group0 bit6 at command4, and ends immediately at command5 ScriptFuncEnd. That path executes only the initial waitScript(15)=30 update passes and does not run the remaining 35 commands.
+
+If group0 bit7 is already set, ifScript stores target−1 and the common cursor increment resumes at command6, bypassing commands3–5. From command6 through command40, every native command string is identical to event3/state2's corresponding index6–40. Therefore the long-branch control flow and all its effects are the ones already enumerated in §11.1–§11.4, without assuming that event7 merely shares the same general shape.
+
+On the shared long branch, command10 tests group2 bit13 expected clear. If clear, it branches directly to command12; if set, command11 configures optional skip target39. The separate skip action is required to consume that target. Without a skip action, the shared long body requests BGM2, performs black tone-in/out and the same 13 numeric EventText submissions, then sets/saves group2 bit13 and executes gameEndScript result0 at command39. Opcode40 clears ScriptStack and returns1, so command40 ScriptFuncEnd is unreachable on normal long-branch completion.
+
+### 13.3 Complete behavior and state changes
+
+- **Short path (`group0 bit7 == 0`):** wait30 update passes → `addEventText(1,44,5,17)` → set group0 bit6 → ScriptFuncEnd. It does not set group0 bit7 or group2 bit13.
+- **Long path (`group0 bit7 == 1`, with no explicit skip):** executes commands6–40 identical to event3/state2. It includes the shared group2 bit13 conditional/optional skip, BGM2 request, black tone-in/out, 13 EventText submissions, twelve waitScript commands totaling200 wait-update passes, inactive bgmFade records, set/save group2 bit13, then gameEnd result0.
+- **Optional skip:** only configured at command11 when group2 bit13 was already set. If `Script::skip()` consumes it, the cursor moves directly to command39, so the script writes result0 and clears ScriptStack without running the remaining long-branch presentation or command38's group2 set. Bit13 was already set on that skip-enabled path.
+
+Event7's changed group0 pair is the inverse of event3's changed pair: its short branch tests bit7 and sets bit6. The long branch's group2 bit13 behavior, messages, wait values, tone, BGM gate and numeric result are byte-identical to event3. No player-facing name or authored relationship is inferred from this data.
+
+### 13.4 Paired native handler verification
+
+All opcodes used in event7 are the same handlers used by event3 (§11.4): ifScript V7/V6 `0x737AC/0x74FF4`; shared advance `0x73BB8/0x753FC`; waitScript `0x6DA08/0x6F204`; messageScript `0x6F6E0/0x70F0C`; flagScript `0x701FC/0x71A34`; ScriptFuncEnd `0x70D00/0x7252C`; ConditionCheck `0x73408/0x74C50`; EventFlag `0x700C4/0x718FC`; and all handlers in event3's shared command range6–40 (tone, bgmFade, bgmPlay and gameEnd) have the paired ARMv6/ARMv7 addresses recorded in §11.4.
+
+**Confirmed:** all41 event7 records are accounted for; body hash matches the directory. Only commands2–4 differ from event3/state2. The state1 short branch tests group0 bit7, submits `EventText(1,44,5,17)`, sets group0 bit6 and ends. When bit7 is set, commands6–40 are byte-identical to event3's long branch, including its bit13/skip gate, wait total200, tone/BGM/EventText sequence, persisted group2 bit13 and numeric game-end result0.
+
+**Open:** runtime entry values of group0 bit6/bit7 and group2 bit13; actual SetGameEnd state1 gate; whether optional skip is consumed; actual BGM/tone/text outcome; and player-facing meaning of result0 and the flag pair.
