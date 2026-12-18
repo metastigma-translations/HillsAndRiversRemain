@@ -267,3 +267,129 @@ Commands5 and6 are ordinary opcode41 shared advances, bringing the cursor to com
 **Confirmed:** all nine nested records are accounted for. The event condition checks group2 bit1 clear; only when set does it configure skip target8. Both branches request BGM2, pass through the Story-only sentenceScript helper (which is non-terminal at section index0), wait30 update passes and end at ScriptFuncEnd. There is no EventText command or EventFlag mutation in this body.
 
 **Open:** initial persisted group2 bit1 value, whether the user/system actually invokes the configured skip, Manager BGM availability/current track, and live timing/visibility of this immediate type0 event. The 20-byte sentenceScript payload is preserved but unused by the handler.
+
+## 9. Event1 — deferred type1 Story startup body (46 commands)
+
+Event1 is the type1 record at descriptor section offset `0x1287` / file offset `0x12C3`; `+6=0` makes `IsEventAppear()` succeed immediately. EventDataInit stores index1 in Script+0x118. Section7 proves the fresh Story stage-YAS completion path later calls RunStartScript and submits this event behind the already-reserved event0.
+
+### 9.1 Command-stream identity and complete raw list
+
+- Command count: 46.
+- Concatenated native marker+payload stream: 189 bytes (the signed-length wire byte for each subrecord is excluded).
+- SHA-256: `bdfcb8b10cf2a7b52f47a1b0fb4545ffce16b0f7fd780852688ab9e2caeffb8d`, matching the structural directory in §3.
+
+| Index | Native string hex |
+|---:|---|
+| 0 | `25 01 00 02 00 01 02` |
+| 1 | `23 01 00 2D` |
+| 2 | `29` |
+| 3 | `29` |
+| 4 | `29` |
+| 5 | `1C 1E` |
+| 6 | `12 00 0B 02 02 00 00 00 00 00 01 00` |
+| 7 | `13 00` |
+| 8 | `1C 0A` |
+| 9 | `00 01 1F 01 14 01 01` |
+| 10 | `1C 05` |
+| 11 | `00 02 A9 00 00 01 02` |
+| 12 | `1C 0A` |
+| 13 | `00 03 1F 01 14 01 01` |
+| 14 | `1C 05` |
+| 15 | `00 04 A9 00 00 01 02` |
+| 16 | `1C 05` |
+| 17 | `00 05 1F 01 14 01 01` |
+| 18 | `1C 05` |
+| 19 | `00 06 A9 00 00 01 02` |
+| 20 | `1C 0F` |
+| 21 | `29` |
+| 22 | `29` |
+| 23 | `29` |
+| 24 | `12 00 0B 02 02 03 0A 00 00 00 01 00` |
+| 25 | `13 00` |
+| 26 | `1C 0A` |
+| 27 | `00 07 A9 00 05 01 03` |
+| 28 | `1C 05` |
+| 29 | `00 08 1F 01 15 01 04` |
+| 30 | `1C 05` |
+| 31 | `00 09 A9 00 05 01 03` |
+| 32 | `1C 05` |
+| 33 | `00 0A 1F 01 15 01 04` |
+| 34 | `1C 05` |
+| 35 | `00 0B A9 00 05 01 03` |
+| 36 | `1C 0F` |
+| 37 | `0F 22 00` |
+| 38 | `1C 0A` |
+| 39 | `12 00 0B 02 02 00 0A 02 00 00 01 00` |
+| 40 | `13 00` |
+| 41 | `1C 0A` |
+| 42 | `00 0C 5B 02 00 01 00` |
+| 43 | `1E 00 01 00 14` |
+| 44 | `04 02 00 01 01` |
+| 45 | `2A` |
+
+### 9.2 Initial flag gate and optional skip
+
+Command0 is opcode37 `ifScript(category=1,target=2,condition=00 01 02)`. Category1 ConditionCheck reads BE16 bit index1 and selector byte `0x02`: group2, expected state clear. It invokes `EventFlag(group=2,bit=1,operation=3)`, where operation3 is read-only `flopCheck`.
+
+- If group2 bit1 is clear, the condition succeeds and the cursor jumps directly to command2; command1 is bypassed.
+- If group2 bit1 is set, the condition fails and command1 executes: opcode35 `skipGotoScript(permission=1,target=45)`, storing target45 at Script+0x11C. The separate skip action can later jump to command45.
+
+The check at command0 does not mutate or save EventFlag. Command44 later performs the persistent set. Do not equate configuration of the skip target with the player/system actually invoking `Script::skip()`.
+
+### 9.3 Effects and their native completion gates
+
+Three opcode18 records use selector11, placement mode2, and the wait flag at command byte+10 set to1. The native mode2 branch interprets byte+5 as a signed STATE_DATA index and uses that state's head-base index at STATE_DATA+0x04 to locate its BASE_DATA record and hit-test origin. Byte+6 is not consumed by this mode2 branch.
+
+| Command | Mode2 state index (+5) | Effect |
+|---:|---:|---|
+| 6 | 0 | Selector11 base/head-base YAS effect for STATE_DATA[0]. |
+| 24 | 3 | Same selector11 path for STATE_DATA[3]. |
+| 39 | 0 | Same selector11 path for STATE_DATA[0] again. |
+
+The nonzero +10 wait flag makes effectScript store Script+0x110=18, increment the command cursor and yield. EventCtrl's EffectFunc routes state18/mode+0x75C=0 to `updateBasePointEffect()`, which updates the Script-owned YAS animation and clears state18 only when `Animation::isPlayEnd()` becomes true. These are animation-completion waits, not fixed counts. If the selected state's head-base reference does not resolve to a valid BASE_DATA record, the actual effect start is conditional; live STATE_DATA/BASE_DATA values are not captured here. The bundled archive lacks the referenced effect texture/YAS imagery needed to assign a visual name.
+
+Commands7, 25 and40 are marker19 (`0x13`) with no dedicated handler; they use the common cursor advance. No extra effect operation is hidden in their trailing byte.
+
+### 9.4 Numeric EventText submissions and update-pass waits
+
+Opcode0 `messageScript` calls `addEventText(cmd[+3],cmd[+1],signed(cmd[+6]),cmd[+4])`. The 12 submissions therefore decode to these exact numeric tuples:
+
+| Command | Tuple `(field0,field1,field2,field3)` |
+|---:|---|
+| 9 | `(1,1,1,20)` |
+| 11 | `(0,2,2,0)` |
+| 13 | `(1,3,1,20)` |
+| 15 | `(0,4,2,0)` |
+| 17 | `(1,5,1,20)` |
+| 19 | `(0,6,2,0)` |
+| 27 | `(0,7,3,5)` |
+| 29 | `(1,8,4,21)` |
+| 31 | `(0,9,3,5)` |
+| 33 | `(1,10,4,21)` |
+| 35 | `(0,11,3,5)` |
+| 42 | `(2,12,0,0)` |
+
+Do not rename the values to localized text, character names, speaker names or message categories. EventText's downstream resource resolution depends on these numeric fields and map position; the display strings are not recovered by this event trace.
+
+All opcode28 waits store twice their argument in Script+0x114 and decrement once per eligible Script wait update. The 15 wait records are:
+
+| Commands | Wait values | EventCtrl wait-update passes |
+|---|---:|---:|
+| 5 | 30 | 60 |
+| 8, 12, 26, 38, 41 | 10 | 20 each |
+| 10, 14, 16, 18, 28, 30, 32, 34 | 5 | 10 each |
+| 20, 36 | 15 | 30 each |
+
+These are Script/EventCtrl update-pass counts, not seconds or proven rendered frames. Opcode0 queues EventText and returns synchronously; the next opcode28 then yields through its own wait state. The outer GameScene dialog gate may also delay the next ordinary EventCtrl opportunity.
+
+### 9.5 Terminal audio/flag commands and linear flow
+
+- Command43 `1E 00 01 00 14` is opcode30 `bgmFadeScript`. Its gate byte +1 is zero, so the handler returns immediately. It does not call Manager::playBgm, calculate a fade, or set a Script wait. The other supplied bytes are not consumed on this branch.
+- Command44 `04 02 00 01 01` is opcode4 `flagScript`: EventFlag group2, signed BE16 bit1, operation1 (`flopSet`). The native EventFlag common tail saves all 16 group2 words to `SaveData::Skip +0x28` and calls SaveData::Skip::save() because the operation is not3.
+- Command45 `2A` is opcode42 `ScriptFuncEnd`, which finishes the current script function and returns to a saved parent context if one exists.
+
+Only command0 is conditional. The remaining records execute linearly, subject to the waits and three YAS completion gates. No gotoScript or backward edge appears. The terminal group2 bit1 set is the same bit checked by event0 at its entry: this event can persist the flag that causes a later run of the type0/type1 startup pair to configure skip targets. This establishes the dataflow between the two records, not the initial value on the first fresh Story run or proof that a skip input was ever used.
+
+**Confirmed:** all 46 native strings are accounted for; command stream reproduces the section-directory SHA-256. The body performs initial group2 bit1 read/optional skip setup, three state-targeted selector11 effect waits (states0,3,0), twelve numeric EventText submissions, fifteen waitScript operations, a gated no-op opcode30, a saved set of group2 bit1 and ScriptFuncEnd.
+
+**Open:** initial group2 bit1 value, whether the skip input is invoked, live head-base validity for STATE_DATA[0]/[3], actual animation/message presentation, runtime wait cadence and authored narrative/resource names.
