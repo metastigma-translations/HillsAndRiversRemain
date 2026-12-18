@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `da4939520959d1086609a6b579c4ff7be430ea4e`; section4 event5 selector4/state0 four-command terminal body is decoded and hash-verified on main.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `8137a4e91087f0cada6c1826ba35d308b3d3a994`; section4 event7 selector4/state1 41-command body and its byte-identical event3 long branch are hash-verified on main.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -226,9 +226,9 @@ Technical evidence: `docs/MAPDAT_SECTION3_EVENT_TRACE_NOTES.md` §§1–11; shar
 - All four type4 caller routes paired-architecture confirmed: event2 selector3→SetBattle owner pair `{1,2}` (either orientation) and not-battled predicate; event3 selector4→SetGameEnd state1 `(4,4,1,0)`; event4 selector4→state0 `(4,4,0,0)`; event5 selector5→guarded SetBaseUser `(4,5,newOwner,0)`.
 - All six bodies closed: startup event0/1; selector3 event2; selector4 events3/4; selector5 event5. Exact native bytes/hash and handler addresses reside in §§6–11. Event5 has neutral-count>=6 short-circuit, state0 count>=15 and <=3 alternate presentation branches, and group0 bits0/1 exchange.
 - Open only live runtime gate/sta
-### map.dat section 4 — Story stage3 progression, callers, startup and five event bodies traced (2026-12-19)
+### map.dat section 4 — Story stage3 progression, callers, startup and six event bodies traced (2026-12-19)
 
-Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–12; shared native semantics: `docs/MAP_EVENT_NOTES.md`.
+Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–13; shared native semantics: `docs/MAP_EVENT_NOTES.md`.
 
 - Section4 `[0x4438,0x63CB)`, size`0x1F93`, SHA-256 `a4754531f04b29496a8f88c774e22f36a3e24cb502f88ec0181f08e1a231e9b0`, dimensions21×21; mode0/control`0x08`, eight prefix entries grouped4/4; table`0x0CD6`, first signed delta+246/initial cursor`0x0DCE`; all256 reads end at event-count`0x18F1`, count8, exact parse/zero trailing.
 - Directory: event0 type0/6; event1 type1/37; event2 type4/25 raw`03 01 03`; event3 type4/41 raw`04 02 00`; event4 type4/31 raw`03 01 02`; event5 type4/4 raw`04 00 00`; event6 type4/65 raw`05 04 00`; event7 type4/41 raw`04 01 00`.
@@ -241,11 +241,12 @@ Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–12; shar
 - Event4/type4 selector3 (31): caller owner pair{1,2}/actual IDs{0,1}, not-battled; group2 bit12/optional skip30; black tone-in/out; SE indices19/8/8; two flash commands store RGBA(127,127,127,128), each duration4 EventCtrl passes; seven numeric EventText tuples; twelve waits=224 passes; set/save group2 bit12; ScriptFuncEnd.
 - Event3/type4 selector4/state2 (41): group0 bit6 test; clear bit→short EventText(1,45,1,12), set group0 bit7 and ScriptFuncEnd; set bit→long branch with group2 bit13/optional skip39, BGM2 request, black tone-in/out, 13 numeric EventText submissions, twelve waits=200 passes, inactive BGM-fade gates, set/save bit13, then gameEnd result0 clears ScriptStack; trailing ScriptFuncEnd unreachable.
 - Event5/type4 selector4/state0 (4): wait20; EventText(2,31,0,0); inactive bgmFade gate0; gameEnd result2 writes Game+0xA850=2 and clears ScriptStack/returns1.
-- Open: event7/state1 (41) and event6/SetBaseUser (65) nested bodies; runtime owner/state/flag gate values, actual audio/text output, localization and authored meanings.
+- Event7/type4 selector4/state1 (41): short branch tests group0 bit7; clear→EventText(1,44,5,17), set group0 bit6 and ScriptFuncEnd; set→commands6–40 byte-identical to event3/state2's long branch, including group2 bit13/optional skip39, 13 EventText submissions, twelve waits=200 passes, BGM2/tone sequence, set/save bit13 and gameEnd result0.
+- Open: only event6/SetBaseUser (65) nested body, runtime owner/state/flag gate values, actual audio/text output, localization and authored meanings.
 
 ### Next bounded native action
 
-Decode event7/type4's 41-command selector4 `SetGameEnd` state1 body. Preserve original marker+payload and wire bytes; trace the state1 caller gates, each category1/group0/group2 predicate, optional skip, EventText tuples, waits, tone/effect/audio, flag persistence and terminal result behavior in ARMv6 and ARMv7. Keep event6's 65-command selector5 SetBaseUser graph separate. No implementation/platform/CI work is active.
+Decode event6/type4's 65-command selector5 `SetBaseUser` owner-change graph. Preserve all original marker+payload and wire records; trace conditions, branches, skip availability, state/base count predicates, tone/generalMessage/flag mutations and the terminal path. Confirm all opcode operands/side effects in both ARMv6 and ARMv7. No implementation/platform/CI work is active.
 
 CI work is active.
 
