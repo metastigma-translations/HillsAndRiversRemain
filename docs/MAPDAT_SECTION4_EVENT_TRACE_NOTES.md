@@ -243,3 +243,60 @@ An invalid/sentinel row or same-owner call bypasses EventCheck. Event6 therefore
 **Confirmed:** all six Map section4 type4 events now have native caller matches in both ARM slices: event2 selector3 SetBattle pair{1,3}; event4 selector3 pair{1,2}; event3/5/7 selector4 SetGameEnd states2/0/1; event6 selector5 SetBaseUser owner change.
 
 **Open:** runtime base/army owner pairs and `isBattled` values; the four SetGameEnd caller state/completion/soldier gates; SetBaseUser actual coordinates/sentinel/owners; outer winner/queue admission; exact command-body branch reachability and user-facing meaning.
+
+## 7. Event0 — six-command immediate type0 startup body
+
+Event0 is the immediate type0 startup record. Section5 proves that `EventDataInit` passes its descriptor appearance fast-path and calls `ReserveScript(0)` before the deferred type1 event1 is submitted by the stage-YAS `RunStartScript` path.
+
+### 7.1 Exact original strings and wire records
+
+All values below were read from the original `map.dat` section4 at descriptor section offset `0x18F2`; nested command stream starts at `0x1912` and ends at `0x193B`. The six native strings are marker+payload; the wire form additionally contains the signed-length byte immediately after the marker.
+
+| Index | Wire record hex | Resulting native string (marker+payload) | Decode |
+|---:|---|---|---|
+| 0 | `25 06 01 00 02 00 0A 02` | `25 01 00 02 00 0A 02` | Opcode37 ifScript; category1; branch target2; condition payload `00 0A 02`. |
+| 1 | `23 03 01 00 05` | `23 01 00 05` | Opcode35 skipGotoScript; permission1; absolute skip destination5. |
+| 2 | `1F 01 02` | `1F 02` | Opcode31 bgmPlayScript; request Manager::playBgm(2). |
+| 3 | `02 12 00 00 C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00` | `02 00 00 C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00` | Opcode2 sentenceScript; handler ignores all 18 payload bytes. |
+| 4 | `1C 01 0F` | `1C 0F` | Opcode28 waitScript(15); would initialize30 Script wait-update passes if dispatched. It is not reached on the ordinary Story stage3 path. |
+| 5 | `2A 00` | `2A` | Opcode42 ScriptFuncEnd; finishes this startup function and allows queued type1 event1 to become active. |
+
+The concatenated marker+payload byte count is35; SHA-256 is `2b05bf02918b0a8a34efbca7f60e45eff6e2a650efab3b6cf859551e1567aa18`, matching the event directory in §3. The nested signed-length wire bytes are not part of that hash.
+
+### 7.2 Category1 condition and optional skip configuration
+
+Command0's condition bytes are `00 0A 02`: signed BE16 bit index10, group selector2 (group2), expected state clear. Category1 invokes `EventFlag(group2, bit10, flopCheck=3)` and compares the returned bit state to zero. Therefore ifScript is true exactly when group2 bit10 is clear.
+
+The opcode37 handler is ARMv7 `0x737AC`, ARMv6 `0x74FF4`; it calls ConditionCheck with operand start at command-string offset+4. On a true condition it stores target−1 in Script+0x10C; the common ScriptFunc postamble increments once, so target2 resumes at command2 and bypasses command1. When bit10 is set, the condition is false, the command cursor falls through to command1.
+
+Command1 is opcode35 `skipGotoScript`, ARMv7 `0x6E198`, ARMv6 `0x6F994`. Permission byte+1 is1 and BE16 destination+2 is5. It stores5 unchanged at Script+0x11C; this configures a future skip destination and does not jump immediately. `Script::isSkipable()` only reports whether +0x11C is configured; a separate `Script::skip()` action consumes it, moves +0x10C to5 and clears the pending target. No actual player/system skip action has been observed. On the clear-bit path command1 is bypassed and no event0 skip target is configured by this body.
+
+### 7.3 BGM request and sentenceScript double cursor advance
+
+Command2 is opcode31 `bgmPlayScript` (ARMv7 `0x6E404`, ARMv6 `0x6FBFC`). Its signed byte+1 is2, passed unchanged to `Manager::playBgm(2)`. The command handler returns synchronously and does not set a wait state. This confirms a playback request only; whether Manager performs a new audible transition depends on its existing-track/availability/guard logic.
+
+Command3 is opcode2 `sentenceScript` (ARMv7 `0x6F5FC`, ARMv6 `0x70E20`). The handler ignores the supplied string pointer and all 18 payload bytes. It increments Script+0x10C itself, then reads Game+0xA7E4. For this Story section the selector is0; it checks Game+0xA7E0 for final stage index9. Section4 is stage index3, so it does not enter the final-stage/`isOwnOnlyAlive()`/`toEndingProcess()` branch. It returns0 synchronously.
+
+Because the handler has already incremented Script+0x10C, the shared ScriptFunc postamble increments it a second time (ARMv7 postamble `0x73B94–0x73BC0`, ARMv6 `0x753D8–0x75404`). When command3 begins at index3, the two increments move the cursor to5. Command4 at index4 (`waitScript(15)`) is therefore skipped, and command5 (`ScriptFuncEnd`) is the next command dispatched. The encoded15 does not mean that event0 executes a30-pass wait.
+
+### 7.4 Complete ordinary-path control flow
+
+```text
+command0: group2 bit10 clear?
+  true  -> target2 -> command2 BGM2 -> command3 sentenceScript
+  false -> command1 configures skip target5 -> command2 BGM2 -> command3 sentenceScript
+                                                     |
+                                  command3 double-increments cursor
+                                                     v
+                                   command4 wait15 is bypassed
+                                                     v
+                                   command5 ScriptFuncEnd
+```
+
+If the optional skip action is actually consumed while destination5 is configured, it jumps directly to command5 and bypasses commands2–4; the body alone does not establish that the action is invoked. Without that separate action, both condition paths reach command2, then command3 and command5. Event0 itself does not mutate group2 bit10.
+
+Paired handlers used: ifScript V7/V6 `0x737AC/0x74FF4`; ConditionCheck `0x73408/0x74C50`; EventFlag `0x700C4/0x718FC`; skipGotoScript `0x6E198/0x6F994`; bgmPlayScript `0x6E404/0x6FBFC`; sentenceScript `0x6F5FC/0x70E20`; ScriptFuncEnd `0x70D00/0x7252C`.
+
+**Confirmed:** all six records are decoded and hash-verified. Event0 checks group2 bit10, optionally configures skip5, requests BGM2, then synchronously executes sentenceScript. At Story stage index3 the sentence handler does not take the final-stage branch; its own cursor increment plus the common postamble skips command4 waitScript(15), then command5 ends the event.
+
+**Open:** runtime entry value of group2 bit10; whether skip is actually invoked; actual BGM2 playback outcome; localized or authored meaning of the ignored sentence payload; whether event0 executes in a live stage3 session.
