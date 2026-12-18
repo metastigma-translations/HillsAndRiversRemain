@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `444fc05a318e1a911cb69988fa6773ccf1b7f63a`; the final section5 selector5 event7 graph is decoded and hash-verified.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `404687e3797bb8a42ac202a614ededc3044dad50`; section6 mode3 prefix-loop stall is traced from original map.dat.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -248,66 +248,39 @@ Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–14; shar
 ### 
 ### m
 #
+### m
 ### map.dat section 5 — Story section fully traced (2026-12-19)
 
-Technical evidence: `docs/MAPDAT_SECTION5_EVENT_TRACE_NOTES.md` §§1–14; shared semantics: `docs/MAP_EVENT_NOTES.md`; map-scroll formula: `docs/MAP_SCROLLSCRIPT_VIEW_TRANSFORM_NOTES.md`.
+Technical evidence: `docs/MAPDAT_SECTION5_EVENT_TRACE_NOTES.md` §§1–14; shared semantics: `docs/MAP_EVENT_NOTES.md`.
 
 - Section5 `[0x63CB,0x8395)`, size`0x1FCA` (8138), section SHA-256 `1894b6a74ca1e656a1dff2c3c8cb4a85a14c53bc87382e95538d60c905c92073`, dimensions21×21; mode1/control`0x05`; five one-entry prefix groups; 256 chained BE16 reads end at count offset`0x19DD`, count8; exact parse to `0x1FCA`, zero trailing.
 - Story progression/startup: prior index3 non-final; selector0 updateResult increments Game+0xA7E0 to4 and GameStart(false)→LoadMapData(true) loads section5. Event0/type0 immediately reserves index0; event1/type1 is deferred in Script+0x118 and released by Story stage-YAS completion RunStartScript behind event0.
-- All six type4 caller routes confirmed in ARMv6/ARMv7: events2/4 selector3 SetBattle pair{1,3}/{1,2}, independently matching +19/+20 against armyOwner+1/baseOwner+1 and requiring not-battled; events3/5/6 selector4 SetGameEnd states2/0/1 with actual arguments `(4,4,state,0)` and A7EC/completion/GetSoldier gates; event7 selector5 guarded SetBaseUser owner change `(4,5,newOwner,0)` after coordinate/range/sentinel checks.
+- All six type4 caller routes paired-architecture proven: events2/4 selector3 SetBattle pair{1,3}/{1,2}, independently matching +19/+20 against armyOwner+1/baseOwner+1 and requiring not-battled; events3/5/6 selector4 SetGameEnd states2/0/1 with actual arguments `(4,4,state,0)` and A7EC/completion/GetSoldier gates; event7 selector5 guarded SetBaseUser owner change `(4,5,newOwner,0)` after coordinate/range/sentinel checks.
 - All eight nested event streams are fully decoded and hash-verified: event0/type0 six commands; event1/type1 67 commands; type4 events2/3/4/5/6/7 with21/26/22/4/3/65 commands.
 - Event0/type0: checks group2 bit14/optional skip5; requests BGM2; sentenceScript ignores its payload and double-increments cursor under Story index4 (not final9), skipping encoded waitScript15, then ScriptFuncEnd.
-- Event1/type1: hash `36130d6e4e360867b8ed355a8ab4093fac07962ebbac0d9f035e51e4daa7534a`; optional skip66 by bit14; two STATE_DATA action3 writes; four map-scrolls; two state18 head-base YAS waits and one generic selector20 marker effect; SE selector14→index10; 17 numeric EventText records;24 waitScript sites=390 update passes; inactive bgmFade; set/save bit14.
+- Event1/type1: hash `36130d6e4e360867b8ed355a8ab4093fac07962ebbac0d9f035e51e4daa7534a`; optional skip66 by bit14; two STATE_DATA action3 writes; four map-scrolls; two state18 head-base YAS waits and one generic selector20 marker effect; SE selector14→index10;17 numeric EventText records;24 waitScript sites=390 passes; inactive bgmFade; set/save bit14.
 - Event2/type4 selector3 caller pair{1,3}: bit15/skip20; black tone-in/out; SE selector10→8 and selector28→20; two flash RGBA(127,127,127,128), each four EventCtrl passes; three numeric EventText; seven waits=124 passes; set/save bit15; ScriptFuncEnd.
 - Event4/type4 selector3 caller pair{1,2}: bit16/skip21; black tone-in/out; SE selector28→20; one flash RGBA(127,127,127,128)/four EventCtrl passes; five numeric EventText; eight waits=124 passes; set/save bit16; ScriptFuncEnd.
 - Event3/type4 selector4/state2: bit17/skip24; BGM2; black tone-in/out; eight numeric EventText; eight waits=140 passes; set/save bit17; terminal gameEnd result0 clears ScriptStack; trailing ScriptFuncEnd unreachable.
 - Event5/type4 selector4/state0: wait20; EventText(2,31,0,0); inactive bgmFade; gameEnd result2 writes Game+0xA850=2 and clears ScriptStack.
 - Event6/type4 selector4/state1: wait30; EventText(1,44,2,17); set group0 bit6; no explicit terminator, command-limit invokes ScriptFuncEnd.
 - Event7/type4 selector5: hash `4c028236e3e00e0784d2beb2d1a5f00c8fb72c29fa70dbe01ddf55888141fb94`, 394 native bytes, 26 forward branch edges, no cycles. NeutralBaseCount>=10 exits. High state2/1/0 gates>=20; low state2/1/0 gates<=4. Six mutually exclusive tone-in/EventText/tone-out/paired group0 flag bodies; pairs (0,3)/(1,4)/(2,5). No waitScript, SE/BGM, flash, effect or map-scroll commands.
-- Open only live runtime owner/state/count/flag values and actual route occurrence, map scale/head-base positions, audio/visual output, localized EventText and authored story meaning.
+- Open only live runtime caller/owner/state/count/flag values and actual route occurrence, map scale/head-base positions, audio/visual output, localized EventText text and authored story meaning.
+
+### map.dat section 6 — native mode-3 prefix-loop stall (2026-12-19)
+
+Technical evidence: `docs/MAPDAT_SECTION6_MODE3_STALL_TRACE_NOTES.md`; broader paired binary/data trace: `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md`.
+
+- Original map.dat header `00 01 00 0D 00 00 00 3C`: version1,13 sections,header0x3C. Section6 is zero-based index5 / one-based section6, bounds `[0x8395,0xA832)`, size`0x249D` (9373), SHA-256 `331ce123ab9574278836bfb67d41aa215011242beb27db0d96358c8479a08ae1`, dimensions21×21.
+- `dataEnd=0x0C7F`; raw control`0x07` selects mode3 with unsigned bound7; prefix starts`0x0C80`, three entries per iteration.
+- The native mode3 progress counter goes0→1→2→3 on the first group and3→4→2→3 on every subsequent completed group. The byte cursor continues advancing, but the counter never reaches7, so the loop condition remains true.
+- Bounded replay: first groups end at`0x0C95` and`0x0CB4`; iteration200 entry1 requests `0x249D` (exact section size/terminating NUL), advancing to`0x249E`; iteration200 entry2 is first beyond-section index, after598 prior length-byte reads. This is static cursor arithmetic, not a deterministic crash/live capture.
+- Current-main directory parser explicitly rejects mode3 control>3; nested-event parser therefore does not reach a valid event-count byte or descriptor directory. No event count or nested event bodies are confirmed for section6.
 
 ### Next bounded native action
 
-Continue **map.dat section6**, the next untraced section in the original 13-section Story resource. Verify the archive/header and section6 bounds/hash; run the current-main native pack/prefix/256-cursor/nested-event parsers on original section6. Preserve control/mode, prefix grouping, event descriptors, native-command hashes and exact consumption. Do not assign a Story stage label or event execution order from section number alone. After the structural checkpoint, trace the Story progression caller that selects zero-based index5 and prove section6 type0/type1 startup scheduling and type4 caller routes in both ARMv6 and ARMv7 before decoding bodies. No implementation/platform/CI work is active.
-io/visual meaning.
-
-### Next bounded native action
-
-Decode event7's 65-command selector5 SetBaseUser body. Preserve every wire marker/length/payload and resulting marker+payload string; construct the complete ifScript/gotoScript graph and 26 branch edges; retain threshold operand order B op A and raw cross-state/flag anomalies; trace each selected tone/generalMessage/flag body and verify relevant native handlers in ARMv6/ARMv7. No implementation/platform/CI work is active.
-nded native action
-
-Decode the short selector4 SetGameEnd bodies in caller state order: event3 (26 commands, state2), event5 (4 commands, state0), event6 (3 commands, state1). Preserve exact wire/native records, result operands, numeric EventText tuples, waits, BGM gates and ScriptStack effects, and verify in both ARMv6/ARMv7. Then decode event7's 65-command selector5 SetBaseUser graph. No implementation/platform/CI work is active.
-t bounded native action
-
-Decode the six type4 nested bodies in their proven caller order: events2/4 selector3 SetBattle; events3/5/6 selector4 SetGameEnd; event7 selector5 SetBaseUser. Preserve marker+payload and wire lengths separately; build exact command control-flow graphs; retain EventText tuples numerically; resolve waits, state flags, BGM/SE/effects and native operand semantics in both ARMv6 and ARMv7. Keep live runtime reachability, localization and authored meaning Open without direct evidence. No implementation/platform/CI work is active.
-ng meaning.
-
-### Next bounded native action
-
-Decode event1/type1's 67-command deferred Story startup body. Preserve each marker+payload string separately from its signed-length wire record, map ifScript/skip targets through the shared cursor increment, and trace every effectScript/state18 wait, SoundEffect/BGM command, numeric EventText tuple and group2 flag mutation. Verify the operand layout and side effects in both ARMv6 and ARMv7. No implementation/platform/CI work is active.
-native action
-
-Decode event0/type0 (six commands) and event1/type1 (67 commands) first. Preserve marker+payload bytes and separate signed-length wire records; trace conditions/skip configuration/shared cursor increments and every EventText/effect/audio operand. Confirm opcode semantics and side effects in both ARMv6 and ARMv7. Then decode type4 bodies in their proven caller order. No implementation/platform/CI work is active.
-Next bounded native action
-
-Audit type4 events2–7 against the true ARMv6/ARMv7 native `EventCheck` callers and selector-specific readers. Preserve exact call PCs, all four arguments, signed descriptor bytes consumed, caller-side state/owner/battled/sentinel guards, and negative callsite results. Do not assign routes from event index or raw +18..+20 alone. Only after a route is proven should its nested body be decoded. No implementation/platform/CI work is active.
- Next bounded native action
-
-The Story Result progression to section5 is now proven. Next trace section5 startup scheduling: verify descriptor +6/+7 appearance bytes, EventDataInit's immediate type0 event0 reservation and deferred type1 event1 slot, then the Story stage-YAS completion caller that releases +0x118 through RunStartScript. After that, match type4 events2–7 to native EventCheck/CheckExtraEvent callers and selector-specific readers, preserving exact PCs, arguments and guard predicates. Do not assign routes from event index or raw descriptor bytes alone. No implementation/platform/CI work is active.
-tation checkpoint — EventFlag opcode 4 and ConditionCheck categories 1, 4 and 5
-
-- Verified source/test main SHA: `d6548666e19ef7561797998933907a41319fb4fd`.
-- GitHub Actions [#2102](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48920956274) completed with success on that exact SHA. Native progression, Python and SDL3 platform jobs all succeeded.
-- Native logs report 11 ConditionCheck predicate groups, 34 Free Map Script event groups and 50 GameEngineRuntime groups; the SDL3 job built the platform and ran GameApplication host integration tests.
-- Opcode 4 remains implemented and verified: five-byte decode, EventFlag groups 8/1/16, Script snapshot ownership, synchronous command return, group-2 persistence callback and explicit missing/failed persistence. A concrete SaveData::Skip disk adapter remains outside this repository.
-- ConditionCheck category 1 reads the Script-owned EventFlag groups (BE16 bit +8..+9, group +10 low 7 bits, expected +10 high bit, op3); invalid EventFlag addresses compare native zero. Read-only and no-save semantics are tested.
-- ConditionCheck category 5 reads optional Game +0xA7EC for descriptor bit 0..31; descriptor +9 is expected 0/1. Missing mask/index>=32 remains host fallback.
-- ConditionCheck category 4 reads the four STATE_DATA +0x04 main-head base indices through MapRouteRuntime. Exact ARMv6/ARMv7 rule: expected byte +9 must be 0/1 and equal `mainHeadBaseIndex != -1`; expected >1 is false. EventDataInit uses values from a temporary StateDataRuntime built from the same MapState; runtime EventCheck uses current MapRouteRuntime StateData.
-- Categories 0, 2 and 3 remain host-provided. Category 2 still needs an owned inventory/item-count source; no fabricated count is used.
-- Group-2 EventFlag save persistence remains an external injected SaveData::Skip host; no durable-disk-save claim is made.
-- Research-only estimate stays frozen around 70%; these are portable predicate/runtime checkpoints, not a fully playable game.
-
-### Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
+Investigate whether any native caller bypasses the common mode3 prefix loop for Story sections6–9 or supplies a different section/control buffer. Audit paired ARMv6/ARMv7 callers/constructors and preserve negative callsite results. The existing mode3 note already establishes the same counter stall for sections6–8 (control0x07) and section9 (control0x0B), plus the terminating control0x03 baseline. If no bypass exists, keep these sections explicitly blocked before event-directory parsing and limit conclusions to the source-backed out-of-range boundary; do not infer a runtime crash or invent events. No implementation/platform/CI work is active.
+erified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
 - Verified source/test main SHA: `380c7693108c0dc5d89cefeeb86297fca6977560`.
 - GitHub Actions [#2120](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48921991492) completed with success on that exact SHA. Native progression, Python and SDL3 platform jobs all succeeded.
