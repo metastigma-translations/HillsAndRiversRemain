@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `e06ac476d1c85bf63bdb12a533ff934caf0a3f24`; Story section2 progression, startup/caller routes, and event0 body are synchronized in RESEARCH_STATUS.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `a60a0f2753f0f559d42e0429bf4e02f4373c0ea6`; Story section2 progression, startup routes, all type4 callers, and both startup bodies are synchronized in RESEARCH_STATUS.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -202,9 +202,8 @@ Technical evidence: docs/MAPDAT_SECTION1_EVENT_TRACE_NOTES.md; source and native
 - Event3/type4 SetGameEnd state3 body (22): SHA-256 185b4f3bb4ba07856f61fe045d2b46bad78ff7373071623811d7cbe2abd3c7f2. Wait20/EventText(2,24,0,0)/no-op BGM; group2 bit3 condition and optional skip/BGM2; black tone-in/out, five numeric EventText tuples and waits; set/save bit3; gameEndScript(0) clears ScriptStack; trailing opcode42 unreachable.
 - Event4/type4 SetGameEnd state0 body (4): SHA-256 f5d9061741f7559251ca1ac32dff9bcb5c15001f1b04e4fa79de112fdcfd8d98. Wait20, EventText(2,25,0,0), no-op BGM, gameEndScript(3); stores A850=3 and clears ScriptStack.
 - Event5/type4 SetBaseUser body (43): SHA-256 b1062f4d75c5d230ecc12a285d4af3e5734920e3c7393d36b22f3e99f9c8ac09. NeutralBaseCount>=6 short-circuits. Otherwise first eligible branch among group0 bit0 clear/state3>=15; bit1 clear/state0>=3; bit2 clear/state3<=3; bit3 clear/state0<=3. Each body black tone-in/message/tone-out and paired group0 writes. Tuples `(0,110,3,6)`, `(0,105,2,1)`, `(0,112,3,7)`, `(0,107,2,2)`. Sixteen strictly forward branch edges, no cycles; preserve exact set/clear transitions.
-- Group2 bits1/2/3 are set/saved by events1/2/3; event0 and corresponding bodies test those bits. Event5 manipulates group0 bits0–3; persistence via other mechanisms remains Open. All six event bodies and type4 caller routes are decoded; remaining Open items are live predicates/flags/counts, rendering/localization and authored meaning.
-
-### map.dat section 2 — stage1 progression, startup queue and native callers traced (2026-12-18)
+- Group2 bits1/2/3 are set/saved by events1/2/3; event0 and corresponding bodies test those bits. Event5 manipulates group0 bits0–3; persistence via other mechanisms remains Open. All six event bodies and type4 caller routes are decoded; remaining Open items are live predicates/flags/counts, rendering/localization an
+### map.dat section 2 — stage1 progression, startup queue and all startup/type4 callers traced (2026-12-18)
 
 Technical evidence: docs/MAPDAT_SECTION2_EVENT_TRACE_NOTES.md; generic script semantics: docs/MAP_EVENT_NOTES.md; Story resource selection: docs/DAT_FORMAT_NOTES.md and docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md.
 
@@ -212,15 +211,18 @@ Technical evidence: docs/MAPDAT_SECTION2_EVENT_TRACE_NOTES.md; generic script se
 - Directory: event0 type0/6; event1 type1/37; event2 type4/20 raw`03 01 03`; event3 type4/20 raw`04 02 00`; event4 type4/4 raw`04 00 00`; event5 type4/23 raw`05 04 00`.
 - Story selection is proven: non-final `updateResult()` increments Game+0xA7E0 to1, calls `GameStart(false)`, then `LoadMapData(true)` selects map.dat section index1. Paired ARMv6/ARMv7 provenance is in trace §4 and DAT_FORMAT_NOTES.
 - Startup queue is proven: EventDataInit immediately reserves type0 event0; type1 event1 is deferred in Script+0x118. Stage1 follows process0 Introduction → process2 FadeIn → process4 MapView → process3 stage YAS; stage-YAS completion calls RunStartScript V7`0x17178`/V6`0x17D20`, queuing event1 behind event0. Its first ordinary EventCtrl dispatch is on the next eligible GameScene update.
-- All four type4 routes are proven in paired ARMv6/ARMv7: event2 selector3 → SetBattle unequal-owner pair; event3 selector4 → SetGameEnd state2 `(4,4,2,0)`; event4 selector4 → state0 `(4,4,0,0)`; event5 selector5 → guarded SetBaseUser `(4,5,newOwner,0)`. Selector3 independently matches descriptor +19 and +20 to either owner+1 value or wildcard5, plus not-battled predicate. Map39/38/36 fourth-argument corrections do not alter this section2 route proof; exact caller tuples are in §6.
-- **Event0 type0 body closed (6):** group2 bit4 clear conditional; optional skip target5; BGM2 request; synchronous sentenceScript. Since Game+0xA7E0=1, no Story ending check. sentenceScript self-increments Script+0x10C then the common postamble increments again, so the recorded waitScript(15) at command4 is skipped; command5 ScriptFuncEnd ends event0. Full strings and paired handler PCs in trace §7.
-- **Open:** deferred event1's 37-command body; type4 bodies; runtime owner/battle/state/flag predicates, actual media playback, localized content and authored/player-facing meaning.
+- All four type4 routes are proven in paired ARMv6/ARMv7: event2 selector3 → SetBattle unequal-owner pair; event3 selector4 → SetGameEnd state2 `(4,4,2,0)`; event4 selector4 → state0 `(4,4,0,0)`; event5 selector5 → guarded SetBaseUser `(4,5,newOwner,0)`. Selector3 independently matches descriptor +19 and +20 to either owner+1 value or wildcard5, plus not-battled predicate. Exact caller tuples and guards are in §6.
+- **Event0 type0 body closed (6):** group2 bit4 clear conditional; optional skip target5; BGM2 request; synchronous sentenceScript. Since Game+0xA7E0=1, no Story ending check. sentenceScript self-increments Script+0x10C then the common postamble increments again, so the recorded waitScript(15) at command4 is skipped; command5 ScriptFuncEnd ends event0.
+- **Event1 type1 body closed (37):** ten numeric EventText submissions; fourteen waitScript commands (230 Script wait-update passes); selector11/mode2 state0 head-base YAS effect wait; explicit map-scroll to matrix coordinates `(2,3)`; selector19/mode0 base-cursor effect at `(2,3)`, subtype2 using `base_flash.png`; second map-scroll to STATE_DATA[0]'s current head-base; one no-op BGM-fade gate; sets/saves group2 bit4; ScriptFuncEnd. Its entry condition tests the same bit4 and configures optional skip target36 when already set. All localized keys remain numeric.
+- **Open:** four type4 command bodies, runtime owner/battle/state/flag predicates, actual base/state coordinates, media rendering, localization and authored meanings.
 
 ### Next bounded native action
 
-Decode event1/type1's 37-command deferred Story stage1 body. Preserve each exact marker+payload command string; trace its category1 group2 bit5 condition and skip target36, all effect/scroll/wait/flag commands, and exact numeric EventText argument tuples. Confirm each handler in ARMv6 and ARMv7. Keep localized content names and player-facing intent Open unless resolved from resources; then continue with the type4 bodies. No implementation/platform/CI work is active.
+Decode event2's 20-command selector3 `SetBattle` body first. Preserve exact marker+payload strings, branch/skip targets, EventFlag predicates, battle-owner semantics, all effects/messages/waits and any ending result; confirm relevant native handlers in ARMv6 and ARMv7. Then continue event3, event4 and event5. Do not assign localized labels or player-facing story intent without resource evidence. No implementation/platform/CI work is active.
 
-## Progress measuresStage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
+## Progress measures
+
+Stage 0–3 research:sStage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
 
 
 ## Historical handoff archive — pre-portable suspend coordinator
