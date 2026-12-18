@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `d1c7eef82759262ae3db97fd9be5965324d2ae1d`; Story section4 event0/type0 startup body is decoded and hash-verified on main.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `8e1dc667993191c793f00b93647b7a04ad2630a7`; Story section4 event0 and event1 startup bodies plus progression/callers are recorded in main.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -225,153 +225,24 @@ Technical evidence: `docs/MAPDAT_SECTION3_EVENT_TRACE_NOTES.md` §§1–11; shar
 - Progression/startup proven: nonfinal Story updateResult increments Game+0xA7E0 1→2 and selects `map.dat` zero-based section2. Event0/type0 immediately reserves; event1/type1 defers to Script+0x118 and stage2 YAS-completion RunStartScript queues it behind event0.
 - All four type4 caller routes paired-architecture confirmed: event2 selector3→SetBattle owner pair `{1,2}` (either orientation) and not-battled predicate; event3 selector4→SetGameEnd state1 `(4,4,1,0)`; event4 selector4→state0 `(4,4,0,0)`; event5 selector5→guarded SetBaseUser `(4,5,newOwner,0)`.
 - All six bodies closed: startup event0/1; selector3 event2; selector4 events3/4; selector5 event5. Exact native bytes/hash and handler addresses reside in §§6–11. Event5 has neutral-count>=6 short-circuit, state0 count>=15 and <=3 alternate presentation branches, and group0 bits0/1 exchange.
-- Open only live runtime gate/state values, media
-### map.dat section 4 — Story stage3 
-### map.dat section 4 — Story stage3 progression, startup, all callers and event0 traced (2026-12-19)
+- Open only live runtime gate/sta
+### map.dat section 4 — Story stage3 progression, callers and both startup bodies traced (2026-12-19)
 
-Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–7; shared native semantics: `docs/MAP_EVENT_NOTES.md`.
+Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–8; shared native semantics: `docs/MAP_EVENT_NOTES.md`.
 
 - Section4 `[0x4438,0x63CB)`, size`0x1F93`, SHA-256 `a4754531f04b29496a8f88c774e22f36a3e24cb502f88ec0181f08e1a231e9b0`, dimensions21×21; mode0/control`0x08`, eight prefix entries grouped4/4; table`0x0CD6`, first signed delta+246/initial cursor`0x0DCE`; all256 reads end at event-count`0x18F1`, count8, exact parse/zero trailing.
 - Directory: event0 type0/6; event1 type1/37; event2 type4/25 raw`03 01 03`; event3 type4/41 raw`04 02 00`; event4 type4/31 raw`03 01 02`; event5 type4/4 raw`04 00 00`; event6 type4/65 raw`05 04 00`; event7 type4/41 raw`04 01 00`.
 - Story transition: paired `updateResult()` stage index2 !=9 increments `Game+0xA7E0` to3, then `GameStart(false) → LoadMapData(true)` selects map.dat section index3. Startup: EventDataInit immediately reserves event0/type0 index0; event1/type1 is stored at Script+0x118; stage-YAS completion `updateStageAnimation()` calls RunStartScript and reserves event1 behind event0.
 - All six type4 caller routes paired-architecture proven: event2 selector3 SetBattle pair{1,3}/not-battled; event4 selector3 SetBattle pair{1,2}/not-battled; event3 selector4 SetGameEnd state2; event5 selector4 state0; event7 selector4 state1; event6 selector5 guarded SetBaseUser owner change. See technical §6.
 - SetGameEnd fourth-argument correction: EventCheck argument4 is `GetSoldier(state)` return; under its zero guard actual tuples are `(4,4,state,0)` and `(4,7,state,0)`, not duplicate state index. Older Map35/Map37 wording was corrected.
-- Event0/type0 body closed (6): group2 bit10 condition. Clear bit branches to command2; set bit reaches command1 skip target5. Command2 requests BGM2. Command3 sentenceScript ignores payload and synchronously double-increments cursor; stage3/index3 is non-final, so encoded waitScript(15) at command4 is skipped; command5 ScriptFuncEnd. Body hash `2b05bf02918b0a8a34efbca7f60e45eff6e2a650efab3b6cf859551e1567aa18`.
-- Open: event1's 37-command body; type4 bodies; runtime flags/owners/counts, actual BGM/effect output, localization and authored meaning.
+- Event0/type0 body closed (6): group2 bit10 condition; clear bit goes to BGM2, set bit configures skip target5. sentenceScript ignores payload and synchronously double-increments cursor; stage3/index3 is non-final, so encoded waitScript(15) is bypassed before ScriptFuncEnd.
+- Event1/type1 body closed (37): same bit10/optional skip36; 14 waitScript commands total290 update passes; two selector11/mode2 effectScript commands play head-base YAS animations for STATE_DATA[2] and STATE_DATA[0], each with state18 completion wait; two selector0 effectScript records are no-ops; selector34 requests non-looping SE index22; nine numeric EventText records; inactive BGM fade; set/save group2 bit10; ScriptFuncEnd.
+- Open: six type4 command bodies, runtime owner/state/flag gates, dynamic resources/media playback, localized EventText and authored meaning.
 
 ### Next bounded native action
 
-Decode event1/type1's 37-command deferred startup body. Preserve all exact marker+payload strings and wire lengths; map ifScript/skip targets with the common cursor postamble, retain numeric EventText fields, and trace waits, effect/audio/flag mutations. Confirm handler operands/side effects in both ARMv6 and ARMv7. No localization, resource labels or authored story intent without direct resource evidence. No implementation/platform/CI work is active.
-EventCtrl / opcode-40 overlap with Sally mode
-
-- **Verified transition chain:** process 9 `updateGamePlay()` → process 10 when `Game +0xA850 != -1` → process 10 dispatches `updateGameEnd()` → `updateGameEnd()` selects process 11 → process 11 dispatches `updateFadeOut()`. Exact ARMv6/ARMv7 addresses and source-binary SHA are in lifecycle audit sections 36–37 and update-dispatch note section 7.
-- A850 is the winner-state selector: GameStart resets it to -1 on every successful path; Script::gameEndScript writes the sign-extended command byte +1; hasWinner tests != -1; updateFadeOut compares it with active state +0xA7E8. Section 37 has the paired addresses and direct-reference census.
-- The process-9 setter branch contains no A698 read/test; the process-10 → 11 tail also contains no A698 read/test/reset. Section48 now establishes conditional static coexistence: opcode40 can set A850 and same-call process9 can reach the A850 gate with A698 still active when the provisional troop amount is positive and no incoming battle settles against the selected Sally source.
-- **Confirmed:** process-9 GameScene dispatch runs EventCtrl before its process switch; EventCtrl runs ScriptFunc first; process 9 passes ScriptFunc's process gate; opcode 40 writes A850 then ScriptStackClear sets Script +0x108=-1; isRun therefore returns false and the same GameScene invocation dispatches updateGamePlay. Paired ARMv6/ARMv7 addresses are in lifecycle section 38 and update-dispatch section 8.
-- There is no A698 guard in that EventCtrl/opcode path. Lifecycle section 39 now closes the four targeted tail helpers: SetGameEnd and ChangeBaseUser update/clearQueue do not touch A698; BombardFunc and updateBombItem clear only when the Sally provisional row +0x08 is zero under their feature gates. longTapGauge writes a calculated pending count to ARMY_DATA[ABB8].+0x08 while A698 is active, so a positive provisional row is a confirmed native state.
-- **New Tutorial path confirmed:** startTutorial sets A7E4=2; GameStart/LoadMapData selects map.dat fixed index 10 (section 11), containing the raw item-ID-5 timer setup and type-5 opcode-40 event. singleTapEnd can set A698=1 in selector 2. Game::touchEnd opens ItemSelect from the process-9 Item button before its later A698 map-touch gate; Shield category 5 has no Sally exclusion and the category-6 Teleporter cancelArmy branch is separate. Details: lifecycle section 43, ITEM_SELECTION_NOTES section 8, MAP_EVENT_NOTES fixed section-11 timer audit.
-- **Tutorial item provenance now closed:** startTutorial sets A7E4=2/A7E8=0; selector-2 initState fills all five item slots in all four STATE_DATA records with -1. Section-11 event 3 contains opcode7 `00 05 01` and is matched by the Sally-specific DamageCalculate path for base index 13 through EventCheck(2,4,...). That branch calls ArmyInit(ABB8) and writes A698=0 before the event; opcode7 then grants item value5 to state0. This is a post-settlement reward, not a starting item or an active-Sally grant. Exact evidence: lifecycle section44, ITEM_SELECTION_NOTES section9, MAP_EVENT_NOTES section11 event3.
-- **Shield use while Sally is active now confirmed:** category5 goes to process13/ItemUsed; `UseItem` first calls `EventCheck(4,0,itemId,0)`, then the category-5 Shield arm. The Shield arm has no A698/ABB8 access, ArmyInit or cancelArmy. Category6 Teleporter is the only separate Sally-aware cancellation. Paired addresses and side effects: lifecycle section45, ITEM_SELECTION_NOTES section10, ITEM_APPLICATION_NOTES section10.
-- **Newly confirmed:** TurnEndFunc updates Script +0x14 then calls EventCheck(5,0,0,0) before the final A850 gate (V7 0x25968→0x25980; V6 0x267BC→0x267D4). turnEnd calls turnEndBombard → turnEndFort → turnEndGoldMine; none of those bounded bodies calls ArmyInit/cancelArmy. The earlier suspicion of ArmyInit in turnEndFort was false: 0x1C1F4 is BombardFunc, not Fort. See lifecycle section46 and GAME_UPDATE_DISPATCH_NOTES section10.
-- **Newly closed mandatory-reset hypothesis:** singleTapEnd explicitly writes Sally row +0x1C=-1 (V7 0x303A4 / V6 0x3136C); BattleFunc and all five TurnEndFunc SetArmySpeed scans skip negative progress. SetArmySpeed only mutates +1C/+20/+24. `updateComputer` skips only no-arg ComputerUseItem when A850!=-1, then continues other state AI while skipping active A7E8; audited AI routines do not directly access A698/ABB8 or call ArmyInit/cancelArmy. Details: lifecycle section47, ARMY_DATA_NOTES, GAME_UPDATE_DISPATCH_NOTES section11. The prior count of four SetArmySpeed calls is corrected to five per slice.
-- **Complete Tutorial event census closed:** section11 has 11 fully parsed events, no trailing bytes. Event1's opcode11 SetBaseUser target23 is only reserved by the Sally-specific DamageCalculate type2 selector4 call after A698=0; matching base12 also differs from target23. Events7–10 opcode10 return immediately in Tutorial selector2; event2 writes only STATE_DATA[0].+0x14; events0/5 are presentation; event4 timer, event6 opcode40, event3 post-cleanup Shield grant. Details lifecycle section48 / MAP_EVENT_NOTES / GAME_UPDATE_DISPATCH_NOTES section12.
-- **Static conclusion:** opcode40 can write A850 and the same GameScene invocation reaches updateGamePlay's A850 process gate with A698 still active if the provisional row remains positive and no ordinary moving army settles at the selected Sally source in that pass. Other resets are conditional zero-count Bomb/Bombard or actual Sally-source combat settlement. No live-device/runtime capture exists; do not claim a particular run or callback timing. Further work needs a trace/snapshot from the running game, not another broad static caller census.
-- Preserve the distinction between static reachability and observed runtime: the binary/data path is statically reachable under the stated guards, but no live Tutorial playthrough or device callback trace has been captured.
-- Native Game RNG live seed/state capture remains a separate runtime-only blocker; no LLDB/device dump exists. Do not claim exact battle replay.
-- For each newly confirmed fact, immediately update the lifecycle note, RESEARCH_STATUS.md and this handoff, commit, verify main and exact-SHA CI, then continue automatically.
-
-## Presentation-owner boundary — independently blocked on external production source
-
-- Selector-3 portable projection and tests are complete, but the real consumer for `AttackAnimationList`, `SetArmyAnim` and presentation `SetBattle` is absent.
-- The supplied original archive has been checked and contains no production Game/Scene source or binding. Do not re-upload/re-search that ZIP or invent portable callbacks.
-- Reopen presentation integration only when a separate production `Game/Scene` source tree or binding/host implementation that actually owns `Scene::Game`, `AttackAnimationList`, `SetArmyAnim` and `SetBattle` is available.
-
-## Historical checkpoint — expressionScript selector 4 plus selectors 5/6 — CI #2305
-
-- Historical `main` SHA at that checkpoint: `e7179a89c01fe437e526b846a4739a5332a7048e`.
-- Exact-SHA workflow [#2305](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48978343675) completed successfully; the follow-up documentation checkpoint [#2308](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48993617703) also passed.
-- Outer selector 4 writes `STATE_DATA +0x14` through the canonical StateData/GameEngine owner. Outer selectors 5 and 6, opcode-5 `substituteScript`, Script +0x78 optional slots, and GetExpressionVariable type 5 were already integrated at that checkpoint. Do not reimplement these paths.
-
-## Historical selector-3 evidence checkpoint — before GameEngine integration
-
-- The paired ARMv6/ARMv7 trace is recorded in [`docs/BETRAY_FUNC_NOTES.md`](BETRAY_FUNC_NOTES.md).
-- `BetrayFunc` has two paths selected by `BASE_DATA +0x1C`: existing-attack-marker handling and no-current-attacker / SetBattle handling.
-- It temporarily writes the requested team into the selected `STATE_DATA +0x00` while evaluating Sally and SetBattle branches, then restores the original value. The outer selector-3 caller performs the final persistent +0x00 write.
-- In the existing-marker path, converted garrisons are dispatched from the first occupied neighboring base toward the current base, using `GetChain(neighbor,currentBase)` and `SetArmyMove(...,false)`. The source is the neighbor, not the current base.
-- In the no-marker path, `Game +0xA7EC` selects entered-state garrisons. Its portable owner is now the optional `GameEngineState::enteredStateMaskA7EC`; absence remains unknown.
-- Selector-3 caller facts in both slices: ARMv7 outer selector branch `0x704F8–0x70548`; ARMv6 equivalent `0x71D28–0x71D78`, conditional call `0x71D60`, shared final store `0x71FDC`. `Scene::Game::BetrayFunc(int,int)`: ARMv7 `0x2B4C8–0x2BAC0`; ARMv6 `0x2C3F4–0x2C9EC` (the `0x2C9BC` address is the common loop tail, not the epilogue).
-- The selector command, two MapRoute branches, Sally provisional path, no-neighbor allocation, mask-unavailable failure path and GameEngine EventCtrl adapter are now implemented and covered. Only the presentation consumers listed in the active task remain open.
-
-## Historical handoff records
-
-
-## Verified checkpoint — expressionScript action selector 6 writer — CI #2250 — 2026-12-12
-
-- Exact main/source/test SHA: `6dbb079cddd060d96b72c385f1fe82e21c99477a`.
-- GitHub Actions [#2250](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966999354) completed with success on that exact SHA. All three jobs succeeded: native progression, Python, and SDL3 platform build/integration.
-- Native logs confirm `[PASS] 14 expressionScript action-6 command groups`, `[PASS] 43 Free Map Script event loader/init/ScriptFunc/skip test groups`, `[PASS] 7 Script type-6 substitution reader/suspend groups`, and `[PASS] 66 GameEngineRuntime test groups`.
-- `ScriptEventSnapshot` continues to own the 20 optional signed slots at +0x78..+0xC4. Fresh unknown values remain nullopt; full suspend restore populates words 31..50.
-- expressionScript outer action selector 6 is implemented by `ScriptExpressionAction6CommandHost`, routed only for opcode 3 / signed byte +1 == 6. Other expressionScript actions remain delegated to the generic fallback.
-- The command supports immediate/variable RHS, assign/add/subtract and randomized assign. Add/subtract require known prior slot values; 32-bit arithmetic uses defined wrap semantics. Invalid destination and unsupported operations preserve native synchronous no-write behavior.
-- Operation 3 uses the separate injected Script-local MT stream. The host provides one raw uint32 output, then the portable code computes `(output >> 4) % (rhs + 1)`. Non-positive bound returns zero without a draw; positive bound with missing RNG/output fails atomically. Game's RNG is never reused.
-- GameEngine update/ EventCtrl uses the same Game/Map expression owner inputs as runtime EventCheck and passes the optional Script-local RNG service through `GameEngineHost`. End-to-end tests cover assign, randomized operation, exactly-one draw and missing-host atomicity.
-- Remaining writer: opcode 5 `substituteScript`. The current evidence shows BASE_DATA words at +0x08..+0x1B are already owned in `BaseRuntimeRecord::soldierCounts`; current Sally fields and ArmyRouteState are also partly owned. Verify the exact provisional ARMY_DATA row accessor and team/state owners before implementing Sally addition. Do not silently skip a proven active Sally addition or fabricate an unknown army count.
-
-### Superseded next task — opcode 5 substituteScript (completed by CI #2280)
-
-This former plan is retained only as historical context. The implementation and verification are recorded in the active handoff at the top of this file; do not execute this checklist again.
-
-
-1. Inspect `BaseRuntimeState::base(index)`, `MapRouteRuntime` army-row accessors, `SallyModeRuntimeState::rawFields()`, GameEngineState active state, and STATE_DATA team-index readers. Confirm which are live/optional in the current engine.
-2. Implement the native four-byte command (opcode3 marker, +1 u8 BASE_DATA index, +2 s8 soldier selector, +3 u8 destination). Destination >19 returns synchronously before any BASE_DATA read.
-3. For selector 0..3, read the matching signed BASE_DATA soldier word at +0x08 + 4*selector. For selector 4, wrap-sum all five words with native int32 semantics. For selector -1, read neutral slot 4 and skip Sally logic. Reject any other out-of-range soldier slot safely; do not make out-of-record reads.
-4. Native Sally addition is gated: selector 4 always reaches the Sally check; other selectors reach it only when selector == Game +0xA7E8. `IsSallyBase(baseIndex)` additionally requires mode byte +0xA698 nonzero, BASE_DATA owner != -1, candidate == Game +0xA620, and equal team indexes for base owner and active state. If true, add the current provisional `ARMY_DATA[Game +0xABB8].+0x08` soldier count. If any input is unknown, the command must fail atomically rather than pretend Sally=false.
-5. The native handler returns synchronously and ignores no command-cursor postamble; the portable command host should return zero and let ScriptFunc advance once. A successful write marks only its destination Script slot known.
-6. Use the existing BASE_DATA raw snapshot/record and ArmyRouteRuntime owners. Add strict tests for selectors 0..4, -1, invalid selectors, signed counts/wrap, destination bounds, selector-specific Sally gate, same-team/selected-base predicate, active provisional row, missing owner/army record, host fallback/error semantics, snapshot copy and full Engine EventCtrl route.
-7. Commit the confirmed BASE_DATA selector slice first. Add the Sally provisional-army branch only after its owner inputs are verified. Run exact-SHA CI, update HANDOFF, and continue automatically.
-
-The independent current event-army getters, durable SaveData::Skip disk adapter, and separate Event::Data/getMessageId dictionary remain open. That historical checkpoint quoted an approximately 70% working estimate; it was not a project-owner-approved freeze and is superseded by the current assessment in `docs/RESEARCH_STATUS.md`.
-
-## Verified checkpoint — Script expression variable type 0 / argument 2 — CI #2221 — 2026-12-12
-
-- Exact main/source/test SHA: `488d308212d50de6632c1ea9c8bab5ee91729087`.
-- GitHub Actions [#2221](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48964949222) completed with success on that exact SHA. Native progression, Python, and SDL3 platform jobs all succeeded.
-- Native logs: `[PASS] 41 Free Map Script event loader/init/ScriptFunc/skip test groups`, `[PASS] 27 Script ConditionCheck predicate groups`, and `[PASS] 61 GameEngineRuntime test groups`. SDL3 CTest: 3/3 passed, including `game-application-bootstrap`.
-- Original universal Mach-O audit corrected the GetExpressionVariable table: type 0 / argument 2 reads `Script +0x10`, not `Game +0x10`, and divides that signed 32-bit word by 30 (truncate toward zero). ARMv7 `0x702AC` and ARMv6 `0x71AE4` both execute `ldr r9,[r0,#0x10]` with the function's `this) pointer in r0. The evidence and binary SHA provenance are recorded in `docs/MAP_EVENT_NOTES.md`.
-- The value is already owned as optional `GameEngineState::scriptTimerValueA714` / `Script +0x10`. `ScriptExpressionVariableInputs` now carries that optional value; `resolveScriptExpressionVariable(0,2)` returns signed value / 30 or remains unavailable. Runtime EventCheck takes the current engine state value. GameApplication obtains an optional initial value through `GameEngineHost::scriptInitialTimerValueA714()`, supplies it to EventDataInit, and seeds the same value into the long-lived GameEngine state.
-- No timer flags are used as the value: `Script +0x0C) is the independent flag byte for timer-on/count-up. No missing value is defaulted to zero.
-- Test coverage checks positive and negative signed division, values around ±30, INT32_MIN/MAX, absent-value fallback, runtime native true/false, injected fallback, and Free Map bootstrap propagation. Existing GameEngineGlobalsSnapshot round-trip already preserves the owned Script +0x10 value.
-
-### Next bounded implementation — GetExpressionVariable type 6 / Script +0x78 array
-
-Native writer evidence in the MAP_EVENT_NOTES opcode-5 and expression-action-6 sections shows that type 6 reads the 20-element integer array at Script +0x78; opcode 5 writes a computed soldier count to an indexed slot, and expressionScript action 6 assigns/adds/subtracts a resolved value to a selected slot. Before adding it to the portable snapshot:
-
-1. Verify the Script constructor, ScriptInit, suspend save/load, and any clear/reset paths for the array. Establish whether each slot begins as a known value or remains uninitialized/opaque.
-2. Enumerate all writers to Script +0x78 in both ARM slices, including opcode 5 and expression action 6. Confirm bounds and whether signed/unsigned indices are used.
-3. Confirm whether opcode 5 is the only non-constructor writer and how the Sally addition/BASE_DATA reads are sourced; preserve unknown inputs rather than returning a fabricated soldier count.
-4. Only when initialization/lifecycle is known, add an optional 20-word owned field to ScriptEventRuntimeSnapshot, wire current engine inputs into both EventDataInit and runtime EventCheck, and route the writer through the same owner.
-5. If untouched entries have no proven initial value or save/restore path, keep them unavailable and implement only post-write known slots. Add tests for write/read, index bounds, operation 0/1/2/3, snapshot round-trip, and unknown initial slots.
-6. Commit the first confirmed fact/implementation, verify exact-SHA CI, update this handoff, and continue automatically.
-
-The independent type-5 current event-army getters remain a separate owner/lifecycle boundary. The concrete SaveData::Skip persistence adapter also remains outside this repository. That historical checkpoint quoted an approximately 70% working estimate; it was not a project-owner-approved freeze and is superseded by the current assessment in `docs/RESEARCH_STATUS.md`.
-
-
-## Historical handoff archive — previous state
-
-
-
-## Verified checkpoint — ConditionCheck type-0 GetAliveStateCount integration and bootstrap fixture repair — CI #2210 — 2026-12-12
-
-- Exact main/source/test SHA: `df96908a3eaee7d29948baa3b79f63f2bb4f276a`.
-- GitHub Actions [#2210](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48963808926) completed with `success` on that exact SHA. All jobs succeeded: `native-progression-tests`, `python-tests`, and `sdl3-platform-build`.
-- Native logs report `[PASS] 41 Free Map Script event loader/init/ScriptFunc/skip test groups`, `[PASS] 27 Script ConditionCheck predicate groups`, and `[PASS] 59 GameEngineRuntime test groups`.
-- SDL3 CTest reports 3/3 passed, including `game-application-bootstrap`. This closes the #2207/#2209 SDL bootstrap assertion.
-- ConditionCheck category-0 expression type 0 / argument 0 now uses the exact native `Game::getAliveStateCount()` rule: among bits 0..3 selected by Game +0xA7EC, count states whose Game +0xA810 ruin flag is false. It does not derive this value from base or army counts.
-- `GameEngineState` owns the four ruin flags as optional `std::array<bool,4>`; `GameEngineGlobalsSnapshot` copies the whole GameEngineState. `GameEngineHost::scriptRuinStateFlagsA810()` provides the initial fresh-game or resume-restored values. The mask and ruin flags are wired into both Free Map EventDataInit expression inputs and runtime Script EventCheck.
-- Unknown mask/ruin owner remains unavailable; native false is final and cannot be replaced by an injected host true. The zero-relevant-mask branch returns native zero without reading ruin flags.
-- Failure history: #2206 native fixture lacked the alive-count turn input and SDL fixture assumed events across all 40 file sections would be loaded. #2207 corrected the native input but SDL still failed because FreeMapScenario loads only the selected section. #2208 added a 40-descriptor fixture but omitted `eventCount` from the DAT helper signature, causing an SDL compile failure. #2209 compiled but one fallback test still built one descriptor while asserting forty host calls. #2210 passes `eventCount=40` in all three alive-state fixtures and independently asserts selected-section descriptor count, host call range/count, and final deferred index. Production section selection/loading was not changed.
-- This is a test-fixture correction plus completed type-0/argument-0 runtime projection. It is not a full native GameStart/suspend loader; the host must still distinguish fresh `GameStart(false)` all-false flags from the four saved flags restored by `suspendLoad`.
-- That historical checkpoint quoted an approximately 70% working estimate; it was not a project-owner-approved freeze and is superseded by the current assessment in `docs/RESEARCH_STATUS.md`. No full playable port is claimed. The concrete `SaveData::Skip` disk adapter remains outside this repository.
-
-### Next bounded implementation — inspect the remaining proven ExpressionVariable providers
-
-The current `resolveScriptExpressionVariable()` implementation has owned values for:
-- type 0 args 0/1: alive-state count and turn count;
-- type 1 args 0..4: neutral/per-state BASE_DATA counts;
-- type 2 args 0..4: `GetSoldierCount(-1..3)`, using BASE_DATA and complete ARMY_DATA;
-- type 3 args 0..3: STATE_DATA team indices;
-- type 4 args 0..3: STATE_DATA general indices including the SetRegulation override.
-
-Remaining candidates recorded in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md` are type 0 arg 2 (Game +0x10 / 30), type 5 args 0..2 (current event army), and type 6 args 0..19 (Script +0x78). Do not code them from the names alone.
-
-1. Audit existing native writer/call-site evidence for Game +0x10 and Script +0x78 already recorded in the note; compare all producer writes and consumers in both ARM slices.
-2. First implement only the smallest value whose owner, width, lifecycle and initialization are fully proven and can be represented in the existing Game/Script snapshot.
-3. If an input lacks an authoritative provider or its writer/restore order is not fully proven, leave it unavailable and switch to another self-contained task. Do not initialize unknown words to zero.
-4. For any implemented value, wire both Free Map EventDataInit and runtime EventCheck from the same authoritative owner, then test fresh state, unknown state, suspend copy/restore and native arithmetic.
-5. Commit the first confirmed fact/implementation, verify exact-SHA CI, update this handoff, and continue automatically.
-
-
-Last updated: 2026-12-12
+Decode event2/type4's 25-command selector3 `SetBattle` body for required owner pair `{1,3}` (actual owner IDs `{0,2}`), first. Preserve native marker+payload/wire bytes, ifScript/skip cursor paths, exact EventText tuples and effect/audio/flag operations; verify native handlers in ARMv6 and ARMv7. Do not copy event4's selector3 body by analogy: its required owner pair is `{1,2}` and its nested stream differs. No implementation/platform/CI work is active.
+ted: 2026-12-12
 
 ## Historical workstream — portable GameEngine / Script event integration
 
