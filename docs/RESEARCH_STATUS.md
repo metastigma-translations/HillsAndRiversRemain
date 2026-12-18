@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Current verified native RE checkpoint before this update:** `4dd69818fee3e02864601c040df36290117109c6`; main was verified at this exact SHA after the complete Story section4 event6 decode. No CI success is asserted for this documentation/analysis checkpoint.
+- **Current verified native RE checkpoint before this update:** `d92838bd8727f7a9ca8415b3f6af6c92a95c11ed`; main was verified at this exact SHA after the Story map.dat section5 structural parse. No CI success is asserted for this documentation/analysis checkpoint.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -248,6 +248,16 @@ This supersedes the earlier structural-only and type-3-only status entries above
 - **SetGameEnd argument correction:** EventCheck fourth argument is retained GetSoldier(state); under zero guard the actual selector4/7 tuples are `(4,4,state,0)` / `(4,7,state,0)`, not duplicate state index.
 - **Open:** only live runtime owner/state/flag/count values, actual branch reachability, audio/text/rendered output, localization and authored meanings.
 - Evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–14, `docs/MAP_EVENT_NOTES.md`, `docs/MAPDAT_SECTION3_EVENT_TRACE_NOTES.md`, original archive/map.dat and paired ARMv6/ARMv7.
+
+## map.dat section 5 — structural event checkpoint (2026-12-19)
+
+- **Source:** original archive SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`; bundled `map.dat` size105397, SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`; version1, 13 sections, header0x3C.
+- **Section5:** file bounds `[0x63CB,0x8395)`, size`0x1FCA` (8138), section SHA-256 `1894b6a74ca1e656a1dff2c3c8cb4a85a14c53bc87382e95538d60c905c92073`, extent factors21×21.
+- **Prefix/cursor:** control`0x05` at section offset`0x0C7F`, mode1, five prefix records grouped one per group. Prefix at`0x0C80/0x0C81/0x0C8E/0x0C97/0x0C9E`, lengths0/12/8/6/12; chained table`0x0CAB`, first signed BE16 +306, initial cursor`0x0DDF`. All256 reads end at event-count offset`0x19DD`; count8.
+- **Directory:** event0 type0/6 at`0x19DE`/file`0x7DA9`; event1 type1/67 at`0x1A27`/`0x7DF2`; event2 type4/21 raw`03 01 03`; event3 type4/26 raw`04 02 00`; event4 type4/22 raw`03 01 02`; event5 type4/4 raw`04 00 00`; event6 type4/3 raw`04 01 00`; event7 type4/65 raw`05 04 00`. Exact descriptor offsets and native-command SHA-256 values are in `docs/MAPDAT_SECTION5_EVENT_TRACE_NOTES.md`.
+- All eight nested streams parse exactly to exclusive section end`0x1FCA`; trailing bytes0. Raw +18..+20 fields are not yet selector proof; event2/event4 byte3=3 remain specifically Open.
+- **Evidence boundary:** section/source identity, mode/prefix, all256 reads, event count/directory/hashes and exact consumption are Confirmed. Story stage-index selection, type0/type1 startup scheduling, all type4 caller routes and all eight command graphs remain Open.
+- Evidence: `docs/MAPDAT_SECTION5_EVENT_TRACE_NOTES.md`, current-main parser blobs `82ce90cce04eb35cfb128000328bb63e82e8e2ab` / `a29f53fa87f25f2bf35d07005b896cfa1d3a1b8d` / `5250bd9f204d6d9f8fe1a731ae035ca73f4e59ab`, original archive and `map.dat`.
 
 ## Active native reverse-engineering task
 
