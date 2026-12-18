@@ -129,3 +129,64 @@ Because that RunStartScript call occurs after the current GameScene invocation's
 **Confirmed:** section2 is selected by the non-final Story Result transition stage0→stage1; event0/type0 immediately reserves index0 during EventDataInit; event1/type1 with +6=0 is stored in Script+0x118; stage1's normal YAS completion calls RunStartScript and submits event1 after event0. Paired ARMv6/ARMv7 callsites and the generic EventDataInit/RunStartScript implementations establish this ordering.
 
 **Open:** live Result fade values, actual player progression through stage0, event0/event1 runtime side effects and wait cadence, runtime owner/count/flag state for section2's later type4 events. This is static provenance/queue tracing, not a live playthrough.
+
+## 6. Native type-4 caller routes — events2–5
+
+Every event in this section has descriptor +6=0, including all four type4 records, so IsEventAppear succeeds immediately. The following caller/selector matches are proven from paired ARMv6/ARMv7 callsites and the native CheckExtraEvent readers; they are not assigned from descriptor event index alone.
+
+### 6.1 Event2 — selector3, SetBattle unequal-owner pair
+
+Event2 is descriptor section offset `0x15D6` / file offset `0x2C6F`, raw +18..+20=`03 01 03`. It uses `CheckExtraEvent` selector3 at ARMv7 `0x6F918` / ARMv6 `0x71148`.
+
+Selector3 first calls `Game::isBattled(thirdArgument,fourthArgument)` and rejects if that pair is already battled. It then checks descriptor +19 and +20 independently: each must match either the third or fourth argument, unless the descriptor byte is sentinel5. Therefore this record requires the caller pair to contain values1 and3, in either order, and `isBattled(third,fourth)==false`.
+
+`Scene::Game::SetBattle(BASE_DATA&, int)` makes the selector3 call only when the selected BASE_DATA owner (`+0x04`) differs from the selected ARMY_DATA owner (`+0x00`). It passes `EventCheck(4,3,armyOwner+1,baseOwner+1)`:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| SetBattle entry | `0x2B240` | `0x2C168` |
+| Load selected ARMY_DATA owner | `0x2B254–0x2B268` | `0x2C17C–0x2C190` |
+| Compare army owner with BASE_DATA owner | `0x2B26C–0x2B27C` | `0x2C194–0x2C1A4` |
+| EventCheck selector3 call | `0x2B28C–0x2B2AC` | `0x2C1B4–0x2C1D4` |
+
+For this section2 candidate, the ordered `owner+1` values must be `(1,3)` or `(3,1)`. EventCheck's normal first-match scan and outer `hasWinner()` gate still apply. The actual owner values and battle state are Open.
+
+### 6.2 Event3 — selector4, SetGameEnd state2
+
+Event3 is section offset `0x1659` / file offset `0x2CF2`, raw +18..+20=`04 02 00`. It matches selector4, whose reader is ARMv7 `0x6F978` / ARMv6 `0x711A8`: signed descriptor +19 is compared against the third EventCheck argument; +20 is not read.
+
+`Scene::Game::SetGameEnd()` state2 branch requires A7EC bit2 set, state2 completion/ruin flag clear, and `GetSoldier(2)==0`. It stores the completion flag before the check, then calls `EventCheck(4,4,2,0)`. The fourth argument is the actual GetSoldier result (zero under this branch's guard), not a repeated state index.
+
+| State2 guard/action | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Test A7EC bit2 | `0x15DC0–0x15DC8` | `0x168D4–0x168DC` |
+| Read state2 completion flag | `0x15DD4–0x15DE8` | `0x168E8–0x16900` |
+| Call GetSoldier(2) | `0x15DF0–0x15DF8` | `0x16904–0x1690C` |
+| Set completion flag true | `0x15E00–0x15E1C` | `0x16914–0x16930` |
+| `EventCheck(4,4,2,0)` | `0x15E28` | `0x1693C` |
+
+Event3's descriptor +19=2 matches the third argument2. The outer EventCheck no-winner and first-match conditions still apply.
+
+### 6.3 Event4 — selector4, SetGameEnd state0
+
+Event4 is section offset `0x16E9` / file offset `0x2D82`, raw +18..+20=`04 00 00`. It also uses selector4 and matches the state0 `EventCheck(4,4,0,0)` call. The state0 caller gates and exact paired PCs are already independently documented by the native SetGameEnd trace: ARMv7 call `0x15D1C`, ARMv6 `0x16830`; A7EC bit0 must be set, state0 completion flag clear, and `GetSoldier(0)==0`. The completion flag is written before EventCheck. Descriptor +19=0 matches the third argument; +20 is ignored.
+
+### 6.4 Event5 — selector5, SetBaseUser owner change
+
+Event5 is section offset `0x171D` / file offset `0x2DB6`, raw +18..+20=`05 04 00`. It matches `CheckExtraEvent` selector5 at ARMv7 `0x6F984` / ARMv6 `0x711B4`: signed descriptor +19=4 is the selector's wildcard; +20 is ignored.
+
+`Scene::Game::SetBaseUser(int x,int y,int newOwner)` calls `EventCheck(4,5,newOwner,0)` only after the coordinate/owner bounds pass, the selected BASE_DATA row's leading sentinel is not -1, and its existing owner differs from `newOwner`:
+
+| Guard/action | ARMv7 | ARMv6 |
+|---|---:|---:|
+| SetBaseUser entry | `0x2CE2C` | `0x2DDA4` |
+| newOwner / coordinate range checks | `0x2CE3C–0x2CE9C` | `0x2DDB4–0x2DE14` |
+| selected BASE_DATA row / leading sentinel | `0x2CEC4–0x2CF08` | `0x2DE3C–0x2DE80` |
+| compare old owner with newOwner | `0x2CF0C–0x2CF14` | `0x2DE84–0x2DE8C` |
+| `EventCheck(4,5,newOwner,0)` | `0x2CF20–0x2CF38` | `0x2DE98–0x2DEB0` |
+
+Thus event5 is only eligible on a valid BASE_DATA record whose owner actually changes. Its +19=4 passes the selector5 wildcard; the event's appearance +6=0 succeeds; the outer no-winner/first-match gates still apply.
+
+**Confirmed:** all four section2 type4 records have paired native route matches: event2 selector3 SetBattle owner pair `{1,3}` and not-battled predicate; event3 selector4 SetGameEnd state2 `EventCheck(4,4,2,0)`; event4 selector4 state0 `EventCheck(4,4,0,0)`; event5 selector5 guarded SetBaseUser `EventCheck(4,5,newOwner,0)`. All section2 descriptor +6 bytes are zero.
+
+**Open:** live state2/state0 A7EC/completion/GetSoldier values; SetBattle owner pair and isBattled state; SetBaseUser owner-change values; whether an earlier matching descriptor is returned first in each EventCheck scan; all command bodies and authored meaning.
