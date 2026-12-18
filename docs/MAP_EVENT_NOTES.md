@@ -1822,7 +1822,7 @@ The two executable slices use the same rectangle values and pair-to-rectangle ma
 The operation is a toggle/remove/add of visual override records under specific scenario IDs. It is not a general flood-fill or terrain edit, and it does not update the native BASE_DATA neighbor, passability, or base-type fields.
 
 
-## Command argument layout — opcode 27 (mapWriteScript)
+## Command argument layout — opcode 26 (mapWriteScript)
 
 Opcode 27 dispatches to Script::mapWriteScript(std::string const&) at ARMv7 address 0x6E468.
 
