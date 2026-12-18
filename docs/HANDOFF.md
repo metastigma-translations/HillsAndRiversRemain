@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `14e5c3d710c3bd64de5e6b4083b5458a8a8240c5`; section3 progression/startup and all four type4 caller routes are saved in the paired-architecture trace.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `942790ed98fd819f08b4976ba0af641e0516fce3`; section3 progression/startup and all four type4 caller routes are synchronized in RESEARCH_STATUS.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -230,12 +230,11 @@ Technical evidence: docs/MAPDAT_SECTION3_EVENT_TRACE_NOTES.md §§1–5; selecto
 
 Decode map.dat section3's two startup bodies first: event0/type0 (six commands) and event1/type1 (26 commands). Preserve exact marker+payload strings, shared-cursor effects, group2 conditions/skip configuration, EventText tuples and waits/effects/flags; verify the relevant handler operands in ARMv6 and ARMv7. Then decode type4 events2–5. No implementation/platform/CI work is active.
 
+## Pro
 ## Progress measures
 
-Stage 0–3 research:measures
-
-Stage 0–3 research:rch: **65.4% (17/26 weighted points)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
-## Historical handoff archive — pre-portable suspend coordinator
+Stage 0–3 research: **65.4% (17/26 weighted points)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
+torical handoff archive — pre-portable suspend coordinator
 
 
 ### Historical verified main / next action — pre-coordinator checkpoint
