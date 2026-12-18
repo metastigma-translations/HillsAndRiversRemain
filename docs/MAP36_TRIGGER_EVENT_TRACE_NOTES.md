@@ -126,3 +126,51 @@ The selector4 caller-side state/completion/soldier gates and selector5's old/new
 
 **Still open:** the 7-, 39- and 51-command bodies have not yet been decoded; the actual runtime values of the caller gates and newOwner at each occurrence are unknown. Event0/type0 and event1/type1 startup scheduling remains a separate question.
 
+
+
+## 5. Event2 — seven-command selector4 / state0 end script
+
+Descriptor: section offset 0x16FF, file offset 0x4A7FD; type4; selector4; signed +19=0. Section 4 establishes the SetGameEnd state0 caller and both architecture gates.
+
+The seven native command strings are preserved in order (wire-length byte excluded):
+
+| Index | Native string hex | Decode |
+|---:|---|---|
+| 0 | 16 01 08 00 00 00 80 01 | toneScript: selector1 (fade in), duration8, RGB(0,0,128), maximum alpha1, wait flag1. |
+| 1 | 00 1F A9 00 1F 01 06 | messageScript → addEventText(0,31,6,31). |
+| 2 | 16 00 08 00 00 80 01 | toneScript: selector0 (fade out), duration8, RGB(0,0,128), maximum alpha1, wait flag0. |
+| 3 | 1C 0A | waitScript(10), which stores 20 Script wait-update passes. |
+| 4 | 00 01 5B 02 00 01 00 | messageScript → addEventText(2,1,0,0). |
+| 5 | 1E 00 01 00 1E | bgmFadeScript with gate byte +1=0; this invocation is a no-op and does not call Manager::playBgm. |
+| 6 | 28 01 | gameEndScript signed result1; stores 1 in Game+0xA850 and clears the Script stack. |
+
+### 5.1 Control flow and wait behavior
+
+This is a linear seven-command stream: no ifScript/gotoScript branch and no back-edge. Commands0 and3 are the yielding handlers:
+
+- Command0's nonzero tone wait flag increments Script+0x10C, sets Script+0x110=22 and returns1. ToneFunc advances the fade on EventCtrl update passes; on completion it clears state22 and releases command dispatch.
+- Command2's command string is seven bytes. Native toneScript reads signed byte +7 for the wait flag; the std::string terminator at that position is zero, so this fade-out does not yield. It leaves the overlay active in fade-out mode while command3 starts the separate wait.
+- Command3 increments the nested cursor and sets Script+0x110=28 with Script+0x114=10×2=20. Script::wait decrements the countdown once per wait update. EventCtrl continues calling ToneFunc during those waits, so the eight-pass tone fade-out can complete while the longer 20-pass script wait is still active. These are native update-pass counts, not seconds or asserted rendered frames.
+
+### 5.2 Side-effect boundary
+
+- The two EventText tuples above are exact numeric addEventText arguments. Their localized text/name labels are not assigned here.
+- The BGM command is present but inactive: byte+1 is zero, while bgmFadeScript only enters its Manager::playBgm call when that gate equals1. Byte+2 is unused.
+- gameEndScript writes signed value1 to Game+0xA850 and calls ScriptStackClear. Preserve the numeric result; this handler alone does not establish a player-facing win/loss label.
+
+Paired command-handler checks against the original Mach-O:
+
+| Handler | ARMv7 entry | ARMv6 entry |
+|---|---:|---:|
+| toneScript | 0x6D990 | 0x6F18C |
+| messageScript | 0x6F6E0 | 0x70F0C |
+| waitScript | 0x6DA08 | 0x6F204 |
+| bgmFadeScript | 0x6E428 | 0x6FC20 |
+| gameEndScript | 0x6E7B0 | 0x6FFA8 |
+
+The paired handlers read the same command offsets and implement the same state changes in both slices. Detailed generic operand and consumer behavior is in docs/MAP_EVENT_NOTES.md (opcode sections 0,1,22,28,30,40).
+
+**Confirmed:** event2 runs the tone-in/message/tone-out/wait/message/no-op-BGM/result1 sequence under the SetGameEnd state0 gate.
+
+**Open:** whether this SetGameEnd gate is ever true for a live Map36 session; which text records the two numeric EventText tuples resolve to at runtime; and whether other simultaneous presentation state overlaps these tone updates.
+
