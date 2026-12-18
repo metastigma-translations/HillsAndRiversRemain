@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `9945136f882ef897ec0b323c2a9f4654f6619630`; main was verified at this exact SHA after the complete Map37 event5 command graph.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `0247a612b2a3464a805f9adaee63c12b47036e76`; main was verified at this exact SHA after Map39 section40 structural parsing.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -143,24 +143,30 @@ Technical evidence: docs/MAP37_TRIGGER_EVENT_TRACE_NOTES.md; generic semantics: 
 - 99-command event5 fully decoded. 33 conditionals,15 gotos,10 cursor advances,16 tone commands,8 generalMessage commands,16 flag writes, one ScriptFuncEnd. All48 branch edges are forward. Global neutral count >=18 exits; high phase uses state base counts >=30, low phase <=4; eight mutually exclusive presentation paths. Raw anomalies preserved: command39 tests isEntryState(2) in state1's first-phase group, and final low state1 action clears group0 bit16.
 - Open only runtime state/count/gates, selector7 repeated reservation frequency, dynamic generalId and audio/text/flag presentation meaning. Stage0–3 remains65.4% (17/26).
 
-### Map ID 38 / section 39 — first structural checkpoint (2026-12-18)
+### 
+### Map ID 38 / section 39 — all type4 caller routes and bodies closed (2026-12-18)
 
-Technical evidence to be added: docs/MAP38_TRIGGER_EVENT_TRACE_NOTES.md.
+Technical evidence: docs/MAP38_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: docs/MAP_EVENT_NOTES.md.
 
-- Original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; section39 [0x4CA16,0x4ECAF), size0x2299, section SHA-256 78e25aff1c8ba71951853790bf8c3e10af117214c3b3c5989b197f10b558233f; dimensions27×30.
-- Mode0/control0x0C at section offset0x1243 (file offset0x4DC59); 12 prefix entries grouped4/4/4; 256 chained BE16 reads end at event-count offset0x1E5C; five type4 event descriptors; exact parse to section end.
-- Directory: event0 type4/7, event1 type4/5, event2 type4/5, event3 type4/99, event4 type4/5. Raw +18..+20 fields and exact file offsets to be recorded in the technical trace.
-- Events0–2 native command-string hashes match Map37 events0–2; Map38 event3's 99-command stream is different from Map37's event5. Treat this as a comparative lead, not proof of shared semantics.
-- Open: all five caller routes, selectors and gates; command graphs, run-time conditions and visible effects.
+- Section39 [0x4CA16,0x4ECAF), size0x2299, section SHA-256 78e25aff1c8ba71951853790bf8c3e10af117214c3b3c5989b197f10b558233f, dimensions27x30; mode0/control0x0C; 12 prefix entries; all256 chained BE16 reads end at0x1E5C; five events; exact parse to end.
+- All five type4 caller routes proven in paired ARMv6/ARMv7: event0 selector4 SetGameEnd state0; event1 selector4 state2; event2 selector4 state1; event3 selector5 guarded SetBaseUser owner change; event4 selector7 relation predicate reference state0.
+- Four short command streams are byte-identical to independently traced Map37 bodies; Map38 routes were separately matched. The 99-command event3 graph has 48 forward-only edges, neutral-count short circuit>=20, high state-count>=36, low state-count<=4 and eight mutually exclusive tone/generalMessage/flag branches.
+- Preserve event3 anomalies: command39 checks isEntryState(2)==0 in state1's first phase; final low state1 action clears group0 bit16, not bit17.
+- Open only runtime flags/counts, entry/ruin/union relations, dynamic generalIds, audio/text outcomes and authored meaning.
+
+### Map ID 39 / section 40 — structural checkpoint (2026-12-18)
+
+Technical evidence: docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md.
+
+- Original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; section40 [0x4ECAF,0x5090B), size0x1C5C (7260), section SHA-256 c613a09e770678f1dedc41d28fe7d150982b51d296b3fb595f489fc6c03aabfe, dimensions21x15.
+- Mode0/control0x0C at0x0A87; twelve prefix entries grouped4/4/4; table0x0B00, first signed value+26; all256 cursor reads end at event-count offset0x1702; count9; all nested bodies exact to section end, zero trailing.
+- Directory: event0 type4/15 raw01 27 0F; event1 type0/1; events2/3/4 type4/5 raw04 02 00 / 04 01 00 / 04 03 00; event5 type1/3; event6 type4/99 raw05 04 00; event7 type4/7 raw04 00 00; event8 type4/5 raw07 00 00.
+- Raw descriptor bytes and command hashes are recorded; no caller or selector semantics are inferred solely from them. Open: all routes, startup ordering and nine command bodies.
 
 ### Next bounded native action
 
-Trace Map38's five type4 descriptors against actual ARMv6/ARMv7 EventCheck callers and selector-specific readers. Preserve exact call PCs/argument tuples, selector predicate and all caller-side guards; do not infer from event index or copied command hashes. Then decode three short bodies and the separate 99-command event3 graph. No implementation/platform work is active.
-y (not active work)
-
-The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
-
-## Progress measures
+Audit Map39 type4 events0,2,3,4,6,7,8 against actual ARMv6/ARMv7 EventCheck callers and selector readers, recording exact PCs, argument tuples, selector predicates and caller guards. Prove whether event0 matches turnEnd selector1 before assigning that route. Separately trace event1/type0 immediate and event5/type1 deferred startup scheduling, including Map ID39's second updateMapView mask. Do not infer from raw descriptor bytes or byte-identical bodies alone. No implementation/platform/CI work is active.
+rogress measures
 
 Stage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
 
