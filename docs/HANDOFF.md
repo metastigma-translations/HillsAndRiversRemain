@@ -230,9 +230,7 @@ Continue **map.dat section3 (Story stage2)**. Prove the non-final Result transit
 
 ## Progress measures
 
-Stage 0–3 research:–3 research:**50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
-
-
+Stage 0–3 research: **65.4% (17/26 weighted points)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
 ## Historical handoff archive — pre-portable suspend coordinator
 
 
