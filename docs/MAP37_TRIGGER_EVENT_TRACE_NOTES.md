@@ -195,30 +195,30 @@ All four records use the same five- or seven-command pattern. Native strings are
 
 | Event | Index | Native string hex | Decode |
 |---:|---:|---|---|
-| 0 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8 ToneFunc updates; RGB `(0,0,128)`; max alpha1; wait flag1. |
+| 0 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8 ToneFunc updates; RGB `(0,0,0)`; max alpha128; wait flag1. |
 | 0 | 1 | `01 1A 1F 01 00 01 02 02 03 02 02 02 02` | generalMessageScript; STATE_DATA index0 supplies the dynamic generalId. |
 | 0 | 2 | `16 00 08 00 00 00 80 01` | toneScript direction0 (fade out), same duration/color/alpha, wait flag1. |
 | 0 | 3 | `04 00 00 07 01` | flagScript: group0 bit7, operation1 (set). |
 | 0 | 4 | `1C 0A` | waitScript(10) = 20 Script wait-update passes. |
 | 0 | 5 | `00 01 5B 02 00 01 00` | messageScript → addEventText(2,1,0,0). |
 | 0 | 6 | `28 01` | gameEndScript: numeric result1; stores Game+0xA850=1 and clears the Script stack. |
-| 1 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8; blue128; alpha1; wait flag1. |
+| 1 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8; RGB `(0,0,0)`; max alpha128; wait flag1. |
 | 1 | 1 | `01 1A 1F 01 02 01 02 02 03 02 02 02 02` | generalMessageScript; STATE_DATA index2 supplies generalId. |
 | 1 | 2 | `16 00 08 00 00 00 80 01` | toneScript direction0 fade out; wait flag1. |
 | 1 | 3 | `04 00 00 09 01` | flagScript: group0 bit9, operation1 (set). |
 | 1 | 4 | `2A` | ScriptFuncEnd. |
-| 2 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8; blue128; alpha1; wait flag1. |
+| 2 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8; RGB `(0,0,0)`; max alpha128; wait flag1. |
 | 2 | 1 | `01 1A 1F 01 01 01 02 02 03 02 02 02 02` | generalMessageScript; STATE_DATA index1 supplies generalId. |
 | 2 | 2 | `16 00 08 00 00 00 80 01` | toneScript direction0 fade out; wait flag1. |
 | 2 | 3 | `04 00 00 0A 01` | flagScript: group0 bit10, operation1 (set). |
 | 2 | 4 | `2A` | ScriptFuncEnd. |
-| 3 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8; blue128; alpha1; wait flag1. |
+| 3 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8; RGB `(0,0,0)`; max alpha128; wait flag1. |
 | 3 | 1 | `01 1A 1F 01 03 01 02 02 03 02 02 02 02` | generalMessageScript; STATE_DATA index3 supplies generalId. |
 | 3 | 2 | `16 00 08 00 00 00 80 01` | toneScript direction0 fade out; wait flag1. |
 | 3 | 3 | `04 00 00 08 01` | flagScript: group0 bit8, operation1 (set). |
 | 3 | 4 | `2A` | ScriptFuncEnd. |
 
-Opcode22 toneScript reads +1 direction, +2 duration, +3..+5 RGB, +6 max alpha, +7 signed wait flag. For all four events, each tone command yields state22 and releases it after eight ToneFunc calls. Nonzero direction fades the overlay in and leaves it at maximum alpha; zero direction fades it out and disables it at completion. The blue channel is128; red and green are0. These are EventCtrl update counts, not seconds or proven rendered frames.
+Opcode22 toneScript reads +1 direction, +2 duration, +3..+5 RGB, +6 max alpha, +7 signed wait flag. For all four events, each tone command yields state22 and releases it after eight ToneFunc calls. Nonzero direction fades the overlay in and leaves it at maximum alpha; zero direction fades it out and disables it at completion. Red, green and blue are all0; maximum alpha is128. These are EventCtrl update counts, not seconds or proven rendered frames.
 
 Opcode1 is generalMessageScript, not effectScript (effectScript is opcode18). It reads the selected state from command byte+4, then reads that state's STATE_DATA+0x14 generalId. It calls addEventText with:
 - field0 = unsigned cmd[+3];
@@ -345,7 +345,7 @@ Every successful body jumps to command97 (`0x29`, shared cursor advance) and the
 | Low, count <=4 | 2 | 80–84 | 81 | clear bit16; set bit23 | goto85 → 97 |
 | Low, count <=4 | 1 | 92–96 | 93 | **clear bit16**; set bit24 | fall through97 |
 
-All eight bodies use tone-in string `16 01 06 00 00 00 80 01` followed by generalMessageScript, then tone-out string `16 00 06 00 00 00 80 01`. Each tone has direction1/0, duration6 ToneFunc calls, blue128, maximum alpha1, wait flag1. The native state22 wait is released by ToneFunc after six EventCtrl updates. The message and two group0 EventFlag writes follow in that selected branch.
+All eight bodies use tone-in string `16 01 06 00 00 00 80 01` followed by generalMessageScript, then tone-out string `16 00 06 00 00 00 80 01`. Each tone has direction1/0, duration6 ToneFunc calls, RGB `(0,0,0)`, maximum alpha128, wait flag1. The native state22 wait is released by ToneFunc after six EventCtrl updates. The message and two group0 EventFlag writes follow in that selected branch.
 
 **Second raw-data asymmetry:** the final low-count state1 body (command95) clears group0 bit16, whereas the high-count state1 body sets bit17 and the state2 low-count body also clears bit16. Do not silently change command95 to bit17; the stored byte is `04 00 00 10 00`.
 
@@ -365,6 +365,6 @@ The generalOffset table is `[0,5,10,15,24,29,34,20,21,22,23,22]`. The generalMes
 
 ### 8.5 Confirmed behavior and unresolved runtime facts
 
-**Confirmed:** all 99 records are accounted for. The global short-circuit ends the event when neutral-base count is at least18. Otherwise the script checks four states in order 0,3,2,1 for one high-count body (base count at least30), then four low-count bodies (base count at most4). Every selected body performs one blue tone-in/general-message/tone-out sequence and two group0 flag writes, then converges on ScriptFuncEnd. The flow is forward-only and contains no cycle.
+**Confirmed:** all 99 records are accounted for. The global short-circuit ends the event when neutral-base count is at least18. Otherwise the script checks four states in order 0,3,2,1 for one high-count body (base count at least30), then four low-count bodies (base count at most4). Every selected body performs one black tone-in/general-message/tone-out sequence and two group0 flag writes, then converges on ScriptFuncEnd. The flow is forward-only and contains no cycle.
 
 **Open:** live neutral/state base counts; entry-state bits and group0 marker bits at trigger time; selected `STATE_DATA.generalId` values; whether command39's duplicated state2 predicate is intentional; whether any branch executes in a live Map37 session; localized message content and authored flag meaning. The outer SetBaseUser event trigger and its BASE_DATA sentinel/owner-change gates remain as stated in §4.2.
