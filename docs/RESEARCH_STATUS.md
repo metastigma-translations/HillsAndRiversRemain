@@ -147,17 +147,30 @@ This supersedes the earlier structural-only and type-3-only status entries above
 
 
 
-## Map ID 36 / section 37 — all native routes and event0 body traced (2026-12-18)
+## Map ID 36 / section 37 — all native routes, startup ordering and bodies traced (2026-12-18)
 
-- **Structure:** original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; section37 [0x490FE,0x4AAAF), size 0x19B1; dimensions 15×30; mode0/control 0x0C; 12 prefix entries; all 256 chained BE16 cursor reads end at 0x15E4; five events; nested parse exact to end, zero trailing.
+- **Structure:** original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; section37 [0x490FE,0x4AAAF), size 0x19B1, dimensions 15×30; mode0/control 0x0C; 12 prefix entries; all 256 chained BE16 cursor reads end at 0x15E4; five events; nested parse exact to end, zero trailing.
 - **Directory:** event0 type0/6 commands, event1 type1/34, event2 type4/7, event3 type4/39, event4 type4/51.
-- **Type4 callers:** event2 → selector4 SetGameEnd state0; event3 → selector4 state1; event4 → selector5 SetBaseUser only after BASE_DATA sentinel and owner-change gate. Paired ARMv6/ARMv7 PCs and args in docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md §4.
-- **Type4 bodies:** event2 (7) and event3 (39) selector4, event4 (51) selector5 fully decoded. Event3 uses group2 bit57 and sets/saves it; Event4 is a forward-only four-branch graph with category0 operand order B op A. Branch D clears group0 bit16 (not bit17).
-- **Startup route:** event0/type0 descriptor +6=0 immediately reserves index0 during EventDataInit; event1/type1 +6=0 stores index1 in Script+0x118. Map ID36 sets mask0xBF bit7; updateMapView RunStartScript V7 0x17288 / V6 0x17E38 reserves event1 behind active event0 and clears +0x118. Event0 dispatches first, then event1, both before the later YAS transition.
-- **Event0 body closed (6 commands):** category1 checks group2 bit56 clear; when already set, opcode35 configures skip target5; opcode31 requests BGM2; opcode2 is sentenceScript, not effectScript. In Free Map it ignores its payload, self-increments Script+0x10C then returns0, so common ScriptFunc postamble increments again and skips command4 waitScript(15). Opcode42 ScriptFuncEnd then completes event0 and promotes queued event1. No group2 flag mutation by event0.
-- **Shared correction:** category0 compares B op A; Map33/34/35 threshold prose corrected. Exact details and architecture PCs in docs/MAP_EVENT_NOTES.md plus their trace files.
-- **Open:** 34-command event1 body; live runtime values of startup/caller gates and group2 bits; actual BGM playback; localized messages and authored intent.
-- **Evidence:** docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_NOTES.md, docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md, original freemap.dat and paired ARMv6/ARMv7 universal Mach-O.
+- **Type4 callers/bodies:** event2 → selector4 SetGameEnd state0; event3 → selector4 state1; event4 → selector5 SetBaseUser only after BASE_DATA sentinel and owner-change gate. All three native command bodies closed in paired ARMv6/ARMv7 trace.
+- **Startup scheduling:** event0/type0 +6=0 immediately reserves index0 during EventDataInit; event1/type1 +6=0 stores index1 in Script+0x118. Map ID36 sets bit7 of mask0xBF; updateMapView RunStartScript V7 0x17288 / V6 0x17E38 reserves event1 behind active event0 and clears +0x118. Event0 dispatches first, then event1; both before the later YAS transition.
+- **Event0 body closed (6 commands):** category1 checks group2 bit56 clear; when already set, opcode35 configures skip target5; opcode31 requests BGM2; opcode2 is sentenceScript, not effectScript. In Free Map it ignores payload, self-increments Script+0x10C then returns0, so common ScriptFunc postamble increments again and skips command4 waitScript(15). Opcode42 ScriptFuncEnd then completes event0 and promotes event1. Event0 does not mutate bit56.
+- **Event1 body closed (34 commands):** same group2 bit56 condition; optional skip target33; opcode41 shared advance; 12 numeric EventText submissions; 14 waitScript commands (190 Script/EventCtrl wait-update passes); opcode32 selector14 maps to Manager::playSe(10); opcode21 flash stores RGBA(101,0,0,128) for 8 EventCtrl update passes; opcode30 bgmFade gate0 is a no-op; opcode4 sets and saves group2 bit56; opcode42 ends the event. Exact EventText tuples and command strings are in the technical trace; their localized content is not inferred.
+- **Type4 details:** Event3 uses group2 bit57 and sets/saves it on completion; Event4 is a forward-only four-branch graph with category0 operand order B op A. Branch D clears group0 bit16 (not bit17).
+- **Shared correction:** category0 compares B op A; Map33/34/35 threshold prose corrected. Exact details and architecture PCs in docs/MAP_EVENT_NOTES.md and map trace files.
+- **Open:** live runtime values of startup/caller gates and group2 bits; actual BGM/SE playback; localized messages/resource labels; authored narrative intent.
+- **Evidence:** docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_NOTES.md, docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md, corrected Map33–Map35 traces, original freemap.dat hash and paired ARMv6/ARMv7 Mach-O.
+
+## Map ID 37 / section 38 — first structural checkpoint (2026-12-18)
+
+- **Confirmed source/container:** original freemap.dat SHA-256 above; section38 file bounds [0x4AAAF,0x4CA16), size 0x1F67 (8039 bytes); section SHA-256 545ac5077deeac30b5e001a8792b32210f62abe426fcf6f9f6629f878aec072f; dimensions factors 24,24.
+- **Confirmed directory path:** control byte 0x0C at section offset 0x0E9B selects mode0, 12 prefix entries in three groups of four; table starts 0x0F14 with signed BE16 +26; all 256 chained reads end at event-count offset 0x1AB4. Event count7.
+- **Confirmed event directory:** event0 type4/7 commands (+18..+20 04 00 00); event1 type4/5 (04 02 00); event2 type4/5 (04 01 00); event3 type4/5 (04 03 00); event4 type1/3 (00 00 00); event5 type4/99 (05 04 00); event6 type4/5 (07 00 00). All seven bodies parse exactly to section end 0x1F67, zero trailing.
+- **Evidence boundary:** descriptor +18..+20 are recorded as raw bytes, not yet converted into selector/caller claims. Caller routes, type1 startup path for this map, command graphs, run-time gates, localized text and player-facing meaning remain open.
+- **Evidence:** docs/MAP37_TRIGGER_EVENT_TRACE_NOTES.md; original freemap.dat and native event parser output.
+
+## Active native reverse-engineering task
+
+Continue **Map ID 37 / section 38**. The structural checkpoint is saved. Next bounded action: audit native caller routes for type4 events0–3,5,6 in ARMv6 and ARMv7, preserving exact EventCheck tuples, selector readers, caller-side guard conditions and negative callsite results. Trace type1 event4 scheduling separately through EventDataInit and the actual Map37 startup caller. Do not infer routes from event index or raw descriptor bytes alone. Decode nested bodies only after each route is established. Research Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or increase the score for documentation alone.
 
 ## Active native reverse-engineering task
 
