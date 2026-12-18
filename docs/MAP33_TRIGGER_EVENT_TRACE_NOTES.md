@@ -206,3 +206,95 @@ All four tone-in/out pairs use toneScript direction1/direction0, duration6 and a
 - Actual state/base counts and group0 values at the moment event4 is selected; therefore which presentation branch executes in a live playthrough.
 - The localized content and exact visual meaning of the four EventText tuples, tone effects and numeric result fields.
 - Whether any external scene consumer changes/overrides the selected game state after the current event ends.
+
+## 5. Map33 startup pair — type0 immediate and type1 deferred
+
+### 5.1 Native scheduling and actual order
+
+Map33 is Free Map ID33 / freemap.dat section34. Its event0 record has type byte +1=0 and event1 has +1=1; both have appearance byte +6=0, so IsEventAppear takes its unconditional-success branch.
+
+EventDataInit runs while LoadMapEvent initializes the event list:
+- Event0/type0 calls ReserveScript(0) immediately. It is the first entry submitted to the Script event queue.
+- Event1/type1 stores index1 in the separate single word Script+0x118; it is not queued or executed at that moment.
+
+Map ID33 belongs to the confirmed Free Map IDs29–34 path. Game::updateMapView later calls RunStartScript before the toStartAnimation/start-YAS route (ARMv7 call site 0x17288; ARMv6 0x17E38). RunStartScript reads Script+0x118, calls ReserveScript(1), clears +0x118 to -1, sets Script+0xB48=1, and returns; it does not dispatch the nested commands inline. Because event0 was already reserved during EventDataInit, event1 is appended behind event0.
+
+GameScene invokes Script::EventCtrl before its process-handler switch (except the process-8 early path). While Script::isRun() is true, the ordinary process transition is gated. Therefore Map33's queue order is event0 then event1; both startup scripts drain before the subsequent toStartAnimation/YAS path for this map family. The later RunStartScript call inside toStartAnimation sees +0x118 already -1 and does not enqueue event1 again. The generic paired scheduling and GameScene ordering are documented in GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md under “Confirmed: actual Free Map type-0/type-1 ordering for map IDs 29–36”.
+
+### 5.2 Event0 — six-command immediate script
+
+Descriptor: section 0x1867 / file 0x45159; raw descriptor `00000a050101000000000000000000000000000000000000000000000000`; nested count6; first command section 0x1887 / file 0x45179.
+
+| Index | Section/file offset | Raw command | Native decode |
+|---:|---|---|---|
+| 0 | 0x1887 / 0x45179 | 25 01 00 02 00 34 02 | Opcode37 ifScript category1, target2; condition EventFlag(group2, bit52, check) expected clear. |
+| 1 | 0x188F / 0x45181 | 23 01 00 05 | Opcode35 skipGoto configures skip target5; reached only when bit52 is set. |
+| 2 | 0x1894 / 0x45186 | 1F 02 | Opcode31 bgmPlayScript track selector2. |
+| 3 | 0x1897 / 0x45189 | 02 00 6E C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00 | Opcode2 sentenceScript; handler does not read the payload. |
+| 4 | 0x18AB / 0x4519D | 1C 0F | Opcode28 waitScript(15), if reached. |
+| 5 | 0x18AE / 0x451A0 | 2A | Opcode42 ScriptFuncEnd. |
+
+The ifScript operands encode bit index0x0034=52 and selector byte0x02: group2, expected state clear. When bit52 is clear, the true branch resumes at command2 and bypasses command1. When bit52 is set, execution falls through command1 and configures Script+0x11C target5; skipGoto only configures a target and does not itself jump.
+
+After the BGM selector2 request, command3 sentenceScript executes in Free Map selector1. Native sentenceScript increments Script+0x10C itself, returns0, and the common ScriptFunc postamble increments it a second time (ARMv7 postamble 0x73B94–0x73BC0; ARMv6 0x753D8–0x75404). Starting at index3, the double advance moves directly to index5, so waitScript(15) at index4 is skipped. Command5 ends the immediate event. This is a second example of the sentenceScript double-advance; its payload bytes remain unused.
+
+### 5.3 Event1 — 36-command deferred script
+
+Descriptor: section 0x18B0 / file 0x451A2; raw descriptor `01010b050101000000000000000000000000000000000000000000000000`; nested count36; first command section0x18D0 / file0x451C2.
+
+Command0 repeats the group2-bit52-clear test from event0. If clear, it branches to command2 and bypasses the skip-target setup. If set, command1 (opcode35) configures skip target35. Command2 is opcode41, which advances once into the wait/message sequence.
+
+| Index | Section/file offset | Raw command | Native decode |
+|---:|---|---|---|
+| 0 | 0x18D0 / 0x451C2 | 25 01 00 02 00 34 02 | ifScript category1, target2; EventFlag(group2,bit52,check) expected clear. |
+| 1 | 0x18D8 / 0x451CA | 23 01 00 23 | skipGoto enable1, target35. |
+| 2 | 0x18DD / 0x451CF | 29 | Opcode41 shared cursor advance. |
+| 3 | 0x18DF / 0x451D1 | 1C 0A | waitScript(10) = 20 EventCtrl wait-update passes. |
+| 4 | 0x18E2 / 0x451D4 | 00 6F A9 00 18 01 05 | EventText tuple (0,111,5,24). |
+| 5 | 0x18EA / 0x451DC | 1C 05 | waitScript(5) = 10 update passes. |
+| 6 | 0x18ED / 0x451DF | 00 70 1F 01 1D 01 06 | EventText tuple (1,112,6,29). |
+| 7 | 0x18F5 / 0x451E7 | 1C 0A | waitScript(10) = 20 update passes. |
+| 8 | 0x18F8 / 0x451EA | 00 71 A9 00 18 01 05 | EventText tuple (0,113,5,24). |
+| 9 | 0x1900 / 0x451F2 | 1C 05 | waitScript(5) = 10 update passes. |
+| 10 | 0x1903 / 0x451F5 | 00 72 1F 01 1D 01 06 | EventText tuple (1,114,6,29). |
+| 11 | 0x190B / 0x451FD | 1C 05 | waitScript(5) = 10 update passes. |
+| 12 | 0x190E / 0x45200 | 00 73 A9 00 18 01 05 | EventText tuple (0,115,5,24). |
+| 13 | 0x1916 / 0x45208 | 1C 05 | waitScript(5) = 10 update passes. |
+| 14 | 0x1919 / 0x4520B | 00 74 1F 01 1D 01 06 | EventText tuple (1,116,6,29). |
+| 15 | 0x1921 / 0x45213 | 1C 05 | waitScript(5) = 10 update passes. |
+| 16 | 0x1924 / 0x45216 | 00 75 A9 00 18 01 05 | EventText tuple (0,117,5,24). |
+| 17 | 0x192C / 0x4521E | 1C 05 | waitScript(5) = 10 update passes. |
+| 18 | 0x192F / 0x45221 | 00 76 1F 01 1E 01 06 | EventText tuple (1,118,6,30). |
+| 19 | 0x1937 / 0x45229 | 1C 05 | waitScript(5) = 10 update passes. |
+| 20 | 0x193A / 0x4522C | 00 77 A9 00 18 01 05 | EventText tuple (0,119,5,24). |
+| 21 | 0x1942 / 0x45234 | 1C 05 | waitScript(5) = 10 update passes. |
+| 22 | 0x1945 / 0x45237 | 00 78 1F 01 1E 01 06 | EventText tuple (1,120,6,30). |
+| 23 | 0x194D / 0x4523F | 1C 05 | waitScript(5) = 10 update passes. |
+| 24 | 0x1950 / 0x45242 | 00 79 A9 00 18 01 05 | EventText tuple (0,121,5,24). |
+| 25 | 0x1958 / 0x4524A | 1C 05 | waitScript(5) = 10 update passes. |
+| 26 | 0x195B / 0x4524D | 00 7A 1F 01 1E 01 06 | EventText tuple (1,122,6,30). |
+| 27 | 0x1963 / 0x45255 | 1C 05 | waitScript(5) = 10 update passes. |
+| 28 | 0x1966 / 0x45258 | 00 7B A9 00 18 01 05 | EventText tuple (0,123,5,24). |
+| 29 | 0x196E / 0x45260 | 1C 05 | waitScript(5) = 10 update passes. |
+| 30 | 0x1971 / 0x45263 | 00 7C 1F 01 1E 01 06 | EventText tuple (1,124,6,30). |
+| 31 | 0x1979 / 0x4526B | 1C 0F | waitScript(15) = 30 update passes. |
+| 32 | 0x197C / 0x4526E | 00 7D 5B 02 1E 01 00 | EventText tuple (2,125,0,0). |
+| 33 | 0x1984 / 0x45276 | 1E 00 01 00 14 | opcode30 bgmFadeScript gate +1=0; no BGM change. |
+| 34 | 0x198A / 0x4527C | 04 02 00 34 01 | opcode4 flagScript: EventFlag(group2,bit52,set). |
+| 35 | 0x1990 / 0x45282 | 2A | opcode42 ScriptFuncEnd. |
+
+**Correction:** event1 index34 is a real write of group2 bit52=1. Event0 only reads the bit; event1 both reads it at index0 and sets it at index34. The group2 EventFlag mutation invokes the native SaveData::Skip/direct_flag persistence tail. The repeat/skip pattern is therefore local to this Map33 startup pair: on a fresh clear bit, both scripts bypass skipGoto; after event1 completes, bit52 is set and a later revisit configures skip targets5 and35. Treat “revisit/skip-enable” as an inference about intent, not a confirmed player-facing label.
+
+### 5.4 Order and effect summary
+
+1. LoadMapEvent parses five records. Event0 (type0) is reserved immediately; event1 (type1) is stored in Script+0x118.
+2. Free Map ID33 follows the IDs29–34 updateMapView path: its RunStartScript caller reserves deferred event1 after event0, so the actual Script queue order is event0 then event1.
+3. Event0 checks group2 bit52; it may configure skip target5; requests BGM selector2; sentenceScript double-advances across waitScript(15); then ScriptFuncEnd.
+4. Event1 checks the same bit52; it may configure skip target35; then emits 15 numeric EventText records interspersed with the listed waits; ends with group2 bit52 set and ScriptFuncEnd.
+5. Both startup scripts complete before the map's later toStartAnimation/YAS route on the IDs29–34 path. The additional RunStartScript call in toStartAnimation finds +0x118 already -1 and does not enqueue a duplicate.
+
+**Confirmed:** all 42 (6+36) command records parse from the original section; all field offsets and command payloads are tabled; immediate/deferred queue order and the actual map-family caller path are documented in paired-architecture GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md.
+
+**Inferred:** group2 bit52 is a persistent first-visit/revisit marker whose set state enables skip configuration. The native mutation and its persistence are Confirmed; the semantic label and original design intent remain Open.
+
+**Open:** localized text for EventText tuples (0,111..124,5/6,24/29/30) and (2,125,0,0); live UI order/timing; whether a player invokes the configured skip target on a revisit.
