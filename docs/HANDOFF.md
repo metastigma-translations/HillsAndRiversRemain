@@ -90,24 +90,20 @@ Map32 type-2 events10/11 are called from DamageCalculate. Type-4 events2/3 are S
 
 **Critical confirmed Map32 event4 behavior:** the original 51-command stream parses exactly, but command0 opcode41 advances to command1 opcode37, whose category is 13 and encoded target is 0. Both ConditionCheck implementations return true for category >5 by default (V7 `0x73420 → 0x73778`; V6 `0x74C68 → 0x74FC0`). ifScript stores target-1, ScriptFunc increments back to0 and its internal command dispatch loop repeats. The cycle is inside a single ScriptFunc invocation (V7 fetch/advance/backedge `0x73890/0x73BB8/0x73BD4`; V6 `0x750D8/0x753FC/0x75418`). Commands2–50, including the later EventText/tone/flag records, are unreachable from this path. A gameplay stall is inferred, not a confirmed observed UI symptom. Do not retain earlier handoff statements that event4 is shadowed on selector4 or that selector5 compares +19/+20 as a BE16.
 
-### Map ID 33 / section 34 — triggered-event checkpoint
+### Map ID 33 / section 34 — triggered events closed; startup pair active
 
-Full current trace: `docs/MAP33_TRIGGER_EVENT_TRACE_NOTES.md`. Current status: `docs/RESEARCH_STATUS.md`.
+Full paired-architecture / original-resource trace: `docs/MAP33_TRIGGER_EVENT_TRACE_NOTES.md`; current summary: `docs/RESEARCH_STATUS.md`.
 
-Original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; section34 bounds `[0x438F2,0x45550)`, size `0x1C5E`; mode0/control `0x0C`; 12 prefix entries; all 256 signed-BE16 cursor reads end at `0x1866`; five event records parse exactly to section end.
+Map33 section34 is `[0x438F2,0x45550)`, size `0x1C5E`; event directory at section offset `0x1866`, 5 records, exact parse to section end. Original freemap.dat SHA-256: `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
 
-Confirmed event table: event0 type0/6 commands; event1 type1/36; event2 type4/7 at descriptor `0x1992`, selector4/+19=0; event3 type4/45 at `0x19E0`, selector4/+19=1; event4 type4/51 at `0x1AE9`, selector5/+19=4.
-
-Type4 caller mapping is confirmed: event2/event3 use `SetGameEnd → EventCheck(4,4,state,state)` and match state0/state1; event4 uses `SetBaseUser → EventCheck(4,5,newOwner,0)` when owner changes. Selector5 reads signed byte +19 only, with value4 wildcard.
-
-Event2's seven commands are traced through terminal gameEndScript result1. Event3's 45 commands are traced: group2 bit53 controls whether skip target43 is configured; it submits numeric EventText records, BGM selector2, two flash effects, sound selectors24/14 and waits/fades, sets group2 bit53, then terminal gameEndScript result0. Trailing opcode42 is not reached because opcode40 exits ScriptFunc.
-
-Event4 is a separate 341-byte stream (SHA-256 `21b670a8997bd18ee1b5633d67262c5177d39f46fd4aff4b3931cfd427d79311`). Its first ifScript checks neutral base count <=17 and jumps to command50 ScriptFuncEnd when true; otherwise group0 bits13/14 and state0 base count <=27 select command7 or command13. Do not copy Map32's infinite-loop result; this script's condition/target differs.
+Type4 events2/3 are SetGameEnd selector4 candidates for state0/state1; event4 is a SetBaseUser selector5 owner-change candidate. All three scripts are now decoded:
+- Event2: seven commands, tone/EventText/wait/tone/EventText, no-op gated BGM command, terminal gameEndScript result1.
+- Event3: 45 commands; group2 bit53 controls skip target43 configuration; BGM2, two flash effects, sound selectors24/14, ten numeric EventText tuples with waits/fades, group2 bit53 set, terminal gameEndScript result0. Trailing opcode42 is not reached.
+- Event4: 51 commands, own raw stream hash `21b670a8997bd18ee1b5633d67262c5177d39f46fd4aff4b3931cfd427d79311`. Initial condition is neutral base count <=17 → command50 end; otherwise branch graph checks group0 bits13/14, base counts for states0/1 and bits7/10/17/21/24. Four effect/message branches and their flag mutations are fully tabled. The graph is forward-only/acyclic; do not copy Map32's infinite loop.
 
 ### Next bounded reverse-engineering action
 
-Continue Map33 event4 command7–50. Resolve every ifScript, gotoScript, flag, and end edge by the documented native command semantics; validate EventFlag behavior for invalid group/bit arguments before calling them unconditional. Then trace Map33's own type0/type1 startup event scheduling/release from EventDataInit to runtime caller. Do not assume Map32 startup behavior/flags repeat here. Only after Map33 triggered records and startup pair are closed should the task advance to Map34. No implementation, platform or CI work is active.
-
+Trace Map33's remaining startup pair only: event0 type0/6 nested commands and event1 type1/36. Start from those exact raw command lists, follow EventDataInit immediate reservation vs Script+0x118 deferred reservation, then locate the real RunStartScript release path and GameScene/process scheduling to prove order. Audit both ARMv6 and ARMv7. Do not import Map32 startup flags, UI effects or sequence assumptions. Once Map33 startup behavior is complete, proceed to Map34. No implementation, platform or CI work is active.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
