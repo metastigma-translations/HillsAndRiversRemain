@@ -179,3 +179,87 @@ The nested-command list contains exactly three records and ends at the native se
 **Confirmed:** Map37's only type1 startup record is event4; after the second-mask RunStartScript route it executes wait20 → numeric EventText tuple (2,218,0,0) → wait20, then exits at the nested-list boundary.
 
 **Open:** live values of the MapView continuation/mode gates, actual runtime dispatch timing, localized message content and authored purpose.
+
+## 7. Five short type-4 bodies — command decode
+
+Caller-to-body mapping established in section4:
+- event0 → selector4, SetGameEnd state0;
+- event1 → selector4, state2;
+- event2 → selector4, state1;
+- event3 → selector4, state3;
+- event6 → selector7, SetGameEnd selector predicate with reference state0.
+
+### 7.1 Events0–3 — tone / generalMessage / state flag
+
+All four records use the same five- or seven-command pattern. Native strings are shown marker+payload; the signed-length wire byte is excluded.
+
+| Event | Index | Native string hex | Decode |
+|---:|---:|---|---|
+| 0 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8 ToneFunc updates; RGB `(0,0,128)`; max alpha1; wait flag1. |
+| 0 | 1 | `01 1A 1F 01 00 01 02 02 03 02 02 02 02` | generalMessageScript; STATE_DATA index0 supplies the dynamic generalId. |
+| 0 | 2 | `16 00 08 00 00 00 80 01` | toneScript direction0 (fade out), same duration/color/alpha, wait flag1. |
+| 0 | 3 | `04 00 00 07 01` | flagScript: group0 bit7, operation1 (set). |
+| 0 | 4 | `1C 0A` | waitScript(10) = 20 Script wait-update passes. |
+| 0 | 5 | `00 01 5B 02 00 01 00` | messageScript → addEventText(2,1,0,0). |
+| 0 | 6 | `28 01` | gameEndScript: numeric result1; stores Game+0xA850=1 and clears the Script stack. |
+| 1 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8; blue128; alpha1; wait flag1. |
+| 1 | 1 | `01 1A 1F 01 02 01 02 02 03 02 02 02 02` | generalMessageScript; STATE_DATA index2 supplies generalId. |
+| 1 | 2 | `16 00 08 00 00 00 80 01` | toneScript direction0 fade out; wait flag1. |
+| 1 | 3 | `04 00 00 09 01` | flagScript: group0 bit9, operation1 (set). |
+| 1 | 4 | `2A` | ScriptFuncEnd. |
+| 2 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8; blue128; alpha1; wait flag1. |
+| 2 | 1 | `01 1A 1F 01 01 01 02 02 03 02 02 02 02` | generalMessageScript; STATE_DATA index1 supplies generalId. |
+| 2 | 2 | `16 00 08 00 00 00 80 01` | toneScript direction0 fade out; wait flag1. |
+| 2 | 3 | `04 00 00 0A 01` | flagScript: group0 bit10, operation1 (set). |
+| 2 | 4 | `2A` | ScriptFuncEnd. |
+| 3 | 0 | `16 01 08 00 00 00 80 01` | toneScript direction1; duration8; blue128; alpha1; wait flag1. |
+| 3 | 1 | `01 1A 1F 01 03 01 02 02 03 02 02 02 02` | generalMessageScript; STATE_DATA index3 supplies generalId. |
+| 3 | 2 | `16 00 08 00 00 00 80 01` | toneScript direction0 fade out; wait flag1. |
+| 3 | 3 | `04 00 00 08 01` | flagScript: group0 bit8, operation1 (set). |
+| 3 | 4 | `2A` | ScriptFuncEnd. |
+
+Opcode22 toneScript reads +1 direction, +2 duration, +3..+5 RGB, +6 max alpha, +7 signed wait flag. For all four events, each tone command yields state22 and releases it after eight ToneFunc calls. Nonzero direction fades the overlay in and leaves it at maximum alpha; zero direction fades it out and disables it at completion. The blue channel is128; red and green are0. These are EventCtrl update counts, not seconds or proven rendered frames.
+
+Opcode1 is generalMessageScript, not effectScript (effectScript is opcode18). It reads the selected state from command byte+4, then reads that state's STATE_DATA+0x14 generalId. It calls addEventText with:
+- field0 = unsigned cmd[+3];
+- field1 = unsigned cmd[+1] + generalId;
+- field2 = generalId + 1;
+- field3 = unsigned cmd[6 + generalId] + generalOffset[generalId].
+
+For events0–3, cmd[+1]=26, cmd[+3]=1 and the command payload bytes +6..+12 are `[2,2,3,2,2,2,2]`. Therefore, conditional on a runtime generalId g, the numeric tuple is `(1, 26+g, g+1, cmd[6+g]+generalOffset[g])`. For g=0..6, field3 resolves respectively to `[2,7,13,17,26,31,36]`. Do not assume one of these rows without reading the actual selected STATE_DATA generalId; the Free Map selected-general source is dynamic. The command string is 13 bytes; the native handler has no local bounds check for `cmd[6+generalId]`, so values above6 require preserving the native out-of-string read behavior rather than fabricating bytes.
+
+The opcode1 handler queues the EventText, sets Script+0x110=0, increments Script+0x10C once and returns1. It yields to the normal message display path; it does not take the common synchronous command-increment path. The message's visible text/resource name is not assigned.
+
+Event0 then sets group0 bit7, waits20 update passes, submits `addEventText(2,1,0,0)`, and ends with numeric gameEnd result1. Events1,2,3 set group0 bit9, bit10, bit8 respectively after the tone-out and finish with ScriptFuncEnd. These are group0 mutations; the special group2 SaveData::Skip copy/save path is not invoked.
+
+### 7.2 Event6 — selector7 reference-state0 body
+
+| Index | Native string hex | Decode |
+|---:|---|---|
+| 0 | `1C 0A` | waitScript(10) = 20 Script wait-update passes. |
+| 1 | `00 00 5B 02 00 01 00` | messageScript → addEventText(2,0,0,0). |
+| 2 | `1C 0A` | waitScript(10) = another 20 wait-update passes. |
+| 3 | `01 0B A9 00 00 01 00 00 01 00 01 01 01` | generalMessageScript; selected STATE_DATA index0 supplies dynamic generalId. |
+| 4 | `28 00` | gameEndScript: numeric result0; stores Game+0xA850=0 and clears the Script stack. |
+
+For event6's opcode1 string, cmd[+1]=11, cmd[+3]=0, selected state index=`cmd[+4]=0`, and cmd[+6..+12] is `[0,0,1,0,1,1,1]`. Conditional on runtime generalId g, the EventText tuple is `(0,11+g,g+1,cmd[6+g]+generalOffset[g])`. For g=0..6, field3 resolves `[0,5,11,15,25,30,35]`. This remains dynamic until STATE_DATA[0].generalId is known. As above, generalId above6 indexes beyond the 13-byte command string; the native function has no local bounds check.
+
+Event6 has two Script wait intervals (40 update passes total), one fixed numeric EventText tuple and one dynamic generalMessageScript submission, then gameEnd result0. There are no tone, BGM, SE or flag commands in this body.
+
+### 7.3 Paired native handler verification
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| toneScript | `0x6D990` | `0x6F18C` |
+| generalMessageScript | `0x6F654` | `0x70E80` |
+| messageScript | `0x6F6E0` | `0x70F0C` |
+| waitScript | `0x6DA08` | `0x6F204` |
+| flagScript | `0x701FC` | `0x71A34` |
+| gameEndScript | `0x6E7B0` | `0x6FFA8` |
+| ScriptFuncEnd | `0x70D00` | `0x7252C` |
+
+The paired slices consume the same operand positions and preserve the same state transitions. Handler details and the generalOffset table are documented in docs/MAP_EVENT_NOTES.md, including the state-generalId dependency and dynamic `cmd[6+generalId]` read. Do not assign localized names or normalize the command into a fixed message key.
+
+**Confirmed:** all five short type4 command streams (events0–3 and6) are decoded. Event0 has a seven-command tone/message/flag/wait/message/result1 sequence; events1–3 each have a five-command tone/general-message/tone/flag sequence; event6 has wait/message/wait/dynamic-general-message/result0. Event-body outputs remain conditional on runtime generalId values and caller predicates.
+
+**Open:** runtime generalId values for states0–3; the visible text behind numeric EventText tuples; whether any caller gates are satisfied in a live Map37 session; event5's 99-command body.
