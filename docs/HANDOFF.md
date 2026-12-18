@@ -78,9 +78,31 @@ Full raw template, offsets, parameter differences and branch analysis are saved 
 - Every path clears the triggering group0 bit at command27. The >75 branch clears it without message/troop change. The 28-command lists end implicitly at index28; no explicit opcode42. No opcode18/22/24/25/26 occurs.
 - **Inferred:** each bit gates a one-shot spatial opportunity shared by its owner0/owner1 descriptor pair. Actual RNG outcome, live map traversal and dialogue names remain Open.
 
-### Next bounded reverse-engineering action
+### Map ID 32 / section 33 — all triggered-event records traced; Map32 closed
 
-Trace remaining map32 event types2 and4: event indexes2,3,4,7 (type4), and10,11 (type2). Start from their exact descriptor bytes and identify the actual EventCheck call arguments and runtime phases that can select them. Match descriptor +18, +19/+20 and +2..+5 against the native CheckExtraEvent / CheckBaseEvent implementations and all paired ARMv6/ARMv7 callers. Then decode only the nested scripts proven reachable by those callers. Do not assign player-facing labels to numeric descriptor values. No implementation.
+Full paired-architecture evidence is saved in:
+- `docs/MAP32_TRIGGER_EVENT_TRACE_NOTES.md` — type2/type4 callers, selector dispatch, corrected event4 descriptor and all 51 raw nested records/control flow;
+- `docs/MAP_EVENT_NOTES.md` — shared ConditionCheck default behavior for categories above5;
+- `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md` — SetBaseUser owner-change call semantics;
+- `docs/RESEARCH_STATUS.md` — current summary and active next task.
+
+Map32 type-2 events10/11 are called from DamageCalculate. Type-4 events2/3 are SetGameEnd selector4 candidates for state0/state1; event7 is the turnEnd selector1 record. Event4 is distinct: selector5, +19=4 wildcard, and is reached from the old/new-owner-different branch of SetBaseUser via `EventCheck(4,5,newOwner,0)` (V7 core/compare/call `0x2CE2C/0x2CF10/0x2CF38`; V6 `0x2DDA4/0x2DE88/0x2DEB0`).
+
+**Critical confirmed Map32 event4 behavior:** the original 51-command stream parses exactly, but command0 opcode41 advances to command1 opcode37, whose category is 13 and encoded target is 0. Both ConditionCheck implementations return true for category >5 by default (V7 `0x73420 → 0x73778`; V6 `0x74C68 → 0x74FC0`). ifScript stores target-1, ScriptFunc increments back to0 and its internal command dispatch loop repeats. The cycle is inside a single ScriptFunc invocation (V7 fetch/advance/backedge `0x73890/0x73BB8/0x73BD4`; V6 `0x750D8/0x753FC/0x75418`). Commands2–50, including the later EventText/tone/flag records, are unreachable from this path. A gameplay stall is inferred, not a confirmed observed UI symptom. Do not retain earlier handoff statements that event4 is shadowed on selector4 or that selector5 compares +19/+20 as a BE16.
+
+### Next bounded reverse-engineering action — Map ID 33 / section 34
+
+Original source `freemap.dat` SHA-256 remains `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`. Map33 / section34 bounds: `[0x438F2,0x45550)`, size `0x1C5E`; mode0/control `0x0C); 12 prefix entries; 256 chained signed-BE16 cursor reads end at `0x1866`; five records parse to section end with zero trailing bytes:
+- event0 type0 / 6 commands;
+- event1 type1 / 36 commands;
+- event2 type4 / 7 commands, descriptor `0x1992`, selector4, +19=0;
+- event3 type4 / 45 commands, descriptor `0x19E0`, selector4, +19=1;
+- event4 type4 / 51 commands, descriptor `0x1AE9`, selector5, +19=4.
+
+Start by tracing event2/event3 on the confirmed `SetGameEnd → EventCheck(4,4,state,state)` path and event4 on `SetBaseUser → EventCheck(4,5,newOwner,0)`. Decode each script from its own raw command list; Map33 event4's 341-byte stream hash is `21b670a8997bd18ee1b5633d67262c5177d39f46fd4aff4b3931cfd427d79311`, distinct from Map32. Its first conditional command is already different: category0, target50, `GetExpressionVariable(1,0) <= 17`. Do not transplant Map32's infinite-loop result, flags or other script interpretation onto Map33. Keep Map33's type0/type1 startup pair as a separate task until native scheduling is proved.
+
+Preserve Confirmed / Inferred / Open boundaries and paired ARMv6/ARMv7 addresses. No implementation, platform work or CI task is active.
+
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
