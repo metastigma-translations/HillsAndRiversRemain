@@ -61,14 +61,14 @@ Numeric type inventory: event0/type0, event1/type1, and type4 events2–5. Raw +
 - Complete 256-read signed-BE16 cursor chain, event-count offset/value, all six descriptor offsets/types/counts/raw +18..+20 bytes, native command hashes and exact consumption to section end with zero trailing bytes.
 
 **Open**
-- Direct paired-architecture proof that the non-final Story transition advances from `Game+0xA7E0=1` to2 before `GameStart(false)` selects section3.
-- EventDataInit immediate/deferred startup scheduling and the stage2 RunStartScript release path.
-- Native caller routes and selector readers for type4 events2–5. Event2's `03 01 02` remains opaque until the matching selector branch and call arguments are independently identified.
-- Command-level control flow, runtime predicates, state mutations, message/resource names and player-facing meaning for all six bodies.
+- Live values of the stage1 Result completion byte, `Game+0xA7E0`, mode selector and Script queue at the section transition; the native path is statically proven, not captured in a live session.
+- Runtime EventCheck gates: SetBattle owner pair and `isBattled`; state0/state1 A7EC/completion/GetSoldier values; SetBaseUser coordinates, BASE_DATA sentinel and old/new owners; outer `hasWinner()` and queue occupancy.
+- Entry values and live branch reachability for group2 bits7/8/9, dynamic STATE_DATA generalId, and actual tone/flash/SE/BGM presentation.
+- Localized EventText strings/speaker labels, resource names and player-facing/authored meanings for result codes, counters and flag bits.
 
 ## Next bounded native action
 
-Trace the Story stage2 progression caller and startup pair first. Then match type4 events2–5 against paired ARMv6/ARMv7 EventCheck callers and selector-specific readers, preserving exact PCs, argument tuples and caller-side gates. Do not assign routes from event index or raw descriptor bytes alone. Decode nested bodies only after the caller/startup routes are proven.
+Story stage2 / map.dat section3 is now command-level traced for all six event records: startup event0/type0 and event1/type1; type4 events2–5 via selector3/4/5 callers; bodies of 6, 26, 24, 23, 4 and 23 commands respectively. Begin the next untraced Story resource with map.dat section4 (Story stage3): verify its source bounds/hash and native prefix/256-cursor/event directory against the original archive, then prove the Story transition selector/section mapping and event caller/scheduling routes before decoding command bodies. Do not infer stage3 data or routes from section3.
 
 ## 4. Story stage1 → stage2 section selection and startup queue
 
