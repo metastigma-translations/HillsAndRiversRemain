@@ -495,3 +495,88 @@ Map36's documented Free Map selector is Game+0xA7E4 == 1, so this sentenceScript
 Paired handler entries used here: ifScript V7/V6 0x737AC/0x74FF4; skipGotoScript 0x6E198/0x6F994; bgmPlayScript 0x6E404/0x6FBFC; sentenceScript 0x6F5FC/0x70E20; ScriptFuncEnd 0x70D00/0x7252C; EventFlag 0x700C4/0x718FC.
 
 **Open:** live entry value of group2 bit56; whether any skip action is actually requested; actual audible result of BGM2; event1's separate 34-command sequence; localized names and authored narrative intent.
+
+## 10. Event1 — 34-command deferred type1 startup body
+
+Section8 establishes the queue route: EventDataInit stores event1 in Script+0x118; the Map36 updateMapView RunStartScript call reserves it behind the active event0. Event1 is therefore dispatched only after event0 reaches ScriptFuncEnd.
+
+### 10.1 Full command stream
+
+The strings below are the resulting native strings (marker+payload, with the signed-length wire byte excluded). EventText arguments use the native order (u8 cmd[+3], u8 cmd[+1], s8 cmd[+6], u8 cmd[+4]).
+
+| Index | Native string hex | Decode / effect |
+|---:|---|---|
+| 0 | 25 01 00 02 00 38 02 | Opcode37 ifScript category1; group2 bit56 expected clear; true target2. When bit56 is clear, bypasses command1. |
+| 1 | 23 01 00 21 | Opcode35 skipGotoScript permission1, stores skip destination33; reached only when bit56 is already set. |
+| 2 | 29 | Opcode41 shared command advance; no operands. |
+| 3 | 1C 0A | waitScript(10) = 20 Script/EventCtrl wait-update passes. |
+| 4 | 00 6F A9 00 1D 01 06 | addEventText(0,111,6,169). |
+| 5 | 1C 05 | waitScript(5) = 10 wait-update passes. |
+| 6 | 00 70 1F 01 18 01 05 | addEventText(1,112,5,24). |
+| 7 | 1C 0A | waitScript(10) = 20 wait-update passes. |
+| 8 | 00 71 A9 00 1D 01 06 | addEventText(0,113,6,169). |
+| 9 | 1C 05 | waitScript(5) = 10 wait-update passes. |
+| 10 | 00 72 1F 01 18 01 05 | addEventText(1,114,5,24). |
+| 11 | 1C 05 | waitScript(5) = 10 wait-update passes. |
+| 12 | 00 73 A9 00 1D 01 06 | addEventText(0,115,6,169). |
+| 13 | 1C 05 | waitScript(5) = 10 wait-update passes. |
+| 14 | 00 74 1F 01 19 01 05 | addEventText(1,116,5,25). |
+| 15 | 1C 05 | waitScript(5) = 10 wait-update passes. |
+| 16 | 00 75 A9 00 1D 01 06 | addEventText(0,117,6,169). |
+| 17 | 1C 05 | waitScript(5) = 10 wait-update passes. |
+| 18 | 00 76 1F 01 19 01 05 | addEventText(1,118,5,25). |
+| 19 | 1C 05 | waitScript(5) = 10 wait-update passes. |
+| 20 | 20 0E | Opcode32 sePlayScript selector14; native selector map routes it to Manager::playSe(10). |
+| 21 | 15 CB 00 00 02 80 | Opcode21 flashScript: input RGBA=(203,0,0,128); stored/drawn color=(101,0,0,128); duration=2×4=8 EventCtrl update passes. |
+| 22 | 1C 0A | waitScript(10) = 20 wait-update passes. Flash countdown continues during this wait and expires before the wait count reaches zero. |
+| 23 | 00 77 1F 01 1A 01 05 | addEventText(1,119,5,26). |
+| 24 | 1C 05 | waitScript(5) = 10 wait-update passes. |
+| 25 | 00 78 A9 00 1D 01 06 | addEventText(0,120,6,169). |
+| 26 | 1C 05 | waitScript(5) = 10 wait-update passes. |
+| 27 | 00 79 1F 01 1A 01 05 | addEventText(1,121,5,26). |
+| 28 | 1C 05 | waitScript(5) = 10 wait-update passes. |
+| 29 | 00 7A 5B 02 1E 01 FF | addEventText(2,122,-1,91). Field2 is signed byte -1, not unsigned 255. |
+| 30 | 1C 0F | waitScript(15) = 30 wait-update passes. |
+| 31 | 1E 00 01 00 14 | Opcode30 bgmFadeScript gate +1=0; no Manager::playBgm call. |
+| 32 | 04 02 00 38 01 | Opcode4 flagScript: EventFlag group2, bit56, operation1 (set). The group2 mutation tail copies the group2 words into SaveData::Skip and calls save(). |
+| 33 | 2A | Opcode42 ScriptFuncEnd; finishes this type1 event function. |
+
+There are twelve opcode0 EventText submissions. The exact numeric tuples are preserved above; no localized text or narrative label is assigned. There are thirteen opcode28 waits (sum 190 wait-update passes), plus the eight-pass flash countdown. These are native Script/EventCtrl counts, not seconds or asserted rendered frames.
+
+### 10.2 Condition, skip availability and one-time flag
+
+Command0 uses payload 00 38 02: group2, signed bit index56, expected bit state clear. It tests EventFlag(2,56,3). When the bit is clear it branches to command2 and leaves the skip target disabled. When the bit is already set, it falls through to command1, which stores destination33 in Script+0x11C. The skip target is only made available; an actual Script::skip action is a separate input path and is not proven to happen.
+
+Command32 sets this same group2 bit56 with EventFlag operation1. The group2 mutation path persists the updated group2 words via SaveData::Skip/save. Thus after normal completion the bit is set. If command1's configured skip is actually invoked, Script::skip jumps directly to command33 and bypasses both the presentation body and the bit-setting command32; the skip mechanism itself does not set bit56.
+
+Combined with event0, both startup events consult the same bit56. Event0 does not mutate it; event1 is the one that sets/saves it at normal completion. On a later Map36 startup where bit56 is already set, both event scripts can configure their skip destinations (event0 target5; event1 target33). That establishes the native state/skip relation, not the authored meaning of the bit.
+
+### 10.3 Flash and sound behavior
+
+Opcode32 selector14 maps to SoundEffect index10 (not index14). Manager::playSe obtains the shared SoundEffect at Manager+0x28 using index×8, applies the first CommonConfig volume, then calls SoundEffect::play(false), so this is a non-looping sound request. The resource/display name for index10 is not inferred.
+
+Opcode21 stores red 203>>1=101, green0, blue0 and alpha128 in Script+0x140..+0x14C. It stores duration2<<2=8 at Script+0x13C, advances the command index and returns1 with Script+0x110=21. DrawEventCtrl calls the full-screen 320×480 fillRect only on odd countdown values. EventCtrl decrements the countdown once per update; the state21 completion check clears state21 when the countdown reaches1. State21 is not one of ScriptFunc's blocking wait states, so command22 can begin on the next ScriptFunc dispatch; its waitScript(10) then holds Script state28 for20 passes while the independent eight-pass flash countdown completes. Do not equate either counter with wall-clock time or rendered frame count.
+
+Opcode30 at command31 is inactive because its gate byte +1 is zero. Command32 is the only flag mutation in this startup script and it sets group2 bit56; command33 then finishes the script.
+
+### 10.4 Paired native handler verification
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ifScript | 0x737AC | 0x74FF4 |
+| skipGotoScript | 0x6E198 | 0x6F994 |
+| shared command advance | 0x73BB8 | 0x753FC |
+| waitScript | 0x6DA08 | 0x6F204 |
+| messageScript | 0x6F6E0 | 0x70F0C |
+| sePlayScript | 0x6E27C | 0x6FA74 |
+| flashScript | 0x6D92C | 0x6F128 |
+| bgmFadeScript | 0x6E428 | 0x6FC20 |
+| flagScript | 0x701FC | 0x71A34 |
+| ScriptFuncEnd | 0x70D00 | 0x7252C |
+| Manager::playSe | 0xDF0FC | 0xE0EC8 |
+
+The paired slices use the same command offsets, skip target, wait multiplier, selector14→sound index10 mapping, flash channel/duration transform, bgm gate and group2 flag mutation. Generic native argument/consumer behavior is documented in docs/MAP_EVENT_NOTES.md sections for opcodes0,4,21,28,30,32,35,37 and42.
+
+**Confirmed:** all 34 nested commands are accounted for. The body presents twelve numeric EventText records with waits, one non-looping SoundEffect index10 request, one eight-update red flash, an inactive BGM fade, then sets/saves group2 bit56 and ends. All branches are forward-only; command1 only configures skip target33 when bit56 was already set.
+
+**Open:** runtime entry value of group2 bit56; whether a skip action occurs; actual sound audibility; localized text and SoundEffect resource name; authored narrative purpose of bit56 and the sequence.
