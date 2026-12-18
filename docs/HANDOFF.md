@@ -187,24 +187,36 @@ Technical evidence: docs/MAPDAT_SECTION1_EVENT_TRACE_NOTES.md; native handlers/c
 - Group2 bits1/2/3 are set/saved by events1/2/3; event0 and the respective bodies check those bits on entry. Event5 changes group0 marker bits0–3. Initial values, skip-input use and group0 persistence via other mechanisms are Open.
 - Remaining Open items for section1: live owner/state/count/flag predicates, actual event trigger reachability, sound/flash/tone/dialog presentation, localized text and authored meaning. All six event bodies and all type4 caller routes are decoded.
 
+### map.dat section 1 — all six event bodies and all type4 caller routes traced (2026-12-18)
+
+Technical evidence: docs/MAPDAT_SECTION1_EVENT_TRACE_NOTES.md; source and native-handler notes: docs/DAT_FORMAT_NOTES.md, docs/MAP_EVENT_NOTES.md, docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md and docs/GAME_UPDATE_DISPATCH_NOTES.md.
+
+- Original archive SHA-256 a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62; map.dat size105397, SHA-256 b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177; version1, 13 sections, header0x3C.
+- Fresh Story start selects map.dat section index0. Section1 is [0x3C,0x1699), size0x165D, section SHA-256 74af523f978f756ea9bdc6c798e1cce87557c1e7ad21241094e1124ddb07f0cc, extents15x15; mode1/control0x05; all256 cursor reads end at0x1237; six records and exact nested parse.
+- Directory: event0 type0/9; event1 type1/46; event2 type4/28 raw `03 01 04`; event3 type4/22 raw `04 03 00`; event4 type4/4 raw `04 00 00`; event5 type4/43 raw `05 04 00`.
+- All four type4 callers are proven in paired ARMv6/ARMv7: event2 selector3 SetBattle owner pair (third/fourth are armyOwner+1/baseOwner+1; descriptor +19/+20 require values1/4 collectively and `isBattled` false); event3 selector4 SetGameEnd state3; event4 selector4 state0; event5 selector5 SetBaseUser only after valid BASE_DATA sentinel and actual owner change.
+- Fresh Story scheduling: type0 event0 reserves immediately; type1 event1 is deferred in Script+0x118. The path is process0 IntroductionText → process2 FadeIn → process4 MapView → process3 stage YAS. After that YAS completes, updateStageAnimation calls RunStartScript for selector0, which submits event1 behind event0 and clears +0x118.
+- Event0/type0 body (9): group2 bit1 clear condition, optional skip target8 if set, BGM2, sentenceScript (at fresh section index0 its terminal check is bypassed; double cursor increment skips command4), shared advances, wait30 update passes and ScriptFuncEnd.
+- Event1/type1 body (46): SHA-256 bdfcb8b10cf2a7b52f47a1b0fb4545ffce16b0f7fd780852688ab9e2caeffb8d. Entry gate checks group2 bit1 clear; if set, skip target45. Three selector11/mode2 effect waits target STATE_DATA0/3/0. Twelve numeric EventText tuples (1,1,1,20), (0,2,2,0), (1,3,1,20), (0,4,2,0), (1,5,1,20), (0,6,2,0), (0,7,3,5), (1,8,4,21), (0,9,3,5), (1,10,4,21), (0,11,3,5), (2,12,0,0). Sixteen waits; command44 sets/saves group2 bit1; command45 ScriptFuncEnd.
+- Event2/type4 SetBattle body (28): SHA-256 8685281247f0db0aa44cd5073fc546552572d167c0058f0360ec505a22f188a2. Entry checks group2 bit2 clear; if set, skip target27. Three SE selectors map to indices19/20/8; two flash commands use RGB(127,127,127)/alpha128/countdown4; black tone-in/out; six numeric EventText tuples; eleven waits; command26 sets/saves group2 bit2 and ends.
+- Event3/type4 SetGameEnd state3 body (22): SHA-256 185b4f3bb4ba07856f61fe045d2b46bad78ff7373071623811d7cbe2abd3c7f2. Wait20/EventText(2,24,0,0)/no-op BGM; group2 bit3 condition and optional skip/BGM2; black tone-in/out, five numeric EventText tuples and waits; set/save bit3; gameEndScript(0) clears ScriptStack; trailing opcode42 unreachable.
+- Event4/type4 SetGameEnd state0 body (4): SHA-256 f5d9061741f7559251ca1ac32dff9bcb5c15001f1b04e4fa79de112fdcfd8d98. Wait20, EventText(2,25,0,0), no-op BGM, gameEndScript(3); stores A850=3 and clears ScriptStack.
+- Event5/type4 SetBaseUser body (43): SHA-256 b1062f4d75c5d230ecc12a285d4af3e5734920e3c7393d36b22f3e99f9c8ac09. NeutralBaseCount>=6 short-circuits. Otherwise first eligible branch among group0 bit0 clear/state3>=15; bit1 clear/state0>=3; bit2 clear/state3<=3; bit3 clear/state0<=3. Each body black tone-in/message/tone-out and paired group0 writes. Tuples `(0,110,3,6)`, `(0,105,2,1)`, `(0,112,3,7)`, `(0,107,2,2)`. Sixteen strictly forward branch edges, no cycles; preserve exact set/clear transitions.
+- Group2 bits1/2/3 are set/saved by events1/2/3; event0 and corresponding bodies test those bits. Event5 manipulates group0 bits0–3; persistence via other mechanisms remains Open. All six event bodies and type4 caller routes are decoded; remaining Open items are live predicates/flags/counts, rendering/localization and authored meaning.
+
 ### map.dat section 2 — next Story resource structural checkpoint (2026-12-18)
 
 Technical evidence: docs/MAPDAT_SECTION2_EVENT_TRACE_NOTES.md; current-main parser blobs: 82ce90cce04eb35cfb128000328bb63e82e8e2ab / a29f53fa87f25f2bf35d07005b896cfa1d3a1b8d / 5250bd9f204d6d9f8fe1a731ae035ca73f4e59ab.
 
-- Same original map.dat SHA-256 b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177; version1, 13 sections.
-- Section2 [0x1699,0x2E75), size0x17DC (6108), section SHA-256 9627b42d2d2068a5d66d20740c9337a9280bfb76c10def6c48729a10398bc377, dimensions15×15.
-- Control0x03 at section0x91F: native mode3/control3 terminating form, one three-entry group. Prefix at0x920/0x921/0x928 with lengths0/6/12; BE16 table0xC95, first signed value+290, initial cursor0xDB9; all256 chained reads end at event-count offset0x14A3; six events; exact nested parse to0x17DC, no trailing.
-- Directory: event0 type0/6 commands, descriptor0x14A4/file0x2B3D, hash dc0f28c432efde337d735234160234c48fa6e58af992b10b1d57695737eaec5e; event1 type1/37 at0x14ED/file0x2B86, hash25f5560573fb007452c623fbec2c4515b2841f94f3dbb59fee66cfae8e29db4d; event2 type4/20 raw03 01 03, hashcc721cd6f788de7e071fe255f6a9a088068f66bf833c46ff9607deeb6611852e; event3 type4/20 raw04 02 00, hashac5664d5a8364b0e9e9ab9ee6aa61c37934a888574965162f43075eb6c1a5ba9; event4 type4/4 raw04 00 00, hash11f1d47b145ba9455e99ccdce4a3d0050f89a31e08dd9ba77aabf803d493a3a1; event5 type4/23 raw05 04 00, hashe5c307b2f6ae22daabf2c449f51b9e1299dcd61c81d8c010facf35409eb6f847.
-- No selector/caller semantics are inferred from event indices or raw +18..+20 values alone; event2's raw selector candidate `03 01 03` remains Open. Mode3/control3 is the valid terminating form, not the control7/11 stall.
+- Same original map.dat SHA-256 b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177; version1, 13 sections. Section2 bounds [0x1699,0x2E75), size0x17DC, SHA-256 9627b42d2d2068a5d66d20740c9337a9280bfb76c10def6c48729a10398bc377, dimensions15x15.
+- Control0x03 at section0x91F: native mode3/control3 terminating form, one three-entry group; prefix offsets0x920/0x921/0x928 with lengths0/6/12; BE16 table0xC95, first signed value+290, initial cursor0xDB9; all256 reads end at event count0x14A3; six events; exact nested parse to0x17DC.
+- Directory: event0 type0/6, descriptor0x14A4/file0x2B3D, hash dc0f28c432efde337d735234160234c48fa6e58af992b10b1d57695737eaec5e; event1 type1/37 at0x14ED/file0x2B86, hash25f5560573fb007452c623fbec2c4515b2841f94f3dbb59fee66cfae8e29db4d; event2 type4/20 raw03 01 03, hashcc721cd6f788de7e071fe255f6a9a088068f66bf833c46ff9607deeb6611852e; event3 type4/20 raw04 02 00, hashac5664d5a8364b0e9e9ab9ee6aa61c37934a888574965162f43075eb6c1a5ba9; event4 type4/4 raw04 00 00, hash11f1d47b145ba9455e99ccdce4a3d0050f89a31e08dd9ba77aabf803d493a3a1; event5 type4/23 raw05 04 00, hashe5c307b2f6ae22daabf2c449f51b9e1299dcd61c81d8c010facf35409eb6f847.
+- No selector/caller semantics are inferred from event indices or raw +18..+20 values alone; event2 raw `03 01 03` remains Open. Mode3/control3 is the valid terminating form, not the control7/11 stall.
 
 ### Next bounded native action
 
-Continue **map.dat section2**. First confirm the Story progression caller that advances the selected section index and reloads map.dat section2. Then prove type0/type1 EventDataInit scheduling and RunStartScript release path in paired ARMv6/ARMv7; finally match section2 type4 events2–5 against native EventCheck callers/selector readers. Treat event2's raw +18..+20 `03 01 03` as a lead, not proof. Only decode command bodies after caller/scheduling routes are established. No implementation/platform/CI work is active.
-rk is active.
-
-
-
-## Progress measures
+Continue **map.dat section2 (Story stage1)**. The Story `updateResult()` path advances Game+0xA7E0 by one after a non-final result transition and calls GameStart(false), which reloads map.dat section index1 (section2). Confirm that paired caller path directly in ARMv6/ARMv7 and document its preconditions/order. Then prove type0/type1 EventDataInit scheduling and RunStartScript release path; section2 event0 and event1 both have descriptor +6=0. Finally match type4 events2–5 against native EventCheck callers/selector readers, recording exact PCs, arguments and caller gates. Treat event2 `03 01 03` as a lead, not proof. Only decode command bodies after caller/scheduling routes are established. No implementation/platform/CI work is active.
+sures
 
 Stage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
 
