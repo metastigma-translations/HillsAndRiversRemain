@@ -325,3 +325,112 @@ At count3, the first phase changes BASE_DATA[23].base_type_index to4 and appends
 **Confirmed:** all 15 records are parsed and decoded. The graph increments Script+0x78[4], tests equality with3 and then7, and has three result paths: count3 sets BASE_DATA[23] type4, waits6 update passes and appends overlay key(3,2); count7 clears the overlay vector, waits6 passes, restores base_type_index=-1 with cleanup and resets the counter to0; other values end immediately.
 
 **Open:** initial Script+0x78[4] value; actual turnEnd reservation/drain frequency; live counter values; existing BASE_DATA[23] contents/references; exact runtime execution cadence, whether the turnEnd route queues every eligible invocation, actual on-screen rendering/name and authored explanation for the two phase transitions.
+
+## 10. Event6 — 99-command selector5 / SetBaseUser owner-change graph
+
+Event6 is the type4 descriptor at section offset `0x18B0` / file offset `0x5055F`; raw +18..+20=`05 04 00`. Section4 proves the selector5 caller: `SetBaseUser(x,y,newOwner)` calls `EventCheck(4,5,newOwner,0)` only after the selected BASE_DATA row passes the -1 sentinel guard and only when its existing owner differs from `newOwner`.
+
+### 10.1 Native command stream integrity
+
+- Native command count: 99.
+- Resulting native command-string byte count: 662.
+- SHA-256 over concatenated marker+payload strings (signed-length wire bytes excluded): `c792eb09c8fd3f88d2943a43b60c190e86c8e761c76a0630d01016e784a2db83`.
+- Nested stream begins at section offset `0x18D0` and ends at `0x1BC9`, the next event descriptor boundary. All 99 records were decoded from the original `freemap.dat` and the concatenated native strings reproduce the hash in §3.
+
+Native command opcode inventory:
+
+| Opcode | Count | Handler / role |
+|---:|---:|---|
+| `0x25` (37) | 33 | ifScript |
+| `0x26` (38) | 15 | gotoScript |
+| `0x29` (41) | 10 | shared cursor advance |
+| `0x16` (22) | 16 | toneScript |
+| `0x01` (1) | 8 | generalMessageScript |
+| `0x04` (4) | 16 | EventFlag / flagScript |
+| `0x2A` (42) | 1 | ScriptFuncEnd |
+
+### 10.2 Global short-circuit and count operand semantics
+
+Command0 is the shared cursor advance. Command1 is:
+
+`25 00 00 62 01 00 00 04 00 00 00 00 00 0C`
+
+It is ifScript category0, branch target98. Its first expression is `GetExpressionVariable(type1,arg0)` = `Game::getNeutralBaseCount()`. The second operand is literal12; operator4 tests `12 <= neutralBaseCount`. Therefore, when the neutral-base count is **at least12**, command1 branches directly to command98 ScriptFuncEnd. Only a neutral count below12 proceeds to the state presentation graph.
+
+Type1 expression arguments for the state counts are `arg1..4 = Game::getBaseCount(arg−1)` for state slots0..3. ConditionCheck category0 compares B op A, where B is the second/literal operand and A is the first GetExpressionVariable result. Thus operator4 with literal16/22 means state base count >=16/22; operator5 with literal3 means state base count <=3.
+
+### 10.3 Complete forward-only branch graph
+
+All branch targets are absolute nested-command indices. ifScript stores target−1 and the shared ScriptFunc cursor advance lands on the encoded target; gotoScript uses the same target−1/common-increment behavior. The 48 branch edges (33 conditionals plus15 gotos) all point to a greater command index; there are no backward edges or cycles.
+
+| Phase / state | Entry-state guard | Group0 marker guards | Base-count condition | Action body | Exit |
+|---|---|---|---|---|---|
+| High / state0 | `isEntryState(0)==1` | bits7 and14 both clear | `getBaseCount(0) >=16` | commands8–12 | goto13→97 |
+| High / state3 | `isEntryState(3)==1` | bits8 and15 both clear | `getBaseCount(3) >=22` | commands20–24 | goto25→97 |
+| High / state2 | `isEntryState(2)==1` | bits9 and16 both clear | `getBaseCount(2) >=16` | commands32–36 | goto37→97 |
+| High / state1 | **`isEntryState(2)==1`** | bits10 and17 both clear | `getBaseCount(1) >=16` | commands44–48 | goto49→97 |
+| Low / state0 | `isEntryState(0)==1` | bits7 and21 both clear | `getBaseCount(0) <=3` | commands56–60 | goto61→97 |
+| Low / state3 | `isEntryState(3)==1` | bits8 and22 both clear | `getBaseCount(3) <=3` | commands68–72 | goto73→97 |
+| Low / state2 | `isEntryState(2)==1` | bits9 and23 both clear | `getBaseCount(2) <=3` | commands80–84 | goto85→97 |
+| Low / state1 | `isEntryState(1)==1` | bits10 and24 both clear | `getBaseCount(1) <=3` | commands92–96 | fall through97 |
+
+Control-flow groups:
+
+- Global: command0 advance; command1 neutral-count short-circuit (`>=12` →98); command2 advance.
+- High phase, state order0,3,2,1: groups begin at commands3,15,27,39 and converge at command97. Each group checks entry/flag markers, then its count predicate. A successful body exits through a goto to97; failed count checks skip to the next state group.
+- Low phase, state order0,3,2,1: groups begin at commands51,63,75,87 and converge at97. Each group checks entry/flag markers, then count<=3. Successful body E/F/G exits by goto to97; H falls through to97.
+- Command97 is the shared advance; command98 is the only explicit ScriptFuncEnd.
+
+### 10.4 Eight mutually exclusive presentation/action bodies
+
+Every selected body is tone-in → dynamic generalMessageScript → tone-out → two group0 EventFlag writes. All tone strings are eight bytes: `16 01 06 00 00 00 80 01` for tone-in and `16 00 06 00 00 00 80 01` for tone-out. Per the native toneScript layout, these are direction1/0, duration6, RGB `(0,0,0)`, maximum alpha128, wait flag1. The command enters Script state22 and ToneFunc releases that wait after six ToneFunc update calls. Direction1 fades the black overlay in and leaves it at maximum alpha; direction0 fades it out and disables it at completion. These are update-call counts, not seconds or proven rendered frames.
+
+| Body | Selected state | Commands | generalMessage key | Dynamic `cmd[6..12]` | Group0 writes |
+|---|---:|---:|---:|---|---|
+| A (high) | 0 | 8–12 | 61 | `1,1,1,0,1,1,1` | set bit14; clear bit21 |
+| B (high) | 3 | 20–24 | 61 | `1,1,1,0,1,1,1` | set bit15; clear bit22 |
+| C (high) | 2 | 32–36 | 61 | `1,1,1,0,1,1,1` | set bit16; clear bit23 |
+| D (high) | 1 | 44–48 | 61 | `1,1,1,0,1,1,1` | set bit17; clear bit24 |
+| E (low) | 0 | 56–60 | 75 | `2,2,2,2,2,2,0` | clear bit14; set bit21 |
+| F (low) | 3 | 68–72 | 75 | `2,2,2,2,2,2,0` | clear bit15; set bit22 |
+| G (low) | 2 | 80–84 | 75 | `2,2,2,2,2,2,0` | clear bit16; set bit23 |
+| H (low) | 1 | 92–96 | 75 | `2,2,2,2,2,2,0` | **clear bit16**; set bit24 |
+
+The eight opcode1 commands select STATE_DATA states0,3,2,1 in each phase. `generalMessageScript` reads that row's runtime generalId `g = STATE_DATA[state]+0x14` and submits:
+
+`addEventText(0, key+g, g+1, cmd[6+g]+generalOffset[g])`
+
+For valid in-string generalIds `g=0..6`, the `generalOffset` table yields:
+
+| Phase | Key | Field3 for g=0..6 |
+|---|---:|---|
+| High A–D | 61 | `1,6,11,15,25,30,35` |
+| Low E–H | 75 | `2,7,12,17,26,31,34` |
+
+The command strings are 13 bytes long and the native generalMessage handler has no local bounds check for `cmd[6+g]`. If runtime `g>6`, the read extends past the logical command string; do not clamp it or invent a message key. The dynamic generalId and localized message remain Open.
+
+### 10.5 Raw-data anomalies preserved
+
+1. **High state1 branch uses the state2 entry predicate.** Command39 is `25 05 00 32 02 00 00`, which checks `isEntryState(2)==0` and branches to50 when true. The same branch then checks group0 bits10/17 and command42 tests the state1 base count with `GetExpressionVariable(1,2) >=16`. This byte-level cross-state mismatch is preserved; it is not normalized to `isEntryState(1)`.
+2. **Low state1 branch clears bit16, not bit17.** Command95 is `04 00 00 10 00` (group0 bit16, operation0/clear), while the paired high state1 body sets bit17 and the low body then sets bit24. Preserve the literal command.
+
+### 10.6 Paired native handler verification
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ifScript | `0x737AC` | `0x74FF4` |
+| gotoScript | `0x6E138` | `0x6F934` |
+| toneScript | `0x6D990` | `0x6F18C` |
+| generalMessageScript | `0x6F654` | `0x70E80` |
+| flagScript | `0x701FC` | `0x71A34` |
+| expressionScript | `0x703A0` | `0x71BD8` |
+| GetExpressionVariable | `0x70240` | `0x71A78` |
+| ConditionCheck | `0x73408` | `0x74C50` |
+| EventFlag | `0x700C4` | `0x718FC` |
+| ScriptFuncEnd | `0x70D00` | `0x7252C` |
+
+The generic handler layouts, B-op-A condition order, EventFlag high-bit/operation semantics, tone channel order, and dynamic generalOffset table are documented in docs/MAP_EVENT_NOTES.md. Both ARM slices use matching handler field offsets and control-flow behavior for this event.
+
+**Confirmed:** all 99 native command strings are accounted for. The global short-circuit ends the event at neutralBaseCount>=12. Otherwise the high phase can select one of four mutually exclusive bodies (state0>=16, state3>=22, state2>=16, state1>=16); the low phase can select one of four bodies (state0/3/2/1<=3). Each selected body runs tone-in/generalMessage/tone-out and updates two group0 marker bits, then ends through command98. The graph has 48 strictly forward branch edges and no cycles.
+
+**Open:** initial values of neutral/state base counts and group0 markers; actual SetBaseUser owner-change occurrences; runtime generalIds; localized message content; actual rendered color presentation and authored meaning of the marker pairs. Preserve the two raw anomalies above.
