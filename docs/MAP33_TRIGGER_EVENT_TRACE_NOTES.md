@@ -278,7 +278,7 @@ Command0 repeats the group2-bit52-clear test from event0. If clear, it branches 
 | 29 | 0x196E / 0x45260 | 1C 05 | waitScript(5) = 10 update passes. |
 | 30 | 0x1971 / 0x45263 | 00 7C 1F 01 1E 01 06 | EventText tuple (1,124,6,30). |
 | 31 | 0x1979 / 0x4526B | 1C 0F | waitScript(15) = 30 update passes. |
-| 32 | 0x197C / 0x4526E | 00 7D 5B 02 1E 01 00 | EventText tuple (2,125,0,0). |
+| 32 | 0x197C / 0x4526E | 00 7D 5B 02 1E 01 00 | EventText tuple (2,125,0,30). |
 | 33 | 0x1984 / 0x45276 | 1E 00 01 00 14 | opcode30 bgmFadeScript gate +1=0; no BGM change. |
 | 34 | 0x198A / 0x4527C | 04 02 00 34 01 | opcode4 flagScript: EventFlag(group2,bit52,set). |
 | 35 | 0x1990 / 0x45282 | 2A | opcode42 ScriptFuncEnd. |
@@ -297,4 +297,4 @@ Command0 repeats the group2-bit52-clear test from event0. If clear, it branches 
 
 **Inferred:** group2 bit52 is a persistent first-visit/revisit marker whose set state enables skip configuration. The native mutation and its persistence are Confirmed; the semantic label and original design intent remain Open.
 
-**Open:** localized text for EventText tuples (0,111..124,5/6,24/29/30) and (2,125,0,0); live UI order/timing; whether a player invokes the configured skip target on a revisit.
+**Open:** localized text for EventText tuples (0,111..124,5/6,24/29/30) and (2,125,0,30); live UI order/timing; whether a player invokes the configured skip target on a revisit.
