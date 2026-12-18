@@ -91,9 +91,33 @@ Map29 EventDataInit immediately queues type-0 event index1. updateMapView RunSta
 
 Map35 event5 (type1, 27 commands) is also fully decoded in GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md: four state-gated inventory loops, exact item0→item1 conversion, then wait/EventText/wait.
 
+## Map ID 32 / section 33 — all triggered-event records traced (2026-12-18)
+
+This supersedes the earlier structural-only and type-3-only status entries above.
+
+- **Confirmed source/container:** original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; section bounds `[0x416F1,0x438F2)`, size `0x2201`; 21×21; mode0/control `0x0C`; event-count offset `0x1624`; 16 descriptors parse to section end with zero trailing bytes.
+- **Confirmed type-2 events 10/11:** `DamageCalculate` calls `EventCheck(2,4,oldBaseValue,0)` before resetting the old BASE_DATA+0x1C field. Their descriptors/rectangles select base11/base15, require the matching group0 bit clear, and each nine-command body performs its mapped base-chain/map-write/soldier-add/flag-set sequence. Both mapWrite calls resolve to distinct map32 mapReWrite branches and append OverrideMapChip records to Game+0xA3E0.
+- **Confirmed type-4 events 2/3:** `SetGameEnd` issues `EventCheck(4,4,state,state)` for states0..3 (V7 calls `0x15D1C/0x15DA0/0x15E28/0x15EB0`; V6 `0x16830/0x168B4/0x1693C/0x169C4`). Exact selector4 comparison matches event2 filter0 to state0 and event3 filter1 to state1. Their 16/23-command bodies set group2 bits51/50 and call gameEndScript with numeric result1/0.
+- **Confirmed type-4 event7:** selector1 uses the turn-end path; its nine-command body increments Script+0x78[4], tests equality with2, re-arms group0 bits1–4, then resets the counter. Initial counter value and first successful turn remain Open.
+- **Confirmed type-4 event4 trigger:** original descriptor is section `0x1869` / file `0x42F5A`, selector +18=5, unconditional +6=0, signed +19=4 and +20=0. Selector5 reads only signed +19; 4 is wildcard. The caller is the owner-difference branch in `SetBaseUser`: V7 entry/compare/EventCheck PCs `0x2CE2C/0x2CF10/0x2CF38`; V6 `0x2DDA4/0x2DE88/0x2DEB0`; arguments are `EventCheck(4,5,newOwner,0)`.
+- **Confirmed event4 command-flow defect/loop:** all 51 records parse exactly (341-byte raw stream, SHA-256 `4965cdd078d23a1c34bc3c2f06970a7db4bea9255cd0edfc660614e871701326`). Command0 opcode41 advances to command1. Command1 is opcode37 with category13 and target0. Both ConditionCheck implementations return1 for categories above5 (V7 `0x73420 → 0x73778`; V6 `0x74C68 → 0x74FC0`). ifScript stores target-1; ScriptFunc's common increment returns the cursor to0, then its in-function dispatch loop repeats (V7 fetch/advance/loop `0x73890/0x73BB8/0x73BD4`; V6 `0x750D8/0x753FC/0x75418`). The two-command cycle does not yield or reach commands2–50; their message/tone/flag payloads are structurally present but not runtime effects of this path.
+- **Inferred:** when this event is actually reserved following a normal ownership transfer, the non-terminating ScriptFunc call likely stalls gameplay. The inspected native loop is Confirmed; the user-visible consequence and design intent are not.
+- **Open:** semantic name of BASE_DATA+0x1C; exact visual meaning of OverrideMapChip records; initial Script+0x78[4] value; localized EventText text and result labels; live entry of a base into the type-2 regions; external teardown/watchdog behavior and the authored intent of event4's loop.
+- Evidence: `docs/MAP32_TRIGGER_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md`, `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`, `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md`.
+
 ## Active native reverse-engineering task
 
-Trace the remaining map32 event types 2 and 4 (event indexes 2,3,4,7,10,11) from their native EventCheck callers to the exact descriptor predicate. Establish which records can actually match which call arguments and runtime phase, then decode their nested command lists and cross-reference state mutations with startup/type3 effects. Keep event types numeric; do not infer player-facing names from descriptor byte values. No implementation.
+Continue with **Map ID 33 / freemap.dat section 34**. Original section bounds are `[0x438F2,0x45550)`, size `0x1C5E`; mode0/control `0x0C); 12 prefix entries; 256 chained signed-BE16 cursor reads end at section offset `0x1866`; five event records parse to section end with zero trailing bytes:
+- event0 type0 / 6 commands;
+- event1 type1 / 36 commands;
+- event2 type4 / 7 commands, descriptor section offset `0x1992`, selector +18=4, +19=0;
+- event3 type4 / 45 commands, descriptor `0x19E0`, selector +18=4, +19=1;
+- event4 type4 / 51 commands, descriptor `0x1AE9`, selector +18=5, +19=4.
+
+**Next bounded action:** trace Map33 event2/event3 on the paired `SetGameEnd → EventCheck(4,4,...)` path and event4 on `SetBaseUser → EventCheck(4,5,...)`; then decode their individual nested command graphs. Map33 event4 has its own 341-byte stream (SHA-256 `21b670a8997bd18ee1b5633d67262c5177d39f46fd4aff4b3931cfd427d79311`), not Map32's body. Its first commands already differ: command1 is opcode37 category0, target50, with expression type1/arg0 and operator4 (<=) against immediate17; this is a different condition from Map32's category13/target0 loop. Do not copy Map32's command-flow conclusion, startup flags or type-2 semantics to Map33.
+- Keep the independent Map33 startup pair (type0/type1) separate until its native scheduling is traced.
+- Keep all numeric EventFlag/EventText labels unnamed pending their actual resource consumers.
+- Research stage metric remains **65.4% (17/26 weighted points)**; this checkpoint does not change the measure. No implementation, platform task or CI work is active.
 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
