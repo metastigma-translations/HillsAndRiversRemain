@@ -200,3 +200,52 @@ An invalid/sentinel row or same-owner call bypasses EventCheck. Event7 therefore
 **Confirmed:** all six Map section5 type4 descriptors have native caller matches in both ARM slices: event2 selector3 SetBattle pair{1,3}; event4 selector3 pair{1,2}; event3/5/6 selector4 SetGameEnd states2/0/1; event7 selector5 SetBaseUser owner change.
 
 **Open:** runtime army/base owner pairs and `isBattled` results; SetGameEnd state/completion/soldier gates; SetBaseUser coordinates/sentinel/actual owners; outer winner/queue admission; whether any particular route is taken in a live stage4 session.
+
+## 7. Event0 — six-command immediate type0 startup body
+
+Section5 event0 is the immediate type0 startup record. §§5.1–5.3 establish its queue route: descriptor +6=0 passes `IsEventAppear`, EventDataInit immediately reserves index0, and type1 event1 is deferred until the Story stage-YAS completion caller submits it behind event0.
+
+### 7.1 Exact original wire records and native strings
+
+Wire records are shown separately from the native string stored by `LoadMapEvent`. Each native string is marker+payload; the signed-length wire byte is not part of the command.
+
+| Index | Wire marker/length/payload | Resulting native string | Decode |
+|---:|---|---|---|
+| 0 | `25 06 01 00 02 00 0E 02` | `25 01 00 02 00 0E 02` | Opcode37 `ifScript`, category1, target2; condition EventFlag group2 bit14 expected clear. |
+| 1 | `23 04 01 00 05` | `23 01 00 05` | Opcode35 `skipGotoScript`, permission1, destination command5. This configures a future user-skip target; it is not an immediate branch. |
+| 2 | `1F 01 02` | `1F 02` | Opcode31 `bgmPlayScript`, request `Manager::playBgm(2)`. |
+| 3 | `02 12 00 00 C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00` | `02 00 00 C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00` | Opcode2 `sentenceScript`; the handler does not parse the payload as a resource/animation command. |
+| 4 | `1C 01 0F` | `1C 0F` | Opcode28 `waitScript(15)`, nominally 30 Script wait-update passes if dispatched. It is skipped on the ordinary Story stage4 path. |
+| 5 | `2A 00` | `2A` | Opcode42 `ScriptFuncEnd`, terminates event0. |
+
+Concatenated native strings are 35 bytes and reproduce event0 directory SHA-256 `0008ac44a117363717ca329000ff54c3699b4547f14b6440fae7b1835221b22d`.
+
+### 7.2 Group2 bit14 condition and skip configuration
+
+Command0 payload is `00 0E 02`: BE16 bit index14, group selector2, expected state encoded by the high bit clear. Category1 invokes `EventFlag(2,14,3)` and compares the returned bit with expected0. Therefore the condition is true exactly when group2 bit14 is clear.
+
+`ifScript` (ARMv7 `0x737AC`, ARMv6 `0x74FF4`) stores target−1 only for a true condition; the shared dispatcher increment lands on command2, bypassing command1. If bit14 is already set, command0 falls through to command1. `skipGotoScript` (ARMv7 `0x6E198`, ARMv6 `0x6F994`) sees permission1 and stores destination5 in Script+`0x11C`; it only makes the target available to the separate `Script::skip()` input action. The resource bytes do not prove that the user actually invokes skip.
+
+### 7.3 BGM and Story-specific sentenceScript cursor behavior
+
+Command2 (`1F 02`) dispatches to `bgmPlayScript` (ARMv7 `0x6E404`, ARMv6 `0x6FBFC`), which requests `Manager::playBgm(2)`. This is a confirmed native request; actual playback remains subject to Manager's current-track and resource-availability checks.
+
+Command3 is opcode2 `sentenceScript` (ARMv7 `0x6F5FC`, ARMv6 `0x70E20`). The handler ignores the supplied string pointer and all 18 payload bytes for this dispatch. It increments Script+`0x10C`, then checks Game+`0xA7E4`; Story selector0 enters the Story-only final-stage check. It compares Game+`0xA7E0` to final Story index9. Section5 is index4, so the final-stage/`isOwnOnlyAlive()`/`toEndingProcess()` branch is not taken; the handler returns0 synchronously.
+
+Because `sentenceScript` has already incremented the current command cursor itself, the common ScriptFunc postamble increments it a second time (ARMv7 `0x73B94–0x73BC0`, ARMv6 `0x753D8–0x75404`). It therefore moves from command3 past command4 and lands on command5. The encoded `waitScript(15)` at command4 is not dispatched and must not be counted as a 30-pass delay.
+
+### 7.4 Complete ordinary-path control flow
+
+```text
+0: if group2 bit14 is clear?
+   true  -> 2
+   false -> 1: configure optional skip target5
+2: request BGM2
+3: sentenceScript (Story index4 is not final; synchronous double cursor advance)
+   -> command4 wait is skipped
+5: ScriptFuncEnd
+```
+
+**Confirmed:** all six commands are accounted for. If group2 bit14 is clear, command1 is bypassed; if it is set, command1 only configures skip target5. Without an actual skip action, both paths request BGM2, execute the non-final Story sentenceScript path, skip command4's wait30, and end at command5. Event0 does not mutate group2 bit14.
+
+**Open:** live entry value of group2 bit14; whether skip is invoked; actual BGM2 audibility; localized/Story meaning of the ignored 18-byte sentence payload; whether stage4 startup is observed in a live session.
