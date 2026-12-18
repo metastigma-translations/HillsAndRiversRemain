@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `c59ea0a30f3723c24f0f38e9e949f4f61c945da5`; the Map.dat section1 structural checkpoint is included in current main.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `e99809254093273133383df8f1ae43dd71c04ce3`; Map.dat section1's immediate type0 event0 body is decoded and verified on main.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -167,21 +167,26 @@ Technical evidence: docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: d
 - Short type4 bodies events2/3/4/7/8 are decoded. Event0's 15-command selector1/turnEnd graph is decoded: counter Script+0x78[4] increments; count3 sets BASE_DATA[23] type4, waits6 and appends `(3,2)` overlay via opcode26 mapWriteScript; count7 clears the first OverrideMapChip vector via opcode25 mapFillScript, waits6, resets base_type_index to -1 with cleanup and counter0; other values end.
 - Event6's 99-command selector5 graph is fully decoded: neutralBaseCount>=12 short-circuit; high phase state0>=16/state3>=22/state2>=16/state1>=16; low phase all states<=3; eight mutually exclusive tone/generalMessage/flag bodies; 48 forward-only edges and no cycles. Preserve the high-state1 `isEntryState(2)` guard and low-state1 clear of bit16 rather than bit17.
 - Shared corrections: mapWriteScript is opcode26, mapFillScript opcode25. ToneScript arguments +3..+5 are RGB, +6 is maximum alpha, +7 wait flag. The affected Map35–Map39 traces decode `00 00 00 80 01` as black RGB / max alpha128 / wait1.
-- Remaining Open items are live runtime gate/count/flag values, actual turnEnd/owner-change cadence, dynamic generalIds, audio/text/rendered outcomes, localization and authored meaning.
+- Remaining Open items are live runtime gate/count/flag values, actual turnEnd/owner-change cadence, dynamic generalIds, audio/text/rendered outcomes, localization and authored m
+### map.dat section 1 — Story startup, all type4 callers and immediate type0 body traced (2026-12-18)
 
-### map.dat section 1 — first Story resource structural checkpoint (2026-12-18)
+Technical evidence: docs/MAPDAT_SECTION1_EVENT_TRACE_NOTES.md; source/caller notes: docs/DAT_FORMAT_NOTES.md, docs/MAP_EVENT_NOTES.md, docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md and docs/GAME_UPDATE_DISPATCH_NOTES.md.
 
-Technical evidence: docs/MAPDAT_SECTION1_EVENT_TRACE_NOTES.md; current-main parser blobs: 82ce90cce04eb35cfb128000328bb63e82e8e2ab / a29f53fa87f25f2bf35d07005b896cfa1d3a1b8d / 5250bd9f204d6d9f8fe1a731ae035ca73f4e59ab.
-
-- Original archive SHA-256 a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62; bundled map.dat size105397, SHA-256 b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177; version1, 13 sections, header0x3C.
-- Section1 [0x3C,0x1699), size0x165D (5725), section SHA-256 74af523f978f756ea9bdc6c798e1cce87557c1e7ad21241094e1124ddb07f0cc, extents15x15.
-- Control0x05 at section offset0x91F: mode1, five prefix records grouped one per group. Prefix at0x920/0x921/0x92E/0x935/0x93E, lengths0/12/6/8/14; table0x94D, first signed BE16 +238, initial cursor0x0A3D; all256 reads end at event-count offset0x1237; six event records; exact nested parse through0x1699, zero trailing.
-- Directory: event0 type0/9 commands at0x1238/file0x1274; event1 type1/46 at0x1287/file0x12C3; event2 type4/28 at0x1392/file0x13CE, raw +18..+20 `03 01 04`; event3 type4/22 at0x1441/file0x147D, raw `04 03 00`; event4 type4/4 at0x14DC/file0x1518, raw `04 00 00`; event5 type4/43 at0x1510/file0x154C, raw `05 04 00`.
-- Raw descriptor bytes and native-string hashes are saved; no caller or selector semantics have been inferred yet. Event2's selector-byte candidate `03 01 04` remains explicitly Open.
+- Original archive SHA-256 a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62; map.dat size105397, SHA-256 b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177; version1, 13 sections, header0x3C.
+- Fresh Story `startStoryGame()` sets Game+0xA7E4/A7E8/A7E0=0; `GameStart(false)` calls `LoadMapData(true)`; MapData selector0 selects map.dat, index0 selects first section.
+- Section1 [0x3C,0x1699), size0x165D, section SHA-256 74af523f978f756ea9bdc6c798e1cce87557c1e7ad21241094e1124ddb07f0cc, extents15x15. Control0x05 at section0x91F: mode1, five prefix records grouped one each; table0x94D, first signed BE16 +238, initial cursor0x0A3D; all256 reads end at event count offset0x1237; six records; exact consumption to end.
+- Directory: event0 type0/9 commands; event1 type1/46; event2 type4/28, raw +18..+20 `03 01 04`; event3 type4/22, raw `04 03 00`; event4 type4/4, raw `04 00 00`; event5 type4/43, raw `05 04 00`.
+- All four type4 caller routes are proven in paired ARMv6/ARMv7: event2 selector3 SetBattle owner pair (`owner+1` values collectively1 and4, `isBattled` false); event3 selector4 SetGameEnd state3; event4 selector4 SetGameEnd state0; event5 selector5 SetBaseUser only after valid BASE_DATA sentinel and actual owner change. Paired PCs, selector readers and guards are in technical trace §§5–6.
+- Fresh Story scheduling is proven: type0 event0 immediately reserves index0; type1 event1 stores index1 in Script+0x118. The process path is process0 IntroductionText → process2 FadeIn → process4 MapView → process3 stage YAS. After that YAS completes, updateStageAnimation sets process1 and calls RunStartScript for selector0, which submits event1 behind event0 and clears +0x118. EventCtrl precedes each process handler; event0 gets the first Script opportunity, while event1 gets its first ordinary EventCtrl opportunity on the GameScene update following YAS completion.
+- Event0/type0's nine-command body is closed: condition tests Script EventFlag group2 bit1 clear and branches to index2; if set, command1 enables skip target8. Both paths request BGM2, then sentenceScript (at fresh section index0 its ending gate is bypassed; its own +1 plus common +1 cursor advance skips command4), shared advances at5/6, wait30 update passes and ScriptFuncEnd.
+- **Open:** deferred type1 event1's 46-command body; type4 bodies events2–5 (28/22/4/43 commands); live predicate/state values, BGM/text rendering, localization and authored meaning.
 
 ### Next bounded native action
 
-Continue **map.dat section1 (Story stage0)**. First prove how the Story startup path selects map.dat section1 and the immediate/deferred EventDataInit scheduling for event0/type0 and event1/type1. Then match type4 events2–5 against native ARMv6/ARMv7 EventCheck callers and selector readers, recording exact PCs, argument tuples and caller guards. Do not assign routes from event index or raw +18..+20 bytes; event2's `03 01 04` is a specific open selector case. Decode nested bodies only after each route/scheduling path is proven. No implementation/platform/CI work is active.
+Decode event1/type1's 46-command deferred startup body. Preserve each marker+payload byte; map all ifScript/gotoScript targets and shared cursor advances; verify all handlers/operands in both ARMv6 and ARMv7 and retain EventText/generalMessage keys numerically. Its post-YAS RunStartScript reservation is already proven. Then decode type4 event2 first (its SetBattle selector3 caller is already proven), followed by events3–5. Do not assign player-facing text/resource names or authored story intent without direct source evidence. No implementation/platform/CI work is active.
+
+## Progress measures
+
 asures
 
 Stage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
