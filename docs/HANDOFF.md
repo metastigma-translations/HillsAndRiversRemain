@@ -120,22 +120,25 @@ Technical evidence: docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md; summary: docs/RESEA
 - Open: initial Script+0x78 slots4/5, runtime branch-state values, active army matches, dynamic generalId/localized message content and exact visual meaning of overlay chips. Do not assign a turn schedule without proving initial counter values.
 
 
-### Map ID 36 / section 37 — structure, callers and event2/event3 traced (2026-12-18)
 
-Technical evidence: docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md; summary: docs/RESEARCH_STATUS.md.
+### Map ID 36 / section 37 — all type-4 bodies traced; startup events remain (2026-12-18)
+
+Technical evidence: docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md; native operand-order correction: docs/MAP_EVENT_NOTES.md.
 
 - Original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; section37 [0x490FE,0x4AAAF), size 0x19B1; dimensions 15×30. Mode0/control 0x0C; twelve prefix records in three groups of four; 256 chained signed-BE16 cursor reads end at event-count offset 0x15E4; count5; all nested payloads consume to section end with zero trailing bytes.
-- Event0 type0/6 commands, event1 type1/34, event2 type4/7, event3 type4/39, event4 type4/51.
+- Directory: event0 type0/6 commands, event1 type1/34, event2 type4/7, event3 type4/39, event4 type4/51.
 - Paired caller routes: event2 → selector4, SetGameEnd state0 (V7 0x15D1C; V6 0x16830); event3 → selector4, state1 (V7 0x15DA0; V6 0x168B4). Both calls require the native per-state Game+0xA7EC bit, an unset completion slot and GetSoldier(state)==0.
 - Event4 → selector5, SetBaseUser only after the BASE_DATA sentinel check and only when existing owner differs from newOwner. Call arguments EventCheck(4,5,newOwner,0); V7 entry/compare/call 0x2CE2C/0x2CF10/0x2CF38; V6 0x2DDA4/0x2DE88/0x2DEB0.
 - Event2's seven commands are fully decoded: tone-in, two numeric EventText records, tone-out, wait, inactive BGM-fade gate, gameEnd numeric result1.
-- Event3's 39 commands are fully decoded: category1 condition on group2 bit57, optional user-skip target37, BGM2 request, 13 numeric EventText records, two fade phases and waits, set/save group2 bit57, then gameEnd numeric result0. ScriptFuncEnd after it is unreachable on the normal path.
-- Open: event4's 51-command body; runtime values for SetGameEnd and SetBaseUser gates; event0/type0 and event1/type1 startup order; localized message content and exact visual meaning.
-- Progress score remains Stage0–3 65.4% (17/26 weighted points); documentation checkpoints do not change the denominator or score.
+- Event3's 39 commands are fully decoded: category1 condition on group2 bit57, optional user-skip target37, BGM2 request, 13 numeric EventText records, two fade phases and waits, set/save group2 bit57, then gameEnd numeric result0. ScriptFuncEnd after it is unreachable on normal completion.
+- Event4's 51 commands are fully decoded. Four mutually exclusive tone/EventText/flag branches plus a neutral-base short-circuit; category0 operator4 tests literal <= variable (count >=15/22), operator5 literal >= variable (count <=4). Branch D clears bit16, preserving the raw command.
+- **Shared correction:** native category0 ConditionCheck compares B against A, where A is GetExpressionVariable and B is the second expression/literal. The generic note now states this order, and the threshold prose in Map33/34/35 traces was corrected.
+- Open: startup scheduling/callers for event0/type0 and event1/type1; runtime values for native caller gates, owner/base counts and group0 markers; localized message content and exact visual meaning.
+- Research Stage0–3 remains 65.4% (17/26 weighted points); these documentation checkpoints do not change the denominator or score.
 
 ### Next bounded native action
 
-Decode Map36 event4's 51-command selector5 SetBaseUser body. Work from marker+payload command strings, preserve the native shared cursor increment, trace every ifScript/gotoScript target and opcode side effect, and verify operand semantics against both ARMv6 and ARMv7. Once event4 is closed, audit event0/type0 and event1/type1 startup scheduling as a separate task. No implementation/platform/CI work is active.
+Audit native startup scheduling for Map36 event0/type0 and event1/type1. Establish exact startup EventCheck/EventDataInit caller addresses, argument tuples, state guards and queue/handoff timing in both ARMv6 and ARMv7. Do not infer descriptor order from event index or command count. Only after matching the two native routes, decode their respective six- and 34-command bodies. Do not switch to implementation/platform/CI work.
 
 
 ## Current platform boundary (not active work)
