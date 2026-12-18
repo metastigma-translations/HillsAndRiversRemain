@@ -144,13 +144,21 @@ This supersedes the earlier structural-only and type-3-only status entries above
 - **Open:** initial Script slots4/5, runtime state/count predicates and active armies at the affected links, runtime STATE_DATA generalId, localized message content and exact visual meaning of the overlay chips.
 - Evidence: \`docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md\`, \`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md\`, \`docs/MAP_EVENT_NOTES.md\`.
 
-## Map ID 36 / section 37 — first structural checkpoint (2026-12-18)
 
-- **Confirmed source/container:** the same verified original \`freemap.dat\`; Map ID36 maps to one-based section37. Bounds \`[0x490FE,0x4AAAF)\`, size \`0x19B1\`; dimensions factors \`15,30\` at section offsets \`0x597/0x598\`.
-- **Confirmed native directory path:** control byte \`0x0C\` at \`0x0CA3\` selects mode0 with twelve prefix entries in three groups of four; table starts at \`0x0D1C\`, first signed BE16 is +26; all 256 chained reads end at event-count offset \`0x15E4\`. Event count is5.
-- **Confirmed event directory:** event0 type0/6 commands, event1 type1/34, event2 type4/7, event3 type4/39, event4 type4/51. All five nested streams parse exactly to section end \`0x19B1\`; zero trailing bytes. Raw descriptor +18..+20 fields and native-string hashes are preserved in the technical trace; their caller meaning is not claimed yet.
-- **Open:** native caller routes for type4 events2–4; startup scheduling of type0/type1; command-level graphs, runtime predicates, localized names and visible effects.
-- Evidence: \`docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md\`; parser tool blobs match current main; original \`freemap.dat\` SHA above.
+## Map ID 36 / section 37 — structural and caller routes confirmed (2026-12-18)
+
+- **Confirmed source/container:** original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; Map ID36 is one-based section37. Bounds [0x490FE,0x4AAAF), size 0x19B1; dimensions factors 15,30 at section offsets 0x597/0x598.
+- **Confirmed native directory path:** control byte 0x0C at 0x0CA3 selects mode0 with twelve prefix entries in three groups of four; table starts at 0x0D1C, first signed BE16 is +26; all 256 chained reads end at event-count offset 0x15E4. Event count is5.
+- **Confirmed event directory:** event0 type0/6 commands, event1 type1/34, event2 type4/7, event3 type4/39, event4 type4/51. All five nested streams parse exactly to section end 0x19B1; zero trailing bytes.
+- **Confirmed paired native callers:** event2 descriptor +18..+20 = 04 00 00 → selector4, SetGameEnd state0; event3 = 04 01 00 → selector4, SetGameEnd state1. V7 calls: 0x15D1C/0x15DA0; V6: 0x16830/0x168B4. Caller gates include Game+0xA7EC state bit, unset completion slot and GetSoldier(state)==0.
+- **Confirmed paired native caller:** event4 descriptor +18..+20 = 05 04 00 → selector5, SetBaseUser old/new-owner-different branch after the BASE_DATA sentinel guard. V7 entry/compare/call: 0x2CE2C/0x2CF10/0x2CF38; V6: 0x2DDA4/0x2DE88/0x2DEB0. The call arguments are EventCheck(4,5,newOwner,0); equality skips the call. Runtime values are unknown.
+- **Open:** command-level control flow and state mutations for the 7-,39- and 51-command type4 scripts; actual runtime values of SetGameEnd gates and SetBaseUser owner fields; startup scheduling of type0/type1; localized message labels and exact visual effects.
+- Evidence: docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md; original freemap.dat hash above; paired disassembly from the embedded ARMv6/ARMv7 universal Mach-O.
+
+## Active native reverse-engineering task
+
+Continue **Map ID 36 / section 37**. Structural decoding and all three type4 caller routes are saved. Next bounded action: decode event2 (7 commands), event3 (39 commands) and event4 (51 commands), preserving exact marker+payload command strings and shared cursor semantics. Trace ifScript/gotoScript targets and native opcode operands, then confirm side effects in both ARMv6 and ARMv7. Keep event0/type0 and event1/type1 startup scheduling separate until proven. Research Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or increase the score for documentation alone.
+
 
 ## Active native reverse-engineering task
 
