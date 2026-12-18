@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `4dd69818fee3e02864601c040df36290117109c6`; section4 event6 selector5 65-command SetBaseUser body is complete and hash-verified on main.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `d92838bd8727f7a9ca8415b3f6af6c92a95c11ed`; Story map.dat section5 structural parse is saved and verified on main.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -243,11 +243,22 @@ Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–14; shar
 - **Event6/type4 selector5 (65): closed in main commit `4dd69818`.** All65 native strings are decoded; concatenated length394 and SHA-256 `80964938d8ec6e02bf972d09d223c5f392174f113975bda7d1b267fdd7906a5f` match the event directory. Neutral-base count>=10 ends early. Otherwise six ordered state/count predicates (state2/1/0 high>=23, then state2/1/0 low<=5) select at most one tone/EventText/tone action; each action exchanges a group0 high/low marker pair. Graph has26 strictly forward branch edges, no cycles, and no wait/SE/BGM/flash/effect commands. Preserve cross-state guard: second high branch checks `isEntryState(2)` for state1; final low branch clears group0 bit16 rather than bit17.
 - Open only live runtime owner/state/flag/count values, branch occurrence, actual audio/text output, localization and authored meanings.
 
+### Next bounded nati
+### map.dat section 5 — structural checkpoint (2026-12-19)
+
+Technical evidence: `docs/MAPDAT_SECTION5_EVENT_TRACE_NOTES.md`; parser source blobs are recorded in that note.
+
+- Original archive SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`; bundled map.dat size105397, SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`; version1/13 sections/header0x3C.
+- Section5 `[0x63CB,0x8395)`, size`0x1FCA` (8138), section SHA-256 `1894b6a74ca1e656a1dff2c3c8cb4a85a14c53bc87382e95538d60c905c92073`, extent factors21×21.
+- Native mode1/control`0x05` at section offset`0x0C7F`; five prefix records grouped one per group, at`0x0C80/0x0C81/0x0C8E/0x0C97/0x0C9E`, lengths0/12/8/6/12. Cursor table`0x0CAB`, first signed BE16 +306/initial cursor`0x0DDF`; all256 chained reads end at event-count offset`0x19DD`; count8.
+- Directory: event0 type0/6; event1 type1/67; events2/3/4/5/6/7 type4 counts21/26/22/4/3/65. Raw descriptor +18..+20 values: event2 `03 01 03`, event3 `04 02 00`, event4 `03 01 02`, event5 `04 00 00`, event6 `04 01 00`, event7 `05 04 00`. Exact offsets/hashes in the technical trace.
+- All eight nested streams consume exactly through section offset`0x1FCA`; trailing bytes0. Caller/selector meaning is not inferred from the raw descriptor fields.
+- Open: Story stage-index selection, type0/type1 startup queue, all six type4 caller routes and eight event command graphs. Keep event2 and event4 byte3=3 as explicit selector-reader questions.
+
 ### Next bounded native action
 
-Continue **map.dat section5 (Story stage4)**. Verify the 13-section map.dat header/source identity and section5 bounds/hash; run the existing native pack/prefix/256-cursor/nested-event parsers on original section5. Preserve raw control/mode, prefix grouping, event descriptors and exact nested consumption. Then prove the Story transition that selects section index4 and trace EventDataInit/type0/type1 scheduling before decoding the new section's bodies. Do not infer stage execution order from section number alone. No implementation/platform/CI work is active.
-
-### Verified implementation checkpoint — EventFlag opcode 4 and ConditionCheck categories 1, 4 and 5
+Trace the Story progression caller from the completed stage3 Result route and prove how it selects map.dat section index4 in both ARMv6 and ARMv7. Then trace section5's EventDataInit immediate/deferred reservations and the actual Story RunStartScript release point. Separately match type4 events2–7 to native EventCheck/CheckExtraEvent callers and selector-specific readers, preserving exact PCs, arguments and guard predicates. Do not assign routes from event index or raw descriptor bytes alone. No implementation/platform/CI work is active.
+tation checkpoint — EventFlag opcode 4 and ConditionCheck categories 1, 4 and 5
 
 - Verified source/test main SHA: `d6548666e19ef7561797998933907a41319fb4fd`.
 - GitHub Actions [#2102](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48920956274) completed with success on that exact SHA. Native progression, Python and SDL3 platform jobs all succeeded.
