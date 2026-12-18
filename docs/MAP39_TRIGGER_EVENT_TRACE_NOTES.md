@@ -216,7 +216,7 @@ Each body contains five commands. The native strings are marker+payload (wire si
 | 4 | `2A` | `2A` | `2A` |
 
 Native effects:
-- Command0 tone-in: direction1, duration8 ToneFunc update calls, blue128, maximum alpha1, wait flag1. It enters Script control state22 until ToneFunc reaches the duration.
+- Command0 tone-in: direction1, duration8 ToneFunc update calls, RGB(0,0,0), maximum alpha128, wait flag1. It enters Script control state22 until ToneFunc reaches the duration.
 - Command1 opcode1 generalMessageScript selects STATE_DATA rows2,1,3 respectively. It reads the selected row's `STATE_DATA+0x14` as runtime generalId g and submits the dynamic numeric tuple `(1,26+g,g+1,cmd[6+g]+generalOffset[g])`. For valid in-string g=0..6, the command bytes `[2,2,3,2,2,2,2]` yield field3 `[2,7,13,17,26,31,36]`. No localized name/text is assigned.
 - Command2 tone-out: direction0, same duration8 blue tone, wait flag1.
 - Command3 sets group0 bit9 (event2/state2), bit10 (event3/state1), or bit8 (event4/state3) through opcode4 EventFlag operation1.
@@ -228,9 +228,9 @@ All three bodies are linear and identical apart from the selected STATE_DATA row
 
 | Command | Native string hex | Decode |
 |---:|---|---|
-| 0 | `16 01 08 00 00 00 80 01` | Tone-in, direction1, duration8, blue128, alpha1, wait flag1. |
+| 0 | `16 01 08 00 00 00 80 01` | Tone-in, direction1, duration8, RGB(0,0,0), maximum alpha128, wait flag1. |
 | 1 | `01 1A 1F 01 00 01 02 02 03 02 02 02 02` | generalMessageScript for STATE_DATA row0; dynamic tuple `(1,26+g,g+1,cmd[6+g]+generalOffset[g])`. |
-| 2 | `16 00 08 00 00 00 80 01` | Tone-out, direction0, duration8, blue128, alpha1, wait flag1. |
+| 2 | `16 00 08 00 00 00 80 01` | Tone-out, direction0, duration8, RGB(0,0,0), maximum alpha128, wait flag1. |
 | 3 | `04 00 00 07 01` | Set group0 bit7 (EventFlag operation1). |
 | 4 | `1C 0A` | waitScript(10) = 20 Script/EventCtrl wait-update passes. |
 | 5 | `00 01 5B 02 00 01 00` | messageScript → `addEventText(2,1,0,0)`. |
