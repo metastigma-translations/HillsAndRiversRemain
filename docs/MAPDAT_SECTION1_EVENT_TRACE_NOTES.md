@@ -371,7 +371,7 @@ Opcode0 `messageScript` calls `addEventText(cmd[+3],cmd[+1],signed(cmd[+6]),cmd[
 
 Do not rename the values to localized text, character names, speaker names or message categories. EventText's downstream resource resolution depends on these numeric fields and map position; the display strings are not recovered by this event trace.
 
-All opcode28 waits store twice their argument in Script+0x114 and decrement once per eligible Script wait update. The 15 wait records are:
+All opcode28 waits store twice their argument in Script+0x114 and decrement once per eligible Script wait update. The 16 wait records are:
 
 | Commands | Wait values | EventCtrl wait-update passes |
 |---|---:|---:|
@@ -390,6 +390,6 @@ These are Script/EventCtrl update-pass counts, not seconds or proven rendered fr
 
 Only command0 is conditional. The remaining records execute linearly, subject to the waits and three YAS completion gates. No gotoScript or backward edge appears. The terminal group2 bit1 set is the same bit checked by event0 at its entry: this event can persist the flag that causes a later run of the type0/type1 startup pair to configure skip targets. This establishes the dataflow between the two records, not the initial value on the first fresh Story run or proof that a skip input was ever used.
 
-**Confirmed:** all 46 native strings are accounted for; command stream reproduces the section-directory SHA-256. The body performs initial group2 bit1 read/optional skip setup, three state-targeted selector11 effect waits (states0,3,0), twelve numeric EventText submissions, fifteen waitScript operations, a gated no-op opcode30, a saved set of group2 bit1 and ScriptFuncEnd.
+**Confirmed:** all 46 native strings are accounted for; command stream reproduces the section-directory SHA-256. The body performs initial group2 bit1 read/optional skip setup, three state-targeted selector11 effect waits (states0,3,0), twelve numeric EventText submissions, sixteen waitScript operations, a gated no-op opcode30, a saved set of group2 bit1 and ScriptFuncEnd.
 
 **Open:** initial group2 bit1 value, whether the skip input is invoked, live head-base validity for STATE_DATA[0]/[3], actual animation/message presentation, runtime wait cadence and authored narrative/resource names.
