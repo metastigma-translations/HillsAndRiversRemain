@@ -541,7 +541,7 @@ The strings below are the resulting native strings (marker+payload, with the sig
 | 32 | 04 02 00 38 01 | Opcode4 flagScript: EventFlag group2, bit56, operation1 (set). The group2 mutation tail copies the group2 words into SaveData::Skip and calls save(). |
 | 33 | 2A | Opcode42 ScriptFuncEnd; finishes this type1 event function. |
 
-There are twelve opcode0 EventText submissions. The exact numeric tuples are preserved above; no localized text or narrative label is assigned. There are thirteen opcode28 waits (sum 190 wait-update passes), plus the eight-pass flash countdown. These are native Script/EventCtrl counts, not seconds or asserted rendered frames.
+There are twelve opcode0 EventText submissions. The exact numeric tuples are preserved above; no localized text or narrative label is assigned. There are fourteen opcode28 waits (sum 190 wait-update passes), plus the eight-pass flash countdown. These are native Script/EventCtrl counts, not seconds or asserted rendered frames.
 
 ### 10.2 Condition, skip availability and one-time flag
 
