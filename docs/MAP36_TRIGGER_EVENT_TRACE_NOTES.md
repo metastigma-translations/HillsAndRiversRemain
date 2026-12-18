@@ -510,19 +510,19 @@ The strings below are the resulting native strings (marker+payload, with the sig
 | 1 | 23 01 00 21 | Opcode35 skipGotoScript permission1, stores skip destination33; reached only when bit56 is already set. |
 | 2 | 29 | Opcode41 shared command advance; no operands. |
 | 3 | 1C 0A | waitScript(10) = 20 Script/EventCtrl wait-update passes. |
-| 4 | 00 6F A9 00 1D 01 06 | addEventText(0,111,6,169). |
+| 4 | 00 6F A9 00 1D 01 06 | addEventText(0,111,6,29). |
 | 5 | 1C 05 | waitScript(5) = 10 wait-update passes. |
 | 6 | 00 70 1F 01 18 01 05 | addEventText(1,112,5,24). |
 | 7 | 1C 0A | waitScript(10) = 20 wait-update passes. |
-| 8 | 00 71 A9 00 1D 01 06 | addEventText(0,113,6,169). |
+| 8 | 00 71 A9 00 1D 01 06 | addEventText(0,113,6,29). |
 | 9 | 1C 05 | waitScript(5) = 10 wait-update passes. |
 | 10 | 00 72 1F 01 18 01 05 | addEventText(1,114,5,24). |
 | 11 | 1C 05 | waitScript(5) = 10 wait-update passes. |
-| 12 | 00 73 A9 00 1D 01 06 | addEventText(0,115,6,169). |
+| 12 | 00 73 A9 00 1D 01 06 | addEventText(0,115,6,29). |
 | 13 | 1C 05 | waitScript(5) = 10 wait-update passes. |
 | 14 | 00 74 1F 01 19 01 05 | addEventText(1,116,5,25). |
 | 15 | 1C 05 | waitScript(5) = 10 wait-update passes. |
-| 16 | 00 75 A9 00 1D 01 06 | addEventText(0,117,6,169). |
+| 16 | 00 75 A9 00 1D 01 06 | addEventText(0,117,6,29). |
 | 17 | 1C 05 | waitScript(5) = 10 wait-update passes. |
 | 18 | 00 76 1F 01 19 01 05 | addEventText(1,118,5,25). |
 | 19 | 1C 05 | waitScript(5) = 10 wait-update passes. |
@@ -531,11 +531,11 @@ The strings below are the resulting native strings (marker+payload, with the sig
 | 22 | 1C 0A | waitScript(10) = 20 wait-update passes. Flash countdown continues during this wait and expires before the wait count reaches zero. |
 | 23 | 00 77 1F 01 1A 01 05 | addEventText(1,119,5,26). |
 | 24 | 1C 05 | waitScript(5) = 10 wait-update passes. |
-| 25 | 00 78 A9 00 1D 01 06 | addEventText(0,120,6,169). |
+| 25 | 00 78 A9 00 1D 01 06 | addEventText(0,120,6,29). |
 | 26 | 1C 05 | waitScript(5) = 10 wait-update passes. |
 | 27 | 00 79 1F 01 1A 01 05 | addEventText(1,121,5,26). |
 | 28 | 1C 05 | waitScript(5) = 10 wait-update passes. |
-| 29 | 00 7A 5B 02 1E 01 FF | addEventText(2,122,-1,91). Field2 is signed byte -1, not unsigned 255. |
+| 29 | 00 7A 5B 02 1E 01 FF | addEventText(2,122,-1,30). Field2 is signed byte -1, not unsigned 255. |
 | 30 | 1C 0F | waitScript(15) = 30 wait-update passes. |
 | 31 | 1E 00 01 00 14 | Opcode30 bgmFadeScript gate +1=0; no Manager::playBgm call. |
 | 32 | 04 02 00 38 01 | Opcode4 flagScript: EventFlag group2, bit56, operation1 (set). The group2 mutation tail copies the group2 words into SaveData::Skip and calls save(). |
