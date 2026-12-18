@@ -395,3 +395,78 @@ The paired ARMv6/ARMv7 handlers use the same command offsets and branch/cursor b
 **Confirmed:** all37 native strings are decoded and hash-verified. The first condition tests group2 bit10; when already set it configures skip36. Without a skip action the body emits nine numeric EventText records, waits at fourteen fixed waitScript sites (290 Script update passes total), plays the STATE_DATA[2] and STATE_DATA[0] head-base YAS animations with state18 completion waits, requests non-looping SoundEffect index22, performs no-op effect selector0 and inactive BGM fade records, then sets/saves group2 bit10 and ends at command36.
 
 **Open:** initial group2 bit10 value in SaveData::Skip; whether skip is actually requested; runtime STATE_DATA[2]/[0] head-base indices and animation resource availability; SoundEffect22 audibility; localized EventText text; actual stage3 live execution and authored/story meaning.
+
+## 9. Event2 — 25-command selector3 / SetBattle owner-pair `{1,3}` body
+
+Event2 is type4 at descriptor file offset `0x5E57`, raw +18..+20=`03 01 03`. Section6.1 proves its native caller route: `SetBattle(BASE_DATA&,int)` issues `EventCheck(4,3,armyOwner+1,baseOwner+1)` after selected BASE_DATA/ARMY_DATA owners differ. Selector3 requires both descriptor owner bytes to match either caller argument (or sentinel5 wildcard) and `isBattled(third,fourth)==false`. Event2's required unordered caller values are `{1,3}` (actual owner IDs `{0,2}`). The event body below is reached only if the caller and outer EventCheck admission gates pass.
+
+### 9.1 Exact original strings and wire records
+
+Nested stream section offsets: start `0x1A3F`, exclusive end `0x1ABA`; count25. The 98 concatenated marker+payload bytes hash to `7c3be36bbe81740b57ca1a55babc068cd7e7decf45b8821868b10672316b81ba`, matching §3. Wire bytes include the signed-length byte, which is not part of the native string hash.
+
+| Idx | Wire record hex | Native string hex | Decode |
+|---:|---|---|---|
+| 0 | `25 06 01 00 02 00 0B 02` | `25 01 00 02 00 0B 02` | Opcode37 ifScript, category1, target2; group2 bit11 expected clear. |
+| 1 | `23 03 01 00 18` | `23 01 00 18` | Opcode35 skipGotoScript permission1, future skip destination24. |
+| 2 | `29 00` | `29` | Opcode41 shared cursor advance. |
+| 3 | `1C 01 07` | `1C 07` | Opcode28 waitScript(7)=14 update passes. |
+| 4 | `16 07 01 08 00 00 00 80 01` | `16 01 08 00 00 00 80 01` | Opcode22 toneScript: black tone-in, direction1, duration8, maximum alpha128, wait flag1. |
+| 5 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 passes. |
+| 6 | `20 01 20` | `20 20` | Opcode32 sePlayScript selector32→Manager::playSe(19). |
+| 7 | `1C 01 1E` | `1C 1E` | waitScript(30)=60 passes. |
+| 8 | `20 01 1C` | `20 1C` | Opcode32 selector28→Manager::playSe(20). |
+| 9 | `15 05 FF FF FF 01 80` | `15 FF FF FF 01 80` | Opcode21 flashScript: RGB input(255,255,255)→stored RGB(127,127,127), duration4 EventCtrl passes, alpha128. |
+| 10 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 passes. |
+| 11 | `20 01 0A` | `20 0A` | Opcode32 selector10→Manager::playSe(8). |
+| 12 | `15 05 FF FF FF 01 80` | `15 FF FF FF 01 80` | Second flashScript: stored RGBA(127,127,127,128), duration4 EventCtrl passes. |
+| 13 | `1C 01 0F` | `1C 0F` | waitScript(15)=30 passes. |
+| 14 | `00 06 0A A9 00 0A 01 01` | `00 0A A9 00 0A 01 01` | messageScript→`addEventText(0,10,1,10)`. |
+| 15 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 16 | `00 06 0B 1F 01 00 01 03` | `00 0B 1F 01 00 01 03` | messageScript→`addEventText(1,11,3,0)`. |
+| 17 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 18 | `00 06 0C A9 00 0B 01 01` | `00 0C A9 00 0B 01 01` | messageScript→`addEventText(0,12,1,11)`. |
+| 19 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 20 | `00 06 0D 1F 01 00 01 03` | `00 0D 1F 01 00 01 03` | messageScript→`addEventText(1,13,3,0)`. |
+| 21 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 passes. |
+| 22 | `16 07 00 08 00 00 00 80 01` | `16 00 08 00 00 00 80 01` | Opcode22 toneScript direction0 black tone-out, duration8, maximum alpha128, wait1. |
+| 23 | `04 04 02 00 0B 01` | `04 02 00 0B 01` | Opcode4 flagScript: set group2 bit11 (operation1); copies group2 words to SaveData::Skip and calls save(). |
+| 24 | `2A 00` | `2A` | Opcode42 ScriptFuncEnd. |
+
+### 9.2 Condition, branch and one-time skip behavior
+
+Command0 payload `00 0B 02` tests EventFlag(group2, bit11, flopCheck=3) against expected clear. If bit11 is clear, the condition is true, ifScript stores target−1 and the shared cursor increment resumes at command2, bypassing command1. If bit11 is already set, execution falls through to command1, which sets `Script+0x11C=24` as an optional future skip destination. This does not jump immediately; a separate `Script::skip()` action is required to consume it.
+
+Without a separate skip action, both condition paths run the same presentation body and reach command23. That final flagScript sets group2 bit11 with EventFlag operation1; the group2 mutation tail persists the updated group2 words to SaveData::Skip and invokes save(). An actual user/system skip would go directly to command24 and bypass the final bit set. Event2 itself does not clear or reset bit11.
+
+### 9.3 Tone, SE, flash, EventText and wait timing
+
+Commands4 and22 form a black tone-in/out pair. ToneScript argument bytes+3..+5 are RGB `(0,0,0)`, +6 maximum alpha128, +7 wait flag1; direction1 fades the black overlay in, direction0 fades it out. Each tone occupies Script state22 until ToneFunc releases it after eight ToneFunc update calls.
+
+The three non-looping sound requests are command selectors32,28,10, which map through the native 35-entry sePlay selector table to SoundEffect indices19,20,8 respectively. `Manager::playSe()` calls `SoundEffect::play(false)`. This establishes requests only, not captured audible playback or resource names.
+
+Each flash command has input RGB `(255,255,255)`. `flashScript` halves the first three channels before storage, so the actual Script RGBA is `(127,127,127,128)`. Byte+4=1 is shifted left2, producing a four-EventCtrl-update countdown. DrawEventCtrl's full-screen 320×480 fillRect is emitted on odd countdown values; the countdown/state21 release proceeds independently from an opcode28 wait. The following waitScript(10) gives 20 Script wait-update passes while the short flash countdown expires. The second flash is followed by waitScript(15), likewise much longer than its four-count flash.
+
+There are nine opcode28 waits; encoded values sum97 and therefore total194 Script/EventCtrl wait-update passes. There are four EventText calls with exact numeric tuples `(0,10,1,10)`, `(1,11,3,0)`, `(0,12,1,11)`, `(1,13,3,0)`. Message labels/speaker strings are unresolved. messageScript sets state0, increments the command cursor once and yields; the command record's EventText arguments are not a duration.
+
+There are no BGM commands, no effectScript commands and no gameEnd result writer. The event finishes with a group2 one-time flag update and ScriptFuncEnd.
+
+### 9.4 Paired native handler verification
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ifScript | `0x737AC` | `0x74FF4` |
+| skipGotoScript | `0x6E198` | `0x6F994` |
+| shared cursor advance | `0x73BB8` | `0x753FC` |
+| waitScript | `0x6DA08` | `0x6F204` |
+| toneScript | `0x6D990` | `0x6F18C` |
+| sePlayScript | `0x6E27C` | `0x6FA74` |
+| flashScript | `0x6D92C` | `0x6F128` |
+| messageScript | `0x6F6E0` | `0x70F0C` |
+| flagScript | `0x701FC` | `0x71A34` |
+| ScriptFuncEnd | `0x70D00` | `0x7252C` |
+| ConditionCheck | `0x73408` | `0x74C50` |
+| EventFlag | `0x700C4` | `0x718FC` |
+
+**Confirmed:** all25 commands hash-match the original section4 event2 directory. The body tests group2 bit11, optionally configures skip24, runs tone-in/3 non-looping SE requests/2 four-update flashes/4 numeric EventText records/tone-out, then sets and saves group2 bit11 and ends. The nine fixed waits sum194 Script wait-update passes; two tone states are completion-gated at eight ToneFunc calls.
+
+**Open:** runtime initial bit11 and skip action; whether SetBattle receives owner pair `{1,3}` and isBattled=false in a live stage3 run; actual audio/flash rendering; localized text and authored purpose of bit11.
