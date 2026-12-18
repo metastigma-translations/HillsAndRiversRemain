@@ -182,61 +182,23 @@ This supersedes the earlier structural-only and type-3-only status entries above
 - Open: live caller flags/counts, entry/ruin/union relations, runtime generalIds, audio/text outcomes and authored meaning.
 - Evidence: docs/MAP38_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP37_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_NOTES.md, paired disassembly.
 
-## Map ID 39 / section 40 — callers, startup pair and five short type4 bodies traced (2026-12-18)
+## Map ID 39 / section 40 — callers, startup pair, short bodies and event0 graph traced (2026-12-18)
 
 - **Structure:** original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; section40 [0x4ECAF,0x5090B), size0x1C5C, section SHA-256 c613a09e770678f1dedc41d28fe7d150982b51d296b3fb595f489fc6c03aabfe, dimensions21x15; mode0/control0x0C; 12 prefix entries; all256 chained BE16 cursor reads end at0x1702; count9; nested data exact to section end, zero trailing.
 - **Directory:** event0 type4/15; event1 type0/1; events2/3/4 type4/5; event5 type1/3; event6 type4/99; event7 type4/7; event8 type4/5.
 - **Confirmed type4 callers:** event0 selector1/turnEnd wildcard0x270F; event2/3/4/7 selector4 SetGameEnd states2/1/3/0; event6 selector5 guarded SetBaseUser owner change; event8 selector7 reference0 entry/ruin/union predicate through SetGameEnd. Paired ARMv6/ARMv7 PCs and guards in docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md §4.
 - **Confirmed startup scheduling:** event1/type0 +6=0 immediately reserves index1; event5/type1 +6=0 stores index5 in Script+0x118. Map ID39 fails first mask0xBF then passes bit29 of 0x2A06FFC3 after BGM3 request; updateMapView RunStartScript V7 0x17288 / V6 0x17E38 reserves event5 behind event1 and clears +0x118.
-- **Event1/type0 body closed (1):** opcode9 uses explicit BASE_DATA index23 and writes base_type_index=-1; native cleanup also resets BASE_DATA +0x1C/+0x28 to -1 and +0x30 to0, conditionally repairs Game+0xA624 and clears confirmed STATE_DATA references matching row23. Do not assign player-facing meaning to this field operation.
-- **Event5/type1 body closed (3):** wait20 update passes, numeric EventText tuple (2,219,0,0), wait20; no explicit terminator.
-- **Short type4 bodies closed:** events2/3/4 are tone-in → dynamic generalMessage for STATE_DATA rows2/1/3 → tone-out → set group0 bits9/10/8 → ScriptFuncEnd. Event7 selects row0, sets group0 bit7, waits20, submits EventText(2,1,0,0), ends with numeric result1. Event8 waits20, submits EventText(2,0,0,0), waits20, dynamic generalMessage for row0, ends with numeric result0. Message labels and dynamic generalIds remain unresolved.
-- **Open:** 15-command event0 selector1/turnEnd body; 99-command event6 selector5/SetBaseUser body; live caller values, selector7 repeat-check behavior, localized text/audio and authored meaning.
+- **Startup bodies closed:** event1/type0 opcode9 uses explicit BASE_DATA[23], writes base_type_index=-1 and performs the native row-reference cleanup; event5/type1 is wait20 → numeric EventText(2,219,0,0) → wait20.
+- **Short type4 bodies closed:** events2/3/4 are tone-in → dynamic generalMessage for STATE_DATA rows2/1/3 → tone-out → set group0 bits9/10/8 → ScriptFuncEnd. Event7 selects row0, sets group0 bit7, waits20, submits EventText(2,1,0,0), ends with result1. Event8 waits20, submits EventText(2,0,0,0), waits20, dynamic generalMessage for row0, ends with result0. Text labels/generalIds remain unresolved.
+- **Event0/turnEnd body closed (15 records):** expression action6 increments Script+0x78[4]. Category0 conditions test equality with3 then7. At count3, BASE_DATA[23].base_type_index becomes4, wait6, and mapWriteScript(3,2) appends a first-vector OverrideMapChip with source `(0,384,160,128)` and destination `(704,480,160,128)`. At count7, mapFillScript(3,2) clears the first OverrideMapChip vector, waits6, resets BASE_DATA[23].base_type_index=-1 with native cleanup, sets Script+0x78[4]=0, then ends. Other values end without mutation. All 15 records and paired handler PCs are in the trace.
+- **Important opcode correction:** mapWriteScript is opcode26 (`0x1A`), not opcode27; its stale shared-note heading was corrected. `mapFillScript` is opcode25 (`0x19`).
+- **Open:** initial Script+0x78[4], live turnEnd queue/drain frequency and trigger cadence, runtime BASE_DATA[23] state, visual name of overlay, type4 event6's 99-command SetBaseUser graph, localized text/audio and authored meanings.
 - Evidence: docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_NOTES.md, docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md, original freemap.dat and paired ARMv6/ARMv7 disassembly.
 
 ## Active native reverse-engineering task
 
-Continue **Map ID 39 / section 40**. Next bounded action: decode event0's 15-command selector1/turnEnd body. Preserve every marker+payload string, resolve ifScript/gotoScript targets and exact EventCheck/result branches, and confirm each opcode's native operand use in ARMv6 and ARMv7. Keep event6's 99-command selector5 owner-change graph as the next separate task. Do not infer the meaning of EventText keys or the turnEnd sequence without resource evidence. Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or raise the score for documentation alone.
+Continue **Map ID 39 / section 40**. Event0 and the five short type4 bodies are now traced. Next bounded action: decode event6's 99-command selector5 SetBaseUser owner-change graph. Preserve every marker+payload string; map all ifScript/gotoScript targets and shared cursor advances; trace each state/count gate, tone/generalMessage/flag operation and every branch in both ARMv6 and ARMv7. Keep dynamic generalIds and message labels numeric. Do not infer authored story intent from the graph alone. Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or raise the score for documentation alone.
 
-## Active native reverse-engineering task
-
-Continue **Map ID 37 / section 38**. The structure, all six type4 caller routes, and the sole type1 startup route/body are saved. Next bounded action: decode the five short type4 streams first (events0–3 and6), tracing each tone/effect/flag/message operand and exact handler consumer in both ARMv6 and ARMv7. Keep event5's 99-command graph as a separate subsequent task. Preserve numeric message/effect keys; do not infer localized names or story intent. Research Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or increase the score for documentation alone.
-
-## Active native reverse-engineering task
-
-Continue **Map ID 37 / section 38**. The structural checkpoint is saved. Next bounded action: audit native caller routes for type4 events0–3,5,6 in ARMv6 and ARMv7, preserving exact EventCheck tuples, selector readers, caller-side guard conditions and negative callsite results. Trace type1 event4 scheduling separately through EventDataInit and the actual Map37 startup caller. Do not infer routes from event index or raw descriptor bytes alone. Decode nested bodies only after each route is established. Research Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or increase the score for documentation alone.
-
-## Active native reverse-engineering task
-
-Continue **Map ID 36 / section 37**. All trigger routes, startup ordering and event0 are closed. Next bounded action: decode event1's 34-command type1 startup body. Preserve each marker+payload string, track ifScript and skip semantics against group2 bit56, decode all EventText tuples numerically, and confirm the effect/flash/SoundEffect/BGM/flag handlers in both ARMv6 and ARMv7. Keep localized content and authored intent Open unless resolved from actual resources. Stage 0–3 remains 65.4% (17/26 weighted points); do not change the score from documentation alone.
-
-## Active native reverse-engineering task
-
-Continue **Map ID 36 / section 37**. Structure, all type4 callers/bodies, and the type0/type1 startup reservation order are now confirmed. Next bounded action: decode the six-command event0/type0 body, beginning with its group2 bit56 condition and skip-target setup; trace effectScript's exact operands and effect consumer in ARMv6/ARMv7. Then decode event1's 34-command body and its repeated numeric EventText/wait/effect/flag operations. Keep localized content names and player-facing intent Open unless resolved from actual resources. Research Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or inflate the score for documentation alone.
-
-## Active native reverse-engineering task
-
-Continue **Map ID 36 / section 37**. Structure, all type4 callers and their three nested bodies are now traced. Next bounded action: establish the native startup caller and ordering for event0/type0 and event1/type1; do not infer start order from descriptor index or command count. Trace exact ARMv6/ARMv7 callsites, argument tuple, initialization-state gates and handoff/queue timing. Decode the two startup bodies only after their caller routes are proven. Research Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or increase the score for documentation alone.
-
-
-## Active native reverse-engineering task
-
-Continue **Map ID 36 / section 37**. Structure and type4 caller routes are saved; event2 and event3 bodies are decoded. Next bounded action: decode event4's 51-command selector5 SetBaseUser owner-change body. Preserve marker+payload command strings, map exact ifScript/gotoScript targets with native shared cursor increments, and trace every opcode's native operand use and side effects in both ARMv6 and ARMv7. Keep event0/type0 and event1/type1 startup scheduling separate until proven. Research Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or increase the score for documentation alone.
-
-
-## Active native reverse-engineering task
-
-Continue **Map ID 36 / section 37**. Structural decoding and all three type4 caller routes are saved. Next bounded action: decode event2 (7 commands), event3 (39 commands) and event4 (51 commands), preserving exact marker+payload command strings and shared cursor semantics. Trace ifScript/gotoScript targets and native opcode operands, then confirm side effects in both ARMv6 and ARMv7. Keep event0/type0 and event1/type1 startup scheduling separate until proven. Research Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or increase the score for documentation alone.
-
-
-## Active native reverse-engineering task
-
-Continue **Map ID 36 / section 37**. The first structural parse is saved and verified.
-
-Next bounded action: audit the native caller routes for the three type4 records (events2–4), using descriptor bytes +18..+20 as leads rather than proof. Match selector/caller predicates, argument sources and branch gates in both ARMv6 and ARMv7; preserve exact PCs and negative callsite results. Then decode only the nested bodies reached by those routes. Keep Map36's type0/type1 startup scheduling separate until proven.
-
-Research stage metric remains **65.4% (17/26 weighted points)**. The structural Map36 checkpoint and Map35 command-trace completion do not close the whole Stage 3 scripted-events milestone.
- 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
 - **Confirmed:** original `freemap.dat` section 31 bounds are `[0x3DBAC,0x3F4FF)`, size `0x1953`. Native mode-0 prefix and all 256 chained signed-BE16 cursor reads lead to event-count offset `0x15EE` (file offset `0x3F19A`), count 6; the event parser consumes exactly through section end with zero trailing bytes.
