@@ -387,3 +387,68 @@ Both architecture slices use the same field offsets, category comparisons, flag 
 
 **Open:** runtime values of neutral and state base counts, the four group0 marker bits at call time, whether any branch is selected in an actual session, localized EventText text, and the player-facing meaning of the four flag pairs.
 
+
+## 8. Startup scheduling for event0/type0 and event1/type1 — native order
+
+This section establishes scheduling and reservation order only. It does not derive order from descriptor index or command count.
+
+### 8.1 Map36 descriptor-specific appearance facts
+
+The section37 descriptor parser returns these exact 30-byte records:
+
+| Event index | Type byte +1 | Descriptor bytes +0..+7 | +6 | +7 | Nested commands |
+|---:|---:|---|---:|---:|---:|
+| 0 | 0 | 00 00 00 00 01 01 00 00 | 0 | 0 | 6 |
+| 1 | 1 | 01 01 00 01 01 01 00 00 | 0 | 0 | 34 |
+
+Native Script::IsEventAppear reads descriptor byte +6 and returns success immediately when it is zero (ARMv7 entry 0x73C90; ARMv6 entry 0x754D4). Therefore both Map36 startup records pass the appearance gate without entering ConditionCheck; descriptor byte +7 is preserved as zero but is not consulted on this branch.
+
+### 8.2 EventDataInit iteration and immediate/deferred effects
+
+Script::LoadMapEvent iterates the event vector in descriptor index order and invokes EventDataInit(index) after ScriptStackClear and ScriptInit have reset the queue and pending slot. Paired entry/call evidence is documented in docs/MAP_EVENT_NOTES.md:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Script::LoadMapEvent entry | 0x74010 | 0x75854 |
+| ScriptStackClear call from LoadMapEvent | 0x741D0 | 0x75A14 |
+| ScriptInit call from LoadMapEvent | 0x741E4 | 0x75A28 |
+| EventDataInit(index) loop call | 0x74324 | 0x75B68 |
+| EventDataInit entry | 0x73EC4 | 0x75708 |
+| IsEventAppear(index) entry | 0x73C90 | 0x754D4 |
+| type-1 store to Script +0x118 | 0x73F44 | 0x75788 |
+
+The native type dispatch is distinct:
+- event0/type0 passes IsEventAppear(0) and calls ReserveScript(0) immediately from EventDataInit;
+- event1/type1 passes IsEventAppear(1) and stores 1 into the single deferred-start slot Script +0x118. It does not call ReserveScript in this loop.
+
+Because event0 is visited before event1 in this section's descriptor vector, the type0 reservation precedes the type1 deferred store. ReserveScript(0) does not execute the command body inline; when the Script controller is idle (Script +0x108 == -1), it makes event0 the active event. The type1 index remains pending in +0x118.
+
+### 8.3 Map36's RunStartScript caller and the mask predicate
+
+For Free Map, Game +0xA7E4 == 1. Map36 satisfies the direct MapView startup predicate:
+- Game::updateMapView has a direct RunStartScript call at ARMv7 0x17288, ARMv6 0x17E38.
+- The caller first requires the MapView continuation byte at Game +0x43A1 to be nonzero and the mode selector Game +0xA7E4 to be 1 or 5.
+- It then checks that the map ID in Game +0xA7E0 is 29..36 and tests 1 << (mapID - 29) against mask 0xBF (ARMv7 range/mask at 0x17258–0x17278; ARMv6 0x17E08–0x17E28).
+- For map ID36, 36 - 29 = 7; bit7 (0x80) is set in 0xBF, so the direct branch selects process1 and calls RunStartScript.
+- RunStartScript reads Script +0x118, calls ReserveScript(1) because the slot is 1, clears +0x118 to -1, sets byte Script +0xB48 to 1, then returns. It does not execute the 34 nested commands inline.
+
+Since event0 has already been made active by ReserveScript(0), ReserveScript(1) appends event1 behind event0 in the normal 16-slot event queue. This is not a descriptor-index assumption; it follows from the immediate/deferred calls and the active-versus-queued behavior of ReserveScript in both architecture slices.
+
+### 8.4 EventCtrl and start-animation ordering
+
+For Map IDs29–34 and36, the MapView RunStartScript path runs before the later updatePreEvent → toStartAnimation transition. The normal GameScene update calls the Script EventCtrl/isRun path before advancing the process handler. Consequently, the already-active type0 event is dispatched first; after its ScriptFuncEnd, queued event1 is promoted and dispatched next. The Script-active gate keeps the process continuation from progressing while either event remains active. Both Map36 startup events therefore receive their ordinary EventCtrl execution opportunity before the later start-YAS transition.
+
+The later toStartAnimation method has a separate selector-1 gate: its RunStartScript call is ARMv7 0x151C4, ARMv6 0x15C9C. For Map36 the deferred +0x118 slot has already been cleared by the earlier MapView call, so this second call does not reserve event1 a second time. It still performs RunStartScript's unconditional Script +0xB48 = 1 write. The YAS process8 path follows the already-drained Map36 startup pair.
+
+### 8.5 Confirmed / inferred / open boundary
+
+**Confirmed**
+- Map36 event0/type0 descriptor +6=0; EventDataInit immediately reserves index0.
+- Map36 event1/type1 descriptor +6=0; EventDataInit stores index1 in Script+0x118.
+- Map36 map ID36 sets mask0xBF bit7; updateMapView calls RunStartScript at V7 0x17288 / V6 0x17E38.
+- RunStartScript reserves the deferred index1 behind the already-active event0 and clears +0x118.
+- Event0 is first in the active Script controller; Event1 follows it. Both are advanced through EventCtrl before the later YAS transition.
+
+**Open**
+- The actual runtime values of Game+0x43A1, Game+0xA7E4 and Game+0xA7E0 on a live session have not been observed; the Map36-specific route is established for the documented Free Map selector/map ID path.
+- The six- and 34-command bodies are still to be decoded separately. Their event names, localized text labels, and authored narrative intent remain unassigned.
