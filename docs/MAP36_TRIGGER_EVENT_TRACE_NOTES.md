@@ -265,3 +265,125 @@ The ifScript ARMv7/ARMv6 bodies call the corresponding ConditionCheck and store 
 
 **Open:** runtime entry value of group2 bit57, whether the conditional skip is exercised in a live session, actual Manager playback outcome, localized EventText content, and runtime state of the caller's SetGameEnd gate.
 
+
+
+## 7. Event4 — 51-command selector5 / SetBaseUser owner-change script
+
+Descriptor: section offset 0x183C, file offset 0x4A93A; type4; descriptor +18..+20 = 05 04 00. Section4 establishes the selector5 SetBaseUser route, old/new-owner-different branch, and preceding BASE_DATA sentinel guard.
+
+### 7.1 Native category-0 comparison order used by this body
+
+The category-0 conditions use the variable-first / immediate-second encoding. Let A be the GetExpressionVariable result and B the second operand (here, a signed BE32 literal). The ARMv6 and ARMv7 ConditionCheck bodies evaluate B op A:
+
+- operator4 is true when B <= A;
+- operator5 is true when B >= A.
+
+So the four predicates below must be read with the literal on the left of the comparison. In this event, operator4 threshold22 means baseCount >=22; operator5 threshold4 means baseCount <=4. This order is independently confirmed by the native compare/conditional-move sequences at ARMv7 0x734B8–0x73538 and ARMv6 0x74CFC–0x74D80. The shared clarification and corrections to the previously traced Map33–Map35 threshold prose are recorded in docs/MAP_EVENT_NOTES.md and the corresponding map trace notes.
+
+### 7.2 Complete control-flow graph
+
+Opcode37 ifScript stores target−1 only when ConditionCheck is nonzero; ScriptFunc's shared cursor increment then resumes at the encoded target. Opcode38 gotoScript uses the same target−1/common-increment rule. Opcode41 is the shared cursor advance; each one-byte 29 record is therefore a no-op advance, not a bespoke branch handler.
+
+| Index | Native string hex | Condition / operation | True path / next command |
+|---:|---|---|---|
+| 0 | 29 | Opcode41 shared advance. | 1 |
+| 1 | 25 00 00 32 01 00 00 04 00 00 00 00 00 0F | Category0: A=GetExpressionVariable(type1,arg0), neutral-base count; B=15; operator4 tests 15 <= A (count >=15). | True → 50; false → 2. |
+| 2 | 29 | Shared advance. | 3 |
+| 3 | 25 01 00 0D 00 07 80 | Category1: group0 bit7 expected set. | True → 13; false → 4. |
+| 4 | 25 01 00 0D 00 0E 80 | Category1: group0 bit14 expected set. | True → 13; false → 5. |
+| 5 | 25 00 00 07 01 00 01 04 00 00 00 00 00 16 | Category0: A=GetExpressionVariable(type1,arg1), state0 base count; B=22; operator4 tests 22 <= A (count >=22). | True → 7; false → 6. |
+| 6 | 26 00 0D | Opcode38 gotoScript target13. | 13 |
+| 7 | 16 01 06 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,128), alpha1, wait flag1. | 8 after ToneFunc releases state22. |
+| 8 | 00 42 A9 00 1E 01 06 | messageScript → addEventText(0,66,6,30). | 9 |
+| 9 | 16 00 06 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,128), alpha1, wait flag1. | 10 after ToneFunc releases state22. |
+| 10 | 04 00 00 0E 01 | flagScript: group0 bit14 operation1 (set). | 11 |
+| 11 | 04 00 00 15 00 | flagScript: group0 bit21 operation0 (clear). | 12 |
+| 12 | 26 00 31 | gotoScript target49. | 49 |
+| 13 | 29 | Shared advance. | 14 |
+| 14 | 29 | Shared advance. | 15 |
+| 15 | 29 | Shared advance. | 16 |
+| 16 | 25 01 00 1A 00 0A 80 | Category1: group0 bit10 expected set. | True → 26; false → 17. |
+| 17 | 25 01 00 1A 00 11 80 | Category1: group0 bit17 expected set. | True → 26; false → 18. |
+| 18 | 25 00 00 14 01 00 02 04 00 00 00 00 00 16 | Category0: A=GetExpressionVariable(type1,arg2), state1 base count; B=22; operator4 tests 22 <= A (count >=22). | True → 20; false → 19. |
+| 19 | 26 00 1A | gotoScript target26. | 26 |
+| 20 | 16 01 06 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,128), alpha1, wait flag1. | 21 after wait release. |
+| 21 | 00 41 A9 00 19 01 05 | messageScript → addEventText(0,65,5,25). | 22 |
+| 22 | 16 00 06 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,128), alpha1, wait flag1. | 23 after wait release. |
+| 23 | 04 00 00 11 01 | flagScript: group0 bit17 operation1 (set). | 24 |
+| 24 | 04 00 00 18 00 | flagScript: group0 bit24 operation0 (clear). | 25 |
+| 25 | 26 00 31 | gotoScript target49. | 49 |
+| 26 | 29 | Shared advance. | 27 |
+| 27 | 25 01 00 25 00 07 80 | Category1: group0 bit7 expected set. | True → 37; false → 28. |
+| 28 | 25 01 00 25 00 15 80 | Category1: group0 bit21 expected set. | True → 37; false → 29. |
+| 29 | 25 00 00 1F 01 00 01 05 00 00 00 00 00 04 | Category0: A=GetExpressionVariable(type1,arg1), state0 base count; B=4; operator5 tests 4 >= A (count <=4). | True → 31; false → 30. |
+| 30 | 26 00 25 | gotoScript target37. | 37 |
+| 31 | 16 01 06 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,128), alpha1, wait flag1. | 32 after wait release. |
+| 32 | 00 50 A9 00 1F 01 06 | messageScript → addEventText(0,80,6,31). | 33 |
+| 33 | 16 00 06 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,128), alpha1, wait flag1. | 34 after wait release. |
+| 34 | 04 00 00 0E 00 | flagScript: group0 bit14 operation0 (clear). | 35 |
+| 35 | 04 00 00 15 01 | flagScript: group0 bit21 operation1 (set). | 36 |
+| 36 | 26 00 31 | gotoScript target49. | 49 |
+| 37 | 29 | Shared advance. | 38 |
+| 38 | 29 | Shared advance. | 39 |
+| 39 | 29 | Shared advance. | 40 |
+| 40 | 25 01 00 31 00 0A 80 | Category1: group0 bit10 expected set. | True → 49; false → 41. |
+| 41 | 25 01 00 31 00 18 80 | Category1: group0 bit24 expected set. | True → 49; false → 42. |
+| 42 | 25 00 00 2C 01 00 02 05 00 00 00 00 00 04 | Category0: A=GetExpressionVariable(type1,arg2), state1 base count; B=4; operator5 tests 4 >= A (count <=4). | True → 44; false → 43. |
+| 43 | 26 00 31 | gotoScript target49. | 49 |
+| 44 | 16 01 06 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,128), alpha1, wait flag1. | 45 after wait release. |
+| 45 | 00 4F A9 00 1A 01 05 | messageScript → addEventText(0,79,5,26). | 46 |
+| 46 | 16 00 06 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,128), alpha1, wait flag1. | 47 after wait release. |
+| 47 | 04 00 00 10 00 | flagScript: group0 bit16 operation0 (clear). | 48 |
+| 48 | 04 00 00 18 01 | flagScript: group0 bit24 operation1 (set). | 49 |
+| 49 | 29 | Shared advance. | 50 |
+| 50 | 2A | ScriptFuncEnd. | End current event scene; resumes a saved parent script if the native stack contains one. |
+
+### 7.3 Branch graph and mutually exclusive effects
+
+The body is forward-only. Its phase ordering is:
+
+1. **Neutral-base guard:** command1 ends the event at command50 when literal15 <= neutral-base count. Otherwise the state checks proceed.
+2. **First presentation pass, state0 first:** commands3/4 require group0 bits7 and14 both clear. Command5 enters body A only when state0 base count is at least22. If it does not enter, command6 skips to the state1 block.
+3. **First presentation pass, state1:** commands16/17 require group0 bits10 and17 both clear. Command18 enters body B only when state1 base count is at least22. A successful body exits through command49.
+4. **Second presentation pass, state0:** commands27/28 require group0 bits7 and21 both clear. Command29 enters body C only when state0 base count is at most4. If it does not enter, command30 skips to the state1 block.
+5. **Second presentation pass, state1:** commands40/41 require group0 bits10 and24 both clear. Command42 enters body D only when state1 base count is at most4. Every path reaches command49 then command50.
+
+Bodies A/B/C/D are mutually exclusive because each successful body jumps to command49, then ScriptFuncEnd. The short-circuit command1 also ends before any presentation body. No command target points backward; the script has no loop.
+
+### 7.4 Side effects and native handler checks
+
+Each selected body performs one tone-in / EventText / tone-out sequence and then two group0 EventFlag writes. Exact EventText tuples are:
+- A (state0 first pass): (0,66,6,30).
+- B (state1 first pass): (0,65,5,25).
+- C (state0 second pass): (0,80,6,31).
+- D (state1 second pass): (0,79,5,26).
+
+All four tone pairs use duration6 and alpha1; both tone commands have wait flag1, so each tone occupies six ToneFunc update passes and holds Script state22 until ToneFunc releases it. There are no explicit opcode28 waits and no BGM commands. The four EventText field tuples are numeric only; no localized text labels are inferred.
+
+Group0 flag writes:
+- A sets bit14 and clears bit21.
+- B sets bit17 and clears bit24.
+- C clears bit14 and sets bit21.
+- D clears bit16 and sets bit24.
+
+The D-body's clear of bit16 (not bit17) is the literal native command at index47. Preserve this asymmetry rather than normalizing it to the bit17 write in body B. These are group0 mutations; the special EventFlag-to-SaveData::Skip copy/save tail is only taken for group2 non-check operations, so no group2-specific persistence claim applies to this script.
+
+The original universal Mach-O handler bodies were checked in both slices:
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ifScript | 0x737AC | 0x74FF4 |
+| gotoScript | 0x6E138 | 0x6F934 |
+| toneScript | 0x6D990 | 0x6F18C |
+| messageScript | 0x6F6E0 | 0x70F0C |
+| flagScript | 0x701FC | 0x71A34 |
+| ConditionCheck | 0x73408 | 0x74C50 |
+| GetExpressionVariable | 0x70240 | 0x71A78 |
+| EventFlag | 0x700C4 | 0x718FC |
+| ScriptFuncEnd | 0x70D00 | 0x7252C |
+
+Both architecture slices use the same field offsets, category comparisons, flag writes, cursor adjustments and tone wait behavior. The exact comparator operand order is confirmed by the category0 condition body in §7.1 and the shared native note.
+
+**Confirmed:** all 51 event4 commands are accounted for; every branch target is forward; the body has four mutually exclusive presentation paths plus a neutral-base short-circuit. The literal thresholds resolve as neutral count >=15; state0/state1 base count >=22 in the first pass; and state0/state1 base count <=4 in the second pass.
+
+**Open:** runtime values of neutral and state base counts, the four group0 marker bits at call time, whether any branch is selected in an actual session, localized EventText text, and the player-facing meaning of the four flag pairs.
+
