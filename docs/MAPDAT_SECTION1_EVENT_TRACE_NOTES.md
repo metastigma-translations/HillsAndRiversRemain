@@ -393,3 +393,118 @@ Only command0 is conditional. The remaining records execute linearly, subject to
 **Confirmed:** all 46 native strings are accounted for; command stream reproduces the section-directory SHA-256. The body performs initial group2 bit1 read/optional skip setup, three state-targeted selector11 effect waits (states0,3,0), twelve numeric EventText submissions, sixteen waitScript operations, a gated no-op opcode30, a saved set of group2 bit1 and ScriptFuncEnd.
 
 **Open:** initial group2 bit1 value, whether the skip input is invoked, live head-base validity for STATE_DATA[0]/[3], actual animation/message presentation, runtime wait cadence and authored narrative/resource names.
+
+## 10. Event2 — 28-command SetBattle selector3 body
+
+Event2 is the type4 record at descriptor section offset `0x1392` / file offset `0x13CE`; raw +18..+20=`03 01 04`. Section6 proves its paired caller route: `SetBattle(BASE_DATA&,armyIndex)` issues `EventCheck(4,3,armyOwner+1,baseOwner+1)` only on the unequal-owner path; the owner pair must contain 1 and4 (either order), and `isBattled(third,fourth)` must be false. The body below is reached only if EventCheck's candidate search and outer no-winner gate reserve this event.
+
+### 10.1 Stream identity and complete native strings
+
+- Command count: 28.
+- Concatenated native marker+payload stream: 115 bytes (wire signed-length bytes excluded).
+- SHA-256: `8685281247f0db0aa44cd5073fc546552572d167c0058f0360ec505a22f188a2`, matching §3.
+
+| Index | Native string hex |
+|---:|---|
+| 0 | `25 01 00 02 00 02 02` |
+| 1 | `23 01 00 1B` |
+| 2 | `1C 07` |
+| 3 | `16 01 08 00 00 00 80 01` |
+| 4 | `1C 0A` |
+| 5 | `20 20` |
+| 6 | `1C 0A` |
+| 7 | `20 1C` |
+| 8 | `15 FF FF FF 01 80` |
+| 9 | `1C 0A` |
+| 10 | `20 0A` |
+| 11 | `15 FF FF FF 01 80` |
+| 12 | `1C 0F` |
+| 13 | `00 0D A9 00 05 01 03` |
+| 14 | `1C 05` |
+| 15 | `00 0E 1F 01 03 01 02` |
+| 16 | `1C 05` |
+| 17 | `00 0F A9 00 05 01 03` |
+| 18 | `1C 05` |
+| 19 | `00 10 1F 01 02 01 02` |
+| 20 | `1C 05` |
+| 21 | `00 11 A9 00 05 01 03` |
+| 22 | `1C 05` |
+| 23 | `00 12 1F 01 02 01 02` |
+| 24 | `1C 0A` |
+| 25 | `16 00 08 00 00 00 80 01` |
+| 26 | `04 02 00 02 01` |
+| 27 | `2A` |
+
+### 10.2 Initial group2 flag gate and optional skip
+
+Command0 is opcode37 `ifScript(category=1,target=2,condition=00 02 02)`. ConditionCheck category1 reads BE16 bit index2 and selector byte `0x02`: group2, expected state clear. It calls `EventFlag(group=2,bit=2,operation=3)` (read-only `flopCheck`).
+
+- If group2 bit2 is clear, the condition succeeds and the cursor jumps to command2, bypassing command1.
+- If group2 bit2 is set, the condition fails and command1 executes: opcode35 `skipGotoScript(permission=1,target=27)`, configuring Script+0x11C=27, the final ScriptFuncEnd index.
+
+Command26 later sets this same bit. This is a persistent dataflow from the body to its own later-entry skip gate; the initial bit value and actual user/system skip invocation remain Open.
+
+### 10.3 Tone, SoundEffect and flash commands
+
+**Tone commands**
+
+- Command3 `16 01 08 00 00 00 80 01`: tone direction1 (fade in), duration8 ToneFunc updates, RGB `(0,0,0)`, maximum alpha128, wait flag1.
+- Command25 `16 00 08 00 00 00 80 01`: tone direction0 (fade out), same duration/color/alpha and wait flag1.
+
+Each tone command yields Script state22 and releases when ToneFunc reaches eight update calls. Tone-in leaves the black overlay at its maximum alpha until tone-out disables it at completion. These are ToneFunc update calls, not milliseconds or proven rendered frames.
+
+**SoundEffect commands**
+
+| Command | Raw selector byte (+1) | Manager::playSe index |
+|---:|---:|---:|
+| 5 | `0x20` (32) | 19 |
+| 7 | `0x1C` (28) | 20 |
+| 10 | `0x0A` (10) | 8 |
+
+Opcode32 maps its signed command selector through a fixed native table before calling `Manager::playSe(index)`. These are numeric SoundEffect indices; this trace does not assign localized/audio asset names. The commands return synchronously and do not set a Script wait state.
+
+**Flash commands**
+
+Commands8 and11 are both `15 FF FF FF 01 80` (opcode21 flashScript). Native field use gives:
+- RGB input bytes `FF FF FF`, each logically shifted right by1 before storage → RGB `(127,127,127)`;
+- duration byte `+4=1`, shifted left by2 → countdown4 EventCtrl updates;
+- alpha byte `+5=0x80` → alpha128.
+
+flashScript advances the command index and returns1, ending that ScriptFunc invocation. The flash countdown is decremented by EventCtrl; drawing is performed only on odd countdown values over the full 320×480 logical surface. State21 is a flash/countdown marker, not a blocking fixed-duration wait; subsequent Script dispatch can continue under the normal +0xB48 continuation gate. Do not equate the four countdown updates with four rendered frames.
+
+### 10.4 Numeric EventText and waitScript sequence
+
+Opcode0 `messageScript` forwards `(cmd[+3],cmd[+1],signed(cmd[+6]),cmd[+4])`. Six submissions:
+
+| Command | Numeric EventText tuple `(field0,field1,field2,field3)` |
+|---:|---|
+| 13 | `(0,13,3,5)` |
+| 15 | `(1,14,2,3)` |
+| 17 | `(0,15,3,5)` |
+| 19 | `(1,16,2,2)` |
+| 21 | `(0,17,3,5)` |
+| 23 | `(1,18,2,2)` |
+
+Field values are preserved as numbers; no message text, character label or authored meaning is inferred.
+
+Eleven waitScript commands:
+
+| Command | Argument | EventCtrl wait-update passes |
+|---:|---:|---:|
+| 2 | 7 | 14 |
+| 4, 6, 9 | 10 | 20 each |
+| 12 | 15 | 30 |
+| 14, 16, 18, 20, 22 | 5 | 10 each |
+| 24 | 10 | 20 |
+
+Each opcode28 wait stores twice its argument and releases after that many eligible Script/EventCtrl wait passes. These are not seconds or proven rendered frames. Tone state22 and flash state21 progress alongside the command sequence through their own EventCtrl consumers.
+
+### 10.5 Terminal flag mutation and reachable flow
+
+Command26 `04 02 00 02 01` is opcode4 flagScript: `EventFlag(group=2,bitIndex=2,operation=1)` sets group2 bit2. As a group2 mutation (operation is not3), the native EventFlag tail copies all 16 group2 words into `SaveData::Skip +0x28` and calls `SaveData::Skip::save()`.
+
+Command27 `2A` is opcode42 ScriptFuncEnd. There are no gotoScript records; the only branch is command0's target2, and all command indices thereafter execute linearly subject to the waits/tone completion/flash countdown.
+
+**Confirmed:** all 28 records are decoded and reproduce the manifest hash. The event has one group2 bit2 read/optional skip setup, three numeric SE calls (mapped indices19/20/8), two full-screen gray flashes, tone-in/out over black RGB at max alpha128, six numeric EventText submissions, eleven waitScript commands, a persistent set of group2 bit2 and ScriptFuncEnd.
+
+**Open:** whether the caller owner pair `{1,4}` and `isBattled=false` occur during a live Story stage0 SetBattle call; initial group2 bit2 value/skip input use; actual sound/flash/tone/dialog presentation, localized content and authored meaning.
