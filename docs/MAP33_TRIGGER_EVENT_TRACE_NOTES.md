@@ -106,19 +106,19 @@ It is not the Map32 event4 stream (SHA-256 `4965cdd078d23a1c34bc3c2f06970a7db4be
 
 Opcode37 ifScript stores target-1 on a true condition; ScriptFunc's common cursor increment then resumes at the encoded target. Opcode38 gotoScript follows the same target-1/common-increment convention. Category-1 conditions use the documented (BE16 bit index, selector byte) format; byte 0x80 means group0, expected set. Every category-1 predicate below uses a valid group0 bit.
 
-1. Command1: GetExpressionVariable(type1,arg0), neutral-base count, <=17. True → command50, opcode42 ScriptFuncEnd. False → command2.
+1. Command1: GetExpressionVariable(type1,arg0), neutral-base count, with operator4 evaluating literal17 <= count (count >=17). True → command50, opcode42 ScriptFuncEnd. False → command2.
 2. Command3: group0 bit13 expected set. True → command13. False → command4.
 3. Command4: group0 bit14 expected set. True → command13. False → command5.
-4. Command5: GetExpressionVariable(type1,arg1), state0 base count, <=27. True → command7. False → command6 then goto13.
+4. Command5: GetExpressionVariable(type1,arg1), state0 base count, with operator4 evaluating 27 <= count (count >=27). True → command7. False → command6 then goto13.
 5. Command16: group0 bit10 expected set. True → command26. False → command17.
 6. Command17: group0 bit17 expected set. True → command26. False → command18.
-7. Command18: GetExpressionVariable(type1,arg2), state1 base count, <=20. True → command20. False → command19 then goto26.
+7. Command18: GetExpressionVariable(type1,arg2), state1 base count, with operator4 evaluating 20 <= count (count >=20). True → command20. False → command19 then goto26.
 8. Command27: group0 bit7 expected set. True → command37. False → command28.
 9. Command28: group0 bit21 expected set. True → command37. False → command29.
-10. Command29: GetExpressionVariable(type1,arg1), state0 base count, >=4. True → command31. False → command30 then goto37.
+10. Command29: GetExpressionVariable(type1,arg1), state0 base count, with operator5 evaluating 4 >= count (count <=4). True → command31. False → command30 then goto37.
 11. Command40: group0 bit10 expected set. True → command49. False → command41.
 12. Command41: group0 bit24 expected set. True → command49. False → command42.
-13. Command42: GetExpressionVariable(type1,arg2), state1 base count, >=4. True → command44. False → command43 then goto49.
+13. Command42: GetExpressionVariable(type1,arg2), state1 base count, with operator5 evaluating 4 >= count (count <=4). True → command44. False → command43 then goto49.
 
 All category-0 thresholds and variable arguments were decoded from command bytes. GetExpressionVariable type1 arg0 is neutral-base count, arg1 is base count for state0, and arg2 is base count for state1.
 
@@ -130,7 +130,7 @@ All category-0 thresholds and variable arguments were decoded from command bytes
 | B | 20–25 | Tone-in, EventText (0,66,6,30), tone-out, set group0 bit17, clear group0 bit24, goto49. |
 | C | 31–36 | Tone-in, EventText (0,79,5,26), tone-out, clear group0 bit14, set group0 bit21, goto49. |
 | D | 44–49 | Tone-in, EventText (1,80,6,31), tone-out, clear group0 bit16, set group0 bit24, then shared opcode41 advance. |
-| E | 37–43 | Three opcode41 advances; test group0 bit10, then bit24, then state1 base count >=4. If all three checks fail, goto49 without the D-body mutations. |
+| E | 37–43 | Three opcode41 advances; test group0 bit10, then bit24, then literal4 >= state1 base count (operator5, count <=4). If all three checks fail, goto49 without the D-body mutations. |
 
 All four tone-in/out pairs use toneScript direction1/direction0, duration6 and alpha128; the native tone update runs for six EventCtrl passes on each effect. EventText tuples retain the numeric four-field ordering from messageScript. No localized names are inferred.
 
@@ -195,7 +195,7 @@ All four tone-in/out pairs use toneScript direction1/direction0, duration6 and a
 **Confirmed**
 - Every one of the 51 command records parses and is included in the raw stream hash above.
 - The command graph is forward-only and acyclic; all branch targets and goto destinations are the indices listed in §4.1.
-- If neutral-base count <=17, the script ends at command50. Otherwise its subsequent path is selected by group0 bits13/14, bit10/bit17, bit7/bit21, and base-count thresholds for states0/1.
+- If 17 <= neutral-base count (operator4, count >=17), the script ends at command50. Otherwise its subsequent path is selected by group0 bits13/14, bit10/bit17, bit7/bit21, and base-count thresholds for states0/1.
 - All non-short-circuit paths converge at command49→50 or branch directly to command50. It does not contain Map32's category13 infinite loop.
 - Event4 command bodies mutate only the listed group0 bits; no command sets the Map33 group2 bit53 used by event3.
 
