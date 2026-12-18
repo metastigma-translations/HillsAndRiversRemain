@@ -98,11 +98,23 @@ Map33 section34 `[0x438F2,0x45550)`, size `0x1C5E`; five event records parse exa
 
 Map33's own startup pair is also closed. Event0/type0 is reserved immediately; event1/type1 is held in Script+0x118 and later reserved by updateMapView's RunStartScript (V7 `0x17288`, V6 `0x17E38`), behind event0. Both run before the later toStartAnimation/YAS route on map IDs29–34. They both check group2 bit52 for clear; when set, they configure skip targets5 and35 respectively. Event0 requests BGM2 and sentenceScript double-advances over wait15; event1 emits 15 numeric EventText tuples, sets group2 bit52 and persists the group2 flag array through SaveData::Skip. The final EventText tuple is `(2,125,0,30)`.
 
-### Next bounded reverse-engineering action — Map ID 34 / section 35
+### Map ID 34 / section 35 — closed
 
-Original bounds `[0x45550,0x4707B)`, size `0x1B2B`; mode0/control `0x0C`; 12 prefix entries; first BE16 at table offset `0x0FEC` is 26; 256 chained signed-BE16 cursor reads end at `0x17F0`; five records parse to section end, zero trailing bytes. Event table: event0 type0/6; event1 type1/45; event2 type4/7; event3 type4/19; event4 type4/51. The type4 selectors are event2 selector4/+19=0, event3 selector4/+19=1, event4 selector5/+19=4.
+Full original-resource trace: `docs/MAP34_TRIGGER_EVENT_TRACE_NOTES.md`; current summary: `docs/RESEARCH_STATUS.md`.
 
-Start with Map34 event0/event1: both command0 records are opcode37 category6 with encoded target0x0100=256. ConditionCheck categories >5 default true; verify in both ARM slices that target256 reaches ScriptFunc's command-list bound and exits, then record whether the remaining 6/45 records are unreachable. After that decode Map34 events2/3 through SetGameEnd and event4 through SetBaseUser. Do not import Map33 group2 bit52 or its script logic. Advance only after Map34 is closed. No implementation, platform or CI work is active.
+Section35 bounds `[0x45550,0x4707B)`, size `0x1B2B`; mode0/control `0x0C`; 12 prefix entries; first BE16=26 at `0x0FEC`; 256 chained signed-BE16 reads end at `0x17F0`; five records parse to end with zero trailing bytes. Event directory: type0/6, type1/45, type4/7, type4/19, type4/51.
+
+Important parser invariant: the nested record's signed-length byte is not part of the command string. All command analysis uses `marker + payload`, exactly as native LoadMapEvent constructs std::string.
+
+Type0 event0 and deferred type1 event1 both check group2 bit54. Event0 configures skip target5 only when bit54 is set, requests BGM2, then sentenceScript double-advances past wait15. Event1 configures skip target44 on set bit; it has a state0 head-base effect wait, two map-scroll operations (explicit matrix coordinate3,7 then STATE_DATA[0] head base), tone and EventText sequence, then sets bit54 and persists group2 through SaveData::Skip. updateMapView RunStartScript reserves event1 behind event0 (V7 `0x17288`, V6 `0x17E38`); both run before the YAS route.
+
+Type4 events2/3 are SetGameEnd selector4 state0/state1: event2 is tone/EventText/wait then gameEnd result1; event3 tests/sets group2 bit55, can configure skip17, emits BGM/EventText sequence, then gameEnd result0. Type4 event4 is SetBaseUser selector5 owner-change; its 51-command acyclic graph tests neutral-base count<=17, group0 bits7/14/21, state0 base count<=26/>=4 and chooses one of two tone/EventText/flag branches (set14/clear21 or clear14/set21). No Map32 event4 infinite loop.
+
+### Next bounded reverse-engineering action — Map ID 35 / section 36
+
+Map35 bounds `[0x4707B,0x490FE)`, size `0x2083`; mode0/control `0x0C`; event-count offset `0x1A36`; eight event records parse to section end. There is no type0 event. The previous `GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` contains event5 type1/27-command startup trace with four state-gated item0→item1 conversions; that closes only event5.
+
+Next, trace the seven type4 records using their actual selector bytes and native callers; enumerate all selector-specific EventCheck call sites on both ARMv6/ARMv7 and link each event to its exact arguments. Do not assume all seven use SetGameEnd or SetBaseUser. Keep the existing event5 deferred startup trace distinct from trigger events. No implementation, platform or CI work is active.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
