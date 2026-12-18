@@ -84,11 +84,11 @@ Scene::Game::SetGameEnd entry: ARMv7 `0x15CA4`, ARMv6 `0x167B8`. For each state0
 | State | EventCheck arguments | ARMv7 call | ARMv6 call |
 |---:|---|---:|---:|
 | 0 | `(4,4,0,0)` | `0x15D1C` | `0x16830` |
-| 1 | `(4,4,1,1)` | `0x15DA0` | `0x168B4` |
-| 2 | `(4,4,2,2)` | `0x15E28` | `0x1693C` |
-| 3 | `(4,4,3,3)` | `0x15EB0` | `0x169C4` |
+| 1 | `(4,4,1,0)` | `0x15DA0` | `0x168B4` |
+| 2 | `(4,4,2,0)` | `0x15E28` | `0x1693C` |
+| 3 | `(4,4,3,0)` | `0x15EB0` | `0x169C4` |
 
-Selector4 compares signed descriptor byte +19 exactly against EventCheck argument3; descriptor +20 is not read. Therefore event0 descriptor file offset `0x4E873` (+18..+20 `04 00 00`) matches state0; event1 `0x4E8C7` (`04 02 00`) matches state2; event2 `0x4E90F` (`04 01 00`) matches state1. Section39 has no selector4 descriptor with +19=3 even though the state3 native callsite exists.
+Selector4 compares signed descriptor byte +19 exactly against EventCheck argument3; descriptor +20 is not read. The fourth EventCheck argument is the return value from `GetSoldier(state)`, which the caller has just required to be zero. Thus the exact tuples are `(4,4,state,0)`, not `(4,4,state,state)`. Event0 descriptor file offset `0x4E873` (+18..+20 `04 00 00`) matches state0; event1 `0x4E8C7` (`04 02 00`) matches state2; event2 `0x4E90F` (`04 01 00`) matches state1. Section39 has no selector4 descriptor with +19=3 even though the state3 native callsite exists.
 
 ### 4.2 Event3 — selector5, SetBaseUser owner-change path
 
