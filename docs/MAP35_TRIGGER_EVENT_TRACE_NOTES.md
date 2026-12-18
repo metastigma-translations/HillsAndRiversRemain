@@ -86,29 +86,29 @@ Descriptor section `0x1D2B`, file `0x48DA6`; selector5 with signed +19=4 wildcar
 
 ### 5.1 Entry gate and first per-state pass
 
-Command1 is opcode37/category0, target98: `GetExpressionVariable(type1,arg0)` (neutral-base count) `<=15`. If true, execution goes directly to final command98 and ends; if false, the four state checks begin.
+Command1 is opcode37/category0, target98: `GetExpressionVariable(type1,arg0)` (neutral-base count); operator4 tests literal15 <= count (count >=15). If true, execution goes directly to final command98 and ends; if false, the four state checks begin.
 
-The first pass visits state indexes in order 0,3,2,1. In each block, category5 tests `isEntryState(state) == false`; true means that state is not an entry and skips the block. When the state is an entry, two group0 flags gate the branch, then the state base count is tested `<=25`.
+The first pass visits state indexes in order 0,3,2,1. In each block, category5 tests `isEntryState(state) == false`; true means that state is not an entry and skips the block. When the state is an entry, two group0 flags gate the branch, then operator4 tests literal25 <= the state base count (count >=25).
 
 | State | Category5 gate command | Group0 flags that must both be clear | Base-count condition | True branch commands | Effects |
 |---:|---:|---|---|---|---|
-| 0 | 3 (`isEntryState(0)==0`, target14) | bits7 and14 (commands4/5) | `getBaseCount(0) <=25` (command6) | 8–13 | message key61; set bit14; clear bit21 |
-| 3 | 15 (`isEntryState(3)==0`, target26) | bits8 and15 (16/17) | `getBaseCount(3) <=25` (18) | 20–25 | message key61; set bit15; clear bit22 |
-| 2 | 27 (`isEntryState(2)==0`, target38) | bits9 and16 (28/29) | `getBaseCount(2) <=25` (30) | 32–37 | message key61; set bit16; clear bit23 |
-| 1 | 39 (`isEntryState(1)==0`, target50) | bits10 and17 (40/41) | `getBaseCount(1) <=25` (42) | 44–49 | message key61; set bit17; clear bit24 |
+| 0 | 3 (`isEntryState(0)==0`, target14) | bits7 and14 (commands4/5) | 25 <= getBaseCount(0) (operator4; count >=25) (command6) | 8–13 | message key61; set bit14; clear bit21 |
+| 3 | 15 (`isEntryState(3)==0`, target26) | bits8 and15 (16/17) | 25 <= getBaseCount(3) (operator4; count >=25) (18) | 20–25 | message key61; set bit15; clear bit22 |
+| 2 | 27 (`isEntryState(2)==0`, target38) | bits9 and16 (28/29) | 25 <= getBaseCount(2) (operator4; count >=25) (30) | 32–37 | message key61; set bit16; clear bit23 |
+| 1 | 39 (`isEntryState(1)==0`, target50) | bits10 and17 (40/41) | 25 <= getBaseCount(1) (operator4; count >=25) (42) | 44–49 | message key61; set bit17; clear bit24 |
 
-If either flag is already set, the current block skips to the next state. If the count is greater than25, a `gotoScript` also skips to the next state. On the first successful branch, the script executes tone-in (6 ToneFunc updates; RGB 0,0,128, alpha1), opcode1 generalMessageScript for the matching STATE_DATA index (message key61), tone-out, then the listed two group0 writes. Its final goto targets command97; the common cursor increment reaches command98 and ends the script. Later state blocks are not executed in that invocation.
+If either flag is already set, the current block skips to the next state. If the state count is below25, a `gotoScript` also skips to the next state. On the first successful branch, the script executes tone-in (6 ToneFunc updates; RGB 0,0,128, alpha1), opcode1 generalMessageScript for the matching STATE_DATA index (message key61), tone-out, then the listed two group0 writes. Its final goto targets command97; the common cursor increment reaches command98 and ends the script. Later state blocks are not executed in that invocation.
 
 ### 5.2 Second per-state pass
 
-If no first-pass branch returned, a second pass again visits states0,3,2,1. The category5 gate skips non-entry states. Each block requires its state marker and the paired high bit to both be clear, then checks the corresponding base count `>=4`.
+If no first-pass branch returned, a second pass again visits states0,3,2,1. The category5 gate skips non-entry states. Each block requires its state marker and the paired high bit to both be clear, then operator5 tests literal4 >= the corresponding base count (count <=4).
 
 | State | Category5 gate command | Group0 flags that must both be clear | Base-count condition | True branch commands | Effects |
 |---:|---:|---|---|---|---|
-| 0 | 51 (`isEntryState(0)==0`, target62) | bits7 and21 (52/53) | `getBaseCount(0) >=4` (54) | 56–61 | message key75; clear bit14; set bit21 |
-| 3 | 63 (`isEntryState(3)==0`, target74) | bits8 and22 (64/65) | `getBaseCount(3) >=4` (66) | 68–73 | message key75; clear bit15; set bit22 |
-| 2 | 75 (`isEntryState(2)==0`, target86) | bits9 and23 (76/77) | `getBaseCount(2) >=4` (78) | 80–85 | message key75; clear bit16; set bit23 |
-| 1 | 87 (`isEntryState(1)==0`, target98) | bits10 and24 (88/89) | `getBaseCount(1) >=4` (90) | 92–97 | message key75; clear bit17; set bit24 |
+| 0 | 51 (`isEntryState(0)==0`, target62) | bits7 and21 (52/53) | 4 >= getBaseCount(0) (operator5; count <=4) (54) | 56–61 | message key75; clear bit14; set bit21 |
+| 3 | 63 (`isEntryState(3)==0`, target74) | bits8 and22 (64/65) | 4 >= getBaseCount(3) (operator5; count <=4) (66) | 68–73 | message key75; clear bit15; set bit22 |
+| 2 | 75 (`isEntryState(2)==0`, target86) | bits9 and23 (76/77) | 4 >= getBaseCount(2) (operator5; count <=4) (78) | 80–85 | message key75; clear bit16; set bit23 |
+| 1 | 87 (`isEntryState(1)==0`, target98) | bits10 and24 (88/89) | 4 >= getBaseCount(1) (operator5; count <=4) (90) | 92–97 | message key75; clear bit17; set bit24 |
 
 The tone/message/tone sequence is structurally identical to the first pass except generalMessageScript uses key75. The two group0 writes invert the paired state marker from the first pass. A successful branch goes to command97, then command98 ends. If no branch succeeds, the sequential command97 advance reaches command98.
 
@@ -116,10 +116,10 @@ The tone/message/tone sequence is structurally identical to the first pass excep
 
 - Condition category5 reads an unsigned STATE_DATA bit index and expected byte; it calls `Game::isEntryState(index)` and compares with the expected boolean. For these commands, expected byte is 0, so a true ifScript branch means the state is *not* an entry state. This is why the command target skips that state's work; the fall-through is the entry-state path.
 - Condition category1 uses the BE16 bit index and selector `0x80`: group0 and expected set. All group0 indexes in these commands (7–24) are valid.
-- Condition category0 uses `GetExpressionVariable(type1,arg)` and signed comparison: argument1/2/3/4 maps to base count of state0/1/2/3; operator4 is `<=`, operator5 is `>=`. Initial arg0 is the neutral base count.
+- Condition category0 uses `GetExpressionVariable(type1,arg)` and signed comparison: argument1/2/3/4 maps to base count of state0/1/2/3; operator4 evaluates second-value <= first-value; operator5 evaluates second-value >= first-value. For variable-first/literal-second commands, these mean variable >= literal and variable <= literal respectively. Initial arg0 is the neutral base count.
 - `generalMessageScript` obtains `generalId` from the selected STATE_DATA record at +0x14; message field2 is key + generalId, field3 is generalId+1, and field4 dynamically indexes command byte `[6+generalId]` plus the native generalOffset table. Do not assign a fixed message ID without the runtime generalId.
 
-**Confirmed control flow:** a neutral-base count <=15 ends before any state work. Otherwise the script scans the first-pass states; the first eligible state satisfying both clear flag gates and base count<=25 selects the key61 branch and ends. Only when no first-pass branch succeeds does it scan the second-pass states for both clear gates and base count>=4; the first match selects key75 branch and ends. If none match, it reaches command98 without state-specific tone/message/flag effects. This is a forward-only graph with no back-edge.
+**Confirmed control flow:** a neutral-base count >=15 ends before any state work. Otherwise the script scans the first-pass states; the first eligible state satisfying both clear flag gates and base count>=25 selects the key61 branch and ends. Only when no first-pass branch succeeds does it scan the second-pass states for both clear gates and base count<=4; the first match selects key75 branch and ends. If none match, it reaches command98 without state-specific tone/message/flag effects. This is a forward-only graph with no back-edge.
 
 ## 6. Event4 — 33-command selector1 turnEnd script
 
