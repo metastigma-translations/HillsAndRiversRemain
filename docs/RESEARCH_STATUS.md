@@ -182,17 +182,18 @@ This supersedes the earlier structural-only and type-3-only status entries above
 - Open: live caller flags/counts, entry/ruin/union relations, runtime generalIds, audio/text outcomes and authored meaning.
 - Evidence: docs/MAP38_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP37_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_NOTES.md, paired disassembly.
 
-## Map ID 39 / section 40 — first structural checkpoint (2026-12-18)
+## Map ID 39 / section 40 — structure, all type4 callers and startup queue traced (2026-12-18)
 
-- Source freemap.dat SHA-256 above; section40 [0x4ECAF,0x5090B), size0x1C5C (7260), section SHA-256 c613a09e770678f1dedc41d28fe7d150982b51d296b3fb595f489fc6c03aabfe; dimensions21x15.
-- Mode0/control0x0C at0x0A87; twelve prefix entries grouped4/4/4; chained BE16 table at0x0B00, first value+26; all256 reads end at event-count offset0x1702; count9; all nested bodies exact to section end, zero trailing.
-- Directory: event0 type4/15 raw01 27 0F; event1 type0/1; events2/3/4 type4/5 raw04 02 00 / 04 01 00 / 04 03 00; event5 type1/3; event6 type4/99 raw05 04 00; event7 type4/7 raw04 00 00; event8 type4/5 raw07 00 00.
-- Raw +18..+20 fields and native-string hashes are saved; no caller or selector semantics are inferred solely from them. Caller routes, startup scheduling and all nine bodies remain open.
-- Evidence: docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md; original freemap.dat and native-layout parser.
+- **Structure:** original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; section40 [0x4ECAF,0x5090B), size0x1C5C, section SHA-256 c613a09e770678f1dedc41d28fe7d150982b51d296b3fb595f489fc6c03aabfe, dimensions21x15; mode0/control0x0C; 12 prefix entries; all256 chained BE16 cursor reads end at0x1702; count9; nested data exact to section end, zero trailing.
+- **Directory:** event0 type4/15; event1 type0/1; events2/3/4 type4/5; event5 type1/3; event6 type4/99; event7 type4/7; event8 type4/5.
+- **Confirmed type4 callers:** event0 selector1/turnEnd wildcard (descriptor +19..+20=0x270F); event2 selector4/SetGameEnd state2; event3 selector4/state1; event4 selector4/state3; event6 selector5/SetBaseUser after BASE_DATA sentinel and actual owner change; event7 selector4/state0; event8 selector7/reference-state0 relation predicate through SetGameEnd. Paired ARMv6/ARMv7 PCs and guards are in docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md §4.
+- **Confirmed startup scheduling:** event1/type0 +6=0 immediately calls ReserveScript(1) during EventDataInit; event5/type1 +6=0 stores index5 in Script+0x118. Map ID39 fails first mask0xBF, then bit29 of second mask0x2A06FFC3 passes (39-10=29); updateMapView calls RunStartScript V7 0x17288 / V6 0x17E38 after BGM3 request. It reserves event5 behind already-reserved event1 and clears +0x118.
+- **Open:** all nine nested command bodies; runtime SetGameEnd/SetBaseUser/turnEnd gates; selector7 repeat-check behavior; actual startup continuation values; localized messages and presentation/resource names.
+- Evidence: docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md; docs/MAP_EVENT_NOTES.md; docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md; original freemap.dat and paired ARMv6/ARMv7 disassembly.
 
 ## Active native reverse-engineering task
 
-Continue Map ID 39 / section 40. Audit all type4 records against actual ARMv6/ARMv7 EventCheck callers and selector-specific readers; preserve exact PCs, argument tuples, selector predicates, caller guards and negative callsite results. In particular, prove whether event0 (+18=1, +19..+20=0x270F) matches turnEnd selector1. Then trace event1/type0 immediate reservation and event5/type1 deferred reservation through the Map ID39 updateMapView mask path. Decode bodies only after route/scheduling proof. Stage 0-3 remains 65.4% (17/26 weighted points); do not change the denominator or raise the score for documentation alone.
+Continue **Map ID 39 / section 40**. Next bounded action: decode the short startup pair first—event1/type0's one command and event5/type1's three commands—preserving marker+payload bytes and exact native cursor behavior. Confirm each opcode's operand use in both ARMv6 and ARMv7, and retain numeric EventText fields. Then decode the short type4 bodies; leave the 15-command turnEnd body and 99-command owner-change event6 as separate follow-up graphs. Do not assign player-facing text/resource names without source evidence. Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or raise the score for documentation alone.
 
 ## Active native reverse-engineering task
 
