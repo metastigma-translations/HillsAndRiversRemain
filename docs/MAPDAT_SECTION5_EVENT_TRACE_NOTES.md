@@ -56,3 +56,32 @@ Numeric type inventory: one type0 (event0), one type1 (event1), and six type4 re
 ## Next bounded native action
 
 Trace the Story progression caller from the completed stage3 Result route and prove the stage index/section4 selection in both ARMv6 and ARMv7. Then trace section5's EventDataInit immediate/deferred reservations and the actual Story RunStartScript release point. Separately match type4 events2–7 to native EventCheck/CheckExtraEvent callers and selector-specific readers, preserving exact PCs, arguments and guard predicates. Do not assign routes from event index or raw descriptor bytes alone. Decode nested bodies only after their caller/scheduling routes are proven.
+
+## 4. Story Result progression selects section5 (paired ARMv6 / ARMv7)
+
+Section4's preceding Story transition trace establishes the generic non-final `Game::updateResult()` branch. The current section5 continuation uses that same branch with the prior Story map index3:
+
+- Story selector is `Game+0xA7E4 == 0`.
+- The current zero-based stage/map index is `Game+0xA7E0 == 3` (the fourth section, just traced as Story section4).
+- `updateResult()` compares this value against final Story index9. Since3 !=9, it takes the non-final branch and increments `Game+0xA7E0` to4.
+- `GameStart(false)` then calls `LoadMapData(true)`. The ordinary loader initializes MapData resource selector `+0x00` to0 and copies Game+0xA7E0 into MapData `+0x04`; selector0 reads `map.dat`, and zero-based section index4 selects one-based section5.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Game::updateResult()` entry | `0x386A4` | `0x39854` |
+| Story selector0 gate | `0x386D8–0x386E4` | `0x39888–0x39894` |
+| read stage index / compare final index9 | `0x386E8–0x386F4` | `0x39898–0x398A4` |
+| non-final branch | `0x38734` | `0x398E4` |
+| increment Game+0xA7E0 and clear Game+0xA84C | `0x38744–0x38750` | `0x398F0–0x39900` |
+| `GameStart(false)` call | `0x38758` | `0x39908` |
+| `GameStart(bool)` entry | `0x37F10` | `0x39064` |
+| `GameStart` calls `initState()` | `0x37F28` | `0x3907C` |
+| `GameStart` calls `LoadMapData(true)` | `0x37F34` | `0x39088` |
+| `Game::LoadMapData(bool)` entry | `0x37A7C` | `0x38B90` |
+| `LoadMapData` calls `MapData::LoadMapData(true)` | `0x37BDC` | `0x38D2C` |
+
+The selector/resource distinction matters: MapData `+0x00` is the resource selector (0=`map.dat`), while MapData `+0x04` is the zero-based section index. `MapData::Initialize()` clears `+0x00` to0; `Game::LoadMapData()` copies Game+0xA7E0 to `+0x04`. No alternate write is inserted between these operations on the ordinary Story caller path.
+
+**Confirmed:** for Story selector0 with current index3, the non-final Result path increments to4 and selects map.dat section index4 / one-based section5 in both ARMv6 and ARMv7.
+
+**Evidence boundary:** this is a static native caller/path proof. No live Result screen completion or runtime register capture is claimed. The section-index transition does not establish a player-facing stage title/name.
