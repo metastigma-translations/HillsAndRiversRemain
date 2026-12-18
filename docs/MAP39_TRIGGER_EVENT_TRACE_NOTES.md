@@ -76,3 +76,84 @@ Descriptor offsets are section-relative; file offsets are derived by adding sect
 ## Next bounded native action
 
 Audit Map39's type4 descriptors against actual ARMv6/ARMv7 callers and selector readers, preserving exact PCs, argument tuples, selector predicates, caller guards and negative callsite results. The raw +18..+20 bytes and body hashes are search leads, not proof. Separately trace the immediate type0 event1 and deferred type1 event5 scheduling, including Map ID39's second updateMapView mask path. Only after each route is established should the nested bodies be decoded. Keep event0's +18=1 / +19..+20=0x270F distinct from the ordinary selector4/5/7 records until its caller is proven.
+
+## 4. Native type-4 caller routes (paired ARMv6 / ARMv7)
+
+All candidate routes below were matched against actual native EventCheck arguments and the selector-specific CheckExtraEvent readers. Descriptor event index is not used as the route key.
+
+### 4.1 Event0 — selector1, turnEnd wildcard
+
+Event0 is type4, descriptor file offset `0x503B2`, raw +18..+20=`01 27 0F`. Script::EventCheck receives `(eventType, descriptorByte18, predicateValue, auxiliaryValue)`; `GetTargetEvent` matches type4 and descriptor +18=1. Selector1 then reads signed BE16 descriptor +19..+20 and compares it with Game::getTurnCount(), except sentinel `0x270F` (9999), which matches unconditionally. The Map39 value is exactly this wildcard.
+
+`Scene::Game::turnEnd()` issues `EventCheck(4,1,0,0)` before incrementing Game+0xA7F8:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| turnEnd entry | `0x1D4D8` | `0x1E178` |
+| EventCheck call | `0x1D550` | `0x1E1F0` |
+| CheckExtraEvent selector1 branch | `0x6F8B0` | `0x710E0` |
+
+The selector1 branch does not use the third/fourth caller arguments. Thus event0 is eligible at the turnEnd check without a turn-number restriction. Script::EventCheck still applies its outer `hasWinner()` check and ReserveScript queue logic; this static proof does not claim an observed live reservation or how often a queued script is drained between successive turnEnd calls.
+
+### 4.2 Events2–4 and7 — selector4, SetGameEnd states2,1,3,0
+
+`Scene::Game::SetGameEnd()` entry is ARMv7 `0x15CA4`, ARMv6 `0x167B8`. For each state slot0..3, its selector4 call is reachable only if the corresponding Game+0xA7EC bit is enabled, the corresponding completion boolean at Game+0xA810 is still false, and `GetSoldier(state)==0`. SetGameEnd sets the completion boolean before the EventCheck call. Selector4 compares signed descriptor byte +19 exactly with EventCheck argument3; descriptor +20 is not read.
+
+| State | EventCheck arguments | ARMv7 call | ARMv6 call | Matching Map39 event |
+|---:|---|---:|---:|---:|
+| 0 | `(4,4,0,0)` | `0x15D1C` | `0x16830` | event7 (`04 00 00`) |
+| 1 | `(4,4,1,1)` | `0x15DA0` | `0x168B4` | event3 (`04 01 00`) |
+| 2 | `(4,4,2,2)` | `0x15E28` | `0x1693C` | event2 (`04 02 00`) |
+| 3 | `(4,4,3,3)` | `0x15EB0` | `0x169C4` | event4 (`04 03 00`) |
+
+Events2,3,4,7 are therefore conditional state-specific `SetGameEnd` routes. Their descriptor event-index order differs from state order; the matching is by signed +19 only.
+
+### 4.3 Event6 — selector5, SetBaseUser owner-change path
+
+Event6 descriptor file offset `0x5055F`, raw +18..+20=`05 04 00`. Selector5 reads signed byte +19 only; value4 is its wildcard and +20 is not read.
+
+`Scene::Game::SetBaseUser(int x,int y,int newOwner)` reaches `EventCheck(4,5,newOwner,0)` only after the selected BASE_DATA record passes the -1 sentinel guard and only when its existing owner differs from `newOwner`:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| SetBaseUser entry | `0x2CE2C` | `0x2DDA4` |
+| BASE_DATA sentinel test | `0x2CEFC–0x2CF08` | `0x2DE74–0x2DE80` |
+| existing-owner/newOwner compare | `0x2CF10` | `0x2DE88` |
+| EventCheck call | `0x2CF38` | `0x2DEB0` |
+
+When the sentinel is -1 or old/new owners are equal, the EventCheck call is bypassed. Event6 matches only the guarded old-owner-different call.
+
+### 4.4 Event8 — selector7, CheckExtraEvent reference state0
+
+Event8 descriptor file offset `0x508CC`, raw +18..+20=`07 00 00`. Selector7 reads signed descriptor byte +19 as its reference-state index; byte +20 is not read. CheckExtraEvent entries: ARMv7 `0x6F86C`, ARMv6 `0x7109C`; selector7 branches: ARMv7 `0x6F9A4`, ARMv6 `0x711D4`.
+
+With reference0, the global predicate requires `isEntryState(0)==true` and `isRuinState(0)==false`. For every other state i=0..3, a non-entry state adds no constraint; an entry state must either be unioned with reference0 or itself be a ruin. Any other entry-state fails the selector.
+
+SetGameEnd calls selector7 `(4,7,state,state)` immediately after selector4 on each per-state caller branch, at ARMv7 `0x15D34`, `0x15DB8`, `0x15E40`, `0x15EC8` and ARMv6 `0x16848`, `0x168CC`, `0x16954`, `0x169DC`. The same per-state Game+0xA7EC/completion/GetSoldier gates apply before each pair. The event8 candidate always tests reference0; reservation also depends on the global relation predicate and outer EventCheck hasWinner/queue logic. Do not claim exactly one reservation when several per-state branches may issue the selector7 check.
+
+**Confirmed:** all seven Map39 type4 records have native caller matches in both ARM slices: event0 selector1/turnEnd wildcard; event2 selector4/state2; event3 selector4/state1; event4 selector4/state3; event6 selector5/SetBaseUser owner change; event7 selector4/state0; event8 selector7/reference0 relation predicate.
+
+**Open:** live turnEnd count and queue timing; per-state SetGameEnd gates; SetBaseUser's runtime owner values; entry/ruin/union relations; selector7 repeat-check/reservation behavior; actual trigger occurrences.
+
+## 5. Type0/type1 startup scheduling for Map39
+
+Section40 contains one type0 record (event1) and one type1 record (event5). Both descriptor byte +6 values are zero, so `IsEventAppear(index)` takes its immediate-success branch without entering ConditionCheck (ARMv7 `0x73C90`; ARMv6 `0x754D4`).
+
+- Event1 is type0, descriptor file offset `0x50434`, nested count1. EventDataInit immediately calls `ReserveScript(1)` during LoadMapEvent's descriptor loop.
+- Event5 is type1, descriptor file offset `0x50531`, nested count3. EventDataInit stores index5 to the single deferred-start slot Script+0x118; it does not reserve event5 in that loop.
+
+Paired LoadMapEvent/EventDataInit control points (see docs/MAP_EVENT_NOTES.md): LoadMapEvent V7/V6 `0x74010/0x75854`; EventDataInit loop calls `0x74324/0x75B68`; type1 +0x118 conditional stores `0x73F44/0x75788`. The type0 reservation occurs at descriptor index1; type1's pending store occurs later at descriptor index5.
+
+### 5.1 Map ID39 updateMapView second-mask route
+
+Free Map selector is Game+0xA7E4=1; map ID is Game+0xA7E0=39. The `updateMapView()` direct RunStartScript path first checks map IDs29..36 against mask0xBF; mapID39 is outside that range. The fallback path requests BGM selector3 (ARMv7 call `0x172A8`, ARMv6 `0x17E58`) and then tests the second mask `0x2A06FFC3`, using bit index mapID−10.
+
+For mapID39, `39−10=29`; bit29 (`0x20000000`) is set in `0x2A06FFC3`. The second branch selects process1 and reaches the common RunStartScript call at ARMv7 `0x17288`, ARMv6 `0x17E38`. The call's documented continuation/mode gates remain preconditions; their live values are not captured here.
+
+RunStartScript entry is ARMv7 `0x70CD0`, ARMv6 `0x724FC`. It reads Script+0x118, calls `ReserveScript(5)`, clears +0x118 to -1, sets byte Script+0xB48 to1 and returns. Since `ReserveScript(1)` already reserved event1 during EventDataInit, event5 is appended behind event1 in the ordinary 16-slot Script queue. This is the type0-before-type1 ordering established by the actual queue calls, not by descriptor numbering alone.
+
+RunStartScript submits the pending event; it does not execute the three nested commands inline. The later Script::EventCtrl path performs command dispatch. The GameScene Script/EventCtrl update precedes the process handler, so the active/queued startup pair is eligible for dispatch before the normal process-1 continuation. Do not claim observed runtime drain timing without a live session.
+
+**Confirmed:** type0 event1 is immediately reserved; type1 event5 is deferred in Script+0x118 then submitted by Map39's updateMapView second-mask RunStartScript path. The second mask uses bit29 for mapID39 and calls RunStartScript in both architecture slices. Event1 is already ahead of event5 in the Script queue.
+
+**Open:** actual `Game+0x43A1`/`Game+0xA7E4`/`Game+0xA7E0` values during a live session; event1/event5 command-body behavior; whether process1 reaches BaseSelectInfo or another UI transition after the Script queue drains.
