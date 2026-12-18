@@ -300,3 +300,98 @@ Paired handlers used: ifScript V7/V6 `0x737AC/0x74FF4`; ConditionCheck `0x73408/
 **Confirmed:** all six records are decoded and hash-verified. Event0 checks group2 bit10, optionally configures skip5, requests BGM2, then synchronously executes sentenceScript. At Story stage index3 the sentence handler does not take the final-stage branch; its own cursor increment plus the common postamble skips command4 waitScript(15), then command5 ends the event.
 
 **Open:** runtime entry value of group2 bit10; whether skip is actually invoked; actual BGM2 playback outcome; localized or authored meaning of the ignored sentence payload; whether event0 executes in a live stage3 session.
+
+## 8. Event1 — 37-command deferred type1 startup body
+
+Event1 is the type1 record at descriptor section offset `0x193B` / file offset `0x5D73`. Section5 proves that EventDataInit stores pending index1 in Script+0x118 and Story stage-YAS completion calls RunStartScript to reserve it behind the already-active type0 event0.
+
+### 8.1 Exact original strings and wire records
+
+The nested string vector begins at section offset `0x195B` and ends at `0x1A1F`. The concatenated native strings contain159 bytes and hash to `11e600070ec5d692ef810c0058fcdc40aebf7c75909b67e2999034741c887996`, matching the event directory in §3. `Native string` below is marker+payload; `Wire` additionally includes the signed payload-length byte.
+
+| Idx | Wire | Native string | Decode |
+|---:|---|---|---|
+| 0 | `25 06 01 00 02 00 0A 02` | `25 01 00 02 00 0A 02` | Opcode37 ifScript, category1, target2; condition group2 bit10 expected clear. |
+| 1 | `23 03 01 00 24` | `23 01 00 24` | Opcode35 skipGotoScript, permission1, skip target36. |
+| 2 | `29 00` | `29` | Opcode41, shared cursor advance. |
+| 3 | `1C 01 0A` | `1C 0A` | Opcode28 waitScript(10) =20 wait-update passes. |
+| 4 | `18 06 02 00 00 08 00 01` | `18 02 00 00 08 00 01` | Opcode18 effectScript; selector at string+2 is0 (ignored because <=9); no effect and no state18 wait. |
+| 5 | `1C 01 0A` | `1C 0A` | waitScript(10) =20 passes. |
+| 6 | `12 0B 00 0B 02 02 02 12 00 00 00 01 00` | `12 00 0B 02 02 02 12 00 00 00 01 00` | Opcode18 effectScript selector11, mode2, signed STATE_DATA index2, wait flag1; play selected state's head-base YAS animation and wait for completion. |
+| 7 | `13 01 00` | `13 00` | Opcode19 has no dedicated handler; shared cursor advance. |
+| 8 | `1C 01 0A` | `1C 0A` | waitScript(10) =20 passes. |
+| 9 | `20 01 22` | `20 22` | Opcode32 sePlayScript selector34 → Manager::playSe(22), non-looping request. |
+| 10 | `1C 01 1E` | `1C 1E` | waitScript(30) =60 passes. |
+| 11 | `00 06 01 A9 00 0A 01 01` | `00 01 A9 00 0A 01 01` | messageScript → `addEventText(0,1,1,0)`. |
+| 12 | `1C 01 05` | `1C 05` | waitScript(5) =10 passes. |
+| 13 | `00 06 02 1F 01 16 01 02` | `00 02 1F 01 16 01 02` | messageScript → `addEventText(1,2,2,22)`. |
+| 14 | `1C 01 0F` | `1C 0F` | waitScript(15) =30 passes. |
+| 15 | `29 00` | `29` | Opcode41, shared cursor advance. |
+| 16 | `18 06 00 00 00 08 00 01` | `18 00 00 00 08 00 01` | Opcode18 effectScript selector0; ignored/no effect/no wait. |
+| 17 | `1C 01 0A` | `1C 0A` | waitScript(10) =20 passes. |
+| 18 | `12 0B 00 0B 02 02 00 09 00 00 00 01 00` | `12 00 0B 02 02 00 09 00 00 00 01 00` | Opcode18 effectScript selector11, mode2, signed STATE_DATA index0, wait flag1; play selected state's head-base YAS animation and wait for completion. |
+| 19 | `13 01 00` | `13 00` | Opcode19 has no dedicated handler; shared cursor advance. |
+| 20 | `1C 01 0A` | `1C 0A` | waitScript(10) =20 passes. |
+| 21 | `00 06 03 A9 00 03 01 03` | `00 03 A9 00 03 01 03` | messageScript → `addEventText(0,3,3,3)`. |
+| 22 | `1C 01 05` | `1C 05` | waitScript(5) =10 passes. |
+| 23 | `00 06 04 1F 01 14 01 04` | `00 04 1F 01 14 01 04` | messageScript → `addEventText(1,4,4,20)`. |
+| 24 | `1C 01 0A` | `1C 0A` | waitScript(10) =20 passes. |
+| 25 | `00 06 05 A9 00 00 01 03` | `00 05 A9 00 00 01 03` | messageScript → `addEventText(0,5,3,0)`. |
+| 26 | `1C 01 05` | `1C 05` | waitScript(5) =10 passes. |
+| 27 | `00 06 06 1F 01 14 01 04` | `00 06 1F 01 14 01 04` | messageScript → `addEventText(1,6,4,20)`. |
+| 28 | `1C 01 05` | `1C 05` | waitScript(5) =10 passes. |
+| 29 | `00 06 07 A9 00 00 01 03` | `00 07 A9 00 00 01 03` | messageScript → `addEventText(0,7,3,0)`. |
+| 30 | `1C 01 05` | `1C 05` | waitScript(5) =10 passes. |
+| 31 | `00 06 08 1F 01 14 01 04` | `00 08 1F 01 14 01 04` | messageScript → `addEventText(1,8,4,20)`. |
+| 32 | `1C 01 0F` | `1C 0F` | waitScript(15) =30 passes. |
+| 33 | `00 06 09 5B 02 00 01 00` | `00 09 5B 02 00 01 00` | messageScript → `addEventText(2,9,0,0)`. |
+| 34 | `1E 04 00 01 00 14` | `1E 00 01 00 14` | Opcode30 bgmFadeScript gate byte+1=0; immediate no-op, no Manager::playBgm call. |
+| 35 | `04 04 02 00 0A 01` | `04 02 00 0A 01` | Opcode4 flagScript: EventFlag group2, bit10, operation1 (set); group2 save path copies the updated words to SaveData::Skip and calls save(). |
+| 36 | `2A 00` | `2A` | Opcode42 ScriptFuncEnd; finishes the deferred startup function. |
+
+### 8.2 Condition, skip target and one-time group2 bit
+
+Command0 payload `00 0A 02` is category1 EventFlag test: group2 bit10, expected clear. ifScript stores target−1 only when true, and the common cursor postamble then lands at target2. If bit10 is clear, command1 is bypassed. If bit10 is already set, execution falls through to command1, which sets `Script+0x11C=36`; this enables a later explicit `Script::skip()` to jump to command36, but command1 itself does not jump.
+
+With no separate skip action, both paths execute the same presentation body and reach command35. That command sets group2 bit10 using EventFlag operation1. The group2 mutation tail copies the updated group2 words to `SaveData::Skip` and calls `save()`. Thus the normal-completion path persists bit10 set; a skip action taken at the configured target36 bypasses command35 and does not itself set the bit.
+
+Event0 uses the same group2 bit10 but does not mutate it. The two startup scripts therefore share a gate: event0 conditionally configures skip5, event1 conditionally configures skip36, and normal event1 completion is the script in this pair that sets/saves bit10. This establishes only the native bit/skip relation; no authored name or narrative meaning is assigned to bit10.
+
+### 8.3 Effect, sound, message and wait behavior
+
+Commands4 and16 have effect selector0 at string offset+2. The paired effectScript handlers immediately ignore selectors<=9, so the remaining bytes in those two short strings are not interpreted as a target or wait flag; neither command starts an effect nor sets Script state18.
+
+Commands6 and18 use effect selector11 with mode2. The signed state indices are2 and0 respectively. Mode2 resolves `STATE_DATA[state]+0x04` as that state's head-base index, reads the selected BASE_DATA record's hit-test origin, converts it through `Game::toLocalPoint`, sets the shared Script-owned YAS animation at +0x7C0 visible and plays it. The command's +10 wait flag is1, so effectScript stores Script state18 and yields. EventCtrl's EffectFunc updates that animation; `updateBasePointEffect()` clears state18 when `yas::Animation::isPlayEnd()` becomes true. These are animation-completion waits, not fixed-duration waits. The note does not assign an unavailable resource/display name to the YAS animation.
+
+Command9 selector34 maps through the native 35-entry sePlay selector table to `Manager::playSe(22)`. Manager selects the shared SoundEffect at index22, applies configured volume and calls `SoundEffect::play(false)` (non-looping). This confirms a sound request, not observed audibility or a localized sound name.
+
+There are nine opcode0 EventText submissions. Native argument order is `addEventText(cmd[+3], cmd[+1], signed(cmd[+6]), cmd[+4])`; the exact tuples are retained in the table and are not given localized text labels. messageScript sets Script+0x110=0, increments the command cursor by one and returns1, yielding after each submission; it does not take the common cursor postamble increment.
+
+There are fourteen opcode28 waits. Their encoded values sum to145, so their stored total is290 Script/EventCtrl wait-update passes. This count excludes the two independent state18 YAS completion gates. These are native update passes, not seconds or proven rendered frames.
+
+Command34 is opcode30 with gate byte+1=0; the native handler acts only when that byte equals1, so this record makes no BGM request and does not perform a gradual fade. Command35 is the only flag mutation in this startup body. There are no opcode31 direct BGM play commands, no tone/flash commands and no `gameEndScript` result writer.
+
+### 8.4 Native handler verification
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ifScript | `0x737AC` | `0x74FF4` |
+| skipGotoScript | `0x6E198` | `0x6F994` |
+| shared cursor advance | `0x73BB8` | `0x753FC` |
+| waitScript | `0x6DA08` | `0x6F204` |
+| effectScript | `0x72E64` | `0x746A0` |
+| messageScript | `0x6F6E0` | `0x70F0C` |
+| sePlayScript | `0x6E27C` | `0x6FA74` |
+| bgmFadeScript | `0x6E428` | `0x6FC20` |
+| flagScript | `0x701FC` | `0x71A34` |
+| ScriptFuncEnd | `0x70D00` | `0x7252C` |
+| ConditionCheck | `0x73408` | `0x74C50` |
+| EventFlag | `0x700C4` | `0x718FC` |
+| EffectFunc | `0x733A8` | `0x74B30` |
+| updateBasePointEffect | `0x7080C` | `0x7203C` |
+
+The paired ARMv6/ARMv7 handlers use the same command offsets and branch/cursor behavior, the same selector11/mode2 state lookup, the same +10 wait flag, and the same EffectFunc animation-completion release.
+
+**Confirmed:** all37 native strings are decoded and hash-verified. The first condition tests group2 bit10; when already set it configures skip36. Without a skip action the body emits nine numeric EventText records, waits at fourteen fixed waitScript sites (290 Script update passes total), plays the STATE_DATA[2] and STATE_DATA[0] head-base YAS animations with state18 completion waits, requests non-looping SoundEffect index22, performs no-op effect selector0 and inactive BGM fade records, then sets/saves group2 bit10 and ends at command36.
+
+**Open:** initial group2 bit10 value in SaveData::Skip; whether skip is actually requested; runtime STATE_DATA[2]/[0] head-base indices and animation resource availability; SoundEffect22 audibility; localized EventText text; actual stage3 live execution and authored/story meaning.
