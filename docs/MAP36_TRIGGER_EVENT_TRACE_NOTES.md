@@ -1,0 +1,77 @@
+# Map ID 36 / section 37 — structural event checkpoint
+
+Date: 2026-12-18
+
+## Source and reproducibility
+
+Source: the supplied original \`freemap.dat\`, SHA-256
+\`791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089\`
+(329,995 bytes; source identity recorded in \`docs/SOURCE_MATERIALS.md\`).
+
+Free Map section numbers are one-based: Map ID 36 uses section 37. The section was parsed with the repository's current-main tools:
+
+- \`tools/inspect_map_pack.py\` — blob \`82ce90cce04eb35cfb128000328bb63e82e8e2ab\`
+- \`tools/inspect_map_event_directory.py\` — blob \`a29f53fa87f25f2bf35d07005b896cfa1d3a1b8d\`
+- \`tools/inspect_map_events.py\` — blob \`5250bd9f204d6d9f8fe1a731ae035ca73f4e59ab\`
+
+All three blobs match the versions on \`main\` at the time of this trace. The directory tracer and nested-event parser were both run against the original \`freemap.dat\`; their JSON outputs agree on the section and event-count offsets.
+
+## Confirmed section bounds and native cursor path
+
+- Section file bounds: \`[0x490FE,0x4AAAF)\`; size \`0x19B1\` (6,577 bytes).
+- Dimension factors at section offsets \`0x597/0x598\`: \`15,30\`.
+- Post-span control byte: section offset \`0x0CA3\`, value \`0x0C\`. Its low two bits select mode 0; the unsigned count is twelve prefix entries.
+- Prefix records begin at \`0x0CA4\` and end at \`0x0D1C\`. Native mode-0 grouping is three groups of four entries.
+- The 256-entry chained signed-BE16 cursor table begins at \`0x0D1C\`; its first signed value is \`+26\`, producing the first next cursor \`0x0D38\`.
+- All 256 chained reads complete. The final cursor and event-count byte offset are both \`0x15E4\`; event count is \`5\`.
+- The nested event parser consumes through section offset \`0x19B1\`, exactly the exclusive section end. Trailing bytes: \`0\`.
+
+### Prefix entry offsets
+
+| Entry | Group | Section offset | Length | Next offset |
+|---:|---:|---:|---:|---:|
+| 0 | 0 | \`0x0CA4\` | 0 | \`0x0CA5\` |
+| 1 | 0 | \`0x0CA5\` | 6 | \`0x0CAC\` |
+| 2 | 0 | \`0x0CAC\` | 8 | \`0x0CB5\` |
+| 3 | 0 | \`0x0CB5\` | 12 | \`0x0CC2\` |
+| 4 | 1 | \`0x0CC2\` | 8 | \`0x0CCB\` |
+| 5 | 1 | \`0x0CCB\` | 6 | \`0x0CD2\` |
+| 6 | 1 | \`0x0CD2\` | 4 | \`0x0CD7\` |
+| 7 | 1 | \`0x0CD7\` | 10 | \`0x0CE2\` |
+| 8 | 2 | \`0x0CE2\` | 12 | \`0x0CEF\` |
+| 9 | 2 | \`0x0CEF\` | 14 | \`0x0CFE\` |
+| 10 | 2 | \`0x0CFE\` | 14 | \`0x0D0D\` |
+| 11 | 2 | \`0x0D0D\` | 14 | \`0x0D1C\` |
+
+## Confirmed event directory
+
+The parser found five descriptors. Descriptor offsets below are section-relative; file offsets are derived by adding the section base \`0x490FE\`. The \`+18..+20\` column records the raw three bytes only; caller/selector meaning has not yet been re-established for Map36.
+
+| Event | Type | Descriptor section offset | Descriptor file offset | Nested commands | Descriptor \`+18..+20\` | Native command-string SHA-256 |
+|---:|---:|---:|---:|---:|---|---|
+| 0 | 0 | \`0x15E5\` | \`0x4A6E3\` | 6 | \`00 00 00\` | \`9bc0fa4f9dd5537164d911f7aa88fe0defc2100be3ff4d5b4c555925eb9a00d2\` |
+| 1 | 1 | \`0x162E\` | \`0x4A72C\` | 34 | \`00 00 00\` | \`445c5bb52244185a813f6fa22222c1f2a6b3a073a8d9a45d7a29eee80a6edfc8\` |
+| 2 | 4 | \`0x16FF\` | \`0x4A7FD\` | 7 | \`04 00 00\` | \`9c615f60aff1b125455981ecafe77841280779bd777d98098563d7950cf36da3\` |
+| 3 | 4 | \`0x174D\` | \`0x4A84B\` | 39 | \`04 01 00\` | \`90bd68882b2aff049abbb4d93bfdcbff2838cdabc4393af0ac3243bb90b6a54f\` |
+| 4 | 4 | \`0x183C\` | \`0x4A93A\` | 51 | \`05 04 00\` | \`f6c27e000d9a74b839304022e5f0f6cfcdd6193502cf0276e8b676526db0a547\` |
+
+The event-count byte is at section offset \`0x15E4\` (file offset \`0x4A6E2\)); the first descriptor immediately follows at \`0x15E5\`. For every nested record, the native command string is \`marker + payload\`; the signed-length wire byte is excluded, matching the native \`LoadMapEvent\` construction documented in the shared event notes. Hashes above cover the concatenated native command strings, not the wire headers.
+
+## Evidence boundary
+
+**Confirmed**
+- Original source identity, section bounds, dimension factors, mode/control byte, twelve prefix entries, complete 256-read cursor walk, event count, all five descriptor locations/types/counts, and exact consumption to section end.
+- Event index 2 and 3 have raw descriptor bytes \`+18..+20 = 04 00 00 / 04 01 00\`; event index 4 has \`05 04 00\`. These are preserved as bytes, not yet promoted to a caller proof.
+- Event0/event1 native command streams each contain six/34 records respectively; their first resulting native command string is \`25 01 00 02 00 38 02\`. This is a raw decode only; startup order and state/flag meaning remain unassigned here.
+
+**Open**
+- Native caller and exact argument/guard path for the three type-4 records, in both ARMv6 and ARMv7.
+- Whether event0/type0 is reserved immediately and when event1/type1 is released; do not infer scheduling from descriptor index or copy Map35's special startup route.
+- Command-level control flow and state mutations for the 6-, 34-, 7-, 39- and 51-command streams.
+- Runtime state values, localized message names, player-facing meanings and live timing/presentation.
+
+## Next bounded native action
+
+Audit the type-4 caller routes for Map36 events2–4, starting from the selector/filter bytes preserved above. Trace the relevant \`EventCheck\` call sites and all selector-specific gates in both ARMv6 and ARMv7; record exact PCs, arguments, state ownership and negative callsite results. Only after caller matching, decode the three corresponding nested bodies. Keep the two startup records separate until their scheduling is independently proven.
+
+No Stage 0–3 research percentage change is implied by this structural checkpoint.
