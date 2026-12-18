@@ -223,6 +223,10 @@ This supersedes the earlier structural-only and type-3-only status entries above
 
 Continue **map.dat section2**. First confirm the Story progression caller that advances the selected section index and reloads map.dat section2. Then prove type0/type1 EventDataInit scheduling and RunStartScript release path in paired ARMv6/ARMv7; finally match section2 type4 events2–5 against native EventCheck callers/selector readers. Treat event2's raw +18..+20 `03 01 03` as a lead, not proof. Only decode command bodies after caller/scheduling routes are established. No implementation/platform/CI work is active.
 
+## Active native reverse-engineering task
+
+Continue **map.dat section2 (Story stage1)**. The original Story `updateResult()` path advances Game+0xA7E0 by one after a non-final result transition, then calls GameStart(false), whose LoadMapData(true) selects map.dat section index1 (section2). Confirm that paired caller path directly in ARMv6/ARMv7 and document its preconditions/ordering for this stage. Section2's type0 event0 and type1 event1 both have descriptor +6=0, so EventDataInit immediately reserves type0 and stores type1 at Script+0x118; prove the deferred RunStartScript release path in the stage1 transition. Then match type4 events2–5 against EventCheck caller sites and selector readers, recording exact PCs, argument sources and caller guards. Treat raw +18..+20 values, especially event2 `03 01 03`, as leads, not proof. Do not decode command bodies until routes/scheduling are proven. Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or raise the score for documentation alone.
+
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
 - **Confirmed:** original `freemap.dat` section 31 bounds are `[0x3DBAC,0x3F4FF)`, size `0x1953`. Native mode-0 prefix and all 256 chained signed-BE16 cursor reads lead to event-count offset `0x15EE` (file offset `0x3F19A`), count 6; the event parser consumes exactly through section end with zero trailing bytes.
