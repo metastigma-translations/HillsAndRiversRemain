@@ -187,8 +187,6 @@ Decode event1/type1's 46-command deferred startup body. Preserve each marker+pay
 
 ## Progress measures
 
-asures
-
 Stage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
 
 ## Historical handoff archive — pre-portable suspend coordinator
