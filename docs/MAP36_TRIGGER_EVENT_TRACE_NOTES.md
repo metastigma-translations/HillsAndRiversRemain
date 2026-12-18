@@ -136,9 +136,9 @@ The seven native command strings are preserved in order (wire-length byte exclud
 
 | Index | Native string hex | Decode |
 |---:|---|---|
-| 0 | 16 01 08 00 00 00 80 01 | toneScript: selector1 (fade in), duration8, RGB(0,0,128), maximum alpha1, wait flag1. |
+| 0 | 16 01 08 00 00 00 80 01 | toneScript: selector1 (fade in), duration8, RGB(0,0,0), maximum alpha128, wait flag1. |
 | 1 | 00 1F A9 00 1F 01 06 | messageScript → addEventText(0,31,6,31). |
-| 2 | 16 00 08 00 00 80 01 | toneScript: selector0 (fade out), duration8, RGB(0,0,128), maximum alpha1, wait flag0. |
+| 2 | 16 00 08 00 00 00 80 01 | toneScript: selector0 (fade out), duration8, RGB(0,0,0), maximum alpha128, wait flag1. |
 | 3 | 1C 0A | waitScript(10), which stores 20 Script wait-update passes. |
 | 4 | 00 01 5B 02 00 01 00 | messageScript → addEventText(2,1,0,0). |
 | 5 | 1E 00 01 00 1E | bgmFadeScript with gate byte +1=0; this invocation is a no-op and does not call Manager::playBgm. |
@@ -293,9 +293,9 @@ Opcode37 ifScript stores target−1 only when ConditionCheck is nonzero; ScriptF
 | 4 | 25 01 00 0D 00 0E 80 | Category1: group0 bit14 expected set. | True → 13; false → 5. |
 | 5 | 25 00 00 07 01 00 01 04 00 00 00 00 00 16 | Category0: A=GetExpressionVariable(type1,arg1), state0 base count; B=22; operator4 tests 22 <= A (count >=22). | True → 7; false → 6. |
 | 6 | 26 00 0D | Opcode38 gotoScript target13. | 13 |
-| 7 | 16 01 06 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,128), alpha1, wait flag1. | 8 after ToneFunc releases state22. |
+| 7 | 16 01 06 00 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,0), maximum alpha128, wait flag1. | 8 after ToneFunc releases state22. |
 | 8 | 00 42 A9 00 1E 01 06 | messageScript → addEventText(0,66,6,30). | 9 |
-| 9 | 16 00 06 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,128), alpha1, wait flag1. | 10 after ToneFunc releases state22. |
+| 9 | 16 00 06 00 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,0), maximum alpha128, wait flag1. | 10 after ToneFunc releases state22. |
 | 10 | 04 00 00 0E 01 | flagScript: group0 bit14 operation1 (set). | 11 |
 | 11 | 04 00 00 15 00 | flagScript: group0 bit21 operation0 (clear). | 12 |
 | 12 | 26 00 31 | gotoScript target49. | 49 |
@@ -306,9 +306,9 @@ Opcode37 ifScript stores target−1 only when ConditionCheck is nonzero; ScriptF
 | 17 | 25 01 00 1A 00 11 80 | Category1: group0 bit17 expected set. | True → 26; false → 18. |
 | 18 | 25 00 00 14 01 00 02 04 00 00 00 00 00 16 | Category0: A=GetExpressionVariable(type1,arg2), state1 base count; B=22; operator4 tests 22 <= A (count >=22). | True → 20; false → 19. |
 | 19 | 26 00 1A | gotoScript target26. | 26 |
-| 20 | 16 01 06 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,128), alpha1, wait flag1. | 21 after wait release. |
+| 20 | 16 01 06 00 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,0), maximum alpha128, wait flag1. | 21 after wait release. |
 | 21 | 00 41 A9 00 19 01 05 | messageScript → addEventText(0,65,5,25). | 22 |
-| 22 | 16 00 06 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,128), alpha1, wait flag1. | 23 after wait release. |
+| 22 | 16 00 06 00 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,0), maximum alpha128, wait flag1. | 23 after wait release. |
 | 23 | 04 00 00 11 01 | flagScript: group0 bit17 operation1 (set). | 24 |
 | 24 | 04 00 00 18 00 | flagScript: group0 bit24 operation0 (clear). | 25 |
 | 25 | 26 00 31 | gotoScript target49. | 49 |
@@ -317,9 +317,9 @@ Opcode37 ifScript stores target−1 only when ConditionCheck is nonzero; ScriptF
 | 28 | 25 01 00 25 00 15 80 | Category1: group0 bit21 expected set. | True → 37; false → 29. |
 | 29 | 25 00 00 1F 01 00 01 05 00 00 00 00 00 04 | Category0: A=GetExpressionVariable(type1,arg1), state0 base count; B=4; operator5 tests 4 >= A (count <=4). | True → 31; false → 30. |
 | 30 | 26 00 25 | gotoScript target37. | 37 |
-| 31 | 16 01 06 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,128), alpha1, wait flag1. | 32 after wait release. |
+| 31 | 16 01 06 00 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,0), maximum alpha128, wait flag1. | 32 after wait release. |
 | 32 | 00 50 A9 00 1F 01 06 | messageScript → addEventText(0,80,6,31). | 33 |
-| 33 | 16 00 06 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,128), alpha1, wait flag1. | 34 after wait release. |
+| 33 | 16 00 06 00 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,0), maximum alpha128, wait flag1. | 34 after wait release. |
 | 34 | 04 00 00 0E 00 | flagScript: group0 bit14 operation0 (clear). | 35 |
 | 35 | 04 00 00 15 01 | flagScript: group0 bit21 operation1 (set). | 36 |
 | 36 | 26 00 31 | gotoScript target49. | 49 |
@@ -330,9 +330,9 @@ Opcode37 ifScript stores target−1 only when ConditionCheck is nonzero; ScriptF
 | 41 | 25 01 00 31 00 18 80 | Category1: group0 bit24 expected set. | True → 49; false → 42. |
 | 42 | 25 00 00 2C 01 00 02 05 00 00 00 00 00 04 | Category0: A=GetExpressionVariable(type1,arg2), state1 base count; B=4; operator5 tests 4 >= A (count <=4). | True → 44; false → 43. |
 | 43 | 26 00 31 | gotoScript target49. | 49 |
-| 44 | 16 01 06 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,128), alpha1, wait flag1. | 45 after wait release. |
+| 44 | 16 01 06 00 00 00 80 01 | toneScript direction1, duration6, RGB(0,0,0), maximum alpha128, wait flag1. | 45 after wait release. |
 | 45 | 00 4F A9 00 1A 01 05 | messageScript → addEventText(0,79,5,26). | 46 |
-| 46 | 16 00 06 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,128), alpha1, wait flag1. | 47 after wait release. |
+| 46 | 16 00 06 00 00 00 80 01 | toneScript direction0, duration6, RGB(0,0,0), maximum alpha128, wait flag1. | 47 after wait release. |
 | 47 | 04 00 00 10 00 | flagScript: group0 bit16 operation0 (clear). | 48 |
 | 48 | 04 00 00 18 01 | flagScript: group0 bit24 operation1 (set). | 49 |
 | 49 | 29 | Shared advance. | 50 |
