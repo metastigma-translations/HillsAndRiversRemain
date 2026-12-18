@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `8ce28e6c4ae33c22c0f1c62063b3cba8377d3fe9`; all six section5 type4 caller routes are matched to paired ARMv6/ARMv7 callers.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `692de06fee01098e72b5567ed71d1a87a843210d`; section5 immediate type0 event0 is decoded and hash-verified.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -246,18 +246,22 @@ Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–14; shar
 ### Next bounded nati
 ###
 ### 
-### map.dat section 5 — structure, progression, startup and all type4 caller routes traced (2026-12-19)
+### map.dat secti
+### map.dat section 5 — structure, progression, startup, all type4 callers and event0 traced (2026-12-19)
 
-Technical evidence: `docs/MAPDAT_SECTION5_EVENT_TRACE_NOTES.md` §§1–6; shared dispatch semantics: `docs/MAP_EVENT_NOTES.md`.
+Technical evidence: `docs/MAPDAT_SECTION5_EVENT_TRACE_NOTES.md` §§1–7; shared semantics: `docs/MAP_EVENT_NOTES.md`.
 
-- Section5 `[0x63CB,0x8395)`, size`0x1FCA` (8138), section SHA-256 `1894b6a74ca1e656a1dff2c3c8cb4a85a14c53bc87382e95538d60c905c92073`, dimensions21×21; mode1/control`0x05` at`0x0C7F`; five one-entry prefix groups at`0x0C80/0x0C81/0x0C8E/0x0C97/0x0C9E`, lengths0/12/8/6/12; chained table`0x0CAB`, first delta+306/initial cursor`0x0DDF`; all256 reads end at count offset`0x19DD`, count8; exact nested parsing to end `0x1FCA`, zero trailing.
+- Section5 `[0x63CB,0x8395)`, size`0x1FCA` (8138), section SHA-256 `1894b6a74ca1e656a1dff2c3c8cb4a85a14c53bc87382e95538d60c905c92073`, dimensions21×21; mode1/control`0x05` at`0x0C7F`; five one-entry prefix groups at`0x0C80/0x0C81/0x0C8E/0x0C97/0x0C9E`, lengths0/12/8/6/12; chained table`0x0CAB`, first delta+306/initial cursor`0x0DDF`; all256 reads end at count offset`0x19DD`, count8, exact parse to end `0x1FCA`, zero trailing.
 - Directory: event0 type0/6; event1 type1/67; events2/3/4/5/6/7 type4 counts21/26/22/4/3/65. Raw type4 +18..+20: event2`03 01 03`, event3`04 02 00`, event4`03 01 02`, event5`04 00 00`, event6`04 01 00`, event7`05 04 00`.
-- Story progression confirmed: prior index3 is non-final; selector0 updateResult increments Game+0xA7E0 to4 and calls GameStart(false)→LoadMapData(true). MapData selector0 selects map.dat, index4 selects section5.
-- Startup scheduling confirmed: both event0/type0 and event1/type1 have descriptor +6/+7=`00/00` and pass IsEventAppear. EventDataInit immediately reserves event0/index0; it stores event1/index1 in Script+0x118. Story updateStageAnimation stage-YAS completion calls RunStartScript (Game+0xA7E4 !=5; Story selector0 passes), which reserves event1 behind event0 and clears +0x118. Paired PCs in §5.
-- All six type4 caller routes are confirmed in ARMv6/ARMv7: events2/4 selector3 `SetBattle` use `EventCheck(4,3,armyOwner+1,baseOwner+1)` after old/new owner inequality and `isBattled==false`; descriptor +19/+20 independently match owner+1 values/wildcard5. Required unordered pairs are event2{1,3}, event4{1,2}. Events3/5/6 selector4 use `SetGameEnd` states2/0/1 with actual arguments `(4,4,state,0)` and A7EC/completion/GetSoldier gates. Event7 selector5 uses guarded `SetBaseUser` owner change `(4,5,newOwner,0)` after coordinate/range/sentinel checks; +19=4 wildcard. Exact PCs and signed field accesses in §6.
-- Open: eight command graphs, runtime trigger owner/state/count/battled values and actual route occurrence, localization and player-facing meaning.
+- Story progression/startup confirmed: prior index3 is non-final; selector0 updateResult increments Game+0xA7E0 to4 and GameStart(false)→LoadMapData(true) loads section5. Event0/type0 +6/+7=`00/00` passes IsEventAppear and immediately reserves index0; event1/type1 +6/+7=`00/00` passes and stores index1 in Script+0x118. Story updateStageAnimation stage-YAS completion calls RunStartScript and reserves event1 behind event0.
+- All six type4 caller routes confirmed in ARMv6/ARMv7: events2/4 selector3 SetBattle pair{1,3}/{1,2}, independently matching +19/+20 against armyOwner+1/baseOwner+1 and requiring not-battled; events3/5/6 selector4 SetGameEnd states2/0/1 with actual arguments `(4,4,state,0)` and A7EC/completion/GetSoldier gates; event7 selector5 guarded SetBaseUser owner change `(4,5,newOwner,0)` after coordinate/range/sentinel checks. Exact PCs and signed field accesses in §6.
+- **Event0/type0 body closed (6):** group2 bit14 condition; optional skip target5; BGM2 request; opcode2 sentenceScript ignores its 18-byte payload. Story index4 is not final9, so it returns0 synchronously after own cursor increment; the common postamble increments again and skips command4's encoded waitScript(15). Command5 ScriptFuncEnd closes. Event0 does not mutate bit14.
+- Open: event1's 67-command deferred type1 body; six type4 bodies; live runtime state/owner/flag/count values; localized content/player-facing meaning.
 
 ### Next bounded native action
+
+Decode event1/type1's 67-command deferred Story startup body. Preserve each marker+payload string separately from its signed-length wire record, map ifScript/skip targets through the shared cursor increment, and trace every effectScript/state18 wait, SoundEffect/BGM command, numeric EventText tuple and group2 flag mutation. Verify the operand layout and side effects in both ARMv6 and ARMv7. No implementation/platform/CI work is active.
+native action
 
 Decode event0/type0 (six commands) and event1/type1 (67 commands) first. Preserve marker+payload bytes and separate signed-length wire records; trace conditions/skip configuration/shared cursor increments and every EventText/effect/audio operand. Confirm opcode semantics and side effects in both ARMv6 and ARMv7. Then decode type4 bodies in their proven caller order. No implementation/platform/CI work is active.
 Next bounded native action
