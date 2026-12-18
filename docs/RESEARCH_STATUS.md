@@ -1,9 +1,9 @@
 # Research status
 
-## Current cross-stage status — 2026-12-17
+## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Current verified native RE checkpoint before this update:** `78964985a550de69284c6894010559e7f6a21112`; main was verified at this SHA. No CI success is asserted for this documentation/analysis checkpoint.
+- **Current verified native RE checkpoint before this update:** `4dd69818fee3e02864601c040df36290117109c6`; main was verified at this exact SHA after the complete Story section4 event6 decode. No CI success is asserted for this documentation/analysis checkpoint.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -231,13 +231,12 @@ This supersedes the earlier structural-only and type-3-only status entries above
 - **Open:** live branch/gate values, owner pair, counts/flags, media/localization and player-facing meanings only.
 - Evidence: `docs/MAPDAT_SECTION3_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md`, original archive/map.dat, paired ARMv6/ARMv7.
 
-## map.dat section 4 — Story stage3 progression, callers, startup bodies and six event bodies traced (2026-12-19)
+## map.dat section 4 — Story stage3 fully traced (2026-12-19)
 
-- **Structure:** original map.dat SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`; section4 `[0x4438,0x63CB)`, size`0x1F93`, SHA-256 `a4754531f04b29496a8f88c774e22f36a3e24cb502f88ec0181f08e1a231e9b0`, dimensions21×21; mode0/control`0x08`, eight prefix entries grouped4/4; 256 chained reads end at`0x18F1`, event count8, exact parse/zero trailing.
+- **Structure:** original map.dat SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`; section4 `[0x4438,0x63CB)`, size`0x1F93`, SHA-256 `a4754531f04b29496a8f88c774e22f36a3e24cb502f88ec0181f08e1a231e9b0`, dimensions21×21; mode0/control`0x08`, eight prefix entries grouped4/4; table`0x0CD6`, first signed delta+246/initial cursor`0x0DCE`; all256 reads end at event-count`0x18F1`, count8, exact parse/zero trailing.
 - **Directory:** event0 type0/6; event1 type1/37; event2 type4/25 raw`03 01 03`; event3 type4/41 raw`04 02 00`; event4 type4/31 raw`03 01 02`; event5 type4/4 raw`04 00 00`; event6 type4/65 raw`05 04 00`; event7 type4/41 raw`04 01 00`.
-- **Story progression/startup:** paired updateResult index2→3 increments Game+0xA7E0, then GameStart(false)→LoadMapData(true) selects map.dat section index3. Event0/type0 immediately ReserveScript(0); event1/type1 defers index1 at Script+0x118; stage-YAS completion calls RunStartScript and reserves event1 behind event0.
-- **All six type4 caller routes:** event2 selector3→SetBattle owner pair `{1,3}`/not-battled; event4 selector3→SetBattle pair `{1,2}`/not-battled; event3 selector4 SetGameEnd state2; event5 selector4 state0; event7 selector4 state1; event6 selector5 guarded SetBaseUser owner change. Paired ARMv6/ARMv7 PCs and guards are in technical §6.
-- **SetGameEnd argument correction:** selector4/7 EventCheck fourth argument is retained GetSoldier(state); after its zero guard the actual tuple is `(4,4,state,0)` / `(4,7,state,0)`, not duplicate state index. Earlier Map35/Map37 wording was corrected.
+- **Story progression/startup:** paired updateResult stage index2→3 increments Game+0xA7E0, then GameStart(false)→LoadMapData(true) selects map.dat section index3. Event0/type0 immediately ReserveScript(0); event1/type1 defers index1 at Script+0x118; stage-YAS completion calls RunStartScript and reserves event1 behind event0.
+- **All six type4 caller routes:** event2 selector3→SetBattle owner pair{1,3}/not-battled; event4 selector3→SetBattle pair{1,2}/not-battled; event3 selector4 SetGameEnd state2; event5 selector4 state0; event7 selector4 state1; event6 selector5 guarded SetBaseUser owner change. Paired ARMv6/ARMv7 PCs and guards are in technical §6.
 - **Event0/type0 (6):** group2 bit10 condition; clear bit goes to BGM2, set bit configures skip5; sentenceScript ignores payload and synchronously double-increments cursor, skipping encoded wait15 at Story index3; ScriptFuncEnd.
 - **Event1/type1 (37):** group2 bit10 condition/optional skip36; 14 waits=290 Script/EventCtrl passes; selector11/mode2 effectScript runs head-base YAS animations for STATE_DATA[2]/[0] with state18 completion waits; selector34→non-looping SE index22; nine numeric EventText records; inactive bgmFade gate; set/save bit10; ScriptFuncEnd.
 - **Event2/type4 selector3 (25):** SetBattle owner pair{1,3}/actual IDs{0,2}, not-battled; group2 bit11/optional skip24; black tone-in/out; SE indices19/20/8; two flash commands store RGBA(127,127,127,128), each duration4 EventCtrl passes; four numeric EventText tuples; nine waits=194 passes; set/save group2 bit11; ScriptFuncEnd.
@@ -245,12 +244,14 @@ This supersedes the earlier structural-only and type-3-only status entries above
 - **Event3/type4 selector4/state2 (41):** group0 bit6 test; clear bit→short EventText(1,45,1,12), set group0 bit7 and ScriptFuncEnd; set bit→long branch with group2 bit13/optional skip39, BGM2 request, black tone-in/out, 13 numeric EventText submissions, twelve waits=200 passes, inactive BGM-fade gates, set/save bit13, then gameEnd result0 clears ScriptStack; trailing ScriptFuncEnd unreachable.
 - **Event5/type4 selector4/state0 (4):** wait20; EventText(2,31,0,0); inactive bgmFade gate0; gameEnd result2 writes Game+0xA850=2 and clears ScriptStack/returns1.
 - **Event7/type4 selector4/state1 (41):** short branch tests group0 bit7; clear→EventText(1,44,5,17), set group0 bit6 and ScriptFuncEnd; set→commands6–40 byte-identical to event3/state2's long branch, including group2 bit13/optional skip39, 13 EventText submissions, twelve waits=200 passes, BGM2/tone sequence, set/save bit13 and gameEnd result0.
-- **Open:** only event6/SetBaseUser 65-command body; live caller owner/state/flag gates; actual audio/text output, localization and authored meanings.
-- Evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–13, `docs/MAP_EVENT_NOTES.md`, `docs/MAPDAT_SECTION3_EVENT_TRACE_NOTES.md`, original archive/map.dat and paired ARMv6/ARMv7.
+- **Event6/type4 selector5/state owner change (65):** all65 native strings are decoded; concatenated length394 and SHA-256 `80964938d8ec6e02bf972d09d223c5f392174f113975bda7d1b267fdd7906a5f` match the event directory. Neutral-base count>=10 ends early. Otherwise six ordered state/count predicates (state2/1/0 high>=23, then state2/1/0 low<=5) select at most one tone/EventText/tone action; each action exchanges a group0 high/low marker pair. Graph has26 strictly forward branch edges, no cycles, and no wait/SE/BGM/flash/effect commands. Preserve cross-state guard: second high branch checks `isEntryState(2)` for state1; final low branch clears group0 bit16 rather than bit17.
+- **SetGameEnd argument correction:** EventCheck fourth argument is retained GetSoldier(state); under zero guard the actual selector4/7 tuples are `(4,4,state,0)` / `(4,7,state,0)`, not duplicate state index.
+- **Open:** only live runtime owner/state/flag/count values, actual branch reachability, audio/text/rendered output, localization and authored meanings.
+- Evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–14, `docs/MAP_EVENT_NOTES.md`, `docs/MAPDAT_SECTION3_EVENT_TRACE_NOTES.md`, original archive/map.dat and paired ARMv6/ARMv7.
 
 ## Active native reverse-engineering task
 
-Continue **map.dat section4 (Story stage3)**. Structure, progression, startup scheduling, all six type4 callers, both startup bodies, both selector3 bodies, both selector4 state2/state1 bodies and the short selector4 state0 body are now traced. The only remaining nested script is event6/type4's 65-command selector5 `SetBaseUser` owner-change graph. Decode all 65 marker+payload/wire records, branch/cursor targets, state/count/flag predicates, presentation and flag effects; verify opcode semantics in ARMv6/ARMv7. Then close section4 and move to the next Story map.dat section. Stage0–3 metric remains65.4% (17/26); no denominator or score change for documentation alone.
+Continue **map.dat section5 (Story stage4)**. First verify the original map.dat section count/header and section5 file bounds/hash. Run the existing current-main native pack, prefix/cursor and nested-event parsers on the original section; preserve control/mode, prefix grouping, all256 chained signed-BE16 cursor reads, descriptors, command hashes and exact consumption. Do not infer stage index or execution order from the section number alone: after the structural checkpoint, trace the Story progression caller that loads it and prove EventDataInit/type0/type1 scheduling before decoding event bodies. Stage0–3 research remains65.4% (17/26); this structural/documentation checkpoint does not change the formal score.
 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
