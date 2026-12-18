@@ -608,6 +608,8 @@ For condition type 0, the code resolves an expression value using a signed chara
 
 A signed byte at +12 controls an optional second expression-variable lookup. When it equals 1, the signed variable code at +13 is resolved using a signed BE32 operand beginning at +14; otherwise the signed BE32 operand at +14 is used directly. The dispatcher then compares the two resolved values with the operator at +11.
 
+The comparison operand order is important. Let A be the first resolved value (the GetExpressionVariable result loaded into r8) and B be the second resolved value (the optional second GetExpressionVariable result or signed BE32 literal loaded into r0). The native switch evaluates B op A, not A op B. This is confirmed by the identical ARMv7 sequence at 0x734B8–0x73538 and ARMv6 sequence at 0x74CFC–0x74D80: opcode2 is true for B < A, opcode3 for B > A, opcode4 for B <= A, and opcode5 for B >= A. Equality/inequality are symmetric. Therefore, for the common variable-first/literal-second form, operator4 means literal <= variable (variable >= literal), while operator5 means literal >= variable (variable <= literal). Always preserve this operand order when describing thresholds; a label such as “variable <= literal” would reverse the native predicate.
+
 For condition type 1, the function reads a signed BE16 bit index at the start of its condition payload (event descriptor +8..+9) and the signed selector byte at payload offset +2 (descriptor +10). It calls:
 
 `Script::EventFlag(groupSelector, bitIndex, operation)`
