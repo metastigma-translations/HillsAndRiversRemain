@@ -91,9 +91,9 @@ The descriptors are not assigned a route from their event index. Their raw selec
 |---|---:|---:|---|
 | Scene::Game::SetGameEnd() entry | 0x15CA4 | 0x167B8 | — |
 | State0 EventCheck BL | 0x15D1C | 0x16830 | (4,4,0,0) |
-| State1 EventCheck BL | 0x15DA0 | 0x168B4 | (4,4,1,1) |
+| State1 EventCheck BL | 0x15DA0 | 0x168B4 | (4,4,1,0) |
 
-The disassembly immediately before the state0 calls sets r1=4, copies it to r2, sets r3 from the state index held in r6 (zero in that block), and writes that same state index to [sp]. The state1 block performs the same setup with r3=1 and [sp]=1. In each architecture, the second parameter is selector4 and the third is the state index.
+The disassembly shows the state index in the third argument register and the `GetSoldier(state)` return in the fourth stack argument. The preceding guard requires `GetSoldier(state)==0`, so the fourth argument is zero for both calls: `(4,4,0,0)` and `(4,4,1,0)`. It is not a second copy of the state index. The corresponding stores/call arguments are visible immediately before ARMv7 `0x15D1C/0x15DA0` and ARMv6 `0x16830/0x168B4`.
 
 These calls are inside the existing per-state SetGameEnd gates: the corresponding Game+0xA7EC state bit is enabled, the corresponding completion slot is still false, and GetSoldier(state)==0. The completion slot is set before its selector4 call. Therefore event2 is only eligible on the state0 gate and event3 only on the state1 gate; descriptor match alone does not mean either event is queued on every SetGameEnd invocation.
 
