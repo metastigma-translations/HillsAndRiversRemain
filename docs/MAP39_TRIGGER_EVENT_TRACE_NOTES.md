@@ -97,14 +97,14 @@ The selector1 branch does not use the third/fourth caller arguments. Thus event0
 
 ### 4.2 Events2–4 and7 — selector4, SetGameEnd states2,1,3,0
 
-`Scene::Game::SetGameEnd()` entry is ARMv7 `0x15CA4`, ARMv6 `0x167B8`. For each state slot0..3, its selector4 call is reachable only if the corresponding Game+0xA7EC bit is enabled, the corresponding completion boolean at Game+0xA810 is still false, and `GetSoldier(state)==0`. SetGameEnd sets the completion boolean before the EventCheck call. Selector4 compares signed descriptor byte +19 exactly with EventCheck argument3; descriptor +20 is not read.
+`Scene::Game::SetGameEnd()` entry is ARMv7 `0x15CA4`, ARMv6 `0x167B8`. For each state slot0..3, its selector4 call is reachable only if the corresponding Game+0xA7EC bit is enabled, the corresponding completion boolean at Game+0xA810 is still false, and `GetSoldier(state)==0`. SetGameEnd sets the completion boolean before the EventCheck call. Selector4 compares signed descriptor byte +19 exactly with EventCheck argument3; descriptor +20 is not read. The fourth EventCheck argument is the return value from `GetSoldier(state)`, which the preceding guard has required to equal zero; the exact tuple is `(4,4,state,0)`, not `(4,4,state,state)`.
 
 | State | EventCheck arguments | ARMv7 call | ARMv6 call | Matching Map39 event |
 |---:|---|---:|---:|---:|
 | 0 | `(4,4,0,0)` | `0x15D1C` | `0x16830` | event7 (`04 00 00`) |
-| 1 | `(4,4,1,1)` | `0x15DA0` | `0x168B4` | event3 (`04 01 00`) |
-| 2 | `(4,4,2,2)` | `0x15E28` | `0x1693C` | event2 (`04 02 00`) |
-| 3 | `(4,4,3,3)` | `0x15EB0` | `0x169C4` | event4 (`04 03 00`) |
+| 1 | `(4,4,1,0)` | `0x15DA0` | `0x168B4` | event3 (`04 01 00`) |
+| 2 | `(4,4,2,0)` | `0x15E28` | `0x1693C` | event2 (`04 02 00`) |
+| 3 | `(4,4,3,0)` | `0x15EB0` | `0x169C4` | event4 (`04 03 00`) |
 
 Events2,3,4,7 are therefore conditional state-specific `SetGameEnd` routes. Their descriptor event-index order differs from state order; the matching is by signed +19 only.
 
