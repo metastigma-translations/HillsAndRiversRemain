@@ -121,21 +121,21 @@ Technical evidence: docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md; summary: docs/RESEA
 
 
 
-### Map ID 36 / section 37 — type4 callers/bodies and startup order traced (2026-12-18)
+### Map ID 36 / section 37 — type4 routes/bodies, startup order and event0 traced (2026-12-18)
 
-Technical evidence: docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md; shared native semantics: docs/MAP_EVENT_NOTES.md.
+Technical evidence: docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: docs/MAP_EVENT_NOTES.md.
 
-- Original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; section37 [0x490FE,0x4AAAF), size 0x19B1; dimensions 15×30. Mode0/control 0x0C; twelve prefix records in three groups of four; 256 chained signed-BE16 cursor reads end at event-count offset 0x15E4; five events; all nested bodies parse exactly to section end.
-- Directory: event0 type0/6 commands, event1 type1/34, event2 type4/7, event3 type4/39, event4 type4/51.
-- Type4 caller routes: event2 → selector4, SetGameEnd state0; event3 → selector4, state1; event4 → selector5, SetBaseUser old/new-owner-different branch after BASE_DATA sentinel. Exact paired PCs and gates are in the technical trace.
-- Event2, event3, event4 bodies are fully decoded. Event3 uses group2 bit57 and sets/saves it on completion; Event4 is a forward-only four-branch presentation graph with category0 literal/variable comparison order B op A.
-- Startup scheduling: event0/type0 has descriptor +6=0 and is immediately reserved by EventDataInit as active event0; event1/type1 +6=0 is stored in Script+0x118. For mapID36 bit7 is set in mask0xBF; updateMapView RunStartScript V7 0x17288 / V6 0x17E38 reserves event1 behind event0 and clears +0x118. Event0 dispatches before event1; both receive EventCtrl opportunities before toStartAnimation/YAS.
-- Shared category0 comparison correction is saved: native compares B op A; Map33/34/35 threshold prose was corrected. Preserve numeric thresholds in their true direction.
-- Open: event0 six-command body, event1 34-command body, runtime state values, localized messages and authored intent. Stage 0–3 score remains 65.4% (17/26 weighted points).
+- Section37 [0x490FE,0x4AAAF), size 0x19B1, 15×30; mode0/control 0x0C; 12 prefix entries; 256 chained BE16 cursor reads end at event count5; all nested bodies consume to section end.
+- Directory: event0 type0/6; event1 type1/34; event2 type4/7; event3 type4/39; event4 type4/51.
+- Type4 routes/bodies are closed: event2 SetGameEnd state0; event3 SetGameEnd state1; event4 SetBaseUser owner change after sentinel gate. All three native command bodies decoded in paired ARMv6/ARMv7.
+- Startup order is proven: type0 event0 +6=0 is reserved immediately by EventDataInit; type1 event1 +6=0 is saved in Script+0x118, then mapID36 bit7 in mask0xBF selects updateMapView → RunStartScript (V7 0x17288, V6 0x17E38), which queues event1 behind event0 and clears +0x118. Event0 is dispatched before event1; both before start-YAS transition.
+- Event0 six-command trace closed: group2 bit56 category1 condition; optional skip target5; BGM2 request; opcode2 sentenceScript ignores payload under Free Map, double-advances Script+0x10C (handler and shared postamble), so the apparent waitScript(15) at index4 is skipped; index5 ScriptFuncEnd completes event0. It does not change bit56.
+- Category0 operand correction B op A and Map33/34/35 threshold corrections remain authoritative.
+- Open: event1's 34-command startup body, live runtime values, actual BGM playback, localized content, authored intent. Stage 0–3 score remains65.4% (17/26).
 
 ### Next bounded native action
 
-Decode event0/type0's six-command Map36 body. First trace its group2 bit56 category1 branch and skipGoto target, then the effectScript command (opcode2) down to the actual native effect consumer, using paired ARMv6/ARMv7 code. After that decode event1/type1's 34-command body, preserving raw strings and numeric EventText tuples. No assumptions about localized text, resource names or story intent without direct source evidence. Do not switch to implementation/platform/CI work.
+Decode event1/type1's 34-command Map36 startup body. Keep marker+payload bytes exact; trace the group2 bit56 condition and skip target33, each numeric EventText tuple, every wait and effect/flash/SoundEffect operation, BGM gate and final group2 flag mutation. Compare every relevant handler in ARMv6 and ARMv7. No localization/story-label inference without source resources.
 
 ## Current platform boundary (not active work)
 
