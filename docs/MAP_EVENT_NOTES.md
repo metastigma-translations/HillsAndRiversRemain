@@ -621,6 +621,8 @@ It then compares the returned 0/1 flag state with the high bit of descriptor byt
 
 The type-2 through type-5 operand layouts are detailed in the following subsection; keep condition categories numeric rather than assigning unproven scenario names.
 
+The category dispatcher is bounded at 0..5. For a top-level category value greater than 5, both executable slices take the default branch and return 1 (ARMv7 compare at 0x73420, default return at 0x73778; ARMv6 compare at 0x74C68, default return at 0x74FC0). This applies to callers such as opcode-37 ifScript as well as IsEventAppear: an unsupported category does not return false; it is treated as a true condition. Preserve this native default when tracing raw script bytes.
+
 No human-readable names are assigned to condition types. They are numeric script opcodes whose exact game meaning may be broader than the one consumer seen here.
 
 
