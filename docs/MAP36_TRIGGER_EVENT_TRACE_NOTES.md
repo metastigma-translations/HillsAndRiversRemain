@@ -452,3 +452,46 @@ The later toStartAnimation method has a separate selector-1 gate: its RunStartSc
 **Open**
 - The actual runtime values of Game+0x43A1, Game+0xA7E4 and Game+0xA7E0 on a live session have not been observed; the Map36-specific route is established for the documented Free Map selector/map ID path.
 - The six- and 34-command bodies are still to be decoded separately. Their event names, localized text labels, and authored narrative intent remain unassigned.
+
+## 9. Event0 — six-command type0 startup body
+
+Event0 is the immediate type0 startup record. Section8 proves that it is reserved as the active Script event during LoadMapEvent's EventDataInit pass; event1/type1 is placed behind it later by RunStartScript.
+
+The exact six native strings (marker+payload; wire signed-length byte excluded) are:
+
+| Index | Native string hex | Native decode and reachability |
+|---:|---|---|
+| 0 | 25 01 00 02 00 38 02 | Opcode37 ifScript, category1, target2; condition EventFlag(group2, bit56, flopCheck=3) == 0. If bit56 is clear, target2 bypasses command1. If bit56 is set, execution falls through to command1. |
+| 1 | 23 01 00 05 | Opcode35 skipGotoScript: permission1, absolute skip destination5. Configures Script+0x11C; it does not jump immediately. Reachable only when event bit56 was already set at command0. |
+| 2 | 1F 02 | Opcode31 bgmPlayScript: request Manager::playBgm(2). |
+| 3 | 02 00 6E C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00 | Opcode2 sentenceScript. The handler ignores every supplied payload byte; it does not decode 0x6EC8 or assign an effect/resource meaning. |
+| 4 | 1C 0F | Opcode28 waitScript(15), which would initialize 30 Script wait-update passes if dispatched. It is not reached during ordinary sequential execution in this event. |
+| 5 | 2A | Opcode42 ScriptFuncEnd: ends this startup event function and lets the Script controller promote the already-queued event1. |
+
+### 9.1 Condition and skip configuration
+
+Command0 uses category1 condition bytes 00 38 02: signed BE16 bit index 0x0038 (56), group selector 0x02, high/expected-state bit clear. Category1 invokes EventFlag(2,56,3), then compares the returned state to the encoded expected zero. Thus command0 is true exactly when group2 bit56 is clear.
+
+ifScript (ARMv7 0x737AC; ARMv6 0x74FF4) stores target−1 only for a true condition; the shared ScriptFunc cursor advance then lands on index2. If bit56 is already set, index0 falls through to command1. skipGotoScript (ARMv7 0x6E198; ARMv6 0x6F994) sees permission1 and stores the BE16 target5 unchanged at Script+0x11C. This is a skip destination for the separate Script::skip() action, not an immediate goto. It is not evidence that a player actually presses a skip control.
+
+### 9.2 sentenceScript cursor effect makes command4 unreachable
+
+Command3's leading marker is opcode2, which dispatches to Script::sentenceScript(std::string const&) (ARMv7 0x6F5FC; ARMv6 0x70E20). The native handler:
+- increments Script+0x10C by one on entry;
+- reads Game+0xA7E4; for any nonzero selector it skips the Story-only ending checks;
+- for selector0, it checks stage index9 and then isOwnOnlyAlive() before possibly calling toEndingProcess();
+- returns0 in every path and does not read the command string or any of its 19 payload bytes.
+
+Map36's documented Free Map selector is Game+0xA7E4 == 1, so this sentenceScript takes the non-Story path. Its own cursor increment advances from command3 to command4; because the handler returns0, the common ScriptFunc postamble advances once more to command5. The paired postamble is ARMv7 0x73B94–0x73BC0 and ARMv6 0x753D8–0x75404. Consequently command4 (waitScript 15) is skipped and command5 ScriptFuncEnd is dispatched next. The wait's encoded value15 must not be reported as an executed 30-pass delay.
+
+### 9.3 Resulting event0 behavior
+
+**Confirmed for Free Map selector1:**
+- group2 bit56 clear: command1 is bypassed; command2 requests BGM2; command3 sentenceScript double-advances the cursor over command4; command5 ends event0.
+- group2 bit56 set: command1 configures a skip destination5; absent an actual skip action, command2 and command3 still execute and command4 is still bypassed; command5 ends event0.
+- Both branches reach the already queued event1 after ScriptFuncEnd. Event0 itself does not mutate group2 bit56.
+- The BGM2 request is confirmed at command-dispatch level; actual playback remains subject to Manager's native current-track/availability behavior.
+
+Paired handler entries used here: ifScript V7/V6 0x737AC/0x74FF4; skipGotoScript 0x6E198/0x6F994; bgmPlayScript 0x6E404/0x6FBFC; sentenceScript 0x6F5FC/0x70E20; ScriptFuncEnd 0x70D00/0x7252C; EventFlag 0x700C4/0x718FC.
+
+**Open:** live entry value of group2 bit56; whether any skip action is actually requested; actual audible result of BGM2; event1's separate 34-command sequence; localized names and authored narrative intent.
