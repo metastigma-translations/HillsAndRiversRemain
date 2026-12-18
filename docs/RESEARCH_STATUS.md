@@ -173,18 +173,26 @@ This supersedes the earlier structural-only and type-3-only status entries above
 - **Open:** live entry/base/neutral counts, SetGameEnd/SetBaseUser gates, repeated selector7 reservation behavior, runtime generalIds, audio playback, localized message content and authored flag/story meaning.
 - Evidence: docs/MAP37_TRIGGER_EVENT_TRACE_NOTES.md; docs/MAP_EVENT_NOTES.md; docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md; source freemap.dat and paired ARMv6/ARMv7 disassembly.
 
-## Map ID 38 / section 39 — first structural checkpoint (2026-12-18)
+## Map ID 38 / section 39 — caller routes and all five bodies traced (2026-12-18)
 
-- **Confirmed source/container:** original freemap.dat SHA-256 above; section39 file bounds [0x4CA16,0x4ECAF), size 0x2299 (8857 bytes), section SHA-256 78e25aff1c8ba71951853790bf8c3e10af117214c3b3c5989b197f10b558233f; dimensions factors 27,30.
-- **Confirmed directory path:** control byte 0x0C at section offset 0x1243 (file offset 0x4DC59) selects mode0, 12 prefix entries grouped4/4/4; table starts 0x12BC, first signed BE16 +26; all256 chained reads end at event-count offset0x1E5C. Event count5.
-- **Confirmed event directory:** event0 type4/7 commands (+18..+20 04 00 00); event1 type4/5 (04 02 00); event2 type4/5 (04 01 00); event3 type4/99 (05 04 00); event4 type4/5 (07 00 00). All five nested streams consume exactly to section end0x2299; zero trailing bytes.
-- **Notable resource relation:** Map38 events0–2 have native command-string hashes identical to Map37 events0–2, respectively. Do not copy their caller routes or semantic meaning until Map38 descriptor matches are independently confirmed. Map38's 99-command event3 has a different native string hash from Map37's event5.
-- **Open:** all five type4 caller/selector matches and gates, command bodies, runtime states/counts, localized text/resource meaning.
-- Evidence: docs/MAP38_TRIGGER_EVENT_TRACE_NOTES.md (to be created); parser output map38_section39.json; source freemap.dat.
+- Source freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; section39 [0x4CA16,0x4ECAF), size0x2299, section SHA-256 78e25aff1c8ba71951853790bf8c3e10af117214c3b3c5989b197f10b558233f; dimensions27x30; mode0/control0x0C; 12 prefix entries; 256 chained BE16 reads end at0x1E5C; 5 events; zero trailing bytes.
+- All five type4 callers are proven in paired ARMv6/ARMv7: event0 selector4 SetGameEnd state0; event1 selector4 state2; event2 selector4 state1; event3 selector5 guarded SetBaseUser owner change; event4 selector7 relation predicate with reference state0.
+- Four short command streams are byte-identical to independently traced Map37 bodies; Map38 routes were separately verified. The 99-command event3 graph has 48 forward-only edges, neutral-count short circuit >=20, high state-count >=36, low state-count <=4, and eight mutually exclusive tone/generalMessage/flag branches.
+- Raw anomalies preserved: event3 command39 checks isEntryState(2)==0 in state1's first phase; final low state1 action clears group0 bit16, not bit17.
+- Open: live caller flags/counts, entry/ruin/union relations, runtime generalIds, audio/text outcomes and authored meaning.
+- Evidence: docs/MAP38_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP37_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_NOTES.md, paired disassembly.
+
+## Map ID 39 / section 40 — first structural checkpoint (2026-12-18)
+
+- Source freemap.dat SHA-256 above; section40 [0x4ECAF,0x5090B), size0x1C5C (7260), section SHA-256 c613a09e770678f1dedc41d28fe7d150982b51d296b3fb595f489fc6c03aabfe; dimensions21x15.
+- Mode0/control0x0C at0x0A87; twelve prefix entries grouped4/4/4; chained BE16 table at0x0B00, first value+26; all256 reads end at event-count offset0x1702; count9; all nested bodies exact to section end, zero trailing.
+- Directory: event0 type4/15 raw01 27 0F; event1 type0/1; events2/3/4 type4/5 raw04 02 00 / 04 01 00 / 04 03 00; event5 type1/3; event6 type4/99 raw05 04 00; event7 type4/7 raw04 00 00; event8 type4/5 raw07 00 00.
+- Raw +18..+20 fields and native-string hashes are saved; no caller or selector semantics are inferred solely from them. Caller routes, startup scheduling and all nine bodies remain open.
+- Evidence: docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md; original freemap.dat and native-layout parser.
 
 ## Active native reverse-engineering task
 
-Continue **Map ID 38 / section 39**. Structural directory is parsed and Map37 is fully traced. Next bounded action: audit Map38's five type4 caller routes in ARMv6 and ARMv7, matching descriptor bytes to native EventCheck args/selector readers and caller guards. Only after caller proof, decode the three short bodies and the 99-command event3 graph. Preserve the observed shared strings as a comparative clue, not a reason to reuse Map37 conclusions. Research Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or increase the score for documentation alone.
+Continue Map ID 39 / section 40. Audit all type4 records against actual ARMv6/ARMv7 EventCheck callers and selector-specific readers; preserve exact PCs, argument tuples, selector predicates, caller guards and negative callsite results. In particular, prove whether event0 (+18=1, +19..+20=0x270F) matches turnEnd selector1. Then trace event1/type0 immediate reservation and event5/type1 deferred reservation through the Map ID39 updateMapView mask path. Decode bodies only after route/scheduling proof. Stage 0-3 remains 65.4% (17/26 weighted points); do not change the denominator or raise the score for documentation alone.
 
 ## Active native reverse-engineering task
 
