@@ -147,19 +147,24 @@ This supersedes the earlier structural-only and type-3-only status entries above
 
 
 
-## Map ID 36 / section 37 — all type-4 bodies traced; startup scheduling remains open (2026-12-18)
+## Map ID 36 / section 37 — structure, type4 bodies and startup order confirmed (2026-12-18)
 
 - **Confirmed source/container:** original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089; Map ID36 is one-based section37. Bounds [0x490FE,0x4AAAF), size 0x19B1; dimensions factors 15,30 at section offsets 0x597/0x598.
 - **Confirmed native directory path:** control byte 0x0C at 0x0CA3 selects mode0 with twelve prefix entries in three groups of four; table starts at 0x0D1C, first signed BE16 is +26; all 256 chained reads end at event-count offset 0x15E4. Event count is5.
 - **Confirmed event directory:** event0 type0/6 commands, event1 type1/34, event2 type4/7, event3 type4/39, event4 type4/51. All five nested streams parse exactly to section end 0x19B1; zero trailing bytes.
-- **Confirmed paired native callers:** event2 descriptor +18..+20 = 04 00 00 → selector4, SetGameEnd state0; event3 = 04 01 00 → selector4, SetGameEnd state1. V7 calls: 0x15D1C/0x15DA0; V6: 0x16830/0x168B4. Caller gates include Game+0xA7EC state bit, unset completion slot and GetSoldier(state)==0.
-- **Confirmed paired native caller:** event4 descriptor +18..+20 = 05 04 00 → selector5, SetBaseUser old/new-owner-different branch after the BASE_DATA sentinel guard. V7 entry/compare/call: 0x2CE2C/0x2CF10/0x2CF38; V6: 0x2DDA4/0x2DE88/0x2DEB0. The call arguments are EventCheck(4,5,newOwner,0); equality skips the call. Runtime values are unknown.
+- **Confirmed paired type4 callers:** event2 → selector4, SetGameEnd state0 (V7 0x15D1C; V6 0x16830); event3 → selector4, state1 (V7 0x15DA0; V6 0x168B4). Both calls require Game+0xA7EC state bit, unset completion slot and GetSoldier(state)==0.
+- **Confirmed paired type4 caller:** event4 → selector5, SetBaseUser only after the BASE_DATA sentinel check and only when existing owner differs from newOwner. EventCheck arguments (4,5,newOwner,0); V7 entry/compare/call 0x2CE2C/0x2CF10/0x2CF38; V6 0x2DDA4/0x2DE88/0x2DEB0.
 - **Event2 closed:** seven-command selector4/state0 script: tone-in, numeric EventText tuple, tone-out, wait, numeric EventText tuple, inactive bgmFadeScript gate, gameEnd result1. No branch or back-edge.
-- **Event3 closed:** 39-command selector4/state1 script: category1 condition on group2 bit57, optional user-skip target37, BGM2 request, 13 numeric EventText submissions, two fade phases and waits, set/save group2 bit57, then gameEnd numeric result0. ScriptFuncEnd after it is unreachable on normal completion.
-- **Event4 closed:** all 51 selector5 commands accounted. The body is a forward-only graph with four mutually-exclusive tone/EventText/flag branches and a neutral-base short-circuit. Category0 predicates are preserved in native operand order: operator4 tests literal <= variable (neutral/state count >=15/22); operator5 tests literal >= variable (state count <=4). Branch D clears group0 bit16 (not bit17); this raw asymmetry is preserved.
-- **Shared comparison correction:** ARMv6 and ARMv7 ConditionCheck category0 compare the second resolved operand against the first. The shared note now states B op A explicitly. Previous variable-versus-literal threshold prose in Map33, Map34 and Map35 was corrected; source command bytes and control flow are unchanged.
-- **Open:** native startup scheduling/caller for type0 event0 and type1 event1; runtime values for SetGameEnd gates, SetBaseUser owner fields, base-count predicates and marker flags; localized text and exact player-facing meaning.
-- Evidence: docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md; docs/MAP_EVENT_NOTES.md; corrected docs/MAP33_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP34_TRIGGER_EVENT_TRACE_NOTES.md and docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md; original freemap.dat hash above; paired disassembly from the embedded ARMv6/ARMv7 universal Mach-O.
+- **Event3 closed:** 39-command selector4/state1 script: group2 bit57 condition, optional user-skip target37, BGM2 request, 13 numeric EventText submissions, two fade phases and waits, set/save group2 bit57, then gameEnd result0; trailing ScriptFuncEnd is unreachable on normal completion.
+- **Event4 closed:** all 51 selector5 commands accounted. Forward-only graph with four mutually exclusive tone/EventText/flag branches and neutral-base short-circuit. Category0 operator4 tests literal <= variable (counts >=15/22); operator5 tests literal >= variable (counts <=4). Branch D clears group0 bit16 (not bit17).
+- **Shared comparison correction:** ARMv6/ARMv7 ConditionCheck category0 compares second resolved operand B against first operand A. Shared note states B op A; prior Map33/34/35 threshold prose corrected.
+- **Confirmed startup scheduling:** event0/type0 descriptor +6=0 passes IsEventAppear and ReserveScript(0) is called during LoadMapEvent's EventDataInit loop. Event1/type1 +6=0 passes and writes index1 to Script+0x118. Map36 ID36 has bit7 set in 0xBF, so updateMapView calls RunStartScript (V7 0x17288 / V6 0x17E38), which reserves event1 behind active event0 and clears +0x118. Event0 dispatches first, then event1; both get EventCtrl opportunities before the later toStartAnimation/YAS path.
+- **Open:** native command bodies for event0's six commands and event1's 34 commands; runtime caller-gate values; localized EventText text and authored narrative intent.
+- Evidence: docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md; docs/MAP_EVENT_NOTES.md; docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md; corrected docs/MAP33_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP34_TRIGGER_EVENT_TRACE_NOTES.md, docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md; source freemap.dat hash above.
+
+## Active native reverse-engineering task
+
+Continue **Map ID 36 / section 37**. Structure, all type4 callers/bodies, and the type0/type1 startup reservation order are now confirmed. Next bounded action: decode the six-command event0/type0 body, beginning with its group2 bit56 condition and skip-target setup; trace effectScript's exact operands and effect consumer in ARMv6/ARMv7. Then decode event1's 34-command body and its repeated numeric EventText/wait/effect/flag operations. Keep localized content names and player-facing intent Open unless resolved from actual resources. Research Stage 0–3 remains 65.4% (17/26 weighted points); do not change the denominator or inflate the score for documentation alone.
 
 ## Active native reverse-engineering task
 
