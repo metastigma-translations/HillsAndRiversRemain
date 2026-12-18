@@ -172,15 +172,15 @@ Descriptor section `0x1A26`, file `0x46F76`; selector5/+19=4 wildcard; called fr
 
 Opcode37 ifScript true branches use target-1 then ScriptFunc's shared increment, so encoded targets below are the actual next command indexes. Opcode38 goto uses the same convention.
 
-1. Command1: category0 expression `GetExpressionVariable(type1,arg0)` (neutral-base count) `<=17`. True → command50 end; false → command2.
+1. Command1: category0 expression `GetExpressionVariable(type1,arg0)` (neutral-base count); operator4 tests literal17 <= count (count >=17). True → command50 end; false → command2.
 2. Command3: group0 bit7 expected set. True → command13; false → command4.
 3. Command4: group0 bit14 expected set. True → command13; false → command5.
-4. Command5: `GetExpressionVariable(type1,arg1)` (state0 base count) `<=26`. True → command7; false → command6 then goto13.
+4. Command5: `GetExpressionVariable(type1,arg1)` (state0 base count); operator4 tests literal26 <= count (count >=26). True → command7; false → command6 then goto13.
 5. Commands7–12: tone-in duration6/alpha128; EventText `(0,62,2,6)`; tone-out; set group0 bit14; clear group0 bit21; goto49.
 6. Commands13–26 are fourteen opcode41 shared cursor advances.
 7. Command27: group0 bit7 expected set. True → command37; false → command28.
 8. Command28: group0 bit21 expected set. True → command37; false → command29.
-9. Command29: state0 base count `>=4`. True → command31; false → command30 then goto37.
+9. Command29: operator5 tests literal4 >= state0 base count (state0 count <=4). True → command31; false → command30 then goto37.
 10. Commands31–36: tone-in duration6/alpha128; EventText `(0,76,2,7)`; tone-out; clear group0 bit14; set group0 bit21; goto49.
 11. Commands37–49 are thirteen opcode41 cursor advances; command50 is opcode42 ScriptFuncEnd.
 
@@ -190,9 +190,9 @@ The graph is forward-only and acyclic. It has no Map32-style category13 loop. Al
 
 | Path | Predicate | Result |
 |---|---|---|
-| Short-circuit | neutral base count <=17 | command50 end; no tone/EventText/flag writes. |
-| First presentation branch | bit7 clear, bit14 clear, state0 base count <=26 | commands7–12; set bit14, clear bit21. |
-| Later presentation branch | initial guards do not short-circuit; bit7 clear, bit21 clear, state0 base count >=4 | commands31–36; clear bit14, set bit21. |
+| Short-circuit | neutral-base count >=17 (literal17 <= count) | command50 end; no tone/EventText/flag writes. |
+| First presentation branch | bit7 clear, bit14 clear, state0 base count >=26 (literal26 <= count) | commands7–12; set bit14, clear bit21. |
+| Later presentation branch | initial guards do not short-circuit; bit7 clear, bit21 clear, state0 base count <=4 (literal4 >= count) | commands31–36; clear bit14, set bit21. |
 | Other paths | a tested bit is set or base-count threshold fails | only opcode41 advances to the end; no presentation branch writes. |
 
 Commands0–6 have section offsets/file offsets `1A46/46F96`, `1A48/46F98`, `1A57/46FA7`, `1A59/46FA9`, `1A61/46FB1`, `1A69/46FB9`, `1A78/46FC8`. Commands7–12 occupy `1A7C–1AA2`; commands13–26 are one-byte `29` records at `1AA6–1AC0`; commands27–30 occupy `1AC2–1AE1`; commands31–36 occupy `1AE5–1B0B`; commands37–49 are one-byte `29` records at `1B0F–1B27`; command50 opcode42 is at `1B29` (file `0x47079`). The full native command index and byte sequence are preserved by the concatenated command SHA and the source resource hash above.
