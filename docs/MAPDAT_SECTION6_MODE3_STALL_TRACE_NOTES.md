@@ -64,3 +64,45 @@ The wider paired trace covers map.dat sections6–9: sections6–8 have control0
 ## Next bounded native action
 
 Check whether any caller bypasses the common mode3 prefix loop for these Story sections or supplies an alternate section/control buffer. If no alternate path exists, keep sections6–9 classified as blocked before event-directory parsing and continue only with source-backed investigation of the native failure boundary; do not decode speculative events from bytes after the stalled prefix.
+
+## 7. Exhaustive in-image pack/event-loader caller census — no bypass found
+
+The original universal Mach-O was independently disassembled from both architecture slices. The following is a direct-call census of the complete linked executable, not only a search within the relevant function bodies. Counts below are exact matches of decoded BL/BLX targets to the corresponding function symbol in that slice.
+
+### 7.1 ARMv7 direct callers
+
+| Target function | Entry | Direct callsite(s) | Count / ownership |
+|---|---:|---|---|
+| `Scene::Game::LoadMapData(bool)` | `0x37A7C` | `GameStart(bool)` at `0x37F34` | 1 |
+| `MapData::LoadMapData(bool)` | `0x6C1E4` | `Scene::Game::LoadMapData(bool)` at `0x37BDC` | 1 |
+| `MapData::readPackData(int) const` | `0x6BEEC` | `MapData::LoadMapData(bool)` at `0x6C390` | 1 |
+| `FileManager::ReadBuffPackData(std::string const&,int,int)` | `0x77D80` | `0x6BF9C`, `0x6BFF8`, `0x6C060`, `0x6C0B8`, `0x6C110` | 5; all inside `readPackData` |
+| `Script::LoadMapEvent(std::string const&,int)` | `0x74010` | `MapData::LoadMapData(bool)` at `0x6D0F0` | 1 |
+| `StoryStageData::load()` | `0xBDCE4` | `Scene::Game::initState()` at `0xDFE8C` | 1; separate caller path |
+
+`MapData::LoadMapData` calls `readPackData` at `0x6C390`, then calls `Script::LoadMapEvent` at `0x6D0F0` after it has obtained the map section string/cursor output. The mode3 prefix loop is inside `readPackData`, so an in-bounds directory/event path cannot reach the sole `LoadMapEvent` call unless `readPackData` returns to the loader.
+
+### 7.2 ARMv6 direct callers
+
+| Target function | Entry | Direct callsite(s) | Count / ownership |
+|---|---:|---|---|
+| `Scene::Game::LoadMapData(bool)` | `0x38BA4` | `GameStart(bool)` at `0x39088` | 1 |
+| `MapData::LoadMapData(bool)` | `0x6D9B0` | `Scene::Game::LoadMapData(bool)` at `0x38D04` | 1 |
+| `MapData::readPackData(int) const` | `0x6D6B8` | `MapData::LoadMapData(bool)` at `0x6DB5C` | 1 |
+| `FileManager::ReadBuffPackData(std::string const&,int,int)` | `0x795DC` | `0x6D768`, `0x6D7C4`, `0x6D82C`, `0x6D884`, `0x6D8DC` | 5; all inside `readPackData` |
+| `Script::LoadMapEvent(std::string const&,int)` | `0x75854` | `MapData::LoadMapData(bool)` at `0x6E8B4` | 1 |
+| `StoryStageData::load()` | `0xBF7C8` | `Scene::Game::initState()` at `0xE1C7C` | 1; separate caller path |
+
+`MapData::LoadMapData` calls `readPackData` at `0x6DB5C`, then reaches the sole `Script::LoadMapEvent` call at `0x6E8B4` only after returning from the pack reader. All five `ReadBuffPackData` callsites are within `readPackData`'s own address range.
+
+### 7.3 Separate StoryStageData resource path
+
+The only additional direct `FileManager::ReadResourceData(NSString*)` callsite outside the five-per-slice resource reads inside `MapData::readPackData` belongs to `StoryStageData::load`: ARMv7 `0xBDD44`, ARMv6 `0xBF828`. Its caller is `Scene::Game::initState` (V7 `0xDFE8C`, V6 `0xE1C7C`). It does not call `MapData::readPackData`, `FileManager::ReadBuffPackData`, `MapData::LoadMapData` or `Script::LoadMapEvent`; it therefore is not an alternate map.dat/free-map section loader and cannot bypass the mode3 prefix loop.
+
+Direct `ReadResourceData` calls inside `MapData::readPackData` are five per slice: V7 `0x6BF7C`, `0x6BFD8`, `0x6C044`, `0x6C09C`, `0x6C0F4`; V6 `0x6D748`, `0x6D7A4`, `0x6D810`, `0x6D868`, `0x6D8C0`. All five belong to the same switch inside the pack reader.
+
+### 7.4 Confirmed conclusion and limits
+
+**Confirmed:** the complete ARMv6 and ARMv7 executable slices each have exactly one direct `MapData::readPackData` caller, exactly one direct `Script::LoadMapEvent` caller, and five `ReadBuffPackData` callsites all owned by `readPackData`. The sole `MapData::LoadMapData` caller is `Scene::Game::LoadMapData`; the sole `Scene::Game::LoadMapData` callsite is the normal `GameStart` path. `StoryStageData::load` is a separate resource loader and is not an alternate map event path. No in-image direct-call bypass of the mode3 prefix loop or alternate control-byte supplier was found in either architecture slice.
+
+**Open / limitation:** this is a static direct-call census of the linked ARMv6/ARMv7 images. It does not exclude hypothetical runtime code patching, arbitrary indirect control-flow corruption or external replacement binaries; none is evidenced by the supplied original archive. It also does not establish a deterministic runtime exception/crash after the first out-of-range `std::string` access. For the supplied executable/archive, there is no supported alternate caller path that reaches a section6–9 event directory without the common prefix parser.
