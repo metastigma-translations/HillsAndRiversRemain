@@ -47,22 +47,67 @@ Descriptor offsets are section-relative; file offsets add section base `0x1699`.
 
 Numeric event-type inventory: type0 event0; type1 event1; type4 events2–5. The raw +18..+20 values are retained as search leads only; no native caller or selector semantics are inferred from this structural directory.
 
-## Evidence boundary
+## Current evidence boundary
 
-**Confirmed**
+**Confirmed structural facts**
 - Original archive/map.dat identities, 13-section pack header, section2 bounds/size/hash, 15×15 extents.
-- Native mode3/control3 one-group prefix path with three exact entries, full 256-read cursor chain, event-count offset/value, six descriptor offsets/types/counts/raw +18..+20 values and command hashes.
-- All nested command vectors parse to section end exactly, with no trailing bytes.
+- Native mode3/control3 terminating prefix path with three exact entries, full 256-read cursor chain, event-count offset/value, six descriptor offsets/types/counts/raw +18..+20 values and command hashes.
+- All nested command vectors parse to section end exactly with no trailing bytes.
 
-**Open**
-- Native Story transition and the exact runtime path by which section2 is selected (the section index is known in the packed resource; this note does not claim a live stage transition).
-- Type0/type1 startup reservation and deferred RunStartScript release path for this section.
-- Native caller routes/selector readers for type4 events2–5.
-- All six command bodies, runtime gates, state mutations, EventText keys and authored/player-facing meaning.
+**Confirmed native selection and queue paths**
+- Fresh Story start selects map.dat section index0. A non-final Result transition increments Game+0xA7E0 to1, calls GameStart(false), then LoadMapData(true) resolves map.dat zero-based section1 (this section). Paired ARMv6/ARMv7 provenance is in §4.
+- Both section2 type0 event0 and type1 event1 have descriptor +6=0. EventDataInit immediately reserves event0 and stores event1 in Script+0x118; stage1's process/YAS completion releases event1 via RunStartScript after the EventCtrl pass that preceded the call. Paired ARMv6/ARMv7 path is in §5.
 
-## Next bounded native action
+**Confirmed type4 callers**
+- Event2: selector3, SetBattle unequal-owner pair; descriptor +19/+20 independently match the third/fourth caller values (or native wildcard sentinel5), and the owner pair must not already be battled. Actual caller arguments are `(armyOwner+1, baseOwner+1)`; current candidate requires values1 and3 in either order.
+- Event3: selector4, SetGameEnd state2, actual arguments `(4,4,2,0)` after state2 bit/completion/GetSoldier gates.
+- Event4: selector4, SetGameEnd state0, actual arguments `(4,4,0,0)` after state0 gates.
+- Event5: selector5, SetBaseUser owner-change call `(4,5,newOwner,0)` after coordinate/range checks, valid BASE_DATA sentinel and actual old/new owner inequality.
+- All four routes and negative gates are detailed in §6 with paired ARMv6/ARMv7 addresses. No descriptor-index inference is used.
 
-Verify section2's Story selection/transition path and prove EventDataInit scheduling for event0/type0 and event1/type1 in paired ARMv6/ARMv7. Then match type4 events2–5 against actual EventCheck callsites and selector readers, recording exact PCs, arguments and caller gates. Do not assign routes from event index or raw +18..+20 bytes; in particular, event2's `03 01 03` remains unproven until a selector3 native caller is matched. Decode command bodies only after caller/scheduling proof.
+**Still Open**
+- Command-level bodies for type1 event1 and type4 events2–5; runtime values for Story state/owner/battle flags and authored/player-facing meaning.
+
+## 7. Event0 — six-command type0 startup body
+
+Event0 is the immediate type0 startup event. §5 establishes that `EventDataInit` calls `ReserveScript(0)` while loading section2; the deferred type1 event1 remains in `Script+0x118` until stage1's YAS-completion `RunStartScript` call. Event0 therefore occupies the earlier Script position.
+
+### 7.1 Exact native command strings
+
+The original `map.dat` section2 nested parser gives event0 a 6-command stream whose concatenated marker+payload SHA-256 is `dc0f28c432efde337d735234160234c48fa6e58af992b10b1d57695737eaec5e`, matching the structural directory in §3.
+
+| Index | Native string hex | Decode |
+|---:|---|---|
+| 0 | `25 01 00 02 00 04 02` | Opcode37 `ifScript`, category1, true destination2; tests EventFlag group2 bit4 for clear. |
+| 1 | `23 01 00 05` | Opcode35 `skipGotoScript`: permission1, stores absolute skip destination5. Reached only if group2 bit4 was already set. |
+| 2 | `1F 02` | Opcode31 `bgmPlayScript`: request `Manager::playBgm(2)`. |
+| 3 | `02 00 00 C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00` | Opcode2 `sentenceScript`; the handler ignores the complete 19-byte payload. |
+| 4 | `1C 0F` | Opcode28 `waitScript(15)` would mean 30 wait-update passes if dispatched; it is unreachable through ordinary sequential dispatch. |
+| 5 | `2A` | Opcode42 `ScriptFuncEnd`. |
+
+### 7.2 Condition, optional skip and exact cursor path
+
+Command0's condition payload is `00 04 02`: signed BE16 bit index4, group selector2, high/expected-state bit clear. Category1 invokes `EventFlag(group2, bit4, flopCheck=3)` and compares the returned bit state with zero. Thus command0 is true exactly when group2 bit4 is clear.
+
+Both ARMv7 and ARMv6 `ifScript` handlers store target−1 only for a true condition; the shared ScriptFunc cursor advance then lands on the encoded target. When bit4 is clear, command0 goes directly to command2 and bypasses command1. When bit4 is set, execution falls through to command1, where `skipGotoScript` stores destination5 in Script+0x11C. This only configures skip availability; the actual `Script::skip()` action is a separate input path and is not observed here.
+
+After that optional branch, commands2 and3 are synchronous. `sentenceScript` (ARMv7 `0x6F5FC`, ARMv6 `0x70E20`) increments Script+0x10C on entry and returns0 without reading the supplied string. The common ScriptFunc postamble increments the same cursor once more (ARMv7 `0x73B94–0x73BC0`, ARMv6 `0x753D8–0x75404`). Starting from command3, the double increment moves directly to command5; command4's waitScript(15) is therefore skipped.
+
+For this Story section, Game+0xA7E4 is selector0 and Game+0xA7E0 is stage index1. `sentenceScript` checks the Story ending only when the stage index equals9. Since this is section/stage index1, it does not call `isOwnOnlyAlive()` or `toEndingProcess()`; it only performs the cursor increment and returns0.
+
+### 7.3 Resulting event0 behavior
+
+- If group2 bit4 is clear, command1 is bypassed; BGM2 is requested, then sentenceScript double-advances over command4 and command5 ends the event.
+- If group2 bit4 is set, command1 configures skip destination5; absent a separate actual skip action, BGM2 and sentenceScript still run, command4 is still bypassed, and command5 ends the event.
+- Event0 does not mutate group2 bit4. The flag's authored/player-facing meaning remains Open.
+- All dispatched handlers on the ordinary path return synchronously; the wait at command4 is not executed. ScriptFunc can therefore consume the commands through ScriptFuncEnd in the same EventCtrl call. Event1 remains pending until the later RunStartScript stage/YAS route.
+- The `Manager::playBgm(2)` request is confirmed at command-dispatch level; actual audio playback is subject to Manager's current-track/resource guards and has not been observed live.
+
+Paired handler entries: ifScript ARMv7/ARMv6 `0x737AC/0x74FF4`; skipGotoScript `0x6E198/0x6F994`; bgmPlayScript `0x6E404/0x6FBFC`; sentenceScript `0x6F5FC/0x70E20`; ScriptFuncEnd `0x70D00/0x7252C`; EventFlag `0x700C4/0x718FC`.
+
+**Confirmed:** all six native strings are accounted for. Event0 is an immediate type0 reservation. It checks group2 bit4, optionally configures skip destination5, requests BGM2, then the sentenceScript double cursor advance skips the encoded wait15 and synchronously ends the event.
+
+**Open:** entry value and meaning of group2 bit4; whether an independent skip input ever occurs; actual audio playback; event1's 37-command deferred body; the four type4 command bodies and runtime predicates.
 
 ## 4. Story stage1 selection — Result progression and section-index provenance
 
