@@ -507,3 +507,41 @@ Both bgmFadeScript commands have gate byte0 and do not call Manager::playBgm. Th
 **Confirmed:** all23 native command strings are accounted for. The event checks group2 bit9; when already set it optionally configures skip21; the normal path performs tone-in/out around seven numeric EventText records, seven waits totaling100 update passes, two no-op BGM-fade commands, sets/saves bit9, then terminates with gameEnd result0 and ScriptStackClear. Command22 ScriptFuncEnd is unreachable.
 
 **Open:** runtime entry bit9, actual skip input, state1 SetGameEnd gates at this occurrence, actual tone rendering/audio, localized EventText and authored meaning of result0/bit9.
+
+## 10. Event4 — four-command selector4 / SetGameEnd state0 terminal body
+
+Event4 is the type4 descriptor at section offset `0x14D0`, file offset `0x4345`, raw +18..+20=`04 00 00`. Section5.3 proves its caller: `SetGameEnd()` state0 issues `EventCheck(4,4,0,0)` after the state0 A7EC/completion/GetSoldier guards. Selector4 compares descriptor signed byte +19 with argument3; byte +20 is unused. The caller checks state0 before state1.
+
+Event4's concatenated marker+payload SHA-256 is `73511b47a16d0e644b727ba698a0b2c92f00e590e0dd82373a94bf38a5d5ceeb`, matching §3.
+
+### 10.1 Exact native command strings
+
+| Index | Native string hex | Decode / operands |
+|---:|---|---|
+| 0 | `1C 0A` | Opcode28 `waitScript(10)`: 20 Script wait-update passes. |
+| 1 | `00 11 5B 02 00 01 00` | Opcode0 `messageScript` → `addEventText(2,17,0,0)`. |
+| 2 | `1E 00 01 00 14` | Opcode30 `bgmFadeScript`: gate byte+1=0; does not call Manager::playBgm; no-op. |
+| 3 | `28 01` | Opcode40 `gameEndScript`, signed numeric result1; stores Game+0xA850=1, calls ScriptStackClear, returns1. |
+
+There is no explicit opcode42 ScriptFuncEnd record. The terminal opcode40 is the final command and terminates the active Script stack.
+
+### 10.2 Terminal result and paired native handlers
+
+`gameEndScript` is ARMv7 entry `0x6E7B0`, ARMv6 `0x6FFA8`. It reads signed byte +1, writes that value to Game+0xA850, calls ScriptStackClear (ARMv7 `0x6E68C`, ARMv6 `0x6FE84`) and returns1. The nonzero handler result exits ScriptFunc without running its common cursor postamble.
+
+`Scene::Game::hasWinner()` uses Game+0xA850 != -1 as the result-present test. Therefore numeric1 is a concrete result code, but this command alone does not establish whether1 means win, loss, draw or another authored outcome.
+
+Command2's bgmFadeScript gate0 is a no-op. This four-command body has no BGM-play, SoundEffect, tone, flash, effect, map or flag command. The only presentation request is the numeric EventText tuple after the fixed wait20.
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| waitScript | `0x6DA08` | `0x6F204` |
+| messageScript | `0x6F6E0` | `0x70F0C` |
+| bgmFadeScript | `0x6E428` | `0x6FC20` |
+| gameEndScript | `0x6E7B0` | `0x6FFA8` |
+| ScriptStackClear | `0x6E68C` | `0x6FE84` |
+| SetGameEnd state0 EventCheck | `0x15D1C` | `0x16830` |
+
+**Confirmed:** all four event4 strings are accounted for. The selector4/state0 body waits20 update passes, submits `addEventText(2,17,0,0)`, executes an inactive BGM fade, then writes Game+0xA850=1 and clears the Script stack. No explicit ScriptFuncEnd follows.
+
+**Open:** runtime state0 caller gates; localized EventText; player-facing meaning of result1; any subsequent Result/WinAnimation transition at runtime.
