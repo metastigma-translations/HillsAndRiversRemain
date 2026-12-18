@@ -63,3 +63,69 @@ Numeric event-type inventory: type0 event0; type1 event1; type4 events2–5. The
 ## Next bounded native action
 
 Verify section2's Story selection/transition path and prove EventDataInit scheduling for event0/type0 and event1/type1 in paired ARMv6/ARMv7. Then match type4 events2–5 against actual EventCheck callsites and selector readers, recording exact PCs, arguments and caller gates. Do not assign routes from event index or raw +18..+20 bytes; in particular, event2's `03 01 03` remains unproven until a selector3 native caller is matched. Decode command bodies only after caller/scheduling proof.
+
+## 4. Story stage1 selection — Result progression and section-index provenance
+
+Section2 is the second one-based indexed section. The ordinary fresh Story selector0 transition from stage index0 to stage index1 is proven in paired ARMv6/ARMv7 `Result` / `Game::updateResult()` control flow; this is the runtime path that selects section2, not a guess based on section numbering.
+
+### 4.1 Non-final Story Result path increments the live cursor
+
+GameScene's normal dispatch calls EventCtrl and `Script::isRun()` before dispatching process18 `updateResult()`. Therefore the Result completion branch can only run when the current Script queue has drained.
+
+`Result::show()` clears the embedded completion byte; `Result::toNextStage()` sets the fade-out state; `Result::updateFadeOut()` advances its progress until it sets Result+0xC89. Game+0x3165 aliases this byte. `Game::updateResult()` observes it after `Result::update()` and proceeds only when completion is signaled.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Game::updateResult()` entry | `0x386A4` | `0x39854` |
+| Read Result completion alias Game+0x3165 | `0x386C0` | `0x39870` |
+| Compare live Story stage Game+0xA7E0 with final index9 | `0x386E8–0x386F4` | `0x39898–0x398A4` |
+| Increment Game+0xA7E0 and clear Game+0xA84C | `0x38744–0x38750` | `0x398F0–0x39900` |
+| Call `GameStart(false)` | `0x38758` | `0x39908` |
+| `GameStart(false)` calls `LoadMapData(true)` | `0x37F34` | `0x39088` |
+| `Game::LoadMapData()` entry / MapData loader call | `0x37A7C` / `0x37BDC` | `0x38B90` / `0x38D2C` |
+
+For current stage index0, the non-final check succeeds. The live cursor is incremented from0 to1 before `GameStart(false)`. GameStart calls `initState()` then `LoadMapData(true)`; Game::LoadMapData copies Game+0xA7E0 (=1) into temporary MapData+0x04, while MapData+0x00 remains resource selector0. `MapData::readPackData(0)` selects `map.dat`; `ReadBuffPackData` receives zero-based section index1. This is precisely section2's file range `[0x1699,0x2E75)`.
+
+After GameStart returns, updateResult calls GameSceneInit, sets process0 and shows IntroductionText for the incremented stage. The current GameScene invocation already ran EventCtrl at entry; new EventDataInit reservations are not executed inline during GameStart.
+
+At final Story index9, the separate branch sets process21/Congraturation and does not increment or load a further section. Therefore section2 is stage index1 / second one-based section; no later section index is inferred from this statement.
+
+## 5. Section2 type0/type1 startup reservation and deferred release
+
+### 5.1 Descriptor appearance fields
+
+The original descriptor bytes confirm:
+
+| Event | Type | Descriptor section offset | +6 appearance | +7 condition type |
+|---:|---:|---:|---:|---:|
+| 0 | 0 | `0x14A4` | `0` | `0` |
+| 1 | 1 | `0x14ED` | `0` | `0` |
+
+`Script::IsEventAppear()` reads descriptor +6 first. When it is zero, it returns success immediately without evaluating the condition byte +7 or entering `ConditionCheck`. Thus both startup candidates pass appearance in this section; no live flag or condition value is needed for this particular admission result.
+
+### 5.2 EventDataInit order
+
+`Script::LoadMapEvent()` V7 `0x74010` / V6 `0x75854` first calls ScriptStackClear, ScriptInit, then iterates descriptors and calls `EventDataInit(index)` (V7 call `0x74324`; V6 `0x75B68`).
+
+- Event0 is type0: because +6=0, EventDataInit calls `ReserveScript(0)` immediately while loading section2.
+- Event1 is type1: because +6=0, EventDataInit stores index1 in the single deferred slot Script+0x118 (V7 store `0x73F44`; V6 `0x75788`). It is not reserved in the descriptor loop.
+
+Therefore event0 has priority in the Script queue; event1 is separate in +0x118 until a later RunStartScript call. Descriptor order and queue behavior agree here, but the result is proven from the native type dispatch/ReserveScript callsites rather than assumed from event indices.
+
+### 5.3 The stage1 process path releases event1 after YAS
+
+After the new map load, `updateResult()` calls GameSceneInit, sets process0 and shows the stage1 IntroductionText. The next eligible GameScene update reaches EventCtrl before process0 update. Event0, already reserved by EventDataInit, receives the first Script opportunity; when it is active, `Script::isRun()` prevents normal process0 Introduction updates until its event script completes.
+
+The remaining Story selector0 process route matches the paired sequence already established for section1:
+
+1. process0 IntroductionText completes and selects process2 FadeIn;
+2. selector0 FadeIn initializes MapView and selects process4;
+3. selector0 updateMapView selects process3 and opens the stage-specific YAS;
+4. when stage YAS completes, `updateStageAnimation()` sets process1 and calls `Script::RunStartScript()` because selector0 is not5: ARMv7 `0x17178`, ARMv6 `0x17D20`;
+5. RunStartScript reads Script+0x118, calls `ReserveScript(1)`, clears +0x118 to -1, and returns; it does not dispatch the 37 nested commands inline.
+
+Because that RunStartScript call occurs after the current GameScene invocation's EventCtrl/isRun sequence, event1 first becomes eligible for ordinary ScriptFunc dispatch on the following eligible GameScene update. If an active/queued Script event still exists, ReserveScript preserves that entry and places event1 behind it; the ordinary process path only reaches the YAS completion caller once the Script gate allows process dispatch.
+
+**Confirmed:** section2 is selected by the non-final Story Result transition stage0→stage1; event0/type0 immediately reserves index0 during EventDataInit; event1/type1 with +6=0 is stored in Script+0x118; stage1's normal YAS completion calls RunStartScript and submits event1 after event0. Paired ARMv6/ARMv7 callsites and the generic EventDataInit/RunStartScript implementations establish this ordering.
+
+**Open:** live Result fade values, actual player progression through stage0, event0/event1 runtime side effects and wait cadence, runtime owner/count/flag state for section2's later type4 events. This is static provenance/queue tracing, not a live playthrough.
