@@ -198,3 +198,58 @@ The native command list has no explicit opcode42 ScriptFuncEnd record. After com
 **Confirmed:** event5 is a linear wait20 → numeric EventText tuple → wait20 sequence. It contains no branch, flag write, BGM/SE/effect command or explicit terminator.
 
 **Open:** the localized text for tuple `(2,219,0,0)`, the actual timing between EventCtrl calls, and whether the startup path is observed during a live map session.
+
+## 8. Five short type-4 bodies — command-level decode
+
+These streams are decoded only after the Map39-specific callers in §4 were independently matched. The byte-identical hashes noted in §3 are a cross-check, not the basis for caller assignment.
+
+### 8.1 Events2,3,4 — selector4 SetGameEnd states2,1,3
+
+Each body contains five commands. The native strings are marker+payload (wire signed-length byte excluded):
+
+| Command | Event2 / state2 | Event3 / state1 | Event4 / state3 |
+|---:|---|---|---|
+| 0 | `16 01 08 00 00 00 80 01` | same | same |
+| 1 | `01 1A 1F 01 02 01 02 02 03 02 02 02 02` | `01 1A 1F 01 01 01 02 02 03 02 02 02 02` | `01 1A 1F 01 03 01 02 02 03 02 02 02 02` |
+| 2 | `16 00 08 00 00 00 80 01` | same | same |
+| 3 | `04 00 00 09 01` | `04 00 00 0A 01` | `04 00 00 08 01` |
+| 4 | `2A` | `2A` | `2A` |
+
+Native effects:
+- Command0 tone-in: direction1, duration8 ToneFunc update calls, blue128, maximum alpha1, wait flag1. It enters Script control state22 until ToneFunc reaches the duration.
+- Command1 opcode1 generalMessageScript selects STATE_DATA rows2,1,3 respectively. It reads the selected row's `STATE_DATA+0x14` as runtime generalId g and submits the dynamic numeric tuple `(1,26+g,g+1,cmd[6+g]+generalOffset[g])`. For valid in-string g=0..6, the command bytes `[2,2,3,2,2,2,2]` yield field3 `[2,7,13,17,26,31,36]`. No localized name/text is assigned.
+- Command2 tone-out: direction0, same duration8 blue tone, wait flag1.
+- Command3 sets group0 bit9 (event2/state2), bit10 (event3/state1), or bit8 (event4/state3) through opcode4 EventFlag operation1.
+- Command4 opcode42 ScriptFuncEnd completes the current event script.
+
+All three bodies are linear and identical apart from the selected STATE_DATA row and the group0 bit set. The native command hashes are respectively event2 `8bb9611f...`, event3 `8d9b31cc...` and event4 `36dc5b6b...`; the full hashes are in §3. These streams match Map38 events1/2 and the Map37 five-command selector7 body at event4 only in the raw bytes recorded; Map39 route/caller semantics remain those established in §4.
+
+### 8.2 Event7 — selector4 SetGameEnd state0 (seven commands)
+
+| Command | Native string hex | Decode |
+|---:|---|---|
+| 0 | `16 01 08 00 00 00 80 01` | Tone-in, direction1, duration8, blue128, alpha1, wait flag1. |
+| 1 | `01 1A 1F 01 00 01 02 02 03 02 02 02 02` | generalMessageScript for STATE_DATA row0; dynamic tuple `(1,26+g,g+1,cmd[6+g]+generalOffset[g])`. |
+| 2 | `16 00 08 00 00 00 80 01` | Tone-out, direction0, duration8, blue128, alpha1, wait flag1. |
+| 3 | `04 00 00 07 01` | Set group0 bit7 (EventFlag operation1). |
+| 4 | `1C 0A` | waitScript(10) = 20 Script/EventCtrl wait-update passes. |
+| 5 | `00 01 5B 02 00 01 00` | messageScript → `addEventText(2,1,0,0)`. |
+| 6 | `28 01` | gameEndScript numeric result1; stores Game+0xA850=1 and clears the script stack. |
+
+The general-message byte layout and dynamic field3 values are the same as commands1 in events2–4, but event7 selects STATE_DATA row0. Event7 is a linear seven-command stream. The wait count is an EventCtrl update-pass count, not seconds. Its terminal opcode40 is reached after the numeric EventText submission; no localized text or result label is assigned.
+
+### 8.3 Event8 — selector7 relation event (five commands)
+
+| Command | Native string hex | Decode |
+|---:|---|---|
+| 0 | `1C 0A` | waitScript(10) = 20 Script/EventCtrl wait-update passes. |
+| 1 | `00 00 5B 02 00 01 00` | messageScript → `addEventText(2,0,0,0)`. |
+| 2 | `1C 0A` | waitScript(10) = another 20 update passes. |
+| 3 | `01 0B A9 00 00 01 00 00 01 00 01 01 01` | generalMessageScript for STATE_DATA row0, with dynamic generalId g. |
+| 4 | `28 00` | gameEndScript numeric result0; stores Game+0xA850=0 and clears the script stack. |
+
+Command3 has cmd[+1]=11, cmd[+3]=0, selected state0 and cmd[+6..+12]=`[0,0,1,0,1,1,1]`. For valid in-string generalId g=0..6, the numeric EventText tuple is `(0,11+g,g+1,cmd[6+g]+generalOffset[g])`, with field3 `[0,5,11,15,25,30,35]`. Values outside this demonstrated range retain the native out-of-string read behavior; no key is fabricated.
+
+**Confirmed:** all five short type4 command lists are fully accounted for. Events2/3/4 perform tone-in → dynamic generalMessage for state2/1/3 → tone-out → set group0 bit9/10/8 → ScriptFuncEnd. Event7 performs a comparable state0 presentation, sets bit7, waits20, submits EventText(2,1,0,0), then exits with numeric result1. Event8 waits20, submits EventText(2,0,0,0), waits20, submits dynamic generalMessage for state0, and exits with result0.
+
+**Open:** runtime selected generalIds, actual SetGameEnd state gates and selector7 relation state, whether any event is triggered, localized text, exact tone/audio presentation and authored flag meaning.
