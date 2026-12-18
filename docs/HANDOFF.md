@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `0fa87bf69b4c1decb01b703b0ddeb38f6c65024f`; Map.dat section2's native structural parse is saved after all six map.dat section1 bodies were decoded.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `e06ac476d1c85bf63bdb12a533ff934caf0a3f24`; Story section2 progression, startup/caller routes, and event0 body are synchronized in RESEARCH_STATUS.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -204,21 +204,23 @@ Technical evidence: docs/MAPDAT_SECTION1_EVENT_TRACE_NOTES.md; source and native
 - Event5/type4 SetBaseUser body (43): SHA-256 b1062f4d75c5d230ecc12a285d4af3e5734920e3c7393d36b22f3e99f9c8ac09. NeutralBaseCount>=6 short-circuits. Otherwise first eligible branch among group0 bit0 clear/state3>=15; bit1 clear/state0>=3; bit2 clear/state3<=3; bit3 clear/state0<=3. Each body black tone-in/message/tone-out and paired group0 writes. Tuples `(0,110,3,6)`, `(0,105,2,1)`, `(0,112,3,7)`, `(0,107,2,2)`. Sixteen strictly forward branch edges, no cycles; preserve exact set/clear transitions.
 - Group2 bits1/2/3 are set/saved by events1/2/3; event0 and corresponding bodies test those bits. Event5 manipulates group0 bits0–3; persistence via other mechanisms remains Open. All six event bodies and type4 caller routes are decoded; remaining Open items are live predicates/flags/counts, rendering/localization and authored meaning.
 
-### map.dat section 2 — next Story resource structural checkpoint (2026-12-18)
+### map.dat section 2 — stage1 progression, startup queue and native callers traced (2026-12-18)
 
-Technical evidence: docs/MAPDAT_SECTION2_EVENT_TRACE_NOTES.md; current-main parser blobs: 82ce90cce04eb35cfb128000328bb63e82e8e2ab / a29f53fa87f25f2bf35d07005b896cfa1d3a1b8d / 5250bd9f204d6d9f8fe1a731ae035ca73f4e59ab.
+Technical evidence: docs/MAPDAT_SECTION2_EVENT_TRACE_NOTES.md; generic script semantics: docs/MAP_EVENT_NOTES.md; Story resource selection: docs/DAT_FORMAT_NOTES.md and docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md.
 
-- Same original map.dat SHA-256 b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177; version1, 13 sections. Section2 bounds [0x1699,0x2E75), size0x17DC, SHA-256 9627b42d2d2068a5d66d20740c9337a9280bfb76c10def6c48729a10398bc377, dimensions15x15.
-- Control0x03 at section0x91F: native mode3/control3 terminating form, one three-entry group; prefix offsets0x920/0x921/0x928 with lengths0/6/12; BE16 table0xC95, first signed value+290, initial cursor0xDB9; all256 reads end at event count0x14A3; six events; exact nested parse to0x17DC.
-- Directory: event0 type0/6, descriptor0x14A4/file0x2B3D, hash dc0f28c432efde337d735234160234c48fa6e58af992b10b1d57695737eaec5e; event1 type1/37 at0x14ED/file0x2B86, hash25f5560573fb007452c623fbec2c4515b2841f94f3dbb59fee66cfae8e29db4d; event2 type4/20 raw03 01 03, hashcc721cd6f788de7e071fe255f6a9a088068f66bf833c46ff9607deeb6611852e; event3 type4/20 raw04 02 00, hashac5664d5a8364b0e9e9ab9ee6aa61c37934a888574965162f43075eb6c1a5ba9; event4 type4/4 raw04 00 00, hash11f1d47b145ba9455e99ccdce4a3d0050f89a31e08dd9ba77aabf803d493a3a1; event5 type4/23 raw05 04 00, hashe5c307b2f6ae22daabf2c449f51b9e1299dcd61c81d8c010facf35409eb6f847.
-- No selector/caller semantics are inferred from event indices or raw +18..+20 values alone; event2 raw `03 01 03` remains Open. Mode3/control3 is the valid terminating form, not the control7/11 stall.
+- Original map.dat SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`; version1, 13 sections. Section2 `[0x1699,0x2E75)`, size`0x17DC`, SHA-256 `9627b42d2d2068a5d66d20740c9337a9280bfb76c10def6c48729a10398bc377`, 15×15. Mode3/control3 at `0x91F`, prefix lengths0/6/12, 256 chained BE16 reads end at event-count offset`0x14A3`, six event records, exact consumption/no trailing.
+- Directory: event0 type0/6; event1 type1/37; event2 type4/20 raw`03 01 03`; event3 type4/20 raw`04 02 00`; event4 type4/4 raw`04 00 00`; event5 type4/23 raw`05 04 00`.
+- Story selection is proven: non-final `updateResult()` increments Game+0xA7E0 to1, calls `GameStart(false)`, then `LoadMapData(true)` selects map.dat section index1. Paired ARMv6/ARMv7 provenance is in trace §4 and DAT_FORMAT_NOTES.
+- Startup queue is proven: EventDataInit immediately reserves type0 event0; type1 event1 is deferred in Script+0x118. Stage1 follows process0 Introduction → process2 FadeIn → process4 MapView → process3 stage YAS; stage-YAS completion calls RunStartScript V7`0x17178`/V6`0x17D20`, queuing event1 behind event0. Its first ordinary EventCtrl dispatch is on the next eligible GameScene update.
+- All four type4 routes are proven in paired ARMv6/ARMv7: event2 selector3 → SetBattle unequal-owner pair; event3 selector4 → SetGameEnd state2 `(4,4,2,0)`; event4 selector4 → state0 `(4,4,0,0)`; event5 selector5 → guarded SetBaseUser `(4,5,newOwner,0)`. Selector3 independently matches descriptor +19 and +20 to either owner+1 value or wildcard5, plus not-battled predicate. Map39/38/36 fourth-argument corrections do not alter this section2 route proof; exact caller tuples are in §6.
+- **Event0 type0 body closed (6):** group2 bit4 clear conditional; optional skip target5; BGM2 request; synchronous sentenceScript. Since Game+0xA7E0=1, no Story ending check. sentenceScript self-increments Script+0x10C then the common postamble increments again, so the recorded waitScript(15) at command4 is skipped; command5 ScriptFuncEnd ends event0. Full strings and paired handler PCs in trace §7.
+- **Open:** deferred event1's 37-command body; type4 bodies; runtime owner/battle/state/flag predicates, actual media playback, localized content and authored/player-facing meaning.
 
 ### Next bounded native action
 
-Continue **map.dat section2 (Story stage1)**. The Story `updateResult()` path advances Game+0xA7E0 by one after a non-final result transition and calls GameStart(false), which reloads map.dat section index1 (section2). Confirm that paired caller path directly in ARMv6/ARMv7 and document its preconditions/order. Then prove type0/type1 EventDataInit scheduling and RunStartScript release path; section2 event0 and event1 both have descriptor +6=0. Finally match type4 events2–5 against native EventCheck callers/selector readers, recording exact PCs, arguments and caller gates. Treat event2 `03 01 03` as a lead, not proof. Only decode command bodies after caller/scheduling routes are established. No implementation/platform/CI work is active.
-sures
+Decode event1/type1's 37-command deferred Story stage1 body. Preserve each exact marker+payload command string; trace its category1 group2 bit5 condition and skip target36, all effect/scroll/wait/flag commands, and exact numeric EventText argument tuples. Confirm each handler in ARMv6 and ARMv7. Keep localized content names and player-facing intent Open unless resolved from resources; then continue with the type4 bodies. No implementation/platform/CI work is active.
 
-Stage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
+## Progress measuresStage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
 
 
 ## Historical handoff archive — pre-portable suspend coordinator
