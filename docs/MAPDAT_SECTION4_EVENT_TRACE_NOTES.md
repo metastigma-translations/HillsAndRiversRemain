@@ -555,3 +555,112 @@ There are no BGM commands, no effectScript records and no game-end result writer
 **Confirmed:** all31 native command strings from the original resource are accounted for; concatenated body length156 and hash match §3. The 25-command selector3 event2 and 31-command selector3 event4 share the same SetBattle family but use different owner pairs and different EventText/SE payloads. Event4 uses group2 bit12, three SE requests, two gray four-update flashes, seven EventText records, 12 waits totaling224 Script update passes, and a final persistent group2 bit set.
 
 **Open:** live SetBattle owner pair `{1,2}` and `isBattled==false` at caller time; initial group2 bit12 and whether skip is consumed; actual sound/flash rendering; localized EventText text and authored purpose of bit12.
+
+## 11. Event3 — 41-command selector4 / SetGameEnd state2 body
+
+Event3 is the type4 descriptor at section offset `0x1ABA`, file offset `0x5EF2`, raw +18..+20=`04 02 00`. Section6.2 proves the selector4 caller: `Scene::Game::SetGameEnd()` issues `EventCheck(4,4,2,0)` for state2 after its Game+0xA7EC bit/completion/GetSoldier(state)==0 gates. Selector4 compares descriptor signed byte +19 to caller argument3; byte +20 is unused. The caller does not make the nested command graph unconditional; outer `hasWinner()`/queue admission still applies.
+
+### 11.1 Exact original strings and wire records
+
+Nested stream section offsets: start `0x1ADA`, exclusive end `0x1BB9`; count41. Concatenated marker+payload length is182 bytes and SHA-256 is `f7b4d15ba7c33a1edc723cb86855d43125b6e1c849ae94a4e028ecce9bc007c5`, matching §3. Wire records include the signed-length byte, excluded from the native string hash.
+
+| Idx | Wire record hex | Native string hex | Decode |
+|---:|---|---|---|
+| 0 | `29 00` | `29` | Opcode41, shared cursor advance. |
+| 1 | `1C 01 0F` | `1C 0F` | Opcode28 waitScript(15)=30 wait-update passes. |
+| 2 | `25 06 01 00 06 00 06 80` | `25 01 00 06 00 06 80` | Opcode37 ifScript, category1, target6; group0 bit6 expected set. |
+| 3 | `00 06 2D 1F 01 0C 01 01` | `00 2D 1F 01 0C 01 01` | messageScript→`addEventText(1,45,1,12)`. |
+| 4 | `04 04 00 00 07 01` | `04 00 00 07 01` | Opcode4 flagScript: set group0 bit7, operation1. |
+| 5 | `2A 00` | `2A` | Opcode42 ScriptFuncEnd; terminates the short branch when group0 bit6 is clear. |
+| 6 | `29 00` | `29` | Opcode41 shared cursor advance. |
+| 7 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 passes. |
+| 8 | `00 06 1E 5B 02 00 01 00` | `00 1E 5B 02 00 01 00` | messageScript→`addEventText(2,30,0,0)`. |
+| 9 | `1E 04 00 01 00 1E` | `1E 00 01 00 1E` | Opcode30 bgmFadeScript gate byte+1=0; no Manager::playBgm call. |
+| 10 | `25 06 01 00 0C 00 0D 02` | `25 01 00 0C 00 0D 02` | Opcode37 ifScript, category1, target12; group2 bit13 expected clear. |
+| 11 | `23 03 01 00 27` | `23 01 00 27` | Opcode35 skipGotoScript permission1, future skip target39. |
+| 12 | `1F 01 02` | `1F 02` | Opcode31 bgmPlayScript; request Manager::playBgm(2). |
+| 13 | `16 07 01 08 00 00 00 80 01` | `16 01 08 00 00 00 80 01` | Opcode22 toneScript: black tone-in, direction1, duration8 ToneFunc calls, max alpha128, wait flag1. |
+| 14 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 passes. |
+| 15 | `00 06 15 A9 00 0A 01 01` | `00 15 A9 00 0A 01 01` | messageScript→`addEventText(0,21,1,10)`. |
+| 16 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 17 | `00 06 16 1F 01 16 01 06` | `00 16 1F 01 16 01 06` | messageScript→`addEventText(1,22,6,22)`. |
+| 18 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 passes. |
+| 19 | `00 06 17 A9 00 0A 01 01` | `00 17 A9 00 0A 01 01` | messageScript→`addEventText(0,23,1,10)`. |
+| 20 | `1C 01 14` | `1C 14` | waitScript(20)=40 passes. |
+| 21 | `00 06 18 1F 01 17 01 07` | `00 18 1F 01 17 01 07` | messageScript→`addEventText(1,24,7,23)`. |
+| 22 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 23 | `00 06 19 A9 00 0F 01 05` | `00 19 A9 00 0F 01 05` | messageScript→`addEventText(0,25,5,15)`. |
+| 24 | `1E 04 00 01 00 1E` | `1E 00 01 00 1E` | Opcode30 bgmFadeScript gate0; no Manager::playBgm call. |
+| 25 | `00 06 1A 1F 01 14 01 04` | `00 1A 1F 01 14 01 04` | messageScript→`addEventText(1,26,4,20)`. |
+| 26 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 27 | `00 06 1B A9 00 02 01 03` | `00 1B A9 00 02 01 03` | messageScript→`addEventText(0,27,3,2)`. |
+| 28 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 29 | `00 06 1C 1F 01 14 01 04` | `00 1C 1F 01 14 01 04` | messageScript→`addEventText(1,28,4,20)`. |
+| 30 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 31 | `00 06 1D A9 00 00 01 03` | `00 1D A9 00 00 01 03` | messageScript→`addEventText(0,29,3,0)`. |
+| 32 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 33 | `00 06 21 1F 01 14 01 04` | `00 21 1F 01 14 01 04` | messageScript→`addEventText(1,33,4,20)`. |
+| 34 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 35 | `00 06 22 A9 00 00 01 03` | `00 22 A9 00 00 01 03` | messageScript→`addEventText(0,34,3,0)`. |
+| 36 | `1E 04 00 01 00 14` | `1E 00 01 00 14` | Opcode30 bgmFadeScript gate0; no Manager::playBgm call. |
+| 37 | `16 07 00 08 00 00 00 80 01` | `16 00 08 00 00 00 80 01` | Opcode22 toneScript: black tone-out, direction0, duration8, max alpha128, wait flag1. |
+| 38 | `04 04 02 00 0D 01` | `04 02 00 0D 01` | Opcode4 flagScript: set group2 bit13, operation1; group2 save path copies words to SaveData::Skip and calls save(). |
+| 39 | `28 01 00` | `28 00` | Opcode40 gameEndScript, numeric result0; writes Game+0xA850=0 and clears the entire Script stack. |
+| 40 | `2A 00` | `2A` | Opcode42 ScriptFuncEnd; unreachable in ordinary completion because command39 returns1 and clears the stack. |
+
+### 11.2 Two early gates and complete control-flow graph
+
+Command2 checks category1 payload `00 06 80`: group0 bit6 expected set. If bit6 is set, ifScript branches directly to command6, bypassing commands3–5. If bit6 is clear, execution falls through to command3, submits `EventText(1,45,1,12)`, sets group0 bit7 at command4, and terminates the event immediately at command5 ScriptFuncEnd. The short branch does not execute the later stage2 state2 presentation/result body.
+
+On the long branch, command10 checks category1 payload `00 0D 02`: group2 bit13 expected clear. If clear, it branches directly to command12 and bypasses command11. If already set, command11 configures optional skip destination39 in Script+0x11C. This is not an immediate goto: only a separate `Script::skip()` action consumes it. If that optional skip occurs, it lands at command39 gameEnd result0, bypassing the remaining presentation and the bit13 set. Without a skip action, normal execution continues through command38, which sets/saves bit13, then command39.
+
+All branch targets are forward. There are no gotoScript records or backward edges in this 41-command body. The control-flow graph is:
+
+```text
+0 advance -> 1 wait30 -> 2: group0 bit6 set?
+                         false -> 3 EventText -> 4 set group0 bit7 -> 5 ScriptFuncEnd
+                         true  -> 6 advance -> 7 wait20 -> 8 EventText -> 9 inactive BGM fade
+                                   -> 10: group2 bit13 clear?
+                                          true  -> 12 BGM2 request
+                                          false -> 11 configure optional skip target39 -> 12
+                                   -> 13..37 presentation/messages/waits/tone-out
+                                   -> 38 set/save group2 bit13
+                                   -> 39 gameEnd result0
+```
+
+### 11.3 Message, BGM, tone and flag side effects
+
+There are thirteen opcode0 EventText submissions. Native argument order is `addEventText(cmd[+3],cmd[+1],signed(cmd[+6]),cmd[+4])`; all thirteen numeric tuples are preserved in §11.1. No localized string, speaker name or narrative label is assigned.
+
+The long path has twelve opcode28 waits with encoded values `15,10,10,5,10,20,5,5,5,5,5,5`. Their sum is100, hence200 Script/EventCtrl wait-update passes. The short branch executes only command1 waitScript(15), i.e.30 wait-update passes, before its terminal command5. These are native update passes, not seconds or proven rendered frames.
+
+Command13/37 form a black tone-in/out pair: RGB `(0,0,0)`, maximum alpha128, wait flag1, duration8 ToneFunc update calls per fade. Tone-in leaves the black overlay active at maximum alpha until command37 fades it out and ToneFunc disables it. The tone state22 completion waits are separate from the opcode28 wait totals.
+
+Commands9,24,36 are opcode30 `bgmFadeScript` records whose gate byte+1 is0. The native handler acts only when that signed byte equals1; all three records return immediately and make no BGM call. Command12 alone requests `Manager::playBgm(2)` through opcode31. The actual transition remains subject to Manager's already-selected-track/availability guard.
+
+Command4 sets group0 bit7. Command38 sets group2 bit13; this group2 mutation copies the 16 EventFlag words into SaveData::Skip and invokes save(). The two flag writes have different native persistence behavior: group0 bit7 does not use the group2-specific EventFlag save tail.
+
+### 11.4 Terminal result behavior and paired native handlers
+
+Command39 is opcode40 with signed byte+1=0. `gameEndScript` stores numeric value0 to Game+0xA850, calls ScriptStackClear, and returns1. The dispatcher exits the current ScriptFunc immediately; it does not apply the common command-index increment. ScriptStackClear clears all 16 saved script entries and active/control/pending fields. Thus command40 ScriptFuncEnd is unreachable on the normal long path and is not required for completion. The handler alone does not establish a player-facing win/loss label for numeric result0.
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ifScript | `0x737AC` | `0x74FF4` |
+| shared cursor advance | `0x73BB8` | `0x753FC` |
+| waitScript | `0x6DA08` | `0x6F204` |
+| toneScript | `0x6D990` | `0x6F18C` |
+| messageScript | `0x6F6E0` | `0x70F0C` |
+| bgmFadeScript | `0x6E428` | `0x6FC20` |
+| bgmPlayScript | `0x6E404` | `0x6FBFC` |
+| flagScript | `0x701FC` | `0x71A34` |
+| gameEndScript | `0x6E7B0` | `0x6FFA8` |
+| ScriptFuncEnd | `0x70D00` | `0x7252C` |
+| ConditionCheck | `0x73408` | `0x74C50` |
+| EventFlag | `0x700C4` | `0x718FC` |
+
+The paired ARMv6/ARMv7 implementations use the same category1 bit/group/expected-state encoding, the same target−1 plus common cursor increment, the same EventText argument offsets, the same tone fields, the same exact-one bgmFade gate, and the same opcode40 numeric-result/stack-clear behavior.
+
+**Confirmed:** all41 nested strings are decoded and hash-verified. Command2 creates a short group0 bit6-clear branch that queues EventText and sets group0 bit7 before ScriptFuncEnd. The long bit6-set branch checks group2 bit13, optionally enables skip39 if the bit is already set, requests BGM2, presents 13 numeric EventText records with two black tone phases and fixed waits, sets/saves bit13, then ends with gameEnd result0. The trailing ScriptFuncEnd is unreachable after opcode40 clears ScriptStack.
+
+**Open:** runtime entry values of group0 bit6/bit7 and group2 bit13; whether optional skip is consumed; actual SetGameEnd state2 gate and result consumer; actual BGM/tone rendering and localized EventText; player-facing meaning of bits and numeric result0.
