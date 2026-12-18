@@ -66,7 +66,7 @@ Native command strings and offsets:
 | 1 | `0x2067` | `0x490E2` | `00 00 5B 02 00 01 00` — messageScript / EventText tuple `(2,0,0,0)`. |
 | 2 | `0x206F` | `0x490EA` | `1C 0A` — waitScript(10), 20 update passes. |
 | 3 | `0x2072` | `0x490ED` | `01 0B A9 00 00 01 00 00 01 00 01 01 01` — generalMessageScript, selected STATE_DATA index0. |
-| 4 | `0x207F` | `0x490FA` | `28 00` — gameEndScript result0; clears ScriptStack and exits current ScriptFunc. |
+| 4 | `0x2080` | `0x490FB` | `28 00` — gameEndScript result0; clears ScriptStack and exits current ScriptFunc. |
 
 Opcode1 resolves `generalId` dynamically from STATE_DATA[0]+0x14, then calls addEventText with `(cmd[+3], cmd[+1]+generalId, generalId+1, cmd[6+generalId]+generalOffset[generalId])`. Preserve the dynamic lookup and numeric tuple; it is not a fixed message ID until the runtime `generalId` is known. Event7's final opcode40 exits immediately; no opcode42 follows.
 
@@ -79,3 +79,98 @@ Still to trace from their native command strings: selector1 event4 (33 commands)
 **Inferred:** event7 represents a relation-dependent SetGameEnd result for reference state0; no player-facing narrative meaning is assigned.
 
 **Open:** all remaining type4 command bodies, their state/flag mutations and resource effects; runtime state of entry/union/ruin predicates at trigger time; numeric EventText/general-message labels.
+
+## 5. Event6 — 99-command selector5 owner-change script
+
+Descriptor section `0x1D2B`, file `0x48DA6`; selector5 with signed +19=4 wildcard; SetBaseUser owner-change path. Wire stream 761 bytes, native command-string SHA-256 `c157c0a1429872e8853dfcbd31594e1651db2c0cc17f011a500ff0b4d1cfd687`. The 99 native command strings parse to command index98 (`ScriptFuncEnd`) with no trailing records.
+
+### 5.1 Entry gate and first per-state pass
+
+Command1 is opcode37/category0, target98: `GetExpressionVariable(type1,arg0)` (neutral-base count) `<=15`. If true, execution goes directly to final command98 and ends; if false, the four state checks begin.
+
+The first pass visits state indexes in order 0,3,2,1. In each block, category5 tests `isEntryState(state) == false`; true means that state is not an entry and skips the block. When the state is an entry, two group0 flags gate the branch, then the state base count is tested `<=25`.
+
+| State | Category5 gate command | Group0 flags that must both be clear | Base-count condition | True branch commands | Effects |
+|---:|---:|---|---|---|---|
+| 0 | 3 (`isEntryState(0)==0`, target14) | bits7 and14 (commands4/5) | `getBaseCount(0) <=25` (command6) | 8–13 | message key61; set bit14; clear bit21 |
+| 3 | 15 (`isEntryState(3)==0`, target26) | bits8 and15 (16/17) | `getBaseCount(3) <=25` (18) | 20–25 | message key61; set bit15; clear bit22 |
+| 2 | 27 (`isEntryState(2)==0`, target38) | bits9 and16 (28/29) | `getBaseCount(2) <=25` (30) | 32–37 | message key61; set bit16; clear bit23 |
+| 1 | 39 (`isEntryState(1)==0`, target50) | bits10 and17 (40/41) | `getBaseCount(1) <=25` (42) | 44–49 | message key61; set bit17; clear bit24 |
+
+If either flag is already set, the current block skips to the next state. If the count is greater than25, a `gotoScript` also skips to the next state. On the first successful branch, the script executes tone-in (6 ToneFunc updates; RGB 0,0,128, alpha1), opcode1 generalMessageScript for the matching STATE_DATA index (message key61), tone-out, then the listed two group0 writes. Its final goto targets command97; the common cursor increment reaches command98 and ends the script. Later state blocks are not executed in that invocation.
+
+### 5.2 Second per-state pass
+
+If no first-pass branch returned, a second pass again visits states0,3,2,1. The category5 gate skips non-entry states. Each block requires its state marker and the paired high bit to both be clear, then checks the corresponding base count `>=4`.
+
+| State | Category5 gate command | Group0 flags that must both be clear | Base-count condition | True branch commands | Effects |
+|---:|---:|---|---|---|---|
+| 0 | 51 (`isEntryState(0)==0`, target62) | bits7 and21 (52/53) | `getBaseCount(0) >=4` (54) | 56–61 | message key75; clear bit14; set bit21 |
+| 3 | 63 (`isEntryState(3)==0`, target74) | bits8 and22 (64/65) | `getBaseCount(3) >=4` (66) | 68–73 | message key75; clear bit15; set bit22 |
+| 2 | 75 (`isEntryState(2)==0`, target86) | bits9 and23 (76/77) | `getBaseCount(2) >=4` (78) | 80–85 | message key75; clear bit16; set bit23 |
+| 1 | 87 (`isEntryState(1)==0`, target98) | bits10 and24 (88/89) | `getBaseCount(1) >=4` (90) | 92–97 | message key75; clear bit17; set bit24 |
+
+The tone/message/tone sequence is structurally identical to the first pass except generalMessageScript uses key75. The two group0 writes invert the paired state marker from the first pass. A successful branch goes to command97, then command98 ends. If no branch succeeds, the sequential command97 advance reaches command98.
+
+### 5.3 Native meaning of the category/variable operands
+
+- Condition category5 reads an unsigned STATE_DATA bit index and expected byte; it calls `Game::isEntryState(index)` and compares with the expected boolean. For these commands, expected byte is 0, so a true ifScript branch means the state is *not* an entry state. This is why the command target skips that state's work; the fall-through is the entry-state path.
+- Condition category1 uses the BE16 bit index and selector `0x80`: group0 and expected set. All group0 indexes in these commands (7–24) are valid.
+- Condition category0 uses `GetExpressionVariable(type1,arg)` and signed comparison: argument1/2/3/4 maps to base count of state0/1/2/3; operator4 is `<=`, operator5 is `>=`. Initial arg0 is the neutral base count.
+- `generalMessageScript` obtains `generalId` from the selected STATE_DATA record at +0x14; message field2 is key + generalId, field3 is generalId+1, and field4 dynamically indexes command byte `[6+generalId]` plus the native generalOffset table. Do not assign a fixed message ID without the runtime generalId.
+
+**Confirmed control flow:** a neutral-base count <=15 ends before any state work. Otherwise the script scans the first-pass states; the first eligible state satisfying both clear flag gates and base count<=25 selects the key61 branch and ends. Only when no first-pass branch succeeds does it scan the second-pass states for both clear gates and base count>=4; the first match selects key75 branch and ends. If none match, it reaches command98 without state-specific tone/message/flag effects. This is a forward-only graph with no back-edge.
+
+## 6. Event4 — 33-command selector1 turnEnd script
+
+Descriptor section `0x1B63`, file `0x48BDE`; selector1 signed BE16 `+19..+20 = 0x270F` (9999 wildcard), called by `turnEnd → EventCheck(4,1,0,0)` before Game+0xA7F8 is incremented. Native command-string SHA-256 `57db450768bf5d2a8896db6c3290fdfff0040b261786d0443acaf5ab6826423d`.
+
+### 6.1 Counter logic and branch flow
+
+Commands0/1 use opcode3 expressionScript action6 on Script+0x78 indexes4 and5. Their action byte +4 is 1 (add), source selector +5 is 0 (literal), and the signed BE32 literal is1; both counters are incremented by one per selected event invocation.
+
+- Command3 tests Script array index4 (`GetExpressionVariable(type6,arg4)`) for equality to1. True → command5; false → command4 goto17.
+- Command5 tests group0 bit0 expected set. True → command12; false falls through commands6–11.
+- False-bit0 path: command7 baseChain removes the current link from BASE_DATA base31 direction0 (target -1; ArmyVanish mode18 if a matching army exists); command8 mapFill(1,3); command9 sets group0 bit0; commands10/11 assign Script slots4/5 to zero; then command12 advances.
+- Set-bit0 path at command12: command13 baseChain connects base31 direction0 to base11 direction1 (ArmyArrival mode -1 if a matching army exists); command14 mapWrite(1,3); command15 clears group0 bit0; command16 resets Script slot4 to zero.
+- Command18 tests Script array index5 for equality to2. True → command20; false → command19 goto32.
+- Command20 tests group0 bit27 expected set. False: commands21–26 detach BASE_DATA base54 direction3 (ArmyVanish mode18 if matching army), issue mapFill(4,5), set group0 bit1, reset Script slot5, then opcode42 at command26 ends.
+- Set-bit27 path: command27 advances; command28 connects base54 direction3 to base57 direction2 (ArmyArrival mode -1 if matching army); command29 mapWrite(4,5); command30 clears group0 bit1; command31 resets Script slot5; command32 ends.
+
+Expression action6 byte+4=1 adds the resolved literal1 to the chosen Script +0x78 slot; byte+4=0 writes literal0 when the branch resets a slot. The initial values of slots4/5 at the first event invocation have not been independently proven here; do not state a definite first/second turn for the `==1` / `==2` branches.
+
+### 6.2 Map-specific mapFill/mapWrite consequences
+
+Free Map section36 uses Game+0xA7E0 value36 (one-based section/scenario selector). The native mapFill dispatch has no scenario36 branch, so the two `mapFill(1,3)` / `mapFill(4,5)` calls are no-ops for this map. The native mapReWrite scenario36 branch does recognize keys `(1,3)` and `(4,5)` and appends the two fixed OverrideMapChip records to Game+0xA3E0; therefore mapWrite(1,3) and mapWrite(4,5) take that visual-overlay addition path. These mapFill/mapReWrite tables are cross-checked in both ARM slices in `MAP_EVENT_NOTES.md`.
+
+**Confirmed control flow:** counter4's `==1` branch controls the base31↔base11 link and group0 bit0; counter5's `==2` branch controls the base54↔base57 link and group0 bit1, with group0 bit27 choosing which side of that second link transition. The command graph is forward-only. **Open:** initial values of Script slots4/5 and thus the actual turn on which either branch is first selected; whether a matching ARMY_DATA entry exists for ArmyArrival/ArmyVanish; exact visible content/meaning of the map overlay chips.
+
+## 7. Events0–3 — short selector4 / state-specific end scripts
+
+All four records are type4 selector4, with +19 values `0,2,1,3` mapping to SetGameEnd state slots `0,2,1,3`. All use an 8-pass ToneFunc fade-in then fade-out with RGB `(0,0,128)` and max alpha1. Their opcode1 generalMessageScript is selected from the matching STATE_DATA index; `generalId` is read dynamically from that row's +0x14, not encoded as a fixed ID.
+
+| Event | Nested command indexes/section offsets | Dynamic generalMessage state / key | Group0 flag write | Final commands |
+|---:|---|---|---|---|
+| 0 (7 cmds) | 0:`0x1A57`, 1:`0x1A60`, 2:`0x1A6E`, 3:`0x1A77`, 4:`0x1A7D`, 5:`0x1A80`, 6:`0x1A88` | state0, key26; command field0=1 | set bit7 | wait20, EventText `(2,1,0,0)`, gameEndScript result1 |
+| 1 (5 cmds) | 0:`0x1AAB`, 1:`0x1AB4`, 2:`0x1AC2`, 3:`0x1ACB`, 4:`0x1AD1` | state2, key26; command field0=1 | set bit9 | ScriptFuncEnd |
+| 2 (5 cmds) | 0:`0x1AF3`, 1:`0x1AFC`, 2:`0x1B0A`, 3:`0x1B13`, 4:`0x1B19` | state1, key26; command field0=1 | set bit10 | ScriptFuncEnd |
+| 3 (5 cmds) | 0:`0x1B3B`, 1:`0x1B44`, 2:`0x1B52`, 3:`0x1B5B`, 4:`0x1B61` | state3, key26; command field0=1 | set bit8 | ScriptFuncEnd |
+
+For all four, command0 is `16 01 08 00 00 00 80 01` (tone in, duration8, blue128, alpha1, wait); command1 is opcode1 generalMessageScript; command2 is `16 00 08 00 00 00 80 01` (tone out); command3 sets the per-state group0 bit; then the event-specific end/wait commands. Event0 alone adds waitScript(10), EventText `(2,1,0,0)` and gameEndScript result1. Events1–3 end with opcode42. All four generalMessage commands dynamically resolve through STATE_DATA[state]+0x14 and the native generalOffset table.
+
+**Open:** runtime generalId values and localized EventText payloads; the per-state result semantics of the group0 bits and gameEnd result1.
+
+## 8. Confirmed / inferred / open — Map35 triggered events
+
+**Confirmed**
+- All seven type4 event descriptors, their native selector/caller routes and the paired ARMv6/ARMv7 selector predicates are documented in §1–2.
+- Event7's five-command selector7 result script, event6's complete 99-command state/flag graph, event4's 33-command counter/map-link graph, and short selector4 events0–3 are traced in §3–7.
+- The 99-command event6 graph and 33-command event4 graph are forward-only; no Map32-style infinite command loop exists in these streams.
+- Event4 mapFill calls are no-ops under Game+0xA7E0=36; mapWrite keys `(1,3)/(4,5)` use the scenario36 OverrideMapChip append path.
+
+**Inferred**
+- Event6's paired group0 bits track two presentation phases for each entry state; event4's Script slots4/5 are counters for two separate map-link transitions. The native mutations are Confirmed, but intent/turn schedule labels remain Inferred.
+
+**Open**
+- Initial Script +0x78 slot4/slot5 values for event4, runtime entry/union/ruin and base-count conditions, active armies on the affected links, runtime STATE_DATA generalId, localized message content and exact player-visible map-overlay meaning.
+
