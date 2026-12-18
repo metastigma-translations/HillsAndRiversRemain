@@ -137,7 +137,7 @@ Because the strings are byte-identical and the Map38 caller routes are independe
 
 ### 5.1 Event0 — selector4 / SetGameEnd state0 (7 commands)
 
-1. `16 01 08 00 00 00 80 01` — blue tone-in, direction1, duration8 ToneFunc updates, max alpha1, wait flag1.
+1. `16 01 08 00 00 00 80 01` — black tone-in, direction1, duration8 ToneFunc updates, RGB(0,0,0), maximum alpha128, wait flag1.
 2. `01 1A 1F 01 00 01 02 02 03 02 02 02 02` — generalMessageScript selected STATE_DATA state0; its numeric EventText tuple remains conditional on runtime generalId.
 3. `16 00 08 00 00 00 80 01` — tone-out, direction0, same duration/color, wait flag1.
 4. `04 00 00 07 01` — set group0 bit7.
@@ -224,7 +224,7 @@ Every selected body uses the same tone-in/generalMessageScript/tone-out sequence
 | Low, count <=4 | 2 | 80–84 | 81 | clear bit16; set bit23 | goto85 → 97 |
 | Low, count <=4 | 1 | 92–96 | 93 | **clear bit16**; set bit24 | fall through97 |
 
-All tone-in commands are `16 01 06 00 00 00 80 01`; tone-out commands are `16 00 06 00 00 00 80 01`. Duration is six ToneFunc update calls, blue128, maximum alpha1, wait flag1. Each action body performs one dynamic generalMessageScript between the two tone commands, then the group0 mutations.
+All tone-in commands are `16 01 06 00 00 00 80 01`; tone-out commands are `16 00 06 00 00 00 80 01`. Duration is six ToneFunc update calls, RGB(0,0,0), maximum alpha128, wait flag1. Each action body performs one dynamic generalMessageScript between the two tone commands, then the group0 mutations.
 
 ### 6.3 Dynamic generalMessageScript and raw command anomalies
 
