@@ -156,7 +156,7 @@ All four records are type4 selector4, with +19 values `0,2,1,3` mapping to SetGa
 | 2 (5 cmds) | 0:`0x1AF3`, 1:`0x1AFC`, 2:`0x1B0A`, 3:`0x1B13`, 4:`0x1B19` | state1, key26; command field0=1 | set bit10 | ScriptFuncEnd |
 | 3 (5 cmds) | 0:`0x1B3B`, 1:`0x1B44`, 2:`0x1B52`, 3:`0x1B5B`, 4:`0x1B61` | state3, key26; command field0=1 | set bit8 | ScriptFuncEnd |
 
-For all four, command0 is `16 01 08 00 00 00 80 01` (tone in, duration8, blue128, alpha1, wait); command1 is opcode1 generalMessageScript; command2 is `16 00 08 00 00 00 80 01` (tone out); command3 sets the per-state group0 bit; then the event-specific end/wait commands. Event0 alone adds waitScript(10), EventText `(2,1,0,0)` and gameEndScript result1. Events1–3 end with opcode42. All four generalMessage commands dynamically resolve through STATE_DATA[state]+0x14 and the native generalOffset table.
+For all four, command0 is `16 01 08 00 00 00 80 01` (tone in, duration8, RGB(0,0,0), maximum alpha128, wait); command1 is opcode1 generalMessageScript; command2 is `16 00 08 00 00 00 80 01` (tone out); command3 sets the per-state group0 bit; then the event-specific end/wait commands. Event0 alone adds waitScript(10), EventText `(2,1,0,0)` and gameEndScript result1. Events1–3 end with opcode42. All four generalMessage commands dynamically resolve through STATE_DATA[state]+0x14 and the native generalOffset table.
 
 **Open:** runtime generalId values and localized EventText payloads; the per-state result semantics of the group0 bits and gameEnd result1.
 
