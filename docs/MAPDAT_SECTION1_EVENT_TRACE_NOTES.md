@@ -603,3 +603,30 @@ Command21 `2A` (opcode42 ScriptFuncEnd) is structurally present but unreachable 
 **Confirmed:** all 22 records are accounted for. The only branch checks group2 bit3; when already set, it configures skip target20 and requests BGM2. The script then runs tone-in, five further numeric EventText submissions with wait5 after the first four, a gated no-op bgmFade, tone-out, sets/saves group2 bit3 and ends through gameEndScript result0. The final ScriptFuncEnd is unreachable.
 
 **Open:** live state3 GetSoldier/A7EC/completion values and EventCheck reachability; initial group2 bit3/skip-input state; actual message, sound and tone presentation; result0's player-facing meaning; authored scenario intent.
+
+## 12. Event4 — four-command selector4 / SetGameEnd state0 body
+
+Event4 is the type4 descriptor at section offset `0x14DC` / file offset `0x1518`, raw +18..+20=`04 00 00`. Section6 proves the caller route: SetGameEnd state0 calls `EventCheck(4,4,0,0)` only when A7EC bit0 is enabled, the state0 completion boolean is false, and `GetSoldier(0)==0`; it sets the completion boolean before EventCheck. Selector4 compares descriptor +19 with the third EventCheck argument; +20 is ignored.
+
+### 12.1 Stream identity and native strings
+
+- Command count: 4.
+- Concatenated native marker+payload stream: 16 bytes.
+- SHA-256: `f5d9061741f7559251ca1ac32dff9bcb5c15001f1b04e4fa79de112fdcfd8d98`, matching §3.
+
+| Index | Native string hex | Decode |
+|---:|---|---|
+| 0 | `1C 0A` | Opcode28 waitScript(10) = 20 Script/EventCtrl wait-update passes. |
+| 1 | `00 19 5B 02 00 01 00` | Opcode0 messageScript → numeric EventText tuple `(2,25,0,0)`. |
+| 2 | `1E 00 01 00 14` | Opcode30 bgmFadeScript; gate byte +1 is0, so no-op. No BGM transition or fade is invoked. |
+| 3 | `28 03` | Opcode40 gameEndScript with numeric result selector3. |
+
+### 12.2 Terminal behavior
+
+Command3 stores signed byte +1 (=3) into Game+0xA850, calls ScriptStackClear(), and returns1 from the command handler. ScriptStackClear clears all 16 queued/saved Script entries and sets current event index/control/deferred slot (+0x108/+0x110/+0x118) to -1. This is an immediate ScriptFunc exit; there is no ordinary cursor increment and no continuation to a separate ScriptFuncEnd record.
+
+`Scene::Game::hasWinner()` returns true when Game+0xA850 is not -1, so the resulting value3 is a present numeric game-end result. Its player-facing/result-scene meaning is not assigned by this four-command event trace.
+
+**Confirmed:** all four native commands are accounted for: wait20 → EventText(2,25,0,0) → gated no-op bgmFade → gameEndScript(3), which clears the Script queue and terminates the current ScriptFunc.
+
+**Open:** whether state0's SetGameEnd predicates are true at runtime; actual EventText presentation; the meaning of numeric result3 and authored story intent.
