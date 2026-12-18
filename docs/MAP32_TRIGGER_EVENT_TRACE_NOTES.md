@@ -91,22 +91,29 @@ Each type-2 event requires its own group-0 bit clear and sets that same bit in i
 
 ## 2. Type-4 records: state-end and turn-end callers
 
-### 2.1 Native selector dispatch
+### 2.1 Native selector dispatch — corrected from both executable slices
 
-The native `Script::CheckExtraEvent` implementation is ARMv7 `0x6F86C`, ARMv6 `0x7109C`.
+The native `Script::CheckExtraEvent(std::string const&,int,int,int) const` implementation is ARMv7 `0x6F86C`, ARMv6 `0x7109C`. The selector is the descriptor byte +18, already matched to the second `EventCheck` argument by `GetTargetEvent`.
 
-- Selector 1 reads descriptor +19 as signed BE16. Value `0x270F` (9999) is wildcard; otherwise it compares with `Game::getTurnCount()`.
-- Selector 4 reads signed descriptor +19. Value 4 is wildcard; otherwise it compares with the third EventCheck argument.
-- `GetTargetEvent` requires descriptor +18 to match the second EventCheck argument. It scans event records in increasing event-index order, returning the first candidate which passes its appearance gate and type-specific CheckExtraEvent.
+- Selector 1 reads signed BE16 at descriptor +19..+20. `0x270F` (9999) is wildcard; otherwise it compares with `Game::getTurnCount()`.
+- Selector 4 reads signed byte +19 and requires exact equality with the third `EventCheck` argument. There is no wildcard in this branch.
+- **Selector 5 reads signed byte +19 only.** Value 4 is wildcard; otherwise it compares with the third `EventCheck` argument. This branch does not read descriptor +20.
+- Selector 3 is a different branch: it performs the `isBattled` predicate and checks the signed +19 and +20 bytes separately, with its own sentinel handling. Do not transfer that two-byte comparison to selector 5.
+- Selector 7 is another distinct branch and uses `isEntryState`; it is not selector 5.
+- `GetTargetEvent` scans in increasing event-index order and returns the first record whose type, +18 selector, appearance gate and selector-specific predicate pass.
 
-### 2.2 Event indexes 2, 3, 4 and 7
+The paired selector-5 branch PCs are ARMv7 `0x6F984–0x6F9A0` and ARMv6 `0x711B4–0x711D0`. In both, `ldrsb` reads only descriptor +19, `cmp #4` takes the wildcard success path, and the non-wildcard path compares that signed byte with the saved third argument.
 
-| Event index | Descriptor offset (section/file) | Type | Raw descriptor | +6 appearance | +18 selector | +19 filter | Nested commands |
-|---:|---|---:|---|---:|---:|---:|---:|
-| 2 | `0x1752 / 0x42E43` | 4 | `03040b0e0101000000000000000000000000040000000000000000000000` | 0 (unconditional) | 4 | 0 | 16 |
-| 3 | `0x17D2 / 0x42EC3` | 4 | `04040c0e0101000000000000000000000000040100000000000000000000` | 0 (unconditional) | 4 | 1 | 23 |
-| 4 | `0x1869 / 0x42F5A` | 4 | `0504090e0101000001000005000000000006050400000000000000000000` | 1 (category0 predicate) | 4 | 0 | 51 |
-| 7 | `0x1BA2 / 0x43293` | 4 | `0A04090c010100000000000000000000000001270f000000000000000000` | 0 (unconditional) | 1 | 9999 wildcard | 9 |
+### 2.2 Event indexes 2, 3, 4 and 7 — original descriptor bytes
+
+| Event index | Descriptor offset (section/file) | Type | Raw 30-byte descriptor | +6 appearance | +18 selector | +19 signed byte | +20 signed byte | Nested commands |
+|---:|---|---:|---|---:|---:|---:|---:|---:|
+| 2 | `0x1752 / 0x42E43` | 4 | `03040b0e0101000000000000000000000000040000000000000000000000` | 0 (unconditional) | 4 | 0 | 0 | 16 |
+| 3 | `0x17D2 / 0x42EC3` | 4 | `04040c0e0101000000000000000000000000040100000000000000000000` | 0 (unconditional) | 4 | 1 | 0 | 23 |
+| 4 | `0x1869 / 0x42F5A` | 4 | `0504090e0101000001000005000000000006050400000000000000000000` | 0 (unconditional) | 5 | 4 | 0 | 51 |
+| 7 | `0x1BA2 / 0x43293` | 4 | `0A04090c010100000000000000000000000001270f000000000000000000` | 0 (unconditional) | 1 | 39 | 15 | 9 |
+
+The selector-1 row's +19/+20 pair is BE16 `0x270F` (9999), the wildcard described above. For selector 5 on event4, +19 is the signed byte `4` wildcard and +20 is not read. Event4's +6 is zero, so it takes the unconditional appearance-success path; the earlier table value of 1 was wrong.
 
 ### 2.3 Selector-4 caller: SetGameEnd
 
@@ -118,9 +125,7 @@ The native `Script::CheckExtraEvent` implementation is ARMv7 `0x6F86C`, ARMv6 `0
 
 The routine scans state entries subject to the Game+0xA7EC bit mask and its per-state completion guard; a state with zero total soldiers can reach its EventCheck. Keep these native gates separate from the event descriptor's selector filter.
 
-With selector4, event2 (+19=0) can match state0; event3 (+19=1) can match state1. Neither matches states2 or3. Because GetTargetEvent scans in event-index order, event2 precedes event3 and event4.
-
-**Event4 is shadowed on this known selector-4 route:** it also has selector4 and +19=0, but event2 has the same selector/filter and an unconditional appearance gate and is earlier in the event list. For state0, event2 is therefore returned first; the scan does not reach event4. For other state indices, the +19 filter rejects event4. Its 51-command body is not described as an executed state-end path.
+Selector4 uses exact signed-byte equality against argument three. Therefore event2 (+19=0) can match state0 and event3 (+19=1) can match state1. Neither matches states2 or3. **Event4 is not considered on this route at all:** its descriptor +18 is 5, not 4. The earlier conclusion that event2 shadows event4 on selector4 was based on a misread descriptor and is withdrawn.
 
 ### 2.4 Event2 — sixteen-command state-end script
 
@@ -205,14 +210,17 @@ This is an exact increment/equality gate: it increments slot4 by one; only if th
 
 The connection to Map32 startup is structural and confirmed: when this script takes its equality path, it sets the same group0 bits1–4 which the eight type-3 area descriptors require to be set. Those type-3 event scripts later clear their respective bit on completion (section 5.5 of the startup trace). The turn-end script can therefore re-enable their appearance gates. **Inferred:** this is a re-arming cycle for the four one-shot area-event gates; the first cycle's timing depends on the unknown starting slot4 value.
 
-### 2.7 Event4 shadowing and boundaries
+### 2.7 Event4 selector-5 caller: SetBaseUser ownership change
 
-Event4 (index4, 51 commands) has type4, selector +18=4 and filter +19=0, like event2. It also has an appearance condition (descriptor +6=1, category +7=0). However, on the known SetGameEnd selector-4 path:
-1. Event2 (index2) appears unconditionally (+6=0), has the same selector4 and state0 filter +19=0.
-2. GetTargetEvent scans in increasing index order and returns that event2 candidate for state0 before it could consider index4.
-3. For state1, index4's +19=0 does not match; for states2/3 it also fails.
+**Confirmed caller in both executable slices:** `Scene::Game::SetBaseUser(int x,int y,int newOwner)`.
+- ARMv7 routine entry: `0x2CE2C`; old-owner comparison: `0x2CF10`; `EventCheck` call: `0x2CF38`.
+- ARMv6 routine entry: `0x2DDA4`; old-owner comparison: `0x2DE88`; `EventCheck` call: `0x2DEB0`.
 
-Thus event4 is shadowed from this known selector-4 caller by event2. Its 51 commands are not claimed as executed in this route. This conclusion is scoped to the proven selector-4 SetGameEnd call path, not every hypothetical way to invoke a private native routine.
+The call is in the old-owner-differs branch. Native setup is `EventCheck(4,5,newOwner,0)`: type 4, selector 5, third argument the requested new owner, fourth argument zero. The same-owner path branches around this EventCheck call.
+
+Map32 event4 has type4, selector +18=5, unconditional +6=0, and signed byte +19=4. Selector5 treats +19=4 as wildcard and does not read +20, so event4 passes this selector-specific predicate for the SetBaseUser request. It is the only Map32 type-4 descriptor with selector5; event2/event3 are selector4, and event7 is selector1. Thus the raw descriptor and native caller form a real trigger path when ownership changes (subject to EventCheck's ordinary queue/winner handling).
+
+Do not describe event4 as shadowed by event2. Event2/event3 belong to the separate SetGameEnd selector4 route; event7 belongs to the selector1 turn-end route.
 
 ### 2.8 Confirmed / inferred / open
 
@@ -221,9 +229,10 @@ Thus event4 is shadowed from this known selector-4 caller by event2. Its 51 comm
 - Their base-grid rectangles select base11/base15; predicates are group0 bit0/bit5 clear and the fourth argument must be zero.
 - Their nested scripts chain the listed base/direction pairs, invoke mapWriteScript for map32 argument pairs (1,1)/(5,1), add 10 soldiers to the respective base owner, and set the matching group0 bit.
 - On mapID32, both mapWriteScript calls reach distinct mapReWrite branches, construct OverrideMapChip records and append them to Game+0xA3E0.
-- Type4 SetGameEnd selector4 route checks states0–3; event2 matches state0 and event3 matches state1. Event4 is shadowed on this route by earlier unconditional event2.
+- Type4 SetGameEnd selector4 route checks states0–3; event2 matches state0 and event3 matches state1. Event4 has selector5 and is outside this route.
 - Type4 turnEnd selector1 route selects event7; its nine commands implement an exact slot4 increment/equal-2/rearm/reset sequence.
 - Event2 and event3 set group2 bits51/50 respectively and call gameEndScript with numeric result1/0.
+- Type4 event4 is selected through the distinct `SetBaseUser → EventCheck(4,5,newOwner,0)` owner-change path. Its +19 value 4 is selector5's wildcard.
 
 **Inferred**
 - Group0 bits0/5 serve as one-shot gates for the two type2 base events until another writer changes them.
@@ -236,22 +245,129 @@ Thus event4 is shadowed from this known selector-4 caller by event2. Its 51 comm
 - Localized/player-facing text meaning of the EventText numeric tuples and the labels represented by gameEndScript results 0 and 1.
 - Whether any type2 geometry is actually visited by a live base on a particular playthrough.
 
+## 3. Original descriptor revalidation — Map32 event index 4 (2026-12-18)
 
-## 3. Descriptor revalidation correction — Map32 event index 4 (2026-12-18)
-
-This section supersedes the event-index-4 row in §2.2 and the §2.7 conclusion that event4 is shadowed by event2 on the selector-4 `SetGameEnd()` route.
+This section records the byte-level correction that invalidated the earlier §2.2/§2.7 interpretation.
 
 **Confirmed directly from the original resource bytes:**
 - Original `freemap.dat` SHA-256: `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; size 329,995 bytes.
 - Map32 section begins at file offset `0x416F1`.
 - Event index4 descriptor begins at section offset `0x1869`, file offset `0x42F5A`.
-- The 29-byte descriptor is exactly:
-  `05 04 09 0E 01 01 00 00 01 00 00 05 00 00 00 00 00 06 05 04 00 00 00 00 00 00 00 00 00`
+- It is a 30-byte descriptor:
+  `05 04 09 0E 01 01 00 00 01 00 00 05 00 00 00 00 00 06 05 04 00 00 00 00 00 00 00 00 00 00`
   (hex: `0504090e0101000001000005000000000006050400000000000000000000`).
-- Byte-indexed fields from those bytes: `+0=0x05`, `+1=0x04`, `+6=0`, `+18=5`, and signed BE16 `+19=0x0400` (bytes `04 00`).
+- Byte-indexed fields: `+0=0x05`, `+1=0x04`, `+6=0`, `+18=5`, signed byte `+19=4`, signed byte `+20=0`.
+- The signed BE16 nested-command count immediately following the 30-byte descriptor is 51 (`00 33`) at section offset `0x1887`, file offset `0x42F78`.
 
-**Correction:** the §2.2 table incorrectly recorded event4 as `+6=1`, selector `+18=4`, filter `+19=0`. The original bytes prove those values wrong. In particular, event4 is not a selector-4 candidate; therefore the claim in §2.7 that event2 shadows event4 on `EventCheck(4,4,state,state)` is withdrawn. Event4's 51-command body remains undecoded.
+**Correction to the previous checkpoint:** the earlier addendum incorrectly called the descriptor 29 bytes and treated +19/+20 as a signed BE16 `0x0400`. They are two separate signed bytes for the purposes of selector5, and that selector reads only +19. Value +19=4 is selector5's wildcard. The earlier claim that event4 had selector4, a category-0 appearance gate, or a BE16 filter is withdrawn. The corrected values are in §2.2.
 
-**Open — next bounded action:** trace the type-4 selector-5 branch in `Script::CheckExtraEvent` on both ARMv6 and ARMv7, enumerate native `EventCheck(4,5,...)` callers and their exact third/fourth arguments, and test them against event4's raw `+19=0x0400` filter. Do not infer reachability from the selector value alone. Only decode the 51-command body as an executable path if a real caller satisfies the descriptor predicate.
+## 4. Event4 nested-command trace
 
-The other event2/event3/event7 selector results in §2 remain separately scoped to their documented caller routes; this correction does not change their raw descriptors or command traces.
+### 4.1 Complete wire parse
+
+The native `Script::LoadMapEvent` layout is 30 descriptor bytes, signed BE16 nested-command count, then repeated nested records `marker:u8, length:s8, payload[length]`. The original Map32 event4 parses to exactly 51 commands:
+- descriptor: section `0x1869`, file `0x42F5A`;
+- nested count: section `0x1887`, file `0x42F78`, bytes `00 33`;
+- first command record: section `0x1889`, file `0x42F7A`;
+- final command record: section `0x19DC`, file `0x430CD`;
+- next event descriptor / end of command stream: section `0x19DE`, file `0x430CF`;
+- all 51 records consume 341 bytes; SHA-256 of their concatenated raw records (marker + signed-length byte + payload) is `4965cdd078d23a1c34bc3c2f06970a7db4bea9255cd0edfc660614e871701326`. No bytes remain between the end of event4 and event5.
+
+### 4.2 Executed control-flow prefix
+
+The first two command strings are decisive:
+
+| Command index | Section/file offset | Raw command string | Native route |
+|---:|---:|---|---|
+| 0 | `0x1889 / 0x42F7A` | `29` | Opcode 41. No dedicated handler; ScriptFunc's common cursor-advance path increments the command index from 0 to 1. |
+| 1 | `0x188B / 0x42F7C` | `25 0D 00 00 32 01 00 00 04 00 00 00 00 0E` | Opcode 37 `ifScript`: category 13, encoded target 0. |
+| 50 | `0x19DC / 0x430CD` | `2A` | Opcode 42 `ScriptFuncEnd`; it is not reached through the actual branch from command1. |
+
+**Confirmed default behavior of ConditionCheck for a category above 5:**
+- ARMv7 `ConditionCheck`: compares category at `0x73420`; categories above 5 branch to `0x73778`, which returns 1.
+- ARMv6 `ConditionCheck`: compares at `0x74C68`; categories above 5 branch to `0x74FC0`, which returns 1.
+- The six implemented categories are 0..5. Category 13 therefore takes the native default-true return; no expression or flag operand from the remainder of this command is evaluated.
+
+The `ifScript` true branch reads target BE16 0 at command offset +2, stores target-1 (-1) into Script+0x10C, and returns zero:
+- ARMv7 handler entry `0x737AC`; ConditionCheck call `0x73810`; target read `0x73824`; store of target-1 `0x7382C`.
+- ARMv6 handler entry `0x74FF4`; ConditionCheck call `0x75058`; target read `0x7506C`; store of target-1 `0x75074`.
+
+ScriptFunc's shared postamble increments Script+0x10C before checking the per-event command count:
+- ARMv7 increments at `0x73BB8`, compares at `0x73BD0`, and branches back to command fetch `0x73890` at `0x73BD4`.
+- ARMv6 increments at `0x753FC`, compares at `0x75414`, and branches back to command fetch `0x750D8` at `0x75418`.
+
+Consequently the actual cursor cycle is:
+`command 0 (opcode 41) → command 1 (ifScript category 13, always true) → encoded target 0 → command 0`.
+The two commands loop inside one ScriptFunc invocation in both architectures. The script does not reach command2, does not execute the remaining 48 command bodies, and does not reach opcode42 at index50. This is a native control-flow result from the command bytes plus both executable dispatchers, not an interpretation of the later command payloads. It means the Map32 selector5 event's selected script has a non-terminating synchronous command cycle; do not describe its remaining message/flag/tone records as effects that occur.
+
+### 4.3 Remaining raw records — parsed but unreachable
+
+These command strings are retained as byte-level evidence only. Because the command1 cycle prevents the cursor from reaching them, no runtime effect is attributed to them.
+
+| Index | Section offset | Command string (marker + payload) |
+|---:|---:|---|
+| 2 | `0x189A` | `29` |
+| 3 | `0x189C` | `25 01 00 0D 00 07 80` |
+| 4 | `0x18A4` | `25 01 00 0D 00 0E 80` |
+| 5 | `0x18AC` | `25 0D 00 00 07 01 00 01 04 00 00 00 00 17` |
+| 6 | `0x18BB` | `26 00 0D` |
+| 7 | `0x18BF` | `16 01 06 00 00 00 80 01` |
+| 8 | `0x18C8` | `00 43 A9 00 22 01 07` |
+| 9 | `0x18D0` | `16 00 06 00 00 00 80 01` |
+| 10 | `0x18D9` | `04 00 00 0E 01` |
+| 11 | `0x18DF` | `04 00 00 15 00` |
+| 12 | `0x18E5` | `26 00 31` |
+| 13 | `0x18E9` | `29` |
+| 14 | `0x18EB` | `29` |
+| 15 | `0x18ED` | `29` |
+| 16 | `0x18EF` | `25 01 00 1A 00 0A 80` |
+| 17 | `0x18F7` | `25 01 00 1A 00 11 80` |
+| 18 | `0x18FF` | `25 0D 00 00 14 01 00 02 04 00 00 00 00 14` |
+| 19 | `0x190E` | `26 00 1A` |
+| 20 | `0x1912` | `16 01 06 00 00 00 80 01` |
+| 21 | `0x191B` | `00 41 A9 00 19 01 05` |
+| 22 | `0x1923` | `16 00 06 00 00 00 80 01` |
+| 23 | `0x192C` | `04 00 00 11 01` |
+| 24 | `0x1932` | `04 00 00 18 00` |
+| 25 | `0x1938` | `26 00 31` |
+| 26 | `0x193C` | `29` |
+| 27 | `0x193E` | `25 01 00 25 00 07 80` |
+| 28 | `0x1946` | `25 01 00 25 00 15 80` |
+| 29 | `0x194E` | `25 0D 00 00 1F 01 00 01 05 00 00 00 00 04` |
+| 30 | `0x195D` | `26 00 25` |
+| 31 | `0x1961` | `16 01 06 00 00 00 80 01` |
+| 32 | `0x196A` | `00 51 A9 00 22 01 07` |
+| 33 | `0x1972` | `16 00 06 00 00 00 80 01` |
+| 34 | `0x197B` | `04 00 00 0E 00` |
+| 35 | `0x1981` | `04 00 00 15 01` |
+| 36 | `0x1987` | `26 00 31` |
+| 37 | `0x198B` | `29` |
+| 38 | `0x198D` | `29` |
+| 39 | `0x198F` | `29` |
+| 40 | `0x1991` | `25 01 00 31 00 0A 80` |
+| 41 | `0x1999` | `25 01 00 31 00 18 80` |
+| 42 | `0x19A1` | `25 0D 00 00 2C 01 00 02 05 00 00 00 00 04` |
+| 43 | `0x19B0` | `26 00 31` |
+| 44 | `0x19B4` | `16 01 06 00 00 00 80 01` |
+| 45 | `0x19BD` | `00 4F A9 00 1A 01 05` |
+| 46 | `0x19C5` | `16 00 06 00 00 00 80 01` |
+| 47 | `0x19CE` | `04 00 00 10 00` |
+| 48 | `0x19D4` | `04 00 00 18 01` |
+| 49 | `0x19DA` | `29` |
+
+### 4.4 Confirmed / inferred / open
+
+**Confirmed**
+- Event4 is a real selector5 candidate on the SetBaseUser owner-change path, because +19=4 is selector5's wildcard.
+- The complete 51-record body is valid structurally and consumes the space exactly.
+- The actual reachable prefix forms an unconditional loop between command indexes0 and1 on both ARMv6 and ARMv7.
+- No later message, tone or EventFlag command can be reached through this event's normal ScriptFunc dispatch while the shown bytes and native default branch remain unchanged.
+
+**Inferred**
+- If the event is selected during ordinary play, the non-terminating ScriptFunc cycle prevents that ScriptFunc call from returning; the visible gameplay consequence is likely a main-loop stall. Keep the observed native loop separate from a confirmed user-visible symptom.
+
+**Open**
+- The actual user-visible consequence under all call contexts, including any external watchdog/scene teardown not reached in the inspected code.
+- Whether the descriptor/script is intentionally authored as a stall or is an original data defect. No design intent is inferred.
+- The meanings of the unreachable numeric EventText tuples and flag indices are not attributed to this path.
+
