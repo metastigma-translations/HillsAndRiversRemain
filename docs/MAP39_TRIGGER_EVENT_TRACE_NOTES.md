@@ -266,7 +266,7 @@ All values below are marker+payload strings produced by LoadMapEvent; the signed
 |---:|---|---|
 | 0 | `03 06 00 04 01 00 00 00 00 00 01` | Opcode3 expressionScript: action6; Script integer-array index4; mode1 (add); literal source1. `Script+0x78[4] += 1`. |
 | 1 | `25 00 00 04 06 00 04 00 00 00 00 00 03` | Opcode37 ifScript category0, target4; condition `GetExpressionVariable(6,4) == 3`, i.e. `Script+0x78[4] == 3`. |
-| 2 | `25 00 00 09 06 00 04 00 00 00 00 00 07` | Opcode37 ifScript category0, target9; condition `GetExpressionVariable(6,4) == 7`, i.e. `Script+0x78[4] == 7`. |
+| 2 | `25 00 00 09 06 00 04 00 00 00 00 00 07` | Opcode37 ifScript category0, target9 (the BE16 at +2..+3 is `0x0009`); condition `GetExpressionVariable(6,4) == 7`, i.e. `Script+0x78[4] == 7`. |
 | 3 | `2A` | Opcode42 ScriptFuncEnd. Reached when neither equality condition is true. |
 | 4 | `29` | Opcode41 shared command-advance path; advances to command5. |
 | 5 | `09 FF 17 04` | Opcode9 setBaseTypeScript: explicit BASE_DATA index23; writes signed base_type_index4. |
@@ -278,7 +278,7 @@ All values below are marker+payload strings produced by LoadMapEvent; the signed
 | 11 | `1C 03` | Opcode28 waitScript(3) = 6 wait-update passes. |
 | 12 | `09 FF 17 FF` | Opcode9: explicit BASE_DATA[23], write base_type_index=-1, then take the native cleanup path described in §6. |
 | 13 | `03 06 00 04 00 00 00 00 00 00 00` | Opcode3 expressionScript: action6, Script array index4, mode0 (assignment), literal0. `Script+0x78[4] = 0`. |
-| 14 | `2A` | Opcode42 ScriptFuncEnd. Structurally present, but unreachable from the preceding command graph. |
+| 14 | `2A` | Opcode42 ScriptFuncEnd; terminates the second threshold path after counter reset. |
 
 ### 9.2 Counter and branch semantics
 
@@ -293,16 +293,16 @@ Branch graph (command indices are zero-based; ifScript stores target−1 and the
   -> 1: count == 3 ?
        true  -> 4 -> 5 -> 6 -> 7 -> 8 END
        false -> 2: count == 7 ?
-                 true  -> 7 -> 8 END
+                 true  -> 9 -> 10 -> 11 -> 12 -> 13 -> 14 END
                  false -> 3 END
 ```
 
 Therefore only these paths are reachable:
 - If the incremented counter is3: command5 sets BASE_DATA[23].base_type_index=4; command6 waits six update passes; command7 calls mapReWrite(3,2); command8 ends the event.
-- If the incremented counter is7: command7 calls mapReWrite(3,2) directly; command8 ends the event. The base-type change at command5 is bypassed on this path.
+- If the incremented counter is7: command9 advances to command10, which calls mapFill(3,2) and clears the first OverrideMapChip vector; command11 waits six update passes; command12 resets BASE_DATA[23].base_type_index to -1 and runs its native cleanup; command13 assigns `Script+0x78[4]=0`; command14 ends the event.
 - Any other counter value reaches command3 and ends without a map/base mutation.
 
-### 9.3 Map overlay effect and unreachable tail
+### 9.3 Map overlay append and second-phase clear
 
 Opcode26 is the native mapWriteScript handler (despite a stale heading in the shared note previously calling it opcode27). The two Script handlers are paired:
 
@@ -318,12 +318,10 @@ For Game scenario ID39, `Game::mapReWrite(3,2)` takes the two-argument selector3
 
 Command10 is also structurally present and calls mapFill(3,2), but the scenario39 `mapFill` branch does something different: it clears the entire first OverrideMapChip vector by assigning the vector end pointer at Game+0xA3E4 from its begin pointer at Game+0xA3E0. The selector39 branch is the final `scenario−20 == 19` table slot: V7 `0x2AA64 → 0x2AC7C`; V6 `0x2B97C → 0x2BB94`. The clear is the straight pointer store at V7 `0x2AC7C–0x2AC88` and V6 `0x2BB94–0x2BBA0`; the two supplied key bytes are not consulted by this branch.
 
-However, neither command10 nor any command after it is reachable on the event's native control flow. Command3 and command8 are ScriptFuncEnd. Command1 can branch only to4; command2 can branch only to7. Both threshold paths terminate at command8, and the no-match path terminates at command3. There is no edge to command9. ScriptFuncEnd clears active index/state, optionally restores a separately saved parent Script context, and calls Game::endEventScene; it does not continue the current 15-record vector at index9. Thus the apparent mapFill clear, second wait, base-type reset and counter reset at commands10–13 are dead records for normal dispatch, and command14 is also unreachable.
-
-The result is a native data/control-flow asymmetry that must be preserved: reachable command7 can append the same selector39 overlay on either count==3 or count==7, but the only mapFill clear and counter/base-type cleanup records are placed after a terminal ScriptFuncEnd. Do not silently rewrite the target or move the cleanup. Whether an independent script later clears this overlay is not established here.
+At count3, the first phase changes BASE_DATA[23].base_type_index to4 and appends the `(3,2)` overlay through mapReWrite. At count7, the second phase clears the first OverrideMapChip vector through mapFill, resets BASE_DATA[23].base_type_index to -1 with the associated native cleanup, and resets Script+0x78[4] to0. Both phase endings are explicit ScriptFuncEnd commands. This is a reachable two-phase cycle at the command-graph level; it does not establish the initial counter value or the live cadence of turnEnd reservations.
 
 ### 9.4 Confirmed / open boundary
 
-**Confirmed:** all 15 records are parsed and decoded; the active graph has one counter increment, two equality checks and three terminating paths. The `count==3` path sets BASE_DATA[23] type4, waits6 updates, and appends the `(3,2)` overlay; `count==7` appends the overlay without the type change; all other values end immediately. Commands9–14 are unreachable in normal execution.
+**Confirmed:** all 15 records are parsed and decoded. The graph increments Script+0x78[4], tests equality with3 and then7, and has three result paths: count3 sets BASE_DATA[23] type4, waits6 update passes and appends overlay key(3,2); count7 clears the overlay vector, waits6 passes, restores base_type_index=-1 with cleanup and resets the counter to0; other values end immediately.
 
-**Open:** initial Script+0x78[4] value; actual turnEnd reservation/drain frequency; live counter values; existing BASE_DATA[23] contents/references; whether another independent script later clears the overlay; actual on-screen rendering/name; any authored explanation for the unreachable cleanup tail.
+**Open:** initial Script+0x78[4] value; actual turnEnd reservation/drain frequency; live counter values; existing BASE_DATA[23] contents/references; exact runtime execution cadence, whether the turnEnd route queues every eligible invocation, actual on-screen rendering/name and authored explanation for the two phase transitions.
