@@ -524,7 +524,7 @@ Event5 is the final type4 descriptor at section offset `0x171D`, raw +18..+20=`0
 | 0 | `29` | Opcode41 shared cursor advance: increments Script+0x10C and returns from this ScriptFunc call. |
 | 1 | `25 00 00 16 01 00 00 04 00 00 00 00 00 0A` | Opcode37 `ifScript`, category0, true destination22; A=`GetExpressionVariable(type1,arg0)` neutral-base count; operator4 tests literal10 ≤ A, so true when neutralBaseCount≥10. |
 | 2 | `29` | Opcode41 shared cursor advance / ScriptFunc return. |
-| 3 | `25 01 00 16 00 00 80` | Opcode37 category1, true destination22; tests group2 bit0? **Correction: condition payload is `00 00 80`, so this is group0 bit0 expected set.** |
+| 3 | `25 01 00 16 00 00 80` | Opcode37 category1, true destination22; condition payload `00 00 80` tests group0 bit0 expected set. |
 | 4 | `25 00 00 06 01 00 01 04 00 00 00 00 00 17` | Opcode37 category0, true destination6; A=`GetExpressionVariable(type1,arg1)` state0 base count; operator4 tests literal23 ≤ A, so state0 base count≥23. |
 | 5 | `26 00 0C` | Opcode38 `gotoScript`, absolute destination12; skips the state0 high action when its count predicate is false. |
 | 6 | `16 01 06 00 00 00 80 01` | Opcode22 tone-in: direction1, duration6 ToneFunc calls, RGB `(0,0,0)`, maximum alpha128, wait flag1. |
@@ -535,7 +535,7 @@ Event5 is the final type4 descriptor at section offset `0x171D`, raw +18..+20=`0
 | 11 | `26 00 15` | Opcode38 gotoScript destination21; exits the high action and bypasses the state1 low branch. |
 | 12 | `29` | Opcode41 shared cursor advance / ScriptFunc return. |
 | 13 | `25 01 00 16 00 01 80` | Opcode37 category1, true destination22; condition payload `00 01 80` tests group0 bit1 expected set. |
-| 14 | `25 00 00 10 01 00 01 05 00 00 00 00 00 05` | Opcode37 category0, true destination16; A=`GetExpressionVariable(type1,arg2)` state1 base count; operator5 tests literal5 ≥ A, so state1 base count≤5. |
+| 14 | `25 00 00 10 01 00 01 05 00 00 00 00 00 05` | Opcode37 category0, true destination16; A=`GetExpressionVariable(type1,arg1)` state0 base count; operator5 tests literal5 ≥ A, so state0 base count≤5. |
 | 15 | `26 00 15` | Opcode38 gotoScript destination21; skips the state1 low action when its count predicate is false. |
 | 16 | `16 01 06 00 00 00 80 01` | Opcode22 tone-in: direction1, duration6, black RGB, maximum alpha128, wait flag1. |
 | 17 | `00 6B A9 00 02 01 01` | messageScript → `addEventText(0,107,1,2)`. |
@@ -551,7 +551,7 @@ Category0 compares B op A. For this body, type1/argument0 is `Game::getNeutralBa
 
 - Command1 is true when `10 <= neutralBaseCount`, so neutral-base count≥10 ends the event at command22.
 - Command4 is true when `23 <= state0 base count`, so the high action is entered only at state0 base count≥23.
-- Command14 is true when `5 >= state1 base count`, so the low action is entered only at state1 base count≤5.
+- Command14 is true when `5 >= state1 base count`, so the low action is entered only at state0 base count≤5.
 
 Category1 command3 has payload `00 00 80`: group selector `0x00`, signed bit index0, expected state1. It branches to command22 when group0 bit0 is set; therefore the high action is considered only when bit0 is clear. Command13 payload `00 01 80` similarly branches to command22 when group0 bit1 is set; therefore the low action is considered only when bit1 is clear.
 
@@ -566,7 +566,7 @@ Zero-based control flow (ifScript stores target−1 and the common cursor increm
 11 goto21 -> 22 END
 12 advance
 13 group0 bit1 set ? true -> 22 END; false -> 14
-14 state1 baseCount <=5 ? true -> 16 low body; false -> 15 goto21
+14 state0 baseCount <=5 ? true -> 16 low body; false -> 15 goto21
 16..20 low tone/message/tone/clear bit0/set bit1
 21 advance -> 22 END
 ```
@@ -576,10 +576,10 @@ All branch targets are forward. The high and low action bodies are mutually excl
 ### 12.3 Branch effects and flag pair
 
 - **High/state0 action:** black tone-in, numeric EventText `(0,105,1,1)`, black tone-out; then sets group0 bit0 and clears group0 bit1.
-- **Low/state1 action:** black tone-in, numeric EventText `(0,107,1,2)`, black tone-out; then clears group0 bit0 and sets group0 bit1.
+- **Low/state0 action:** black tone-in, numeric EventText `(0,107,1,2)`, black tone-out; then clears group0 bit0 and sets group0 bit1.
 - Tone payloads use RGB `(0,0,0)`, maximum alpha128 and six ToneFunc calls in each direction. The tone wait flag sets state22 but tone progression is handled independently by ToneFunc; do not translate it into a fixed opcode28 wait.
 - These are group0 mutations. The special EventFlag-to-SaveData::Skip copy/save tail documented for group2 does not apply to these group0 writes.
-- If the global neutral-base short-circuit, group2 bit6 prerequisite, group0 marker guard, or selected base-count threshold fails, no tone/message/flag action is taken; control reaches the ScriptFuncEnd at command22.
+- If the global neutral-base short-circuit, either group0 marker guard, or the selected state0 base-count threshold fails, no tone/message/flag action is taken; control reaches the ScriptFuncEnd at command22.
 
 ### 12.4 Paired native handler verification
 
@@ -595,6 +595,6 @@ All branch targets are forward. The high and low action bodies are mutually excl
 
 Both slices use identical if/goto target adjustment, the same B-op-A condition order, and the same tone/message/flag handler operands. Type1 expression reads are through `Script::GetExpressionVariable` (ARMv7 `0x70240`, ARMv6 `0x71A78`); its type1 argument map is documented in docs/MAP_EVENT_NOTES.md.
 
-**Confirmed:** all23 native strings are accounted for. The event is short-circuited by neutralBaseCount≥10; otherwise it requires group2 bit6 to have been set by the earlier state2 script, and then selects a high state0-count≥23 action if group0 bit0 is clear, or a low state1-count≤5 action if the high threshold fails and group0 bit1 is clear. The two actions toggle the group0 bit0/bit1 pair and submit their own numeric EventText. All branches are forward-only.
+**Confirmed:** all23 native strings are accounted for. The event is short-circuited by neutralBaseCount≥10; otherwise it selects a high state0-count≥23 action if group0 bit0 is clear, or a low state0-count≤5 action if the high threshold fails and group0 bit1 is clear. The two actions toggle the group0 bit0/bit1 pair and submit their own numeric EventText. All branches are forward-only.
 
 **Open:** runtime neutral/state base counts, group2 bit6 and group0 marker values at owner-change time; whether a particular action is taken; localized EventText; authored meaning of the paired markers and owner-change sequence.
