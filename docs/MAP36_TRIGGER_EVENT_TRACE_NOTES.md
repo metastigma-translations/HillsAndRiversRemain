@@ -174,3 +174,94 @@ The paired handlers read the same command offsets and implement the same state c
 
 **Open:** whether this SetGameEnd gate is ever true for a live Map36 session; which text records the two numeric EventText tuples resolve to at runtime; and whether other simultaneous presentation state overlaps these tone updates.
 
+
+
+## 6. Event3 — 39-command selector4 / state1 script
+
+Descriptor: section offset 0x174D, file offset 0x4A84B; type4; selector4; signed +19=1. Section4 establishes its SetGameEnd state1 caller and both architecture gates.
+
+The following table is the exact native command-string sequence, using marker+payload (wire signed-length byte excluded). EventText rows retain numeric tuples only.
+
+| Index | Native string hex | Decode |
+|---:|---|---|
+| 0 | 1C 0A | waitScript(10) → 20 Script wait-update passes. |
+| 1 | 00 00 5B 02 00 01 00 | messageScript → addEventText(2,0,0,0). |
+| 2 | 1E 00 01 00 1E | bgmFadeScript gate byte +1=0; no Manager::playBgm call. |
+| 3 | 25 01 00 05 00 39 02 | ifScript category1; true target5; payload bit index57, group2, expected state clear. |
+| 4 | 23 01 00 25 | skipGotoScript enable1, target command index37; configures a later skip, not an immediate branch. |
+| 5 | 1F 02 | bgmPlayScript → request Manager::playBgm(2). |
+| 6 | 1C 0A | waitScript(10) → 20 update passes. |
+| 7 | 00 7B 1F 01 23 01 07 | messageScript → addEventText(1,123,7,35). |
+| 8 | 1C 05 | waitScript(5) → 10 update passes. |
+| 9 | 00 7C A9 00 1A 01 05 | messageScript → addEventText(0,124,5,26). |
+| 10 | 1C 0A | waitScript(10) → 20 update passes. |
+| 11 | 00 7D A9 00 1F 01 06 | messageScript → addEventText(0,125,6,31). |
+| 12 | 1C 0A | waitScript(10) → 20 update passes. |
+| 13 | 00 7E 1F 01 23 01 07 | messageScript → addEventText(1,126,7,35). |
+| 14 | 1C 05 | waitScript(5) → 10 update passes. |
+| 15 | 00 7F A9 00 1F 01 06 | messageScript → addEventText(0,127,6,31). |
+| 16 | 1C 0A | waitScript(10) → 20 update passes. |
+| 17 | 00 80 A9 00 1D 01 06 | messageScript → addEventText(0,128,6,29). |
+| 18 | 1C 0A | waitScript(10) → 20 update passes. |
+| 19 | 00 81 A9 00 1A 01 05 | messageScript → addEventText(0,129,5,26). |
+| 20 | 1C 0A | waitScript(10) → 20 update passes. |
+| 21 | 00 82 1F 01 23 01 07 | messageScript → addEventText(1,130,7,35). |
+| 22 | 1C 0A | waitScript(10) → 20 update passes. |
+| 23 | 14 00 00 00 00 00 0F | fadeScript: control0, style0, RGB(0,0,0), duration15×2=30 FadeFunc update passes; handler yields in state20. |
+| 24 | 1C 0A | waitScript(10) → 20 update passes after the preceding fade releases. |
+| 25 | 14 01 00 00 00 00 0F | fadeScript: control1 (reverse/outgoing direction), style0, RGB(0,0,0), duration30 FadeFunc update passes; yields in state20. |
+| 26 | 1C 0A | waitScript(10) → 20 update passes after the second fade releases. |
+| 27 | 00 83 A9 00 18 01 05 | messageScript → addEventText(0,131,5,24). |
+| 28 | 1C 05 | waitScript(5) → 10 update passes. |
+| 29 | 00 84 1F 01 22 01 07 | messageScript → addEventText(1,132,7,34). |
+| 30 | 1C 05 | waitScript(5) → 10 update passes. |
+| 31 | 00 85 A9 00 1A 01 05 | messageScript → addEventText(0,133,5,26). |
+| 32 | 1C 05 | waitScript(5) → 10 update passes. |
+| 33 | 00 86 1F 01 22 01 07 | messageScript → addEventText(1,134,7,34). |
+| 34 | 1C 0A | waitScript(10) → 20 update passes. |
+| 35 | 1E 00 01 00 14 | bgmFadeScript gate byte +1=0; no Manager::playBgm call. |
+| 36 | 04 02 00 39 01 | flagScript: group2, bit57, operation1 (flopSet). |
+| 37 | 28 00 | gameEndScript signed result0; stores Game+0xA850=0 and clears the Script stack. |
+| 38 | 2A | ScriptFuncEnd; structurally present after gameEndScript, but not reached during ordinary sequential execution because command37 returns1 and clears the stack. |
+
+### 6.1 Conditional and skip paths
+
+Command3 is category1, not category0. Its payload is 00 39 02: signed BE16 bit index 0x0039 (57), group selector 0x02 (group2), high bit clear (expected EventFlag result0). ConditionCheck category1 calls EventFlag(group2,57,3) and compares the returned bit state to the high bit; therefore command3 is true exactly when group2 bit57 is clear.
+
+The ifScript target is BE16 value5. When true, ifScript stores target−1 and the shared ScriptFunc cursor increment lands at command5; command4 is skipped. When false (bit57 already set), execution falls through to command4.
+
+Command4 is opcode35. Its permission byte is1 and its BE16 destination is 0x0025 (command index37). It stores 37 in Script+0x11C as a future skip destination; it does not jump immediately. Thus the already-set bit57 branch enables skipping this script to its terminal gameEnd command. The bit-clear branch does not configure this skip target.
+
+Command36 later sets group2 bit57 with EventFlag operation1. The native group2 mutation tail copies the group2 flag words to SaveData::Skip and calls save(); this is the same persistence path documented for opcode4/EventFlag in docs/MAP_EVENT_NOTES.md. Consequently, on normal completion this event leaves bit57 set. No symbolic name is assigned to that bit.
+
+### 6.2 Message, wait, fade and audio side effects
+
+- There are thirteen opcode0 EventText submissions. Their exact addEventText(field0,field1,field2,field3) numeric tuples are preserved in the table; no localized text or narrative label is inferred.
+- The two opcode30 bgmFadeScript records (commands2 and35) have gate byte0. The native handler calls Manager::playBgm only when that byte equals1; both commands are therefore no-ops.
+- Command5 directly requests Manager::playBgm(2) through opcode31. The command's request is confirmed; actual audible transition remains subject to Manager's already-selected-track and availability guards.
+- All opcode28 waits use twice the encoded byte in Script update passes. Opcode20's fade handler sets the same control state20 but FadeFunc releases it after twice the duration byte. These are native update-pass counts, not seconds or assumed rendered frames.
+- Command23 (control0) runs before command24's wait; command25 (control1) runs after that wait; command26 follows the second fade. This is a linear sequence, not overlapping fade commands.
+- Command37 sets the numeric game-end result0 and clears the script stack. Command38 is therefore unreachable on the normal completion path. No human-facing win/loss interpretation is assigned to numeric result0.
+
+### 6.3 Paired native handler verification
+
+The original universal Mach-O was disassembled independently for both architecture slices. These handlers consume the same operand positions and show the same state transitions:
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ifScript | 0x737AC | 0x74FF4 |
+| skipGotoScript | 0x6E198 | 0x6F994 |
+| bgmPlayScript | 0x6E404 | 0x6FBFC |
+| flagScript | 0x701FC | 0x71A34 |
+| fadeScript | 0x6D8AC | 0x6F0A8 |
+| waitScript | 0x6DA08 | 0x6F204 |
+| messageScript | 0x6F6E0 | 0x70F0C |
+| gameEndScript | 0x6E7B0 | 0x6FFA8 |
+| ScriptFuncEnd | 0x70D00 | 0x7252C |
+
+The ifScript ARMv7/ARMv6 bodies call the corresponding ConditionCheck and store target−1 only for a nonzero result. The paired skipGotoScript bodies either store -1 when permission is zero or store the BE16 target unchanged. The paired fadeScript bodies both store control/style/RGB, reset progress, store duration×2, increment the command cursor, set state20, and return1. The paired opcode31 and opcode4 handlers pass their signed group/track fields unchanged to Manager/EventFlag. Generic condition, fade, wait, EventFlag persistence and terminal opcode40 semantics are documented in docs/MAP_EVENT_NOTES.md.
+
+**Confirmed:** event3 is a 39-record linear stream with one conditional edge. If group2 bit57 is clear, command4 is bypassed; if it is already set, command4 configures a later skip destination of command37. Both paths reach the BGM2 request and presentation sequence, then command36 sets and saves group2 bit57, and command37 ends the script with numeric result0.
+
+**Open:** runtime entry value of group2 bit57, whether the conditional skip is exercised in a live session, actual Manager playback outcome, localized EventText content, and runtime state of the caller's SetGameEnd gate.
+
