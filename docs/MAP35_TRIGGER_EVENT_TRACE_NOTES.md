@@ -25,7 +25,7 @@ Source authority: original `freemap.dat` SHA-256 `791110da6b6aaa48499e423d8e63a2
 
 ### Selector 4 — four state-specific SetGameEnd events
 
-`Scene::Game::SetGameEnd()` calls `EventCheck(4,4,state,state)` for state indexes 0,1,2,3. Selector4 compares the descriptor's signed byte +19 exactly against EventCheck argument3; +20 is not part of this selector. Thus Map35 type4 records match as follows:
+`Scene::Game::SetGameEnd()` calls `EventCheck(4,4,state,GetSoldier(state))` for state indexes 0,1,2,3. Each branch has already required `GetSoldier(state)==0`, so the actual fourth argument is 0: `(4,4,state,0)`. It is not a duplicate state index. Selector4 compares the descriptor's signed byte +19 exactly against EventCheck argument3; +20 is not part of this selector. Thus Map35 type4 records match as follows:
 
 | Event | Descriptor +19 | Matching SetGameEnd state |
 |---:|---:|---:|
@@ -46,7 +46,7 @@ V7 selector4 call PCs by state: `0x15D1C`, `0x15DA0`, `0x15E28`, `0x15EB0`; V6: 
 
 ### Selector 7 — entry/union/ruin relation event7
 
-`SetGameEnd()` also calls `EventCheck(4,7,state,state)` immediately after each per-state selector4 call. V7 call PCs: `0x15D34`, `0x15DB8`, `0x15E40`, `0x15EC8`; V6: `0x16848`, `0x168CC`, `0x16954`, `0x169DC`. The same per-state SetGameEnd gates described above apply. Selector7 reads signed descriptor byte +19 as its reference state and does not read +20.
+`SetGameEnd()` also calls `EventCheck(4,7,state,GetSoldier(state))` immediately after each per-state selector4 call. The preceding zero-soldier guard means the actual fourth argument is 0: `(4,7,state,0)`. Selector7 uses its +19 reference-state byte; the fourth value is not part of that selector predicate. V7 call PCs: `0x15D34`, `0x15DB8`, `0x15E40`, `0x15EC8`; V6: `0x16848`, `0x168CC`, `0x16954`, `0x169DC`. The same per-state SetGameEnd gates described above apply. Selector7 reads signed descriptor byte +19 as its reference state and does not read +20.
 
 Paired native implementations: CheckExtraEvent V7 entry `0x6F86C`, selector7 branch `0x6F9A4`; V6 entry `0x7109C`, selector7 branch `0x711D4`. Both contain the same predicate:
 
