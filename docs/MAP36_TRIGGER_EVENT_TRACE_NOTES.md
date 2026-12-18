@@ -75,3 +75,54 @@ The event-count byte is at section offset \`0x15E4\` (file offset \`0x4A6E2\)); 
 Audit the type-4 caller routes for Map36 events2–4, starting from the selector/filter bytes preserved above. Trace the relevant \`EventCheck\` call sites and all selector-specific gates in both ARMv6 and ARMv7; record exact PCs, arguments, state ownership and negative callsite results. Only after caller matching, decode the three corresponding nested bodies. Keep the two startup records separate until their scheduling is independently proven.
 
 No Stage 0–3 research percentage change is implied by this structural checkpoint.
+
+
+## 4. Native caller routes for all three type-4 descriptors (paired ARMv6 / ARMv7)
+
+The descriptors are not assigned a route from their event index. Their raw selector fields are matched against the native Scene::Game::EventCheck arguments and the selector-specific reads already traced in docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md §2. The same executable supplies the callers for every Free Map section, so the callsite proof is map-independent; the descriptor match below is Map36-specific.
+
+### 4.1 Events2 and3 — selector4, SetGameEnd state slots0 and1
+
+- Event2 is type4, descriptor section offset 0x16FF / file offset 0x4A7FD; descriptor bytes +18..+20 = 04 00 00. Its selector is4 and signed +19 is0.
+- Event3 is type4, descriptor section offset 0x174D / file offset 0x4A84B; descriptor bytes +18..+20 = 04 01 00. Its selector is4 and signed +19 is1.
+- Selector4 compares signed descriptor byte +19 exactly with EventCheck argument3; it does not read descriptor +20. Thus the records match SetGameEnd state slots0 and1 respectively. This is the selector4 predicate from the paired native selector audit in the Map35 note, not an assumption based on the record index.
+
+| Route | ARMv7 | ARMv6 | Native call arguments |
+|---|---:|---:|---|
+| Scene::Game::SetGameEnd() entry | 0x15CA4 | 0x167B8 | — |
+| State0 EventCheck BL | 0x15D1C | 0x16830 | (4,4,0,0) |
+| State1 EventCheck BL | 0x15DA0 | 0x168B4 | (4,4,1,1) |
+
+The disassembly immediately before the state0 calls sets r1=4, copies it to r2, sets r3 from the state index held in r6 (zero in that block), and writes that same state index to [sp]. The state1 block performs the same setup with r3=1 and [sp]=1. In each architecture, the second parameter is selector4 and the third is the state index.
+
+These calls are inside the existing per-state SetGameEnd gates: the corresponding Game+0xA7EC state bit is enabled, the corresponding completion slot is still false, and GetSoldier(state)==0. The completion slot is set before its selector4 call. Therefore event2 is only eligible on the state0 gate and event3 only on the state1 gate; descriptor match alone does not mean either event is queued on every SetGameEnd invocation.
+
+The function checks state0 before state1. This establishes native check order only; it does not, by itself, prove when the queued scripts begin execution.
+
+### 4.2 Event4 — selector5, SetBaseUser owner-change branch
+
+- Event4 is type4, descriptor section offset 0x183C / file offset 0x4A93A; descriptor bytes +18..+20 = 05 04 00.
+- Selector5 reads signed byte +19 only. Value4 is the wildcard; byte +20 is not read. The record therefore passes the selector-specific filter for the selector5 call. This is the same native selector5 rule established in the Map35 paired selector audit.
+
+| Route | ARMv7 | ARMv6 | Native call arguments |
+|---|---:|---:|---|
+| Scene::Game::SetBaseUser(int,int,int) entry | 0x2CE2C | 0x2DDA4 | (this,x,y,newOwner) |
+| old/new owner comparison | 0x2CF10 | 0x2DE88 | compare loaded existing-owner value with saved newOwner |
+| EventCheck BL | 0x2CF38 | 0x2DEB0 | (4,5,newOwner,0) |
+
+At the comparison, the existing owner is loaded from the selected BASE_DATA record and newOwner is reloaded from [sp,#8]. Equality takes the non-trigger branch. When they differ, the caller sets r1=4, r2=5, places newOwner in r3, stores zero as the fourth argument at [sp], and calls EventCheck. Both ARM slices show the same argument tuple and branch shape.
+
+There is also a preceding sentinel guard: the dword loaded from the start of the selected BASE_DATA record is tested against -1; that branch bypasses this EventCheck. Preserve this additional native guard rather than describing every call to SetBaseUser as an event4 trigger.
+
+### 4.3 Route conclusion and remaining boundary
+
+**Confirmed:** all three Map36 type4 descriptors have matching native routes in both architecture slices:
+
+- event2 → selector4, SetGameEnd state0;
+- event3 → selector4, SetGameEnd state1;
+- event4 → selector5, SetBaseUser old/new-owner-different branch, subject to the preceding BASE_DATA sentinel guard.
+
+The selector4 caller-side state/completion/soldier gates and selector5's old/new comparison are part of the trigger definition. Do not collapse these into unconditional event triggers.
+
+**Still open:** the 7-, 39- and 51-command bodies have not yet been decoded; the actual runtime values of the caller gates and newOwner at each occurrence are unknown. Event0/type0 and event1/type1 startup scheduling remains a separate question.
+
