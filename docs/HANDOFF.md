@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `a4c1ca52a6d849288405039c1dc68f223a5d55e6`; Map.dat section1 event2's 28-command SetBattle body is decoded and verified on main.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `fb2be0b23f620f3ca9332ef4e6629d7aadfe1616`; Map.dat section1 event3's 22-command SetGameEnd body is decoded and verified on main.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -167,8 +167,8 @@ Technical evidence: docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: d
 - Short type4 bodies events2/3/4/7/8 are decoded. Event0's 15-command selector1/turnEnd graph is decoded: counter Script+0x78[4] increments; count3 sets BASE_DATA[23] type4, waits6 and appends `(3,2)` overlay via opcode26 mapWriteScript; count7 clears the first OverrideMapChip vector via opcode25 mapFillScript, waits6, resets base_type_index to -1 with cleanup and counter0; other values end.
 - Event6's 99-command selector5 graph is fully decoded: neutralBaseCount>=12 short-circuit; high phase state0>=16/state3>=22/state2>=16/state1>=16; low phase all states<=3; eight mutually exclusive tone/generalMessage/flag bodies; 48 forward-only edges and no cycles. Preserve the high-state1 `isEntryState(2)` guard and low-state1 clear of bit16 rather than bit17.
 - Shared corrections: mapWriteScript is opcode26, mapFillScript opcode25. ToneScript arguments +3..+5 are RGB, +6 is maximum alpha, +7 wait flag. The affected Map35–Map39 traces decode `00 00 00 80 01` as black RGB / max alpha128 / wait1.
-- Remaining Open items are live runtime gate/count/flag values, actual turnEnd/owner-change cadence, dynamic generalIds, audio/text/rendered outcomes, localization and autho
-### map.dat section 1 — startup pair and first two type4 bodies traced (2026-12-18)
+- Remaining Open items are live runtime gate/count/flag values, actual turnEnd/owner-change cadence, dynamic generalIds, audio/text/rendered outcomes, localization and auth
+### map.dat section 1 — startup pair and first three type4 bodies traced (2026-12-18)
 
 Technical evidence: docs/MAPDAT_SECTION1_EVENT_TRACE_NOTES.md; native handlers/callers: docs/MAP_EVENT_NOTES.md, docs/DAT_FORMAT_NOTES.md, docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md and docs/GAME_UPDATE_DISPATCH_NOTES.md.
 
@@ -181,19 +181,19 @@ Technical evidence: docs/MAPDAT_SECTION1_EVENT_TRACE_NOTES.md; native handlers/c
 - Event0/type0 body (9): group2 bit1 clear condition, optional skip target8 if set, BGM2, sentenceScript (at fresh section index0 its terminal check is bypassed; double cursor increment skips command4), shared advances, wait30 update passes and ScriptFuncEnd.
 - Event1/type1 body (46): SHA-256 bdfcb8b10cf2a7b52f47a1b0fb4545ffce16b0f7fd780852688ab9e2caeffb8d. Entry gate checks group2 bit1 clear; if set, configures skip target45. Three selector11/mode2 effect waits target STATE_DATA0/3/0. Twelve numeric EventText tuples (1,1,1,20), (0,2,2,0), (1,3,1,20), (0,4,2,0), (1,5,1,20), (0,6,2,0), (0,7,3,5), (1,8,4,21), (0,9,3,5), (1,10,4,21), (0,11,3,5), (2,12,0,0). Sixteen waitScript commands (60,20,10,20,10,10,10,30,20,10,10,10,10,30,20,20 EventCtrl update passes). Opcode30 at command43 is no-op (gate0); command44 sets/saves group2 bit1; command45 ScriptFuncEnd.
 - Event2/type4 SetBattle body (28): SHA-256 8685281247f0db0aa44cd5073fc546552572d167c0058f0360ec505a22f188a2. Entry checks group2 bit2 clear; if set, configures skip target27. Three SE command selectors map to SoundEffect indices19/20/8. Two flash commands use RGB(127,127,127), alpha128, countdown4; draw only on odd countdown. Tone-in/out are black RGB, max alpha128, 8 ToneFunc updates each. Six numeric EventText tuples (0,13,3,5), (1,14,2,3), (0,15,3,5), (1,16,2,2), (0,17,3,5), (1,18,2,2). Eleven waitScript commands (14/20/20/20/30/10/10/10/10/10/20 update passes). Final command sets/saves group2 bit2, then ScriptFuncEnd.
-- Group2 bit1 and bit2 are persistent flag dataflows across these startup/trigger records. Their initial values and actual skip input use are not captured.
-- Remaining script bodies: event3 22 commands, event4 4 commands, event5 43 commands. Live SetBattle owner/battle predicates, actual effect/audio/text presentation, localization and authored meaning remain Open.
+- Event3/type4 SetGameEnd state3 body (22): SHA-256 185b4f3bb4ba07856f61fe045d2b46bad78ff7373071623811d7cbe2abd3c7f2. It waits20, submits EventText(2,24,0,0), then no-op bgmFade. A group2 bit3 clear check branches to command6; if bit3 is already set, it configures skip target20 and requests BGM2. The body then tone-fades black in (8 updates), submits five numeric EventText tuples `(0,19,2,0)`, `(1,20,1,20)`, `(0,21,2,0)`, `(1,22,1,20)`, `(0,23,2,0)` with wait10 after the first four, then no-op bgmFade, black tone-out (8 updates), sets/saves group2 bit3 and runs gameEndScript(0). Opcode40 clears ScriptStack and exits immediately; trailing opcode42 at command21 is unreachable.
+- Group2 bit1/2/3 are persistent flag dataflows across these startup/trigger records. Their initial values and actual skip input use remain Open.
+- Remaining script bodies: event4 four commands; event5 43 commands. Live SetBattle/SetGameEnd owner/state predicates, actual audio/flash/tone/dialog presentation, localization and authored meaning remain Open.
 
 ### Next bounded native action
 
-Decode event3's 22-command selector4 SetGameEnd state3 body. Its caller is proven and requires A7EC bit3, state3 completion flag clear and GetSoldier(3)==0 before `EventCheck(4,4,3,3)`. Preserve marker+payload bytes, resolve all native operands and waits in both ARMv6/ARMv7, and retain every EventText/effect/audio key numerically. Then decode short event4 and 43-command event5. Do not assign player-facing text/resource names or authored story intent without direct evidence. No implementation/platform/CI work is active.
+Decode event4's four-command selector4 SetGameEnd state0 body. Its caller is proven and requires A7EC bit0, state0 completion flag clear and GetSoldier(0)==0 before `EventCheck(4,4,0,0)`. Preserve marker+payload bytes, identify the exact numeric result/state mutation and both ARMv6/ARMv7 handler behavior. Then decode the 43-command selector5 SetBaseUser body. Keep all labels numeric and do not infer authored story intent. No implementation/platform/CI work is active.
+
 
 ## Progress measures
 
 Stage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
 
-
-Search: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
 
 ## Historical handoff archive — pre-portable suspend coordinator
 
