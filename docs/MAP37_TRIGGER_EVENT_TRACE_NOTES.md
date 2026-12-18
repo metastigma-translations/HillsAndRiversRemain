@@ -84,9 +84,9 @@ Scene::Game::SetGameEnd iterates state slots 0..3. For each slot, the caller pro
 | State | Selector4 EventCheck | Selector7 EventCheck | ARMv6 selector4 | ARMv7 selector4 |
 |---:|---|---|---:|---:|
 | 0 | `(4,4,0,0)` | `(4,7,0,0)` | `0x16830` | `0x15D1C` |
-| 1 | `(4,4,1,1)` | `(4,7,1,1)` | `0x168B4` | `0x15DA0` |
-| 2 | `(4,4,2,2)` | `(4,7,2,2)` | `0x1693C` | `0x15E28` |
-| 3 | `(4,4,3,3)` | `(4,7,3,3)` | `0x169C4` | `0x15EB0` |
+| 1 | `(4,4,1,0)` | `(4,7,1,0)` | `0x168B4` | `0x15DA0` |
+| 2 | `(4,4,2,0)` | `(4,7,2,0)` | `0x1693C` | `0x15E28` |
+| 3 | `(4,4,3,0)` | `(4,7,3,0)` | `0x169C4` | `0x15EB0` |
 
 SetGameEnd entry: ARMv7 `0x15CA4`, ARMv6 `0x167B8`. The selector7 calls immediately follow the selector4 calls for each state:
 
@@ -106,7 +106,7 @@ Selector4 compares the signed descriptor byte +19 exactly against EventCheck arg
 | 2 | `04 01 00` | 1 |
 | 3 | `04 03 00` | 3 |
 
-These are conditional trigger routes, not unconditional script starts. The corresponding state bit, completion flag and zero-soldier guard must pass before the caller reaches that state's EventCheck.
+These are conditional trigger routes, not unconditional script starts. The corresponding state bit, completion flag and zero-soldier guard must pass before the caller reaches that state's EventCheck. For both selector4 and selector7, the fourth argument is the retained `GetSoldier(state)` return; under the required zero guard it is0, not a duplicate state index.
 
 ### 4.2 Event5 — selector5, SetBaseUser owner-change path
 
