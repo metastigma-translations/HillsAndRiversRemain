@@ -65,3 +65,41 @@ Numeric event-type inventory: one type0 (event0), one type1 (event1), and four t
 ## Next bounded native action
 
 Trace the Story startup call chain that selects `map.dat` section1 and prove the event0/type0 immediate and event1/type1 deferred reservation/handoff in both ARMv6 and ARMv7. In parallel within this same active map trace, match type4 events2–5 against actual `EventCheck` callers and selector-specific readers, preserving exact PCs, arguments and caller gates. Do not assign routes from event index or raw +18..+20 bytes. Decode the nested bodies only after their callers/scheduling routes are established.
+
+## 5. Confirmed type-4 caller route — event2 / CheckExtraEvent selector3
+
+Event2 is descriptor file offset `0x13CE`, with type byte +1=`4`, appearance byte +6=`0`, and raw selector fields +18..+20=`03 01 04`. Its native caller is not inferred from the bytes alone: the paired ARMv6/ARMv7 `Scene::Game::SetBattle(BASE_DATA&, int)` callsite independently supplies the matching selector and owner-pair arguments.
+
+### 5.1 CheckExtraEvent selector3 semantics
+
+`Script::CheckExtraEvent(std::string const&, int selector, int predicateValue, int auxiliaryValue) const` dispatches selector3 at ARMv7 `0x6F918` and ARMv6 `0x71148`.
+
+The selector3 branch:
+1. Calls `Scene::Game::isBattled(predicateValue, auxiliaryValue)`; a nonzero result rejects the candidate.
+2. Reads signed descriptor byte +19. It must equal either `predicateValue` or `auxiliaryValue`, unless it is sentinel value5.
+3. Reads signed descriptor byte +20. It must independently equal either `predicateValue` or `auxiliaryValue`, unless it is sentinel value5.
+4. Returns success only after the battle-state and both descriptor-field checks pass.
+
+The operand detail in points 2–3 matters: the native code tests each descriptor byte against either supplied argument; it does not bind +19 only to the third argument and +20 only to the fourth. Because this descriptor contains distinct values `(1,4)`, both supplied arguments must collectively provide the pair 1 and4 (in either order), absent the sentinel path. The `isBattled` call still receives the ordered caller tuple.
+
+### 5.2 SetBattle caller and argument provenance
+
+`Scene::Game::SetBattle(BASE_DATA&, int)` entries and relevant sites:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Function entry | `0x2B240` | `0x2C168` |
+| `ARMY_DATA[armyIndex]` lookup | `0x2B254–0x2B268` | `0x2C17C–0x2C190` |
+| Compare BASE_DATA owner (`+0x04`) with ARMY_DATA owner (`+0x00`) | `0x2B26C–0x2B27C` | `0x2C194–0x2C1A4` |
+| `EventCheck(4,3,armyOwner+1,baseOwner+1)` | `0x2B28C–0x2B2AC` | `0x2C1B4–0x2C1D4` |
+| Adjacent, distinct type-2 `EventCheck` | `0x2B2B0–0x2B2D8` | `0x2C1D8–0x2C200` |
+
+The selector3 call is bypassed when the army owner and base owner are equal. On the differing-owner path, the third EventCheck argument is selected `ARMY_DATA[armyIndex]+0x00` owner plus1; the fourth argument is `BASE_DATA+0x04` owner plus1. The call therefore supplies an ordered owner-pair to `isBattled`, and the selector3 byte comparisons require both values1 and4 to be present in that pair (either ownership orientation).
+
+For this section1 descriptor, a passing match requires the caller's two `owner+1` values to be `{1,4}` and `Game::isBattled(thirdArgument,fourthArgument)==false`. The event's +6 appearance byte is zero, so `IsEventAppear` succeeds immediately. Script::EventCheck still applies its normal `hasWinner()` gate before reserving the matching index.
+
+The following call at ARMv7 `0x2B2D8` / ARMv6 `0x2C200` is `EventCheck(2,3,...)`, not another type-4 candidate; its event-type argument is2.
+
+**Confirmed:** event2 maps to the SetBattle owner-pair / CheckExtraEvent selector3 route in both executable slices, including its unequal-owner gate, exact argument sources/order, battle-state test and descriptor comparisons.
+
+**Open:** whether the owner pair `{1,4}` and false `isBattled` predicate occur during a live fresh Story stage0 session; whether an earlier type4 descriptor can satisfy the same search before event2; the 28-command body remains undecoded pending completion of the caller audit.
