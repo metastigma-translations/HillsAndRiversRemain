@@ -161,3 +161,21 @@ Thus Map37's type1 event4 is not waiting for a neutral-base selection like the s
 **Confirmed:** the Map37 type1 pending index is event4; Map ID37 matches bit27 of the second mask and reaches RunStartScript from updateMapView on the selector1/continuation path. The section has no type0 event.
 
 **Open:** actual runtime values of `Game+0x43A1`, `Game+0xA7E4`, `Game+0xA7E0`; whether the script queue is active/drained before the later YAS transition on this exact map; command-level body of event4 and player-facing meaning.
+
+## 6. Event4 — three-command deferred type1 startup body
+
+Section5 proves that EventDataInit stores event index4 in Script+0x118 and the Map37 second-mask `updateMapView()` route later passes it to RunStartScript. There is no type0 descriptor in section38, so event4 is the first event reserved by the startup route.
+
+| Index | Native string hex | Decode |
+|---:|---|---|
+| 0 | `1C 0A` | Opcode28 waitScript(10): stores 20 Script/EventCtrl wait-update passes. |
+| 1 | `00 DA 5B 02 00 01 00` | Opcode0 messageScript: `addEventText(2,218,0,0)`. These are numeric fields only; localized text is not assigned. |
+| 2 | `1C 0A` | Opcode28 waitScript(10): another 20 wait-update passes. |
+
+The stream is linear and contains no branch, flag mutation, BGM/SE/effect command or explicit opcode42 terminator. Both waits are ordinary blocking Script state28 waits. The message command is submitted between them.
+
+The nested-command list contains exactly three records and ends at the native section boundary for this event. As with other bounded event lists, do not append a synthetic ScriptFuncEnd record that is not present in the resource. The first wait and second wait account for 40 Script/EventCtrl wait-update passes total, not seconds or guaranteed rendered frames.
+
+**Confirmed:** Map37's only type1 startup record is event4; after the second-mask RunStartScript route it executes wait20 → numeric EventText tuple (2,218,0,0) → wait20, then exits at the nested-list boundary.
+
+**Open:** live values of the MapView continuation/mode gates, actual runtime dispatch timing, localized message content and authored purpose.
