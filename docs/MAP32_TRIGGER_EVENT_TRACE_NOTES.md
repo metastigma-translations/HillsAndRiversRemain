@@ -235,3 +235,23 @@ Thus event4 is shadowed from this known selector-4 caller by event2. Its 51 comm
 - Initial runtime value of Script+0x78[4] in a fresh game and therefore the turn on which event7 first succeeds.
 - Localized/player-facing text meaning of the EventText numeric tuples and the labels represented by gameEndScript results 0 and 1.
 - Whether any type2 geometry is actually visited by a live base on a particular playthrough.
+
+
+## 3. Descriptor revalidation correction — Map32 event index 4 (2026-12-18)
+
+This section supersedes the event-index-4 row in §2.2 and the §2.7 conclusion that event4 is shadowed by event2 on the selector-4 `SetGameEnd()` route.
+
+**Confirmed directly from the original resource bytes:**
+- Original `freemap.dat` SHA-256: `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; size 329,995 bytes.
+- Map32 section begins at file offset `0x416F1`.
+- Event index4 descriptor begins at section offset `0x1869`, file offset `0x42F5A`.
+- The 29-byte descriptor is exactly:
+  `05 04 09 0E 01 01 00 00 01 00 00 05 00 00 00 00 00 06 05 04 00 00 00 00 00 00 00 00 00`
+  (hex: `0504090e0101000001000005000000000006050400000000000000000000`).
+- Byte-indexed fields from those bytes: `+0=0x05`, `+1=0x04`, `+6=0`, `+18=5`, and signed BE16 `+19=0x0400` (bytes `04 00`).
+
+**Correction:** the §2.2 table incorrectly recorded event4 as `+6=1`, selector `+18=4`, filter `+19=0`. The original bytes prove those values wrong. In particular, event4 is not a selector-4 candidate; therefore the claim in §2.7 that event2 shadows event4 on `EventCheck(4,4,state,state)` is withdrawn. Event4's 51-command body remains undecoded.
+
+**Open — next bounded action:** trace the type-4 selector-5 branch in `Script::CheckExtraEvent` on both ARMv6 and ARMv7, enumerate native `EventCheck(4,5,...)` callers and their exact third/fourth arguments, and test them against event4's raw `+19=0x0400` filter. Do not infer reachability from the selector value alone. Only decode the 51-command body as an executable path if a real caller satisfies the descriptor predicate.
+
+The other event2/event3/event7 selector results in §2 remain separately scoped to their documented caller routes; this correction does not change their raw descriptors or command traces.
