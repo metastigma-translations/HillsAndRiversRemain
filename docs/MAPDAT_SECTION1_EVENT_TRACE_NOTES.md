@@ -508,3 +508,98 @@ Command27 `2A` is opcode42 ScriptFuncEnd. There are no gotoScript records; the o
 **Confirmed:** all 28 records are decoded and reproduce the manifest hash. The event has one group2 bit2 read/optional skip setup, three numeric SE calls (mapped indices19/20/8), two full-screen gray flashes, tone-in/out over black RGB at max alpha128, six numeric EventText submissions, eleven waitScript commands, a persistent set of group2 bit2 and ScriptFuncEnd.
 
 **Open:** whether the caller owner pair `{1,4}` and `isBattled=false` occur during a live Story stage0 SetBattle call; initial group2 bit2 value/skip input use; actual sound/flash/tone/dialog presentation, localized content and authored meaning.
+
+## 11. Event3 — 22-command selector4 / SetGameEnd state3 body
+
+Event3 is the type4 descriptor at section offset `0x1441` / file offset `0x147D`, raw +18..+20=`04 03 00`. Section6 proves its caller: `SetGameEnd()`'s state3 branch calls `EventCheck(4,4,3,3)` only when A7EC bit3 is enabled, the state3 completion boolean is false, and `GetSoldier(3)==0`; it sets the completion boolean before EventCheck. Selector4 compares descriptor +19 against the third argument; +20 is unused.
+
+### 11.1 Stream identity and complete native command strings
+
+- Command count: 22.
+- Concatenated native marker+payload stream: 101 bytes (signed-length wire bytes excluded).
+- SHA-256: `185b4f3bb4ba07856f61fe045d2b46bad78ff7373071623811d7cbe2abd3c7f2`, matching §3.
+
+| Index | Native string hex |
+|---:|---|
+| 0 | `1C 0A` |
+| 1 | `00 18 5B 02 00 01 00` |
+| 2 | `1E 00 01 00 1E` |
+| 3 | `25 01 00 06 00 03 02` |
+| 4 | `23 01 00 14` |
+| 5 | `1F 02` |
+| 6 | `16 01 08 00 00 00 80 01` |
+| 7 | `1C 0A` |
+| 8 | `00 13 A9 00 00 01 02` |
+| 9 | `1C 05` |
+| 10 | `00 14 1F 01 14 01 01` |
+| 11 | `1C 05` |
+| 12 | `00 15 A9 00 00 01 02` |
+| 13 | `1C 05` |
+| 14 | `00 16 1F 01 14 01 01` |
+| 15 | `1C 05` |
+| 16 | `00 17 A9 00 00 01 02` |
+| 17 | `1E 00 01 00 14` |
+| 18 | `16 00 08 00 00 00 80 01` |
+| 19 | `04 02 00 03 01` |
+| 20 | `28 00` |
+| 21 | `2A` |
+
+### 11.2 Initial wait/message, completion-marker condition and optional skip
+
+- Command0 `1C 0A`: waitScript(10), 20 Script/EventCtrl wait-update passes.
+- Command1 `00 18 5B 02 00 01 00`: messageScript → numeric EventText tuple `(2,24,0,0)`.
+- Command2 `1E 00 01 00 1E`: opcode30 bgmFadeScript. Gate byte +1 is0, so this call is a no-op; it does not play track `0x1E` or start a fade.
+
+Command3 is opcode37 `ifScript(category=1,target=6,condition=00 03 02)`. Category1 checks EventFlag group2 bit3 with operation3 (`flopCheck`), expected clear:
+- if bit3 is clear, the condition succeeds and branches directly to command6, bypassing commands4 and5;
+- if bit3 is set, the condition fails; command4 executes opcode35 `skipGotoScript(permission=1,target=20)`, configuring a skip target at the later opcode40. Command5 then requests BGM track2.
+
+Thus BGM2 is requested only on the already-set-bit branch. Skip target20 is merely configured; it is not itself an immediate branch. The separate skip action must be invoked before the cursor reaches the later commands for the configured destination to be used.
+
+### 11.3 Tone and five later EventText submissions
+
+Command6 `16 01 08 00 00 00 80 01` is tone-in: direction1, duration8 ToneFunc update calls, RGB `(0,0,0)`, maximum alpha128, wait flag1. It yields Script state22 until ToneFunc completes the eight updates.
+
+Commands7–16 contain five message/wait pairs:
+
+| Message command | Numeric EventText tuple | Following wait | EventCtrl wait-update passes |
+|---:|---|---:|---:|
+| 8 | `(0,19,2,0)` | command9: wait5 | 10 |
+| 10 | `(1,20,1,20)` | command11: wait5 | 10 |
+| 12 | `(0,21,2,0)` | command13: wait5 | 10 |
+| 14 | `(1,22,1,20)` | command15: wait5 | 10 |
+| 16 | `(0,23,2,0)` | command17: not a wait; gated bgmFadeScript no-op | — |
+
+All values remain numeric; no localized text or speaker/resource label is assigned.
+
+Command17 `1E 00 01 00 14` is another bgmFadeScript with gate0 and therefore a no-op. Command18 `16 00 08 00 00 00 80 01` is tone-out: direction0, duration8 ToneFunc updates, RGB black, maximum alpha128 and wait flag1. It fades out and disables the same black tone overlay.
+
+### 11.4 Flag save, numeric game-end result and unreachable tail
+
+Command19 `04 02 00 03 01` is opcode4 flagScript: `EventFlag(group=2,bitIndex=3,operation=1)` sets group2 bit3. The native EventFlag tail persists the group2 array through `SaveData::Skip +0x28` / `SaveData::Skip::save()` because this is a mutation, not operation3.
+
+Command20 `28 00` is opcode40 gameEndScript with numeric result0. It writes Game+0xA850=0, calls ScriptStackClear(), and returns1 from the command handler. The nonzero handler return exits the current ScriptFunc immediately. `Game::hasWinner()` treats any Game+0xA850 value other than -1 as winner/result-present, so result0 is a real numeric game-end result, not the no-result sentinel.
+
+Command21 `2A` (opcode42 ScriptFuncEnd) is structurally present but unreachable in ordinary dispatch: command20 has already cleared the active Script stack, set +0x108/+0x110/+0x118 to -1, and returned immediately. Do not model command21 as a second terminator or move it before gameEndScript.
+
+### 11.5 Reachable graph and evidence boundary
+
+```text
+0: wait20
+1: EventText(2,24,0,0)
+2: bgmFade gate0 -> no-op
+3: group2 bit3 clear?
+   true  -> 6
+   false -> 4: configure skip target20 -> 5: request BGM2 -> 6
+6: tone-in / wait for ToneFunc
+7..16: five numeric EventText commands with waits
+17: bgmFade gate0 -> no-op
+18: tone-out / wait for ToneFunc
+19: set/save group2 bit3
+20: gameEndScript(result0), clears Script stack
+21: unreachable ScriptFuncEnd
+```
+
+**Confirmed:** all 22 records are accounted for. The only branch checks group2 bit3; when already set, it configures skip target20 and requests BGM2. The script then runs tone-in, five further numeric EventText submissions with wait5 after the first four, a gated no-op bgmFade, tone-out, sets/saves group2 bit3 and ends through gameEndScript result0. The final ScriptFuncEnd is unreachable.
+
+**Open:** live state3 GetSoldier/A7EC/completion values and EventCheck reachability; initial group2 bit3/skip-input state; actual message, sound and tone presentation; result0's player-facing meaning; authored scenario intent.
