@@ -664,3 +664,40 @@ The paired ARMv6/ARMv7 implementations use the same category1 bit/group/expected
 **Confirmed:** all41 nested strings are decoded and hash-verified. Command2 creates a short group0 bit6-clear branch that queues EventText and sets group0 bit7 before ScriptFuncEnd. The long bit6-set branch checks group2 bit13, optionally enables skip39 if the bit is already set, requests BGM2, presents 13 numeric EventText records with two black tone phases and fixed waits, sets/saves bit13, then ends with gameEnd result0. The trailing ScriptFuncEnd is unreachable after opcode40 clears ScriptStack.
 
 **Open:** runtime entry values of group0 bit6/bit7 and group2 bit13; whether optional skip is consumed; actual SetGameEnd state2 gate and result consumer; actual BGM/tone rendering and localized EventText; player-facing meaning of bits and numeric result0.
+
+## 12. Event5 — four-command selector4 / SetGameEnd state0 terminal body
+
+Event5 is the type4 descriptor at section offset `0x1C75`, file offset `0x60AD`, raw +18..+20=`04 00 00`. Section6.2 proves the selector4 caller route: SetGameEnd state0 issues `EventCheck(4,4,0,0)` after the Game+0xA7EC state0 bit, unset completion flag and `GetSoldier(0)==0` gates.
+
+### 12.1 Exact original strings and wire records
+
+Nested stream section offsets: start `0x1C95`, exclusive end `0x1CA9`; count4. Concatenated marker+payload length is16 bytes; SHA-256 `0bba125bb078cf36819a8945f889a275acbf195d95474bcecd0aedcf5a7d0467`, matching §3.
+
+| Idx | Wire record hex | Native string hex | Decode |
+|---:|---|---|---|
+| 0 | `1C 01 0A` | `1C 0A` | Opcode28 waitScript(10)=20 Script/EventCtrl wait-update passes. |
+| 1 | `00 06 1F 5B 02 00 01 00` | `00 1F 5B 02 00 01 00` | Opcode0 messageScript→`addEventText(2,31,0,0)`. |
+| 2 | `1E 04 00 01 00 14` | `1E 00 01 00 14` | Opcode30 bgmFadeScript, gate byte+1=0; immediate no-op, no Manager::playBgm call. |
+| 3 | `28 01 02` | `28 02` | Opcode40 gameEndScript, signed result2; writes Game+0xA850=2, clears the Script stack and returns1. |
+
+### 12.2 Terminal behavior
+
+The body is linear and has no conditional branch or skip configuration. Command0 yields for 20 Script/EventCtrl wait-update passes. Command1 submits exactly `addEventText(2,31,0,0)` and yields through messageScript's own state0/cursor path. Command2 is a no-op because opcode30 only calls Manager::playBgm when signed byte+1 equals1; here it is zero.
+
+Command3 is opcode40 `gameEndScript` (ARMv7 `0x6E7B0`, ARMv6 `0x6FFA8`). Its signed byte+1 is2, so the exact numeric result stored at Game+0xA850 is2. The handler then calls ScriptStackClear, clearing the 16 saved script entries and active/control/pending fields, and returns1. The dispatcher exits the current ScriptFunc immediately. There is no fifth record and no explicit opcode42 ScriptFuncEnd.
+
+The native handler proves only that result selector2 is stored and that the Game's winner/result field becomes non-sentinel. It does not by itself establish the user-facing result label, final-scene meaning or whether a particular Story session reaches this SetGameEnd state0 gate.
+
+### 12.3 Paired native handlers
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| waitScript | `0x6DA08` | `0x6F204` |
+| messageScript | `0x6F6E0` | `0x70F0C` |
+| bgmFadeScript | `0x6E428` | `0x6FC20` |
+| gameEndScript | `0x6E7B0` | `0x6FFA8` |
+| ScriptStackClear | `0x6E68C` | `0x6FE84` |
+
+**Confirmed:** all four command records are decoded and hash-verified. Event5 waits20 update passes, submits numeric EventText `(2,31,0,0)`, executes an inactive BGM-fade record, then writes numeric result2 to Game+0xA850 and clears the Script stack. No explicit ScriptFuncEnd follows.
+
+**Open:** live state0 SetGameEnd gate values; actual EventText rendering; player-facing meaning of result2; whether the event is reached during a live Story stage3 run.
