@@ -57,10 +57,10 @@ Numeric event-type inventory: one type0 (event0), one type1 (event1), and four t
 - All six native event streams are structurally decoded; this does not establish their execution order.
 
 **Open**
-- Whether this is selected through the ordinary Story selector0 path and the exact native mapping from Story stage index to `map.dat` section index.
-- Native caller routes and selector readers for type4 events2–5, including event2's raw selector byte3.
-- Actual EventDataInit scheduling and RunStartScript release path for event0/type0 and event1/type1 in the Story startup transition.
-- Command graphs, runtime predicates, state mutations, message/resource names and player-facing meaning for all six bodies.
+- **Not Open:** fresh Story selector0 selects the first `map.dat` section; paired caller chain and type0/type1 queue ordering are proven in §7.
+- **Not Open:** all four type4 caller/selector routes for events2–5 are proven in §5–6.
+- Command graphs, runtime predicates, state mutations, message/resource names and player-facing meaning for all six bodies remain open; event0/event1 scheduling order does not decode their commands.
+undefined
 
 ## Next bounded native action
 
@@ -165,3 +165,56 @@ The EventCheck call is bypassed if the selected BASE_DATA row has leading sentin
 **Confirmed:** all four section1 type4 records now have paired native caller/selector matches: event2 selector3 SetBattle owner pair; event3 selector4 SetGameEnd state3; event4 selector4 SetGameEnd state0; event5 selector5 SetBaseUser owner change.
 
 **Open:** live state/owner values and whether each predicate is ever true during fresh Story stage0; actual event queue admission order among type4 candidates; command bodies for events2–5.
+
+## 7. Fresh Story selector0 — section selection and startup queue order
+
+The original `Scene::Game::startStoryGame()` → GameStart → MapData path establishes that a fresh Story loads `map.dat` section index0 (the first one-based section). The paired ARMv6/ARMv7 trace also establishes how this section's type0 and type1 records are reserved and when the deferred slot is submitted.
+
+### 7.1 Fresh Story selects map.dat section1
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::Game::startStoryGame()` entry | `0x3A420` | `0x3B664` |
+| Store Game+0xA7E4=0 (MapData resource selector) | `0x3A434` | `0x3B67C` |
+| Store Game+0xA7E8=0 (selected state) | `0x3A440` | `0x3B684` |
+| Store Game+0xA7E0=0 (zero-based map section index) | `0x3A444` | `0x3B68C` |
+| Conditional `SaveData::Story+0x360` check / `loadSaveData()` | `0x3A454–0x3A468` | `0x3B698–0x3B6AC` |
+| Call `GameStart(false)` | `0x3A47C` | `0x3B6C0` |
+| Call `GameSceneInit()` | `0x3A484` | `0x3B6C8` |
+| Call `loadStageTexture()` | `0x3A48C` | `0x3B6D0` |
+| Set process0 | `0x3A498` | `0x3B6DC` |
+| `IntroductionText::show(selectedState)` | `0x3A4A4` | `0x3B6E8` |
+
+For a fresh Story, the saved-slot flag at `SaveData::Story+0x360` is zero, so the loadSaveData branch is skipped and Game+0xA7E0 remains zero. `GameStart(false)` nevertheless invokes `LoadMapData(true)` unconditionally (V7 `0x37F34`; V6 `0x39088`). `Game::LoadMapData()` copies Game+0xA7E4 to MapData+0x00 and Game+0xA7E0 to MapData+0x04; MapData selector0 selects `map.dat`, and section index0 selects file range `[0x3C,0x1699)`. The exact section SHA and parser trace are in §§1–3.
+
+Saved Story resume is a distinct path: when the save-slot flag is set, `loadSaveData()` replaces the zeroed Game+0xA7E0 with the stored field. Do not silently apply the fresh Story section0 conclusion to a resumed save without separately resolving the saved-index semantics.
+
+### 7.2 Event0 immediate reservation precedes process0
+
+`LoadMapEvent()` V7 `0x74010` / V6 `0x75854` decodes the event list, calls ScriptStackClear, initializes Script, then iterates the descriptors and invokes EventDataInit (V7 call `0x74324`; V6 `0x75B68`).
+
+- Event0 is descriptor type0 and has appearance byte +6=0. `IsEventAppear()` therefore takes its immediate-success branch; EventDataInit calls `ReserveScript(0)` during map load.
+- Event1 is type1 and also has +6=0. EventDataInit stores index1 to the single pending word Script+0x118 (V7 store `0x73F44`; V6 `0x75788`); it does not reserve event1 at this stage.
+
+Thus after the section load, event0 is already active/queued in the 16-slot Script queue, while event1 is separate in +0x118. The later descriptor index does not make event1 execute before event0.
+
+### 7.3 Process path from IntroductionText to stage YAS
+
+GameScene's normal update sequence performs `Script::EventCtrl()` then `Script::isRun()` before dispatching the current Game process. The paired callsites are V7 `0x38810/0x38818`, V6 `0x399D4/0x399DC`. If a Script event is still running, GameScene returns before the ordinary process handler except for process20.
+
+Fresh Story's process sequence is:
+
+1. `startStoryGame()` sets process0 and shows IntroductionText. `updateIntroduction()` is V7 `0x175E8`, V6 `0x181B4`; it calls `IntroductionText::update()` and checks `isEnd()`. If not complete, it returns. On completion it calls `createTexture()` (V7 `0x17614`; V6 `0x181E0`) and changes to process2 (V7 `0x17620`; V6 `0x181EC`).
+2. `updateFadeIn()` is V7 `0x17314`, V6 `0x17ED0`. When its A890 threshold completes, Story selector0 follows the default branch and sets process4 (V7 `0x1743C`; V6 `0x17FF8`) while initializing MapView. Its RunStartScript callsites are specific to selectors3 and2; selector0 does not release the deferred event here.
+3. `updateMapView()` is V7 `0x17188`, V6 `0x17D38`. After its early Game+0x43A1 gate, the selector0 branch sets process3 (V7 `0x1721C`; V6 `0x17DCC`), opens the stage YAS selected through Game+0xA7E0 (V7 `0x17244`; V6 `0x17DF0`) and loads its texture. Free Map masks do not apply to this selector0 branch.
+4. `updateStageAnimation()` is V7 `0x170C0`, V6 `0x17C68`. When the stage animation completes, it closes/disposes the YAS and sets process1 (V7 `0x17160`; V6 `0x17D08`). It then tests Game+0xA7E4 against5; because fresh Story selector0 is not5, it calls `Script::RunStartScript()` (V7 `0x17178`; V6 `0x17D20`).
+
+### 7.4 Deferred event1 becomes eligible after the YAS transition
+
+`RunStartScript()` reads Script+0x118. Because EventDataInit stored event1 there, it calls `ReserveScript(1)` and clears +0x118 to -1; it does not execute the command vector inline. `updateStageAnimation()` reaches this call after that GameScene invocation's EventCtrl/Script::isRun check. The next eligible GameScene update therefore gets the first ordinary EventCtrl opportunity to advance the now-reserved event1.
+
+Because event0 was reserved during EventDataInit, it precedes the deferred event1 in Script's active/queue order. The GameScene `isRun()` gate prevents normal process0/2/4/3 progression while an active Script is still running (process20 is the only normal exception). Consequently the static native order is: event0 gets the first Script opportunity and must finish before the process transition can advance; then stage YAS is reached; on its completion event1 is reserved; event1's first ordinary EventCtrl opportunity is the following GameScene update.
+
+**Confirmed:** fresh Story selector0 → map.dat section index0; event0 immediate reservation; event1 pending +0x118; process0 IntroductionText → process2 FadeIn → process4 MapView → process3 stage YAS; stage-YAS completion calls RunStartScript for selector0, reserving event1 after event0. Paired ARMv6/ARMv7 callsites and the native GameScene EventCtrl-before-process ordering agree.
+
+**Open:** live dialog-gate values, texture/YAS open/play success, actual callback cadence and wall-clock timing, and whether the Story stage0 state values make every later type4 predicate true. This is a static path reconstruction, not a live playthrough or device capture.
