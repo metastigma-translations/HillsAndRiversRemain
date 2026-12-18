@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `66b8fc0221c29558b340a6206d45ef0c4abd979d`; main was verified at this exact SHA after the complete Map39 event6 99-command graph.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `c59ea0a30f3723c24f0f38e9e949f4f61c945da5`; the Map.dat section1 structural checkpoint is included in current main.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -154,25 +154,35 @@ Technical evidence: docs/MAP38_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: d
 - Preserve event3 anomalies: command39 checks isEntryState(2)==0 in state1's first phase; final low state1 action clears group0 bit16, not bit17.
 - Open only runtime flags/counts, entry/ruin/union relations, dynamic generalIds, audio/text outcomes and authored
 #
+### Map ID 39
 ### Map ID 39 / section 40 — all nine event streams traced (2026-12-18)
 
 Technical evidence: docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: docs/MAP_EVENT_NOTES.md.
 
-- Section40 [0x4ECAF,0x5090B), size0x1C5C, section SHA-256 c613a09e770678f1dedc41d28fe7d150982b51d296b3fb595f489fc6c03aabfe, dimensions21x15; mode0/control0x0C; 12 prefix entries; all256 chained BE16 reads end at0x1702; count9; exact consumption to end.
+- Section40 is the final Free Map section (freemap.dat has 40 sections): [0x4ECAF,0x5090B), size0x1C5C, section SHA-256 c613a09e770678f1dedc41d28fe7d150982b51d296b3fb595f489fc6c03aabfe, dimensions21x15; mode0/control0x0C; 12 prefix entries; all256 chained BE16 reads end at0x1702; count9; exact consumption to end.
 - Directory: event0 type4/15 raw01 27 0F; event1 type0/1; events2/3/4 type4/5 raw04 02 00 / 04 01 00 / 04 03 00; event5 type1/3; event6 type4/99 raw05 04 00; event7 type4/7 raw04 00 00; event8 type4/5 raw07 00 00.
 - All seven type4 callers confirmed in paired ARMv6/ARMv7: event0 selector1 turnEnd wildcard0x270F; events2/3/4/7 selector4 SetGameEnd states2/1/3/0; event6 selector5 guarded SetBaseUser owner change; event8 selector7 reference0 entry/ruin/union predicate through SetGameEnd.
-- Startup order confirmed: type0 event1 immediately reserves index1; type1 event5 is deferred in Script+0x118. Map ID39 fails mask0xBF then passes bit29 of 0x2A06FFC3 after BGM3 request; updateMapView RunStartScript reserves event5 behind event1 and clears +0x118.
-- Startup bodies: event1 writes base_type_index=-1 to explicit BASE_DATA[23] with native reference cleanup; event5 is wait20 → numeric EventText(2,219,0,0) → wait20.
-- Short type4 bodies events2/3/4/7/8 are decoded. Events2/3/4 set group0 bits9/10/8 after tone/generalMessage/tone; event7 state0 sets bit7, waits20, submits EventText(2,1,0,0), result1; event8 waits20, submits EventText(2,0,0,0), waits20, dynamic state0 generalMessage, result0.
-- Event0's 15-command selector1/turnEnd graph is decoded: counter Script+0x78[4] increments; count3 sets BASE_DATA[23] type4, waits6 and appends the `(3,2)` overlay via opcode26 mapWriteScript; count7 clears the first OverrideMapChip vector via opcode25 mapFillScript, waits6, resets base_type_index to -1 with cleanup and counter0; all other values end.
-- Event6's 99-command selector5 graph is fully decoded: neutralBaseCount>=12 short-circuit; high-count phase state0>=16/state3>=22/state2>=16/state1>=16; low-count phase all states<=3; eight mutually exclusive tone/generalMessage/flag bodies; 48 forward-only branch edges and no cycles. Preserve the raw anomalies: high state1 block checks isEntryState(2); low state1 block clears bit16 rather than bit17.
-- Shared corrections: mapWriteScript is opcode26, mapFillScript opcode25. ToneScript channel layout is RGB at +3..+5, max alpha +6, wait flag +7; the affected Map35–Map39 traces now describe their `00 00 00 80 01` payload as black RGB / max alpha128 / wait1, not blue128 / alpha1.
-- Open only live runtime trigger cadence/initial count/flag values, actual generalIds, audio/text/rendered outcomes and authored meaning.
+- Startup queue confirmed: type0 event1 immediately reserves index1; type1 event5 deferred in Script+0x118. Map ID39 fails mask0xBF then passes bit29 of 0x2A06FFC3 after BGM3 request; updateMapView RunStartScript reserves event5 behind event1.
+- Startup bodies: event1 writes base_type_index=-1 to explicit BASE_DATA[23] with native reference cleanup; event5 wait20 → numeric EventText(2,219,0,0) → wait20.
+- Short type4 bodies events2/3/4/7/8 are decoded. Event0's 15-command selector1/turnEnd graph is decoded: counter Script+0x78[4] increments; count3 sets BASE_DATA[23] type4, waits6 and appends `(3,2)` overlay via opcode26 mapWriteScript; count7 clears the first OverrideMapChip vector via opcode25 mapFillScript, waits6, resets base_type_index to -1 with cleanup and counter0; other values end.
+- Event6's 99-command selector5 graph is fully decoded: neutralBaseCount>=12 short-circuit; high phase state0>=16/state3>=22/state2>=16/state1>=16; low phase all states<=3; eight mutually exclusive tone/generalMessage/flag bodies; 48 forward-only edges and no cycles. Preserve the high-state1 `isEntryState(2)` guard and low-state1 clear of bit16 rather than bit17.
+- Shared corrections: mapWriteScript is opcode26, mapFillScript opcode25. ToneScript arguments +3..+5 are RGB, +6 is maximum alpha, +7 wait flag. The affected Map35–Map39 traces decode `00 00 00 80 01` as black RGB / max alpha128 / wait1.
+- Remaining Open items are live runtime gate/count/flag values, actual turnEnd/owner-change cadence, dynamic generalIds, audio/text/rendered outcomes, localization and authored meaning.
+
+### map.dat section 1 — first Story resource structural checkpoint (2026-12-18)
+
+Technical evidence: docs/MAPDAT_SECTION1_EVENT_TRACE_NOTES.md; current-main parser blobs: 82ce90cce04eb35cfb128000328bb63e82e8e2ab / a29f53fa87f25f2bf35d07005b896cfa1d3a1b8d / 5250bd9f204d6d9f8fe1a731ae035ca73f4e59ab.
+
+- Original archive SHA-256 a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62; bundled map.dat size105397, SHA-256 b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177; version1, 13 sections, header0x3C.
+- Section1 [0x3C,0x1699), size0x165D (5725), section SHA-256 74af523f978f756ea9bdc6c798e1cce87557c1e7ad21241094e1124ddb07f0cc, extents15x15.
+- Control0x05 at section offset0x91F: mode1, five prefix records grouped one per group. Prefix at0x920/0x921/0x92E/0x935/0x93E, lengths0/12/6/8/14; table0x94D, first signed BE16 +238, initial cursor0x0A3D; all256 reads end at event-count offset0x1237; six event records; exact nested parse through0x1699, zero trailing.
+- Directory: event0 type0/9 commands at0x1238/file0x1274; event1 type1/46 at0x1287/file0x12C3; event2 type4/28 at0x1392/file0x13CE, raw +18..+20 `03 01 04`; event3 type4/22 at0x1441/file0x147D, raw `04 03 00`; event4 type4/4 at0x14DC/file0x1518, raw `04 00 00`; event5 type4/43 at0x1510/file0x154C, raw `05 04 00`.
+- Raw descriptor bytes and native-string hashes are saved; no caller or selector semantics have been inferred yet. Event2's selector-byte candidate `03 01 04` remains explicitly Open.
 
 ### Next bounded native action
 
-The original freemap.dat container has 40 sections, so Map ID39 / section40 is the final Free Map section; do not invent Map ID40 / section41. Start the next untraced map resource with **map.dat section1 (Story stage0)**: verify the source archive identity, run current-main native prefix/256-cursor/event parsers on the original map.dat, save exact structural offsets and event directory, then prove caller routes/scheduling before decoding nested bodies. Keep native evidence paired across ARMv6 and ARMv7. No implementation/platform/CI work is active.
-# Progress measures
+Continue **map.dat section1 (Story stage0)**. First prove how the Story startup path selects map.dat section1 and the immediate/deferred EventDataInit scheduling for event0/type0 and event1/type1. Then match type4 events2–5 against native ARMv6/ARMv7 EventCheck callers and selector readers, recording exact PCs, argument tuples and caller guards. Do not assign routes from event index or raw +18..+20 bytes; event2's `03 01 04` is a specific open selector case. Decode nested bodies only after each route/scheduling path is proven. No implementation/platform/CI work is active.
+asures
 
 Stage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
 
