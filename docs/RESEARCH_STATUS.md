@@ -105,20 +105,24 @@ This supersedes the earlier structural-only and type-3-only status entries above
 - **Open:** semantic name of BASE_DATA+0x1C; exact visual meaning of OverrideMapChip records; initial Script+0x78[4] value; localized EventText text and result labels; live entry of a base into the type-2 regions; external teardown/watchdog behavior and the authored intent of event4's loop.
 - Evidence: `docs/MAP32_TRIGGER_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md`, `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`, `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md`.
 
+## Map ID 33 / section 34 — triggered-event checkpoint (2026-12-18)
+
+- **Confirmed source/container:** original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; section bounds `[0x438F2,0x45550)`, size `0x1C5E`; mode0/control `0x0C`, 12 prefix entries; all 256 signed-BE16 cursor reads end at `0x1866`; five records parse to section end with zero trailing bytes.
+- **Confirmed event directory:** event0 type0/6 commands, event1 type1/36, event2 type4/7 (descriptor `0x1992`, selector4, +19=0), event3 type4/45 (descriptor `0x19E0`, selector4, +19=1), event4 type4/51 (descriptor `0x1AE9`, selector5, +19=4).
+- **Confirmed trigger callers:** event2/event3 use SetGameEnd → EventCheck(4,4,state,state); selector4 exact signed-byte filters select state0/state1 respectively. Event4 uses SetBaseUser → EventCheck(4,5,newOwner,0); selector5 reads signed +19 only and treats value4 as wildcard. Same caller/selector semantics documented in paired-architecture Map32/SetBaseUser notes; do not infer script semantics from caller alone.
+- **Confirmed event2:** seven commands; tone fade-in, EventText tuple `(0,30,5,26)`, tone fade-out, wait10, EventText `(2,1,0,0)`, gated bgmFadeScript with gate0 (no change), gameEndScript result1.
+- **Confirmed event3:** 45 commands. It checks group2 bit53 for clear; when clear it bypasses skipGoto target configuration, when set it configures skip target43. The stream then plays BGM selector2, invokes two flash effects and mapped sound selectors24/14, submits ten numeric EventText tuples with wait/fade commands, sets group2 bit53 and ends through gameEndScript result0. Opcode40 exits ScriptFunc; trailing opcode42 is not reached.
+- **Confirmed event4 initial graph:** distinct 341-byte stream SHA-256 `21b670a8997bd18ee1b5633d67262c5177d39f46fd4aff4b3931cfd427d79311`. Command1 checks GetExpressionVariable(type1,arg0) (neutral base count) <=17 and true branches to command50 ScriptFuncEnd. Otherwise it checks group0 bit13 and bit14, then state0 base count <=27; the true branch goes command7, other branches command13.
+- **Open:** full event4 control-flow graph from command7 through command50; map33 type0/type1 startup behavior; semantic names/localized text for numeric flags, EventText and result selectors; runtime presentation and actual selection frequency.
+- Evidence: `docs/MAP33_TRIGGER_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md` (opcode/condition handlers), `docs/MAP32_TRIGGER_EVENT_TRACE_NOTES.md` §2.1/2.3/2.7 and `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`.
+
 ## Active native reverse-engineering task
 
-Continue with **Map ID 33 / freemap.dat section 34**. Original section bounds are `[0x438F2,0x45550)`, size `0x1C5E`; mode0/control `0x0C); 12 prefix entries; 256 chained signed-BE16 cursor reads end at section offset `0x1866`; five event records parse to section end with zero trailing bytes:
-- event0 type0 / 6 commands;
-- event1 type1 / 36 commands;
-- event2 type4 / 7 commands, descriptor section offset `0x1992`, selector +18=4, +19=0;
-- event3 type4 / 45 commands, descriptor `0x19E0`, selector +18=4, +19=1;
-- event4 type4 / 51 commands, descriptor `0x1AE9`, selector +18=5, +19=4.
+Continue **Map ID 33 / section 34**, without switching to Map34 until Map33's triggered event records are closed.
 
-**Next bounded action:** trace Map33 event2/event3 on the paired `SetGameEnd → EventCheck(4,4,...)` path and event4 on `SetBaseUser → EventCheck(4,5,...)`; then decode their individual nested command graphs. Map33 event4 has its own 341-byte stream (SHA-256 `21b670a8997bd18ee1b5633d67262c5177d39f46fd4aff4b3931cfd427d79311`), not Map32's body. Its first commands already differ: command1 is opcode37 category0, target50, with expression type1/arg0 and operator4 (<=) against immediate17; this is a different condition from Map32's category13/target0 loop. Do not copy Map32's command-flow conclusion, startup flags or type-2 semantics to Map33.
-- Keep the independent Map33 startup pair (type0/type1) separate until its native scheduling is traced.
-- Keep all numeric EventFlag/EventText labels unnamed pending their actual resource consumers.
-- Research stage metric remains **65.4% (17/26 weighted points)**; this checkpoint does not change the measure. No implementation, platform task or CI work is active.
+Next bounded action: finish event4's control-flow graph for commands7–50. Preserve command indices as native inclusive targets (`ifScript`/`gotoScript` store target-1 then the shared cursor increment advances to the encoded target). Check category-1 EventFlag operands as (BE16 bit index, low 7 bits group selector, high bit expected state); verify all invalid group/bit handling before calling any out-of-range flag condition a constant branch. Cross-check all edge targets, opcode handlers and wait/exit behavior on ARMv6 and ARMv7. Then trace the separate Map33 type0/type1 startup pair from EventDataInit to its actual release caller, not by analogy to Map32. Keep Confirmed / Inferred / Open explicit; no implementation, platforms or CI.
 
+Research stage metric remains **65.4% (17/26 weighted points)**. The Map33 checkpoint does not change it.
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
 - **Confirmed:** original `freemap.dat` section 31 bounds are `[0x3DBAC,0x3F4FF)`, size `0x1953`. Native mode-0 prefix and all 256 chained signed-BE16 cursor reads lead to event-count offset `0x15EE` (file offset `0x3F19A`), count 6; the event parser consumes exactly through section end with zero trailing bytes.
