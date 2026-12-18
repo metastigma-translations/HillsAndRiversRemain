@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `55832f50feba4f1584fe7735d5718a69e5d5c862`; paired section4 progression/startup/type4 callers and historical SetGameEnd fourth-argument corrections are on main.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `d1c7eef82759262ae3db97fd9be5965324d2ae1d`; Story section4 event0/type0 startup body is decoded and hash-verified on main.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -226,24 +226,23 @@ Technical evidence: `docs/MAPDAT_SECTION3_EVENT_TRACE_NOTES.md` §§1–11; shar
 - All four type4 caller routes paired-architecture confirmed: event2 selector3→SetBattle owner pair `{1,2}` (either orientation) and not-battled predicate; event3 selector4→SetGameEnd state1 `(4,4,1,0)`; event4 selector4→state0 `(4,4,0,0)`; event5 selector5→guarded SetBaseUser `(4,5,newOwner,0)`.
 - All six bodies closed: startup event0/1; selector3 event2; selector4 events3/4; selector5 event5. Exact native bytes/hash and handler addresses reside in §§6–11. Event5 has neutral-count>=6 short-circuit, state0 count>=15 and <=3 alternate presentation branches, and group0 bits0/1 exchange.
 - Open only live runtime gate/state values, media
-### map.dat section 4 — Story stage3 structure, progression, startup and all type4 callers traced (2026-12-19)
+### map.dat section 4 — Story stage3 
+### map.dat section 4 — Story stage3 progression, startup, all callers and event0 traced (2026-12-19)
 
-Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–6; shared native semantics: `docs/MAP_EVENT_NOTES.md`.
+Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–7; shared native semantics: `docs/MAP_EVENT_NOTES.md`.
 
-- Section4 `[0x4438,0x63CB)`, size`0x1F93`, SHA-256 `a4754531f04b29496a8f88c774e22f36a3e24cb502f88ec0181f08e1a231e9b0`, dimensions21×21; mode0/control`0x08`, eight prefix entries in two groups4/4; table`0x0CD6`, first signed delta+246/initial cursor`0x0DCE`; all256 reads end at event-count`0x18F1`, count8, exact parse/zero trailing.
-- Directory: event0 type0/6, event1 type1/37; event2 type4/25 raw`03 01 03`; event3 type4/41 raw`04 02 00`; event4 type4/31 raw`03 01 02`; event5 type4/4 raw`04 00 00`; event6 type4/65 raw`05 04 00`; event7 type4/41 raw`04 01 00`.
-- Story transition proven in paired ARMv6/ARMv7: nonfinal `updateResult()` stage index2 !=9 increments `Game+0xA7E0` to3, calls `GameStart(false) → LoadMapData(true)`; MapData selector0 selects `map.dat`, section index3 is section4.
-- Startup scheduling proven: event0/type0 and event1/type1 both descriptor +6=0. EventDataInit immediately reserves event0/index0; event1/index1 is deferred at Script+0x118. Story `updateStageAnimation()` YAS completion calls RunStartScript, which reserves event1 behind event0 and clears +0x118.
-- All six type4 routes are matched to native callers/readers in both slices: event2 selector3→SetBattle owner pair `{1,3}`/not-battled; event4 selector3→SetBattle pair `{1,2}`/not-battled; event3 selector4 SetGameEnd state2; event5 selector4 state0; event7 selector4 state1; event6 selector5 guarded SetBaseUser owner change. See technical §6.
-- **Fourth-argument correction:** SetGameEnd selector4/selector7 calls pass `GetSoldier(state)` as argument4. The preceding guard requires zero, so actual tuple is `(4,4,state,0)` / `(4,7,state,0)`, not duplicate state index. Corrected old Map35/Map37 notes; Map36/38/39 and Story section2/3 notes were already correct.
-- Open: eight command bodies; runtime owner/state/flag gate values, dynamic generalIds, media/text/localization and player-facing meanings.
+- Section4 `[0x4438,0x63CB)`, size`0x1F93`, SHA-256 `a4754531f04b29496a8f88c774e22f36a3e24cb502f88ec0181f08e1a231e9b0`, dimensions21×21; mode0/control`0x08`, eight prefix entries grouped4/4; table`0x0CD6`, first signed delta+246/initial cursor`0x0DCE`; all256 reads end at event-count`0x18F1`, count8, exact parse/zero trailing.
+- Directory: event0 type0/6; event1 type1/37; event2 type4/25 raw`03 01 03`; event3 type4/41 raw`04 02 00`; event4 type4/31 raw`03 01 02`; event5 type4/4 raw`04 00 00`; event6 type4/65 raw`05 04 00`; event7 type4/41 raw`04 01 00`.
+- Story transition: paired `updateResult()` stage index2 !=9 increments `Game+0xA7E0` to3, then `GameStart(false) → LoadMapData(true)` selects map.dat section index3. Startup: EventDataInit immediately reserves event0/type0 index0; event1/type1 is stored at Script+0x118; stage-YAS completion `updateStageAnimation()` calls RunStartScript and reserves event1 behind event0.
+- All six type4 caller routes paired-architecture proven: event2 selector3 SetBattle pair{1,3}/not-battled; event4 selector3 SetBattle pair{1,2}/not-battled; event3 selector4 SetGameEnd state2; event5 selector4 state0; event7 selector4 state1; event6 selector5 guarded SetBaseUser owner change. See technical §6.
+- SetGameEnd fourth-argument correction: EventCheck argument4 is `GetSoldier(state)` return; under its zero guard actual tuples are `(4,4,state,0)` and `(4,7,state,0)`, not duplicate state index. Older Map35/Map37 wording was corrected.
+- Event0/type0 body closed (6): group2 bit10 condition. Clear bit branches to command2; set bit reaches command1 skip target5. Command2 requests BGM2. Command3 sentenceScript ignores payload and synchronously double-increments cursor; stage3/index3 is non-final, so encoded waitScript(15) at command4 is skipped; command5 ScriptFuncEnd. Body hash `2b05bf02918b0a8a34efbca7f60e45eff6e2a650efab3b6cf859551e1567aa18`.
+- Open: event1's 37-command body; type4 bodies; runtime flags/owners/counts, actual BGM/effect output, localization and authored meaning.
 
 ### Next bounded native action
 
-Decode event0/type0's six-command startup body first. Preserve exact marker+payload bytes and common cursor behavior; trace the group2 bit10 condition and skip target5, BGM2 request, then the opcode2 `sentenceScript` handler and whether its own cursor increment plus ScriptFunc postamble skips the encoded wait15. Verify in ARMv6 and ARMv7. Then decode event1/type1's 37-command body. No implementation/platform/CI work is active.
-e callback timing from static code.
-
-## Historical workstream — process-9 EventCtrl / opcode-40 overlap with Sally mode
+Decode event1/type1's 37-command deferred startup body. Preserve all exact marker+payload strings and wire lengths; map ifScript/skip targets with the common cursor postamble, retain numeric EventText fields, and trace waits, effect/audio/flag mutations. Confirm handler operands/side effects in both ARMv6 and ARMv7. No localization, resource labels or authored story intent without direct resource evidence. No implementation/platform/CI work is active.
+EventCtrl / opcode-40 overlap with Sally mode
 
 - **Verified transition chain:** process 9 `updateGamePlay()` → process 10 when `Game +0xA850 != -1` → process 10 dispatches `updateGameEnd()` → `updateGameEnd()` selects process 11 → process 11 dispatches `updateFadeOut()`. Exact ARMv6/ARMv7 addresses and source-binary SHA are in lifecycle audit sections 36–37 and update-dispatch note section 7.
 - A850 is the winner-state selector: GameStart resets it to -1 on every successful path; Script::gameEndScript writes the sign-extended command byte +1; hasWinner tests != -1; updateFadeOut compares it with active state +0xA7E8. Section 37 has the paired addresses and direct-reference census.
