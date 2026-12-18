@@ -1,10 +1,10 @@
-# Current handoff — 2026-12-17
+# Current handoff — 2026-12-18
 
 ## Active workstream — native reverse engineering
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Current main before this RE evidence checkpoint:** `78964985a550de69284c6894010559e7f6a21112`; main was verified at this exact SHA.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `d091db03ddc9d08ca1bebaa92491862c48192c11`; main was verified at this exact SHA after the Map36 structural checkpoint and research-status update.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -108,25 +108,31 @@ Important parser invariant: the nested record's signed-length byte is not part o
 
 Type0 event0 and deferred type1 event1 both check group2 bit54. Event0 configures skip target5 only when bit54 is set, requests BGM2, then sentenceScript double-advances past wait15. Event1 configures skip target44 on set bit; it has a state0 head-base effect wait, two map-scroll operations (explicit matrix coordinate3,7 then STATE_DATA[0] head base), tone and EventText sequence, then sets bit54 and persists group2 through SaveData::Skip. updateMapView RunStartScript reserves event1 behind event0 (V7 `0x17288`, V6 `0x17E38`); both run before the YAS route.
 
-Type4 events2/3 are SetGameEnd selector4 state0/state1: event2 is tone/EventText/wait then gameEnd result1; event3 tests/sets group2 bit55, can configure skip17, emits BGM/EventText sequence, then gameEnd result0. Type4 event4 is SetBaseUser selector5 owner-change; its 51-command acyclic graph tests neutral-base count<=17, group0 bits7/14/21, state0 base count<=26/>=4 and chooses one of two tone/EventText/flag branches (set14/clear21 or clear14/set21). No Map32 event4 infinite loop.
+Type4 events2/3 are SetGameEnd selector4 state0/state1: event2 is tone/EventText/wait then gameEnd result1; event3 tests/sets group2 bit55, can configure skip17, emits BGM/EventText sequence, then gameEnd result0. Type4 event4 is SetBaseUser selector5 owner-change; its 51-command acyclic graph tests neutral-base count<=17, group0 bits7/14/21, state0 base count<=26/>=4 and chooses one of two tone/Ev### Map ID 35 / section 36 — all triggered-event bodies traced (2026-12-18)
 
-### Map ID 35 / section 36 — selector/caller map saved; type4 bodies active
+Technical evidence: \`docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md\`; summary: \`docs/RESEARCH_STATUS.md\`.
 
-Technical evidence: `docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md`; current summary: `docs/RESEARCH_STATUS.md`.
+- Section36 \`[0x4707B,0x490FE)\`, size \`0x2083\`; event count8 and exact parse to end. No type0 record. Event5 is the separate, already-decoded type1/27-command startup script.
+- All seven type4 trigger routes and nested bodies are closed: selector4 events0–3 (7/5/5/5 commands), selector1 event4 (33), selector5 event6 (99), selector7 event7 (5). The paired ARMv6/ARMv7 callers, selector gates, command graphs and side effects are recorded in the technical note.
+- Event6's 99-command SetBaseUser graph and event4's 33-command turnEnd graph are forward-only; no Map32-style non-terminating command cycle.
+- **Open:** initial Script+0x78 slots4/5, runtime branch-state values, active army matches, dynamic generalId/localized message content and exact visual meaning of overlay chips. Do not assign a turn schedule without proving initial counter values.
 
-Section36 `[0x4707B,0x490FE)`, size `0x2083`, event count8, exact parse to end. No type0; event5 is the already-decoded type1/27-command deferred startup script.
+### Map ID 36 / section 37 — first structural checkpoint (2026-12-18)
 
-All seven type4 routes now have exact descriptor and caller matches:
-- Selector4: events0/1/2/3 filters +19=`0/2/1/3` → SetGameEnd states `0/2/1/3`; per-state guards apply. V7 calls `0x15D1C/0x15DA0/0x15E28/0x15EB0`; V6 `0x16830/0x168B4/0x1693C/0x169C4`.
-- Selector1: event4 +19..+20=`0x270F` wildcard → turnEnd `EventCheck(4,1,0,0)` before turn increment; V7 `0x1D550`, V6 `0x1E1F0`.
-- Selector5: event6 +19=4 wildcard → old-owner-different branch of SetBaseUser `EventCheck(4,5,newOwner,0)`; V7 `0x2CE2C/0x2CF10/0x2CF38`; V6 `0x2DDA4/0x2DE88/0x2DEB0`.
-- Selector7: event7 reference state0. SetGameEnd calls selector7 after each selector4; paired V7/V6 call addresses and exact entry/union/ruin predicate are in §2 of the technical note. State0 must be entry/non-ruin; any other entry state must be unioned with 0 or a ruin.
+Technical evidence: \`docs/MAP36_TRIGGER_EVENT_TRACE_NOTES.md\`.
 
-Event7's five commands are decoded: wait20, EventText `(2,0,0,0)`, wait20, dynamic generalMessageScript for STATE_DATA[0], gameEndScript result0.
+- Original \`freemap.dat\` SHA-256 \`791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089\`; section37 bounds \`[0x490FE,0x4AAAF)\`, size \`0x19B1\`; dimension factors 15×30.
+- Control byte \`0x0C\` at section offset \`0x0CA3\`: mode0, twelve prefix entries in three groups of four. The 256 chained signed-BE16 cursor reads end at \`0x15E4\`, where event count5 is stored.
+- Directory: event0 type0/6 commands, event1 type1/34, event2 type4/7, event3 type4/39, event4 type4/51. All nested records parse exactly to section end \`0x19B1\`; trailing bytes zero.
+- Raw descriptor bytes +18..+20 and native-command SHA-256 values are preserved in the technical note. Do not infer native caller, selector semantics, startup order or player-facing meaning from these bytes alone.
 
-### Next bounded action
+### Next bounded native action
 
-Decode event6's 99-command selector5 owner-change body first. Use native `marker + payload` command strings (never include the signed-length wire byte). For category5 ifScript, operand format is `isEntryState(index) == expectedBoolean`; do not confuse it with type-5 map events. Trace opcodes3/4/12/25/26 and all branch targets in both ARMv6/ARMv7. Then decode event4 selector1 (33 commands) and events0–3 selector4 (7/5/5/5 commands). Keep the pre-existing event5 type1 startup analysis separate. No implementation, platform or CI task is active.
+Audit Map36 type4 events2–4 first. Start from the preserved descriptor bytes, but establish selector semantics from native code: identify exact \`EventCheck\` callsites, argument sources and branch gates in **both ARMv6 and ARMv7**; record PCs and negative callsite results. Only then decode the nested bodies reached by those routes. Keep event0/type0 and event1/type1 startup scheduling separate until independently proven. Do not switch to implementation/platform/CI work.
+
+Research Stage 0–3 remains **65.4% (17/26 weighted points)**. These Map35/Map36 documentation checkpoints do not by themselves change the finite Stage 0–3 milestone score.
+
+ent5 type1 startup analysis separate. No implementation, platform or CI task is active.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
