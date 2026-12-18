@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `c76018ea3cc5848eb8c4f93920f023532a63cc55`; Story section2 status includes decoded event0–event3 bodies.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `13f0e4b3df177943cdfbc14ed6febf0658fc4987`; Story section2 status includes decoded event0–event4 bodies.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -204,7 +204,7 @@ Technical evidence: docs/MAPDAT_SECTION1_EVENT_TRACE_NOTES.md; source and native
 - Event5/type4 SetBaseUser body (43): SHA-256 b1062f4d75c5d230ecc12a285d4af3e5734920e3c7393d36b22f3e99f9c8ac09. NeutralBaseCount>=6 short-circuits. Otherwise first eligible branch among group0 bit0 clear/state3>=15; bit1 clear/state0>=3; bit2 clear/state3<=3; bit3 clear/state0<=3. Each body black tone-in/message/tone-out and paired group0 writes. Tuples `(0,110,3,6)`, `(0,105,2,1)`, `(0,112,3,7)`, `(0,107,2,2)`. Sixteen strictly forward branch edges, no cycles; preserve exact set/clear transitions.
 - Group2 bits1/2/3 are set/saved by events1/2/3; event0 and corresponding bodies test those bits. Event5 manipulates group0 bits0–3; persistence via other mechanisms remains Open. All six event bodies and type4 caller routes are decoded; remaining Open items are live predicates/flags/counts, rendering/localization an
 ### 
-### map.dat section 2 — stage1 progression, startup, all callers, and event0–event3 traced (2026-12-18)
+### map.dat section 2 — stage1 progression, startup, all callers, and event0–event4 traced (2026-12-18)
 
 Technical evidence: docs/MAPDAT_SECTION2_EVENT_TRACE_NOTES.md; generic semantics: docs/MAP_EVENT_NOTES.md; Story resource selection: docs/DAT_FORMAT_NOTES.md and docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md.
 
@@ -215,12 +215,13 @@ Technical evidence: docs/MAPDAT_SECTION2_EVENT_TRACE_NOTES.md; generic semantics
 - Event0/type0 body (6): group2 bit4 condition, optional skip5, BGM2 request, synchronous sentenceScript double-increment skips waitScript(15), then ScriptFuncEnd.
 - Event1/type1 body (37): ten numeric EventText records; 14 waitScript commands (230 wait-update passes); state0 head-base YAS effect; scroll to matrix `(2,3)`; base-cursor effect subtype2 at `(2,3)` using `base_flash.png`; scroll to STATE_DATA[0] head-base; no-op BGM-fade; set/save group2 bit4 and end.
 - Event2/type4 selector3 body (20): group2 bit5 conditional/optional skip19; tone-in; SE selectors32/10/28→SoundEffect indices19/8/20; two white RGBA(127,127,127,128) flashes, duration4 EventCtrl passes each; EventText `(1,9,2,20)` and `(0,10,1,0)`; tone-out; set/save bit5; ScriptFuncEnd. Seven waits total174 Script wait-update passes.
-- Event3/type4 selector4/state2 body (20): group2 bit6 conditional/optional skip18; BGM2 request; tone-in/out; five numeric EventText tuples; five waits total70 Script wait-update passes; set/save bit6; gameEnd result0 clears the Script stack, making trailing ScriptFuncEnd unreachable. Two BGM-fade gates are no-ops.
-- Open: event4's four-command body and event5's 23-command body; runtime values for Battle/SetGameEnd/SetBaseUser gates; actual media/localization and player-facing meaning.
+- Event3/type4 selector4/state2 body (20): group2 bit6 conditional/optional skip18; BGM2 request; tone-in/out; five numeric EventText tuples; five waits total70 update passes; set/save bit6; gameEnd result0 clears Script stack, making trailing ScriptFuncEnd unreachable. Two BGM-fade gates are no-ops.
+- Event4/type4 selector4/state0 body (4): wait20, numeric EventText `(2,16,1,0)`, inactive BGM-fade gate, then gameEnd result2. The handler writes Game+0xA850=2, calls ScriptStackClear (V7`0x6E68C`, V6`0x6FE84`) and exits ScriptFunc. The meaning of numeric2 is not inferred.
+- **Open:** event5's 23-command selector5 SetBaseUser body, runtime owner/state values, actual media/localization and player-facing meaning.
 
 ### Next bounded native action
 
-Decode event4's four-command selector4 `SetGameEnd` state0 body. Preserve exact marker+payload bytes, numeric operands, EventText/flag/game-end effects and confirm the paired ARMv6/ARMv7 handlers. Then decode event5's 23-command selector5 `SetBaseUser` body. Keep localized labels and player-facing story intent Open without source evidence. No implementation/platform/CI work is active.
+Decode event5's 23-command selector5 `SetBaseUser` body. Preserve exact marker+payload bytes, branch/skip targets, owner-transfer operands, soldier changes, EventFlag predicates and all effects/messages/waits. Verify native handlers and side effects in both ARMv6 and ARMv7. Keep localized labels and player-facing intent Open without resource evidence. No implementation/platform/CI work is active.
 
 ## Progress measures
 
