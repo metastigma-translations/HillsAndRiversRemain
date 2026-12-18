@@ -157,3 +157,44 @@ RunStartScript submits the pending event; it does not execute the three nested c
 **Confirmed:** type0 event1 is immediately reserved; type1 event5 is deferred in Script+0x118 then submitted by Map39's updateMapView second-mask RunStartScript path. The second mask uses bit29 for mapID39 and calls RunStartScript in both architecture slices. Event1 is already ahead of event5 in the Script queue.
 
 **Open:** actual `Game+0x43A1`/`Game+0xA7E4`/`Game+0xA7E0` values during a live session; event1/event5 command-body behavior; whether process1 reaches BaseSelectInfo or another UI transition after the Script queue drains.
+
+## 6. Startup body decode — immediate event1/type0
+
+Event1 is the one-command type0 startup entry, already proven by §5 to be immediately reserved during EventDataInit before deferred event5 is submitted.
+
+| Command | Native string hex | Decode |
+|---:|---|---|
+| 0 | `09 FF 17 FF` | Opcode9 `setBaseTypeScript`: byte+1=-1 selects explicit BASE_DATA index from byte+2=0x17 (23); signed byte+3=-1 is written as the new base_type_index. |
+
+Opcode9 handler entry is ARMv7 `0x6E8C4`, ARMv6 `0x700C0`. When selector byte+1 is -1, the handler uses signed byte+2 as the explicit BASE_DATA row. It writes signed byte+3 to `BASE_DATA[23]+0x00`; here that value is -1.
+
+Because the new base type is -1, the native cleanup path also:
+- writes -1 to the selected BASE_DATA row's +0x1C and +0x28, and zero to +0x30;
+- if Game+0xA624 equals row23, replaces that Game field with the head-base index from STATE_DATA selected by Game+0xA7E8;
+- scans all four STATE_DATA records and clears references equal to row23 in the confirmed fields +0x04, +0x08 and +0x10; related 10-element arrays are also reset by the same native branch, but their field meanings remain unassigned.
+
+Do not rename this to a semantic 'destroy base' command: the confirmed native effect is a base-type write of -1 plus the listed cleanup stores. It is not a BASE_DATA vector erase, and no display-name meaning is established by this one command.
+
+**Confirmed:** all one command is accounted for. The event routes through the type0 immediate reservation and executes an opcode9 explicit-row cleanup for BASE_DATA index23.
+
+**Open:** why row23 is selected in this map, runtime contents/owner of BASE_DATA[23] at load, whether Game+0xA624 references it, exact semantics of the related arrays and any resulting player-visible change.
+
+## 7. Deferred startup body — event5/type1 (three commands)
+
+Event5 is the single type1 descriptor in section40. Section5 proves it is stored in Script+0x118 and later reserved by Map ID39's second-mask updateMapView → RunStartScript path, behind immediate event1.
+
+| Command | Native string hex | Decode |
+|---:|---|---|
+| 0 | `1C 0A` | Opcode28 waitScript(10), stores 20 Script/EventCtrl wait-update passes. |
+| 1 | `00 DB 5B 02 00 01 00` | Opcode0 messageScript → `addEventText(2,219,0,0)`. |
+| 2 | `1C 0A` | Opcode28 waitScript(10), another 20 Script/EventCtrl wait-update passes. |
+
+The exact message argument order is `addEventText(cmd[+3], cmd[+1], signed(cmd[+6]), cmd[+4])`, so the tuple is `(2,219,0,0)`. Its localized text/name label remains numeric and unresolved.
+
+Opcode28 waitScript handler entry: ARMv7 `0x6DA08`, ARMv6 `0x6F204`; it increments the current command cursor, stores state28 at Script+0x110 and `argument*2` at Script+0x114, then yields. The EventCtrl wait consumer decrements +0x114 once per eligible Script wait update; these are update passes, not seconds or proven rendered frames.
+
+The native command list has no explicit opcode42 ScriptFuncEnd record. After command2's wait has completed, ScriptFunc sees that the current command cursor has reached this event's three-command limit and calls ScriptFuncEnd through the common command-limit path (ARMv7 `0x73BC4–0x73BD8`; ARMv6 `0x75408–0x7541C`).
+
+**Confirmed:** event5 is a linear wait20 → numeric EventText tuple → wait20 sequence. It contains no branch, flag write, BGM/SE/effect command or explicit terminator.
+
+**Open:** the localized text for tuple `(2,219,0,0)`, the actual timing between EventCtrl calls, and whether the startup path is observed during a live map session.
