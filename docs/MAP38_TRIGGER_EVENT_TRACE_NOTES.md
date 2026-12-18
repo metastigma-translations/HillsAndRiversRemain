@@ -121,3 +121,58 @@ SetGameEnd calls selector7 `(4,7,state,state)` immediately after selector4 on ea
 **Confirmed:** all five Map38 descriptors match native caller routes in both architecture slices: event0→selector4/state0; event1→selector4/state2; event2→selector4/state1; event3→selector5/guarded SetBaseUser owner change; event4→selector7/reference state0 through SetGameEnd.
 
 **Open:** runtime values of per-state SetGameEnd gates, old/new BASE_DATA owners, entry/ruin bits and union relations; whether any particular route is taken in a live Map38 session; potential repeated checks/reservations for selector7; nested command-body effects.
+
+## 5. Four short bodies — exact cross-map comparison and decode
+
+After the caller matching in §4, the four short native command streams were compared byte-for-byte against the already decoded Map37 records. These SHA-256 matches cover the complete concatenated marker+payload strings (signed-length wire bytes excluded), not only the first command:
+
+| Map38 event | Native command-string SHA-256 | Byte-identical Map37 body |
+|---:|---|---|
+| 0 | `c4c10c6bab6c45c251ff385fdebfba9000b98e77ad660cb7a32e860ceb678b9f` | Map37 event0 |
+| 1 | `8bb9611f3c21f7e4fcd57f08401a54f4b58e8ad4f83128ef7c276cce71dfeb91` | Map37 event1 |
+| 2 | `8d9b31cc6df2f59ebdc84a112a933ebc641110641d8745a52c6407016083fe64` | Map37 event2 |
+| 4 | `35908f87d233218065127179951ba97416109edaf802369fa7e98441c6f744d9` | Map37 event6 |
+
+Because the strings are byte-identical and the Map38 caller routes are independently matched in §4, their native command interpretations carry over exactly:
+
+### 5.1 Event0 — selector4 / SetGameEnd state0 (7 commands)
+
+1. `16 01 08 00 00 00 80 01` — blue tone-in, direction1, duration8 ToneFunc updates, max alpha1, wait flag1.
+2. `01 1A 1F 01 00 01 02 02 03 02 02 02 02` — generalMessageScript selected STATE_DATA state0; its numeric EventText tuple remains conditional on runtime generalId.
+3. `16 00 08 00 00 00 80 01` — tone-out, direction0, same duration/color, wait flag1.
+4. `04 00 00 07 01` — set group0 bit7.
+5. `1C 0A` — waitScript(10), 20 Script wait-update passes.
+6. `00 01 5B 02 00 01 00` — addEventText(2,1,0,0).
+7. `28 01` — gameEndScript numeric result1; stores Game+0xA850=1 and clears the Script stack.
+
+### 5.2 Event1 — selector4 / SetGameEnd state2 (5 commands)
+
+1. Tone-in duration8.
+2. generalMessageScript selected STATE_DATA state2, dynamic generalId and EventText tuple.
+3. Tone-out duration8.
+4. Set group0 bit9.
+5. ScriptFuncEnd.
+
+### 5.3 Event2 — selector4 / SetGameEnd state1 (5 commands)
+
+1. Tone-in duration8.
+2. generalMessageScript selected STATE_DATA state1, dynamic generalId and EventText tuple.
+3. Tone-out duration8.
+4. Set group0 bit10.
+5. ScriptFuncEnd.
+
+For events0–2, the generalMessageScript command uses cmd[+1]=26, cmd[+3]=1 and dynamic bytes `[2,2,3,2,2,2,2]`. For runtime generalId g=0..6 its EventText tuple is `(1,26+g,g+1,cmd[6+g]+generalOffset[g])`, where field3 is `[2,7,13,17,26,31,36]`. Values outside0..6 invoke the native out-of-string read behavior already documented for Map37; do not fabricate a key.
+
+### 5.4 Event4 — selector7 / reference state0 (5 commands)
+
+1. `1C 0A` — wait20 update passes.
+2. `00 00 5B 02 00 01 00` — addEventText(2,0,0,0).
+3. `1C 0A` — wait20 update passes.
+4. `01 0B A9 00 00 01 00 00 01 00 01 01 01` — generalMessageScript selected STATE_DATA state0; tuple depends on generalId.
+5. `28 00` — gameEndScript numeric result0; stores Game+0xA850=0 and clears the Script stack.
+
+For event4's generalMessageScript, cmd[+1]=11, cmd[+3]=0, selected state0 and cmd[+6..+12]=`[0,0,1,0,1,1,1]`. For generalId g=0..6 its tuple is `(0,11+g,g+1,cmd[6+g]+generalOffset[g])`, with field3 `[0,5,11,15,25,30,35]`. Runtime generalId and visible text remain unknown.
+
+**Confirmed:** all four short Map38 bodies are exact byte copies of already traced Map37 bodies. Their new Map38 caller routes are independently proved; the command stream match is used only after route matching. Event0 has gameEnd result1; event4 has gameEnd result0; events1/2 end with ScriptFuncEnd.
+
+**Open:** runtime caller gates and state generalId values, localized message names, and whether the corresponding Map38 trigger predicates occur in a live session. The distinct 99-command event3 body remains to be decoded.
