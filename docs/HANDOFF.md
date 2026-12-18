@@ -212,7 +212,8 @@ Technical evidence: docs/MAPDAT_SECTION2_EVENT_TRACE_NOTES.md; shared semantics:
 - Story progression/startup confirmed in ARMv6/ARMv7: non-final Result increments Game+A7E0 to1; EventDataInit immediately reserves type0 event0 and defers type1 event1 in +0x118; stage-YAS-completion RunStartScript submits event1 behind event0.
 - All four type4 caller routes closed: event2 selector3 SetBattle owner pair; event3 selector4 SetGameEnd state2; event4 selector4 state0; event5 selector5 guarded SetBaseUser owner change.
 - All six bodies decoded in `docs/MAPDAT_SECTION2_EVENT_TRACE_NOTES.md` §§7–12: event0 sentenceScript double-increment skips wait15; event1 37 commands/10 EventText/14 waits/230 passes/two state18 effects/two map scrolls/persistent bit4; event2 20 commands/three SE selector mappings/two flashes/174 wait passes/persistent bit5; event3 20 commands/five EventText/70 wait passes/BGM2/persistent bit6/gameEnd0; event4 four commands/EventText/gameEnd2/ScriptStackClear; event5 23-command SetBaseUser graph with neutral count>=10, state0 count>=23 high or <=5 low and toggled group0 bit0/1 markers.
-- Open only runtime state/flag/count values, branch occurrence, media/localization and authored meaning. Stag
+- Open only runtime state/flag/count values, branch occurrence, media/localization and authored meaning. Stage0–3 metric remains65.4% (17/26); no denominator/score change is implied by documentation closure.
+
 ### map.dat section 3 — Story stage2 fully traced (2026-12-19)
 
 Technical evidence: `docs/MAPDAT_SECTION3_EVENT_TRACE_NOTES.md` §§1–11; shared native semantics: `docs/MAP_EVENT_NOTES.md`.
@@ -245,7 +246,6 @@ Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–14; shar
 ### Next bounded native action
 
 Continue **map.dat section5 (Story stage4)**. Verify the 13-section map.dat header/source identity and section5 bounds/hash; run the existing native pack/prefix/256-cursor/nested-event parsers on original section5. Preserve raw control/mode, prefix grouping, event descriptors and exact nested consumption. Then prove the Story transition that selects section index4 and trace EventDataInit/type0/type1 scheduling before decoding the new section's bodies. Do not infer stage execution order from section number alone. No implementation/platform/CI work is active.
-uires the smallest necessary native evidence path.
 
 ### Verified implementation checkpoint — EventFlag opcode 4 and ConditionCheck categories 1, 4 and 5
 
