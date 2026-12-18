@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `404687e3797bb8a42ac202a614ededc3044dad50`; section6 mode3 prefix-loop stall is traced from original map.dat.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `84afe7701d6a8fd72f8879e0a2bd2464b9960d4f`; paired ARMv6/ARMv7 caller census found no in-image direct bypass of the mode3 parser.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -265,22 +265,21 @@ Technical evidence: `docs/MAPDAT_SECTION5_EVENT_TRACE_NOTES.md` §§1–14; shar
 - Event5/type4 selector4/state0: wait20; EventText(2,31,0,0); inactive bgmFade; gameEnd result2 writes Game+0xA850=2 and clears ScriptStack.
 - Event6/type4 selector4/state1: wait30; EventText(1,44,2,17); set group0 bit6; no explicit terminator, command-limit invokes ScriptFuncEnd.
 - Event7/type4 selector5: hash `4c028236e3e00e0784d2beb2d1a5f00c8fb72c29fa70dbe01ddf55888141fb94`, 394 native bytes, 26 forward branch edges, no cycles. NeutralBaseCount>=10 exits. High state2/1/0 gates>=20; low state2/1/0 gates<=4. Six mutually exclusive tone-in/EventText/tone-out/paired group0 flag bodies; pairs (0,3)/(1,4)/(2,5). No waitScript, SE/BGM, flash, effect or map-scroll commands.
-- Open only live runtime caller/owner/state/count/flag values and actual route occurrence, map scale/head-base positions, audio/visual output, localized EventText text and authored story meaning.
+- Open only live runtime caller/owner/state/count/flag values and actual route occurrence, map scale/head-base positions, audio/visual output, localized EventText text and auth
+### map.dat sections 6–9 — mode3 prefix-loop blocker; no direct in-image bypass (2026-12-19)
 
-### map.dat section 6 — native mode-3 prefix-loop stall (2026-12-19)
+Technical evidence: `docs/MAPDAT_SECTION6_MODE3_STALL_TRACE_NOTES.md` §§1–7; broader paired native trace: `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md`.
 
-Technical evidence: `docs/MAPDAT_SECTION6_MODE3_STALL_TRACE_NOTES.md`; broader paired binary/data trace: `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md`.
-
-- Original map.dat header `00 01 00 0D 00 00 00 3C`: version1,13 sections,header0x3C. Section6 is zero-based index5 / one-based section6, bounds `[0x8395,0xA832)`, size`0x249D` (9373), SHA-256 `331ce123ab9574278836bfb67d41aa215011242beb27db0d96358c8479a08ae1`, dimensions21×21.
-- `dataEnd=0x0C7F`; raw control`0x07` selects mode3 with unsigned bound7; prefix starts`0x0C80`, three entries per iteration.
-- The native mode3 progress counter goes0→1→2→3 on the first group and3→4→2→3 on every subsequent completed group. The byte cursor continues advancing, but the counter never reaches7, so the loop condition remains true.
-- Bounded replay: first groups end at`0x0C95` and`0x0CB4`; iteration200 entry1 requests `0x249D` (exact section size/terminating NUL), advancing to`0x249E`; iteration200 entry2 is first beyond-section index, after598 prior length-byte reads. This is static cursor arithmetic, not a deterministic crash/live capture.
-- Current-main directory parser explicitly rejects mode3 control>3; nested-event parser therefore does not reach a valid event-count byte or descriptor directory. No event count or nested event bodies are confirmed for section6.
+- Section6 is zero-based index5 / one-based6, `[0x8395,0xA832)`, size0x249D, SHA `331ce123ab9574278836bfb67d41aa215011242beb27db0d96358c8479a08ae1`, control0x07. Sections7/8 also control0x07; section9 control0x0B. All use mode3.
+- Native mode3 prefix counter cycles0→1→2→3 on first group and3→4→2→3 thereafter; cursor continues advancing but the bound7/11 is not reached on an in-bounds completed group. Section6 iteration200 entry1 reads exactly at section size0x249D; entry2 requests0x249E, the first strictly out-of-range index. This is static cursor arithmetic, not a deterministic crash/runtime claim.
+- Full linked ARMv6/ARMv7 direct-call census: each slice has one `MapData::readPackData` caller, one `Script::LoadMapEvent` caller, and five `ReadBuffPackData` callsites all inside `readPackData`; `MapData::LoadMapData` has one `Scene::Game::LoadMapData` caller. `StoryStageData::load` is separate and does not call the map/event loader. No in-image direct bypass or alternate control-buffer supplier found.
+- Therefore no valid in-bounds event directory is established for sections6–9; do not infer event counts, descriptors or nested bodies. The evidence does not establish a deterministic runtime exception/crash after out-of-range `std::string` access.
 
 ### Next bounded native action
 
-Investigate whether any native caller bypasses the common mode3 prefix loop for Story sections6–9 or supplies a different section/control buffer. Audit paired ARMv6/ARMv7 callers/constructors and preserve negative callsite results. The existing mode3 note already establishes the same counter stall for sections6–8 (control0x07) and section9 (control0x0B), plus the terminating control0x03 baseline. If no bypass exists, keep these sections explicitly blocked before event-directory parsing and limit conclusions to the source-backed out-of-range boundary; do not infer a runtime crash or invent events. No implementation/platform/CI work is active.
-erified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
+Continue **map.dat section10** (one-based section10 / zero-based index9), next section after the mode3-blocked range. Verify original header/bounds/hash; run the current-main prefix/256-cursor/nested-event parsers and preserve raw control/mode, prefix groups, descriptors, native hashes and exact consumption. Do not assign a Story label or event order from section number alone. After structural save, prove the actual Story caller and EventDataInit/startup routes in ARMv6/ARMv7 before decoding bodies. Keep sections6–9 explicitly blocked; no speculative events. No implementation/platform/CI work is active.
+m/CI work is active.
+### Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
 - Verified source/test main SHA: `380c7693108c0dc5d89cefeeb86297fca6977560`.
 - GitHub Actions [#2120](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48921991492) completed with success on that exact SHA. Native progression, Python and SDL3 platform jobs all succeeded.
