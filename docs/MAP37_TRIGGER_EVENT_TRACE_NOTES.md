@@ -263,3 +263,108 @@ The paired slices consume the same operand positions and preserve the same state
 **Confirmed:** all five short type4 command streams (events0–3 and6) are decoded. Event0 has a seven-command tone/message/flag/wait/message/result1 sequence; events1–3 each have a five-command tone/general-message/tone/flag sequence; event6 has wait/message/wait/dynamic-general-message/result0. Event-body outputs remain conditional on runtime generalId values and caller predicates.
 
 **Open:** runtime generalId values for states0–3; the visible text behind numeric EventText tuples; whether any caller gates are satisfied in a live Map37 session; event5's 99-command body.
+
+## 8. Event5 — 99-command selector5 / SetBaseUser body
+
+Event5 is the 99-command type4 body reached through the selector5 SetBaseUser owner-change path in §4.2. The native body is a forward-only graph. It has no backward edge and no command loop.
+
+### 8.1 Complete command composition and condition operand semantics
+
+All 99 native strings are accounted for by the following opcode counts:
+
+| Opcode | Count | Role in this body |
+|---:|---:|---|
+| 0x25 | 33 | ifScript / category checks |
+| 0x26 | 15 | gotoScript |
+| 0x29 | 10 | shared command-cursor advance (no dedicated handler) |
+| 0x16 | 16 | toneScript |
+| 0x01 | 8 | generalMessageScript |
+| 0x04 | 16 | flagScript |
+| 0x2A | 1 | ScriptFuncEnd |
+
+Category0 operands use the shared native B op A comparison order from docs/MAP_EVENT_NOTES.md §ConditionCheck. Here A is `GetExpressionVariable(1,arg)` and B is an immediate signed BE32 literal. Type1 argument0 is `getNeutralBaseCount()`; arguments1..4 are `getBaseCount(argument-1)`, i.e. state slots0..3.
+
+- Command1: `18 <= neutralBaseCount` (operator4). If true, branch directly to command98 / ScriptFuncEnd; if false, the per-state logic continues.
+- First/high-count pass: operator4 tests `30 <= stateBaseCount`, hence state base count **>=30**.
+- Second/low-count pass: operator5 tests `4 >= stateBaseCount`, hence state base count **<=4**.
+
+Category5 payloads are literal `isEntryState(index)==0` tests. Category1 payloads are `EventFlag(group0,bit,flopCheck=3)==1` tests. A true ifScript result stores target−1 and the common command-cursor increment lands at the encoded absolute target. gotoScript uses the same target−1/common-increment rule.
+
+### 8.2 Complete conditional graph
+
+| Command | Condition | True destination | False / fall-through |
+|---:|---|---:|---|
+| 1 | `18 <= getNeutralBaseCount()` | 98 (ScriptFuncEnd) | 2 |
+| 3 | `isEntryState(0)==0` | 14 | 4 |
+| 4 | group0 bit7 is set | 14 | 5 |
+| 5 | group0 bit14 is set | 14 | 6 |
+| 6 | state0 base count >=30 (`GetExpressionVariable(1,1)`) | 8 | 7 → goto14 |
+| 15 | `isEntryState(3)==0` | 26 | 16 |
+| 16 | group0 bit8 is set | 26 | 17 |
+| 17 | group0 bit15 is set | 26 | 18 |
+| 18 | state3 base count >=30 (`GetExpressionVariable(1,4)`) | 20 | 19 → goto26 |
+| 27 | `isEntryState(2)==0` | 38 | 28 |
+| 28 | group0 bit9 is set | 38 | 29 |
+| 29 | group0 bit16 is set | 38 | 30 |
+| 30 | state2 base count >=30 (`GetExpressionVariable(1,3)`) | 32 | 31 → goto38 |
+| 39 | **`isEntryState(2)==0` (literal descriptor operand)** | 50 | 40 |
+| 40 | group0 bit10 is set | 50 | 41 |
+| 41 | group0 bit17 is set | 50 | 42 |
+| 42 | state1 base count >=30 (`GetExpressionVariable(1,2)`) | 44 | 43 → goto50 |
+| 51 | `isEntryState(0)==0` | 62 | 52 |
+| 52 | group0 bit7 is set | 62 | 53 |
+| 53 | group0 bit21 is set | 62 | 54 |
+| 54 | state0 base count <=4 (`GetExpressionVariable(1,1)`) | 56 | 55 → goto62 |
+| 63 | `isEntryState(3)==0` | 74 | 64 |
+| 64 | group0 bit8 is set | 74 | 65 |
+| 65 | group0 bit22 is set | 74 | 66 |
+| 66 | state3 base count <=4 (`GetExpressionVariable(1,4)`) | 68 | 67 → goto74 |
+| 75 | `isEntryState(2)==0` | 86 | 76 |
+| 76 | group0 bit9 is set | 86 | 77 |
+| 77 | group0 bit23 is set | 86 | 78 |
+| 78 | state2 base count <=4 (`GetExpressionVariable(1,3)`) | 80 | 79 → goto86 |
+| 87 | `isEntryState(1)==0` | 97 | 88 |
+| 88 | group0 bit10 is set | 97 | 89 |
+| 89 | group0 bit24 is set | 97 | 90 |
+| 90 | state1 base count <=4 (`GetExpressionVariable(1,2)`) | 92 | 91 → goto97 |
+
+**Raw-data anomaly — preserve, do not repair:** command39 checks `isEntryState(2)==0`, even though the same block checks group0 bits10/17 and state1's base count through `GetExpressionVariable(1,2)`. The later low-count block for state1 (command87) checks `isEntryState(1)==0`. The first-pass operand is therefore an observed duplicate state2 check in the resource, not a normalized state1 value. Whether this is an authored mistake or a meaningful cross-state gate is unknown.
+
+### 8.3 Eight mutually exclusive presentation/action bodies
+
+Every successful body jumps to command97 (`0x29`, shared cursor advance) and then command98 (`0x2A`, ScriptFuncEnd). Consequently only the first matching body in the graph can execute during one invocation; later state groups are skipped after a successful action.
+
+| State-count phase | State slot | Body commands | General-message command | Group0 writes | Exit |
+|---|---:|---:|---:|---|---:|
+| High, count >=30 | 0 | 8–12 | 9 | set bit14; clear bit21 | goto13 → 97 |
+| High, count >=30 | 3 | 20–24 | 21 | set bit15; clear bit22 | goto25 → 97 |
+| High, count >=30 | 2 | 32–36 | 33 | set bit16; clear bit23 | goto37 → 97 |
+| High, count >=30 | 1 | 44–48 | 45 | set bit17; clear bit24 | goto49 → 97 |
+| Low, count <=4 | 0 | 56–60 | 57 | clear bit14; set bit21 | goto61 → 97 |
+| Low, count <=4 | 3 | 68–72 | 69 | clear bit15; set bit22 | goto73 → 97 |
+| Low, count <=4 | 2 | 80–84 | 81 | clear bit16; set bit23 | goto85 → 97 |
+| Low, count <=4 | 1 | 92–96 | 93 | **clear bit16**; set bit24 | fall through97 |
+
+All eight bodies use tone-in string `16 01 06 00 00 00 80 01` followed by generalMessageScript, then tone-out string `16 00 06 00 00 00 80 01`. Each tone has direction1/0, duration6 ToneFunc calls, blue128, maximum alpha1, wait flag1. The native state22 wait is released by ToneFunc after six EventCtrl updates. The message and two group0 EventFlag writes follow in that selected branch.
+
+**Second raw-data asymmetry:** the final low-count state1 body (command95) clears group0 bit16, whereas the high-count state1 body sets bit17 and the state2 low-count body also clears bit16. Do not silently change command95 to bit17; the stored byte is `04 00 00 10 00`.
+
+### 8.4 Dynamic generalMessageScript values
+
+All eight opcode1 commands read `STATE_DATA[selectedState]+0x14` as the runtime `generalId` g. The native field tuple is `(cmd[+3], cmd[+1]+g, g+1, cmd[6+g]+generalOffset[g])`. The command's own byte arrays differ by phase and, in the first/high-count pass, by state1 versus the other three states:
+
+| Commands | Selected state | cmd[+1] | cmd[+3] | cmd[+6..+12] | field3 for g=0..6 |
+|---|---:|---:|---:|---|---|
+| 9,21,33 | 0,3,2 | 61 | 0 | `1,1,1,0,1,1,1` | `1,6,11,15,25,30,35` |
+| 45 | 1 | 61 | 0 | `1,1,1,1,0,1,1` | `1,6,11,16,24,30,35` |
+| 57,69,81,93 | 0,3,2,1 | 75 | 0 | `2,2,2,2,2,2,0` | `2,7,12,17,26,31,34` |
+
+The corresponding field0/field1/field2 remain `(0,61+g,g+1)` for the first pass and `(0,75+g,g+1)` for the second pass. These are numeric addEventText arguments, not localized labels. The command strings are 13 bytes long and the native handler has no local bounds check for `cmd[6+g]`; only g=0..6 is represented in the table above. For larger runtime generalId values, preserve the native out-of-string read behavior as an unresolved memory-dependent result rather than fabricating a message key.
+
+The generalOffset table is `[0,5,10,15,24,29,34,20,21,22,23,22]`. The generalMessageScript handler is ARMv7 `0x6F654` / ARMv6 `0x70E80`; its dynamic `STATE_DATA+0x14` read and `cmd[6+generalId]` lookup are independently documented in docs/MAP_EVENT_NOTES.md. Opcode1 is not effectScript; effectScript is opcode18.
+
+### 8.5 Confirmed behavior and unresolved runtime facts
+
+**Confirmed:** all 99 records are accounted for. The global short-circuit ends the event when neutral-base count is at least18. Otherwise the script checks four states in order 0,3,2,1 for one high-count body (base count at least30), then four low-count bodies (base count at most4). Every selected body performs one blue tone-in/general-message/tone-out sequence and two group0 flag writes, then converges on ScriptFuncEnd. The flow is forward-only and contains no cycle.
+
+**Open:** live neutral/state base counts; entry-state bits and group0 marker bits at trigger time; selected `STATE_DATA.generalId` values; whether command39's duplicated state2 predicate is intentional; whether any branch executes in a live Map37 session; localized message content and authored flag meaning. The outer SetBaseUser event trigger and its BASE_DATA sentinel/owner-change gates remain as stated in §4.2.
