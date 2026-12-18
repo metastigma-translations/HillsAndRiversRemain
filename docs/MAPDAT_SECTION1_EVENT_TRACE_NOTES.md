@@ -218,3 +218,52 @@ Because event0 was reserved during EventDataInit, it precedes the deferred event
 **Confirmed:** fresh Story selector0 → map.dat section index0; event0 immediate reservation; event1 pending +0x118; process0 IntroductionText → process2 FadeIn → process4 MapView → process3 stage YAS; stage-YAS completion calls RunStartScript for selector0, reserving event1 after event0. Paired ARMv6/ARMv7 callsites and the native GameScene EventCtrl-before-process ordering agree.
 
 **Open:** live dialog-gate values, texture/YAS open/play success, actual callback cadence and wall-clock timing, and whether the Story stage0 state values make every later type4 predicate true. This is a static path reconstruction, not a live playthrough or device capture.
+
+## 8. Event0 — immediate type0 startup body (9 commands)
+
+Event0 is the first descriptor in the section and is type0 with appearance byte +6=0. Section7 establishes that EventDataInit immediately reserves event index0 during LoadMapEvent. The command strings below are the original marker+payload bytes; the signed-length wire byte is omitted.
+
+| Index | Native string hex | Decode |
+|---:|---|---|
+| 0 | `25 01 00 02 00 01 02` | Opcode37 ifScript: category1; branch target2; condition payload tests Script EventFlag group2 bit1 for clear. |
+| 1 | `23 01 00 08` | Opcode35 skipGotoScript: enable user skip and set Script+0x11C target8. Executed only when command0's condition is false (bit1 is set). |
+| 2 | `1F 02` | Opcode31 bgmPlayScript: request BGM track2. |
+| 3 | `02 00 00 C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00` | Opcode2 sentenceScript. The handler ignores this 20-byte command payload. |
+| 4 | `29` | Opcode41 shared cursor advance; this record is skipped by sentenceScript's extra cursor increment. |
+| 5 | `29` | Opcode41 shared cursor advance. |
+| 6 | `29` | Opcode41 shared cursor advance. |
+| 7 | `1C 0F` | Opcode28 waitScript(15): 30 Script/EventCtrl wait-update passes. |
+| 8 | `2A` | Opcode42 ScriptFuncEnd. |
+
+### 8.1 Condition and optional skip setup
+
+Command0 is `ifScript(category=1,target=2,conditionBytes=00 01 02)`. ConditionCheck category1 reads BE16 bit index1 from command offsets +4..+5, then command byte +6=`0x02`: group selector is low seven bits2; high bit0 is the expected returned flag state. It calls `Script::EventFlag(group=2,bit=1,operation=3)`, where operation3 is `flopCheck` and returns1 only when the bit is set. The ifScript therefore takes target2 when the bit is **clear**.
+
+When group2 bit1 is set, the condition is false and command1 executes. `skipGotoScript` has permission byte1 and absolute target8, so it configures Script+0x11C=8. This enables a later user/system skip request to jump to the final ScriptFuncEnd. When group2 bit1 is clear, command1 is skipped and no skip target is configured by this body. The condition itself is read-only: EventFlag operation3 does not take the group2 mutation/save path.
+
+### 8.2 BGM, sentenceScript and cursor behavior
+
+Command2 requests `Manager::playBgm(2)` through opcode31. The command handler forwards signed byte+1 unchanged and does not create a Script wait state. Actual playback remains subject to Manager's normal current-track and availability guards; no audio output is claimed from static code alone.
+
+Command3 is opcode2 `sentenceScript`. It does not inspect any of the command's payload bytes. It increments Script+0x10C itself, then returns0; the common ScriptFunc postamble performs its ordinary increment as well. The net effect is a two-command-index advance, skipping command4 and resuming at command5.
+
+For this fresh Story run, Game+0xA7E4=0 and Game+0xA7E0=0. `sentenceScript` only enters its Story-ending check when the selected section index equals9; because this is section index0, it does not call `isOwnOnlyAlive()` or `toEndingProcess()` here. It still performs the same double cursor advance.
+
+Commands5 and6 are ordinary opcode41 shared advances, bringing the cursor to command7. Command7 waits for `15×2=30` Script::wait update passes. Command8 then calls ScriptFuncEnd and finishes the event. These are EventCtrl update counts, not seconds or proven rendered frames.
+
+### 8.3 Reachable graph and evidence boundary
+
+```text
+0: group2 bit1 clear?
+   true  -> 2
+   false -> 1: configure skip target8 -> 2
+2: request BGM2
+3: sentenceScript (extra cursor increment)
+   -> skips 4, resumes at5
+5 -> 6 -> 7: wait30 update passes
+8: ScriptFuncEnd
+```
+
+**Confirmed:** all nine nested records are accounted for. The event condition checks group2 bit1 clear; only when set does it configure skip target8. Both branches request BGM2, pass through the Story-only sentenceScript helper (which is non-terminal at section index0), wait30 update passes and end at ScriptFuncEnd. There is no EventText command or EventFlag mutation in this body.
+
+**Open:** initial persisted group2 bit1 value, whether the user/system actually invokes the configured skip, Manager BGM availability/current track, and live timing/visibility of this immediate type0 event. The 20-byte sentenceScript payload is preserved but unused by the handler.
