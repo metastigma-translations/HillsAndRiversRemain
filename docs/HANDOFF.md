@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified RE checkpoint before this handoff synchronization:** `d92838bd8727f7a9ca8415b3f6af6c92a95c11ed`; Story map.dat section5 structural parse is saved and verified on main.
+- **Most recent verified RE checkpoint before this handoff synchronization:** `aebceef04fd1faccc4cbe8cca01766a6f8000606`; the paired Story Result progression from stage index3 to map.dat section5 is documented.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -253,11 +253,12 @@ Technical evidence: `docs/MAPDAT_SECTION5_EVENT_TRACE_NOTES.md`; parser source b
 - Native mode1/control`0x05` at section offset`0x0C7F`; five prefix records grouped one per group, at`0x0C80/0x0C81/0x0C8E/0x0C97/0x0C9E`, lengths0/12/8/6/12. Cursor table`0x0CAB`, first signed BE16 +306/initial cursor`0x0DDF`; all256 chained reads end at event-count offset`0x19DD`; count8.
 - Directory: event0 type0/6; event1 type1/67; events2/3/4/5/6/7 type4 counts21/26/22/4/3/65. Raw descriptor +18..+20 values: event2 `03 01 03`, event3 `04 02 00`, event4 `03 01 02`, event5 `04 00 00`, event6 `04 01 00`, event7 `05 04 00`. Exact offsets/hashes in the technical trace.
 - All eight nested streams consume exactly through section offset`0x1FCA`; trailing bytes0. Caller/selector meaning is not inferred from the raw descriptor fields.
+- **Story progression:** from section4/stage index3, Story selector0 takes the non-final `updateResult()` branch (`index !=9`), increments Game+0xA7E0 to4 and calls `GameStart(false)`. GameStart calls `LoadMapData(true)`; MapData selector0 selects map.dat and MapData+0x04 receives zero-based index4, therefore section5. Paired ARMv6/ARMv7 PCs and the exact caller chain are in technical §4.
 - Open: Story stage-index selection, type0/type1 startup queue, all six type4 caller routes and eight event command graphs. Keep event2 and event4 byte3=3 as explicit selector-reader questions.
 
 ### Next bounded native action
 
-Trace the Story progression caller from the completed stage3 Result route and prove how it selects map.dat section index4 in both ARMv6 and ARMv7. Then trace section5's EventDataInit immediate/deferred reservations and the actual Story RunStartScript release point. Separately match type4 events2–7 to native EventCheck/CheckExtraEvent callers and selector-specific readers, preserving exact PCs, arguments and guard predicates. Do not assign routes from event index or raw descriptor bytes alone. No implementation/platform/CI work is active.
+The Story Result progression to section5 is now proven. Next trace section5 startup scheduling: verify descriptor +6/+7 appearance bytes, EventDataInit's immediate type0 event0 reservation and deferred type1 event1 slot, then the Story stage-YAS completion caller that releases +0x118 through RunStartScript. After that, match type4 events2–7 to native EventCheck/CheckExtraEvent callers and selector-specific readers, preserving exact PCs, arguments and guard predicates. Do not assign routes from event index or raw descriptor bytes alone. No implementation/platform/CI work is active.
 tation checkpoint — EventFlag opcode 4 and ConditionCheck categories 1, 4 and 5
 
 - Verified source/test main SHA: `d6548666e19ef7561797998933907a41319fb4fd`.
