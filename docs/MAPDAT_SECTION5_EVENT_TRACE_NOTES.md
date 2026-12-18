@@ -85,3 +85,57 @@ The selector/resource distinction matters: MapData `+0x00` is the resource selec
 **Confirmed:** for Story selector0 with current index3, the non-final Result path increments to4 and selects map.dat section index4 / one-based section5 in both ARMv6 and ARMv7.
 
 **Evidence boundary:** this is a static native caller/path proof. No live Result screen completion or runtime register capture is claimed. The section-index transition does not establish a player-facing stage title/name.
+
+## 5. Story type0/type1 startup scheduling and deferred release (paired ARMv6 / ARMv7)
+
+### 5.1 Descriptor appearance gates
+
+The full 30-byte descriptors were read again from the original `map.dat`, not reconstructed from the shortened event-directory table:
+
+| Event | Type | Descriptor section offset | Descriptor file offset | Full descriptor bytes `+0..+29` | `+6` | `+7` |
+|---:|---:|---:|---:|---|---:|---:|
+| 0 | 0 | `0x19DE` | `0x7DA9` | `01 00 0B 01 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00` | `00` | `00` |
+| 1 | 1 | `0x1A27` | `0x7DF2` | `00 01 0C 01 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00` | `00` | `00` |
+
+`Script::IsEventAppear(index)` reads signed descriptor byte +6. Its native fast path returns true immediately when +6 is zero (ARMv7 entry `0x73C90`, ARMv6 `0x754D4`); it does not call `ConditionCheck` on this branch. Descriptor byte +7 is not read by this success branch. Both section5 startup records therefore pass their appearance gates unconditionally in the supplied resource.
+
+### 5.2 EventDataInit reservation order
+
+`Script::LoadMapEvent()` first clears the previous Script queue/pending slot, invokes ScriptInit, parses the descriptors/command vectors, and then loops descriptors in vector/index order calling `EventDataInit(index)`. The paired native addresses are:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Script::LoadMapEvent()` entry | `0x74010` | `0x75854` |
+| `ScriptStackClear()` call from loader | `0x741D0` | `0x75A14` |
+| `ScriptInit()` call from loader | `0x741E4` | `0x75A28` |
+| `EventDataInit(index)` loop call | `0x74324` | `0x75B68` |
+| `EventDataInit()` entry | `0x73EC4` | `0x75708` |
+| `IsEventAppear(index)` entry | `0x73C90` | `0x754D4` |
+| type1 pending-index store to Script+`0x118` | `0x73F44` | `0x75788` |
+
+Native dispatch for this section is:
+- Event0/type0 passes `IsEventAppear(0)` and calls `ReserveScript(0)` immediately from `EventDataInit`.
+- Event1/type1 passes `IsEventAppear(1)` and stores event index1 in the single deferred-start slot `Script+0x118`; it does not call `ReserveScript(1)` during the descriptor loop.
+
+Because the loop visits event0 before event1, event0 is already active/reserved when event1 is stored as pending. `ReserveScript(0)` submits an event index to the 16-slot Script queue; it does not execute the six nested commands inline during map loading.
+
+### 5.3 Story stage-YAS completion releases event1
+
+After the new Story section loads, the ordinary Story introduction path is process0 Introduction → process2 FadeIn → process4 MapView → process3 stage YAS. `GameScene` calls EventCtrl/`isRun` before dispatching its process handler. At the end of stage YAS, `Game::updateStageAnimation()` sets process1 and calls `RunStartScript()` whenever `Game+0xA7E4 != 5`. Story selector0 passes that gate; the caller has no section/stage-index comparison, so the same path applies after loading section5.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Game::updateStageAnimation()` entry | `0x170C0` | `0x17C68` |
+| stage-YAS completion/disposal | `0x17128–0x17154` | `0x17CD0–0x17CFC` |
+| set process1 | `0x17160` | `0x17D08` |
+| selector gate `Game+0xA7E4 != 5` | `0x1716C` | `0x17D14` |
+| `RunStartScript()` call | `0x17178` | `0x17D20` |
+| `RunStartScript()` entry | `0x70CD0` | `0x724FC` |
+
+`RunStartScript()` reads pending index1 at Script+`0x118`, calls `ReserveScript(1)`, clears the pending slot to -1, and writes byte Script+`0xB48 = 1`. It does not execute event1's 67 nested commands inline. Since event0 was reserved during EventDataInit, event1 is appended behind event0 in the 16-entry queue.
+
+The RunStartScript call occurs inside the stage-YAS process after that GameScene invocation's EventCtrl/`isRun` pass. The newly queued event1 therefore receives its first ordinary dispatch opportunity on the next eligible GameScene update; event0 remains ahead of it until its own ScriptFuncEnd promotion. The `isRun` gate prevents process1 continuation while Script work remains.
+
+**Confirmed:** section5 event0/type0 (`+6=0`) is immediately reserved as index0; event1/type1 (`+6=0`) is deferred at Script+`0x118` and then reserved as index1 by the Story stage-YAS completion caller. Both ARMv6 and ARMv7 slices have matching call/control-flow structure.
+
+**Open:** actual live Story selector, YAS completion timing, Script queue occupancy at the transition, and runtime execution of the two command bodies. This section documents the static native path only; no live capture is claimed.
