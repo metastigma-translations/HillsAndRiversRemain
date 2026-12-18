@@ -278,7 +278,6 @@ This supersedes the earlier structural-only and type-3-only status entries above
 ## Active native reverse-engineering task
 
 Continue **map.dat section10** (one-based section10 / zero-based index9), the next Story resource section after the mode3-blocked sections6–9. Verify section10 bounds/hash from the original 13-section header, run the current-main native mode-prefix/256-cursor/nested-event parsers on the original bytes, and preserve raw control/mode, prefix groups, event descriptors, native-command hashes and exact consumption. Do not assign a Story label or event execution order from section number alone. After the structural checkpoint, prove the actual Story caller and EventDataInit/startup routes in ARMv6 and ARMv7 before decoding bodies. Keep sections6–9 explicitly blocked before event-directory parsing; do not synthesize their events. Stage0–3 metric remains65.4% (17/26); no denominator or score change is implied.
-in `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md`. Stage0–3 metric remains65.4% (17/26); no denominator or score change is implied.
 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
