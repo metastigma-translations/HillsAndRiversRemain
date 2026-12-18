@@ -347,7 +347,7 @@ The saved-process-2 Resume branch tests exactly the same primary predicate as th
 
 This closes the native control-flow consequence of the map-35 exception. The original source-level/design reason for choosing this exact set and the special text shown by BaseSelectInfo are still Open.
 
-## Confirmed resource cross-check: Free Map sections 30–37
+## Confirmed resource cross-check: Free Map sections 30–38
 
 The original `freemap.dat` SHA-256 is `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`. Parser sections are 1-based; these are map IDs 29–36 mapped to sections 30–37.
 
@@ -595,6 +595,7 @@ The freemap.dat event descriptors were parsed from the original archive (SHA-256
 | 34 | 35 | 0 | 1 | 45 | 37 |
 | **35** | **36** | **none** | **5** | **27** | **37** |
 | 36 | 37 | 0 | 1 | 34 | 37 |
+| **37** | **38** | **none** | **4** | **3** | **28** |
 
 ### Correction to the process-8 Script timing statement
 
@@ -602,6 +603,7 @@ It is not generally true that the deferred Free Map type-1 event waits until aft
 
 - **Map IDs 29–34 and 36:** updateMapView() directly calls RunStartScript() at ARMv7 0x17288 / ARMv6 0x17E38 while selecting process 1, before the later updatePreEvent() → toStartAnimation() path. Each section contains one type-0 record and one type-1 record. EventDataInit immediately reserves the type-0 index; the type-1 index stays in Script+0x118. The MapView RunStartScript call appends that deferred index behind the already-active type-0 event. The normal GameScene EventCtrl/isRun gate therefore drains type 0 and then type 1 before process 1 can proceed to toStartAnimation(). The subsequent RunStartScript call inside toStartAnimation() sees +0x118 already cleared; it still sets Script+0xB48 to 1, but does not reserve a second type-1 event. The YAS therefore plays after these startup events have completed.
 - **Map ID 35:** section 36 has no type-0 event, and its sole type-1 descriptor is event index 5. The 0xBF mask prevents the MapView direct RunStartScript path; updatePreEvent selects BaseSelectInfo/process 5. After the player chooses a neutral headquarters, toStartAnimation() is the first RunStartScript caller for this fresh-map path. It reserves event 5, then enters process 8. Process 8 bypasses EventCtrl/isRun until the YAS ends; the next GameScene invocation is the first EventCtrl opportunity for event 5.
+- **Map ID 37:** section 38 has no type-0 event; its sole type-1 descriptor is event index4 and descriptor +6=0. EventDataInit stores 4 in Script+0x118. The first MapView mask (0xBF over mapID−29) excludes mapID37; the fallback path first requests BGM3, then checks bit `(mapID−10)` in mask `0x2A06FFC3`. For mapID37 the tested bit is27 (`0x08000000`), which is set, so updateMapView selects process1 and calls RunStartScript (ARMv7 `0x17288`, ARMv6 `0x17E38`). RunStartScript reserves event4 and clears +0x118. This is a separate mask route from Map IDs29–36; actual runtime continuation-byte/mode values remain conditions, not observed live state.
 
 Thus the previous statement that the next post-YAS GameScene update processes the reserved Free Map event applies to the **map-35 route**, not to the 29–34/36 mask-selected route. The type-0/type-1 queue ordering is native: type 0 calls ReserveScript during EventDataInit; type 1 is stored in the separate single pending slot and only later passed to ReserveScript by RunStartScript.
 
