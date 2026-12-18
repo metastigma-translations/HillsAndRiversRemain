@@ -268,3 +268,92 @@ Paired handler entries: ifScript V7/V6 `0x737AC/0x74FF4`; skipGotoScript `0x6E19
 **Confirmed:** all six event0 command strings are accounted for. The event tests group2 bit7, optionally configures skip5 when already set, requests BGM2, then sentenceScript double-increments the command cursor over waitScript(15) and ScriptFuncEnd completes the immediate type0 event.
 
 **Open:** entry value and authored meaning of group2 bit7; whether an independent skip action occurs; actual audio playback; event1/type1's 26-command body; localized text and player-facing purpose.
+
+## 7. Event1 — 26-command deferred type1 Story stage2 body
+
+Section4 proves the scheduler route: EventDataInit stores event1 in Script+0x118; stage2 YAS completion calls RunStartScript, which reserves event1 behind the already-reserved event0. This section decodes the event1 nested body after that caller/queue proof.
+
+Event1 concatenated marker+payload SHA-256: `fe6578d71718adb48f9d8ceabd352f140c7b78c70fdcd3db7435e09972c43082`, matching the original map.dat directory in §3.
+
+### 7.1 Exact native command strings
+
+| Index | Native string hex | Decode / operands |
+|---:|---|---|
+| 0 | `25 01 00 03 00 07 02` | Opcode37 `ifScript`, category1, true destination3; tests EventFlag group2 bit7 for clear. |
+| 1 | `23 01 00 19` | Opcode35 `skipGotoScript`: permission1; stores absolute skip destination25. Reached when group2 bit7 is already set. |
+| 2 | `29` | Opcode41 shared cursor advance: increments Script+0x10C and returns from this ScriptFunc call. |
+| 3 | `1C 14` | Opcode28 `waitScript(20)`: 40 Script wait-update passes. |
+| 4 | `12 00 0B 02 02 00 0C 00 00 00 01 00` | Opcode18 `effectScript`: selector11, mode2, signed STATE_DATA index0 at +5, wait flag1 at +10. Byte +6=`0x0C` is not consumed by mode2. Starts the state0 head-base YAS animation and waits in state18 for playback completion. |
+| 5 | `13 00` | Opcode19: no dedicated handler; advances through the common command-dispatch postamble. |
+| 6 | `1C 0A` | waitScript(10): 20 Script wait-update passes. |
+| 7 | `00 01 1F 01 14 01 01` | Opcode0 `messageScript` → `addEventText(1,1,1,20)`. |
+| 8 | `1C 05` | waitScript(5): 10 wait-update passes. |
+| 9 | `00 02 A9 00 00 01 02` | messageScript → `addEventText(0,2,2,0)`. |
+| 10 | `1C 05` | waitScript(5): 10 wait-update passes. |
+| 11 | `00 13 1F 01 14 01 01` | messageScript → `addEventText(1,19,1,20)`. |
+| 12 | `1C 05` | waitScript(5): 10 wait-update passes. |
+| 13 | `00 14 A9 00 00 01 02` | messageScript → `addEventText(0,20,2,0)`. |
+| 14 | `1C 05` | waitScript(5): 10 wait-update passes. |
+| 15 | `00 03 1F 01 14 01 01` | messageScript → `addEventText(1,3,1,20)`. |
+| 16 | `1C 05` | waitScript(5): 10 wait-update passes. |
+| 17 | `00 04 A9 00 00 01 02` | messageScript → `addEventText(0,4,2,0)`. |
+| 18 | `1C 0F` | waitScript(15): 30 wait-update passes. |
+| 19 | `29` | Opcode41 shared cursor advance: increments Script+0x10C and returns from this ScriptFunc call. |
+| 20 | `12 00 12 00 00 02 02 00 00 00 01 01` | Opcode18 `effectScript`: selector18, mode0, explicit matrix coordinates `(2,2)`, wait flag1 at +10. Initializes generic base-cursor effect subtype `18−17=1`; waits in state18 for the cursor effect to finish. Trailing byte +11=1 is not consumed by the confirmed handler. |
+| 21 | `1C 0A` | waitScript(10): 20 wait-update passes after the state18 cursor effect releases. |
+| 22 | `00 05 A9 02 00 01 01` | messageScript → `addEventText(2,5,1,0)`. |
+| 23 | `1E 00 01 00 14` | Opcode30 `bgmFadeScript`: gate byte+1=0, so no Manager::playBgm call; no-op. |
+| 24 | `04 02 00 07 01` | Opcode4 `flagScript`: EventFlag group2 bit7, operation1 (set). The group2 mutation tail copies the flag words to SaveData::Skip and calls save(). |
+| 25 | `2A` | Opcode42 `ScriptFuncEnd`. |
+
+### 7.2 Entry condition, skip and persistent one-time bit
+
+Command0 condition bytes are `00 07 02`: signed BE16 bit index7, group selector2, expected state clear. Category1 invokes `EventFlag(group2,bit7,flopCheck=3)` and compares the returned bit state with0. It is true exactly when group2 bit7 is clear.
+
+- If bit7 is clear, ifScript branches directly to command3; it bypasses command1's optional skip configuration and command2's one-update cursor split.
+- If bit7 is already set, command1 configures skip destination25. This only exposes `Script::isSkipable()`; it does not jump immediately. Command2 then advances the current command cursor and returns from that ScriptFunc call; absent an actual skip action, the next dispatch begins command3.
+- On normal completion, command24 sets group2 bit7 with EventFlag operation1. The native group2 mutation path copies the updated group2 flag words into SaveData::Skip and calls save().
+- If an actual skip action consumes destination25, it jumps directly to command25 and bypasses commands3–24; bit7 was already set on that entry path. No actual player skip is observed.
+
+Event0 and event1 share group2 bit7. Event0 checks it and does not mutate it; event1 checks it and sets/saves it on ordinary completion. This proves their shared gate/one-time state relation, not the authored meaning of the bit.
+
+### 7.3 Effect handlers and state18 completion
+
+Command4 effectScript selector11/mode2 reads byte+5 as signed STATE_DATA index0. It resolves that state's current head-base index at STATE_DATA+0x04, looks up the BASE_DATA row, converts its hit-test origin through Game::toLocalPoint, and starts the Script-owned YAS animation. Byte+6 (`0x0C`) is not read by this mode2 branch. The nonzero byte+10 enters Script state18; EffectFunc updates the animation until `yas::Animation::isPlayEnd()` releases the state.
+
+Command20 effectScript selector18/mode0 uses unsigned bytes+5/+6 as matrix coordinates `(2,2)`. The generic selector18..23 branch resolves the matching local base position, appends the marker position to Script's cursor-effect vector, lazily loads `base_flash.png`, selects subtype `18−17=1` (zero-based atlas tile index0, column0,row0), and enters Script state18. The archive does not include `base_flash.png`, so the tile's visual name/meaning remains unverified. EffectFunc calls `updateBaseCursorEffect()` while state18/mode1; it toggles the cursor visibility on the Game+0xA690 modulo-10 gate, increments the per-update counter, and clears marker positions/releases state after the counter exceeds60 (61 update calls).
+
+These are independent asynchronous effect waits. They are not opcode28's fixed wait counts and are excluded from the wait total below. Both state18 effects must release before the next Script command is dispatched.
+
+### 7.4 Numeric messages, waits and BGM
+
+There are seven opcode0 EventText submissions. Their exact numeric arguments in native order `(cmd[+3],cmd[+1],signed(cmd[+6]),cmd[+4])` are:
+
+`(1,1,1,20)`, `(0,2,2,0)`, `(1,19,1,20)`, `(0,20,2,0)`, `(1,3,1,20)`, `(0,4,2,0)`, `(2,5,1,0)`.
+
+There are nine opcode28 waits with encoded arguments `20,10,5,5,5,5,5,15,10`: sum80, multiplied by2, for **160 Script wait-update passes**. Commands4 and20 are separate state18 effect-completion gates, not part of this 160-pass total.
+
+Command23's bgmFadeScript gate byte+1 is zero, so it performs no BGM transition. The event body contains no BGM play or SoundEffect request.
+
+### 7.5 Paired native handler verification
+
+| Handler | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ifScript | `0x737AC` | `0x74FF4` |
+| skipGotoScript | `0x6E198` | `0x6F994` |
+| waitScript | `0x6DA08` | `0x6F204` |
+| effectScript | `0x72E64` | `0x74610` |
+| messageScript | `0x6F6E0` | `0x70F0C` |
+| bgmFadeScript | `0x6E428` | `0x6FC20` |
+| flagScript | `0x701FC` | `0x71A34` |
+| ScriptFuncEnd | `0x70D00` | `0x7252C` |
+| `updateBasePointEffect` | `0x7080C` | `0x7203C` |
+| `updateBaseCursorEffect` | `0x73348` | `0x74B8C` |
+| `drawBasePointEffect` | `0x70F08` | `0x720D8` |
+| `drawBaseCursorEffect` | `0x719A0` | `0x731CC` |
+
+Generic mode/offset semantics and the paired state18 effect consumers are documented in `docs/MAP_EVENT_NOTES.md` §Command argument layout—opcode18 and §State18 consumer.
+
+**Confirmed:** all26 native event1 strings are accounted for. The event checks group2 bit7; optionally configures skip25 if the bit was already set; runs one state0 head-base YAS effect, seven numeric EventText submissions, nine waitScript commands (160 wait-update passes), one explicit matrix `(2,2)` base-cursor effect, a no-op BGM-fade record, then sets/saves group2 bit7 and ends. It contains no map-scroll opcode, BGM play or SoundEffect request.
+
+**Open:** runtime entry value of group2 bit7 and actual skip use; current STATE_DATA[0] head-base index; existence/position of BASE_DATA matrix `(2,2)` in this stage; actual YAS/atlas rendering; localized EventText text and authored narrative purpose.
