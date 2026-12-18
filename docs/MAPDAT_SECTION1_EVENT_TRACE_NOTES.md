@@ -695,7 +695,7 @@ Command0 is the shared cursor advance. Command1 is opcode37 ifScript, category0,
 
 It evaluates `GetExpressionVariable(type1,arg0)` = `Game::getNeutralBaseCount()`, operator4, against literal6. ConditionCheck compares B op A, so `6 <= neutralBaseCount`. When the neutral-base count is at least6, the branch jumps directly to command42 ScriptFuncEnd. Only a neutral count below6 proceeds to the state-marker groups.
 
-For the other category0 checks, expression variable type1 with argument1 selects `Game::getBaseCount(0)` (state0); argument4 selects `Game::getBaseCount(3)` (state3). Operator4 with literal15 or3 means `baseCount >=15` or `baseCount >=3`, respectively. Preserve the native B-op-A operand order; do not reverse these inequalities.
+For the other category0 checks, expression variable type1 with argument1 selects `Game::getBaseCount(0)` (state0); argument4 selects `Game::getBaseCount(3)` (state3). Operator4 with literal15/3 means `baseCount >=15`/`>=3` (commands4/14). Operator5 with literal3 means `baseCount <=3` (commands24/34), because the native comparison is B op A. Preserve this operand order; do not reverse these inequalities.
 
 ### 13.3 Four priority branches and exact thresholds
 
@@ -705,8 +705,8 @@ After the global neutral-count short-circuit, the command graph tests four group
 |---|---|---|---|---|
 | A | group0 bit0 set? command3; if set, skip A | `getBaseCount(3) >=15` (state3), command4 | commands6–10 | command11 goto41 |
 | B | group0 bit1 set? command13; if set, skip B | `getBaseCount(0) >=3` (state0), command14 | commands16–20 | command21 goto41 |
-| C | group0 bit2 set? command23; if set, skip C | `getBaseCount(3) >=3` (state3), command24 | commands26–30 | command31 goto41 |
-| D | group0 bit3 set? command33; if set, skip D | `getBaseCount(0) >=3` (state0), command34 | commands36–40 | command41 shared advance →42 |
+| C | group0 bit2 set? command23; if set, skip C | `getBaseCount(3) <=3` (state3), command24 | commands26–30 | command31 goto41 |
+| D | group0 bit3 set? command33; if set, skip D | `getBaseCount(0) <=3` (state0), command34 | commands36–40 | command41 shared advance →42 |
 
 Each marker condition is category1 with BE16 bit index0/1/2/3 and selector byte `0x80`, meaning group0 and expected EventFlag result1. If a marker is already set, the corresponding action is bypassed. If a marker is clear but the count predicate is false, the branch's gotoScript skips to the next marker group. The first body whose marker is clear and count threshold passes exits to command41; later action bodies are not reached in that invocation. If no body qualifies, execution reaches command42 without a presentation body.
 
@@ -718,8 +718,8 @@ All four bodies share the pattern tone-in → messageScript → tone-out → two
 |---|---|---|---|
 | A (commands6–10) | bit0 clear and state3 base count≥15 | `(0,110,3,6)` | set bit0; clear bit2 |
 | B (commands16–20) | bit1 clear and state0 base count≥3 | `(0,105,2,1)` | set bit1; clear bit3 |
-| C (commands26–30) | bit2 clear and state3 base count≥3 | `(0,112,3,7)` | clear bit0; set bit2 |
-| D (commands36–40) | bit3 clear and state0 base count≥3 | `(0,107,2,2)` | clear bit1; set bit3 |
+| C (commands26–30) | bit2 clear and state3 base count≤3 | `(0,112,3,7)` | clear bit0; set bit2 |
+| D (commands36–40) | bit3 clear and state0 base count≤3 | `(0,107,2,2)` | clear bit1; set bit3 |
 
 Each messageScript is opcode0 with exact native argument order `(cmd[+3],cmd[+1],signed(cmd[+6]),cmd[+4])`. The tuples remain numeric; the command's field1 values110/105/112/107 are not assigned localized names.
 
@@ -741,11 +741,11 @@ Branch destinations (inclusive command indices) are:
 | 15 | gotoScript | 22 |
 | 21 | gotoScript | 41 |
 | 23 | ifScript category1 | group0 bit2 set →32 |
-| 24 | ifScript category0 | state3 base count≥3 →26 |
+| 24 | ifScript category0 | state3 base count≤3 →26 |
 | 25 | gotoScript | 32 |
 | 31 | gotoScript | 41 |
 | 33 | ifScript category1 | group0 bit3 set →42 |
-| 34 | ifScript category0 | state0 base count≥3 →36 |
+| 34 | ifScript category0 | state0 base count≤3 →36 |
 | 35 | gotoScript | 42 |
 
 All branch/goto targets are greater than their source indices; there are no cycles. The native opcode37 handler stores target−1 and the common command advance lands at the encoded target; opcode38 gotoScript uses the same target−1/common-increment rule.
@@ -754,6 +754,6 @@ Action order is first-match, not four independent always-run blocks: a qualifyin
 
 Command42 `2A` is the only explicit ScriptFuncEnd. The event contains no opcode28 waits, no dedicated BGM/SE/flash command and no direct BASE_DATA mutation. Its only presentation wait is tone state22; the rest of the script advances synchronously through message and flag handlers plus shared/goto cursor operations.
 
-**Confirmed:** all 43 native strings are accounted for. A global neutral-base threshold `>=6` ends the script; otherwise the first eligible priority branch is selected from state3 `>=15`, state0 `>=3`, state3 `>=3`, state0 `>=3`, with four group0 marker bits controlling the branch gates. Each selected body performs one black tone-in/message/tone-out and paired group0 flag writes. The graph is strictly forward-only with no cycles.
+**Confirmed:** all 43 native strings are accounted for. A global neutral-base threshold `>=6` ends the script; otherwise the first eligible priority branch is selected from state3 `>=15`, state0 `>=3`, state3 `<=3`, state0 `<=3`, with four group0 marker bits controlling the branch gates. Each selected body performs one black tone-in/message/tone-out and paired group0 flag writes. The graph is strictly forward-only with no cycles.
 
 **Open:** runtime neutral/base counts and group0 marker values; actual SetBaseUser owner-change calls; whether any branch is selected; EventText display names/content; persistence/readers of group0 marker bits and authored meaning.
