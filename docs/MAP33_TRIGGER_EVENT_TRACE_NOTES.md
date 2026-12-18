@@ -96,44 +96,113 @@ After index12, the remaining records are:
 
 **Open:** precise timing/presentation of tones/flashes/fades in a live frame loop; localized EventText text; semantic label of result0 and group2 bit53; whether a player actually requests skip43 after it is configured.
 
-## 4. Event4 — first branch of the distinct 51-command stream
+## 4. Event4 — complete 51-command selector5 script
 
 Descriptor: section `0x1AE9`, file `0x453DB`; selector5, signed +19=4 wildcard, +20=0. Command stream starts at section `0x1B09`, file `0x453FB`; 341 bytes; SHA-256:
 `21b670a8997bd18ee1b5633d67262c5177d39f46fd4aff4b3931cfd427d79311`.
-It is not the Map32 event4 stream (whose SHA-256 is `4965cdd078d23a1c34bc3c2f06970a7db4bea9255cd0edfc660614e871701326`).
+It is not the Map32 event4 stream (SHA-256 `4965cdd078d23a1c34bc3c2f06970a7db4bea9255cd0edfc660614e871701326`).
 
-| Index | Section/file offset | Raw command | Confirmed interpretation |
-|---:|---|---|---|
-| 0 | `0x1B09 / 0x453FB` | `29` | Opcode41, shared +1 cursor advance. |
-| 1 | `0x1B0B / 0x453FD` | `25 00 00 32 01 00 00 04 00 00 00 00 11` | Opcode37 category0, target50. Condition: GetExpressionVariable(type1,arg0), i.e. neutral base count, `<=17`. |
-| 2 | `0x1B1A / 0x4540C` | `29` | Opcode41. |
-| 3 | `0x1B1C / 0x4540E` | `25 01 00 0D 00 07 80` | Opcode37 category1: EventFlag group0 bit13 expected set; if true branch to index13. |
-| 4 | `0x1B24 / 0x45416` | `25 01 00 0D 00 0E 80` | Opcode37 category1: group0 bit14 expected set; if true branch to index13. |
-| 5 | `0x1B2C / 0x4541E` | `25 00 00 07 01 00 01 04 00 00 00 00 1B` | Opcode37 category0, target7: GetExpressionVariable(type1,arg1), i.e. state0 base count, `<=27`. |
-| 6 | `0x1B3B / 0x4542D` | `26 00 0D` | Opcode38 gotoScript target13 (used when command5 condition is false). |
+### 4.1 Complete control-flow graph
 
-**Confirmed branch prefix:**
-1. At command1, if neutral base count `<=17`, execution jumps to command50, the final opcode42 ScriptFuncEnd, and exits the script.
-2. Otherwise command2 advances to command3.
-3. If group0 bit13 or bit14 is set, command3 or command4 jumps to command13.
-4. Only when both bits13/14 are clear does command5 test state0 base count `<=27`. A true result goes to command7; false falls through command6 and goes to command13.
+Opcode37 ifScript stores target-1 on a true condition; ScriptFunc's common cursor increment then resumes at the encoded target. Opcode38 gotoScript follows the same target-1/common-increment convention. Category-1 conditions use the documented (BE16 bit index, selector byte) format; byte 0x80 means group0, expected set. Every category-1 predicate below uses a valid group0 bit.
 
-Commands7–12 and 13–50 form further paths and are still being traced. Do not copy Map32's category13 infinite-loop finding: Map33's first condition is supported category0 and targets command50, and this 51-command stream has distinct bytes/hash.
+1. Command1: GetExpressionVariable(type1,arg0), neutral-base count, <=17. True → command50, opcode42 ScriptFuncEnd. False → command2.
+2. Command3: group0 bit13 expected set. True → command13. False → command4.
+3. Command4: group0 bit14 expected set. True → command13. False → command5.
+4. Command5: GetExpressionVariable(type1,arg1), state0 base count, <=27. True → command7. False → command6 then goto13.
+5. Command16: group0 bit10 expected set. True → command26. False → command17.
+6. Command17: group0 bit17 expected set. True → command26. False → command18.
+7. Command18: GetExpressionVariable(type1,arg2), state1 base count, <=20. True → command20. False → command19 then goto26.
+8. Command27: group0 bit7 expected set. True → command37. False → command28.
+9. Command28: group0 bit21 expected set. True → command37. False → command29.
+10. Command29: GetExpressionVariable(type1,arg1), state0 base count, >=4. True → command31. False → command30 then goto37.
+11. Command40: group0 bit10 expected set. True → command49. False → command41.
+12. Command41: group0 bit24 expected set. True → command49. False → command42.
+13. Command42: GetExpressionVariable(type1,arg2), state1 base count, >=4. True → command44. False → command43 then goto49.
 
-## 5. Confirmed / inferred / open
+All category-0 thresholds and variable arguments were decoded from command bytes. GetExpressionVariable type1 arg0 is neutral-base count, arg1 is base count for state0, and arg2 is base count for state1.
+
+### 4.2 Branch bodies and mutations
+
+| Branch body | Commands | Confirmed effects before convergence |
+|---|---:|---|
+| A | 7–12 | Tone-in (6 EventCtrl passes), EventText (0,65,5,25), tone-out, set group0 bit14, clear group0 bit21, goto49. |
+| B | 20–25 | Tone-in, EventText (0,66,6,30), tone-out, set group0 bit17, clear group0 bit24, goto49. |
+| C | 31–36 | Tone-in, EventText (0,79,5,26), tone-out, clear group0 bit14, set group0 bit21, goto49. |
+| D | 44–49 | Tone-in, EventText (1,80,6,31), tone-out, clear group0 bit16, set group0 bit24, then shared opcode41 advance. |
+| E | 37–43 | Three opcode41 advances; test group0 bit10, then bit24, then state1 base count >=4. If all three checks fail, goto49 without the D-body mutations. |
+
+All four tone-in/out pairs use toneScript direction1/direction0, duration6 and alpha128; the native tone update runs for six EventCtrl passes on each effect. EventText tuples retain the numeric four-field ordering from messageScript. No localized names are inferred.
+
+### 4.3 Full raw command index / offset / bytes
+
+| Index | Section offset | File offset | Raw command string |
+|---:|---:|---:|---|
+| 0 | 0x1B09 | 0x453FB | 29 |
+| 1 | 0x1B0B | 0x453FD | 25 00 00 32 01 00 00 04 00 00 00 00 11 |
+| 2 | 0x1B1A | 0x4540C | 29 |
+| 3 | 0x1B1C | 0x4540E | 25 01 00 0D 00 07 80 |
+| 4 | 0x1B24 | 0x45416 | 25 01 00 0D 00 0E 80 |
+| 5 | 0x1B2C | 0x4541E | 25 00 00 07 01 00 01 04 00 00 00 00 1B |
+| 6 | 0x1B3B | 0x4542D | 26 00 0D |
+| 7 | 0x1B3F | 0x45431 | 16 01 06 00 00 00 80 01 |
+| 8 | 0x1B48 | 0x4543A | 00 41 A9 00 19 01 05 |
+| 9 | 0x1B50 | 0x45442 | 16 00 06 00 00 00 80 01 |
+| 10 | 0x1B59 | 0x4544B | 04 00 00 0E 01 |
+| 11 | 0x1B5F | 0x45451 | 04 00 00 15 00 |
+| 12 | 0x1B65 | 0x45457 | 26 00 31 |
+| 13 | 0x1B69 | 0x4545B | 29 |
+| 14 | 0x1B6B | 0x4545D | 29 |
+| 15 | 0x1B6D | 0x4545F | 29 |
+| 16 | 0x1B6F | 0x45461 | 25 01 00 1A 00 0A 80 |
+| 17 | 0x1B77 | 0x45469 | 25 01 00 1A 00 11 80 |
+| 18 | 0x1B7F | 0x45471 | 25 00 00 14 01 00 02 04 00 00 00 00 14 |
+| 19 | 0x1B8E | 0x45480 | 26 00 1A |
+| 20 | 0x1B92 | 0x45484 | 16 01 06 00 00 00 80 01 |
+| 21 | 0x1B9B | 0x4548D | 00 42 A9 00 1E 01 06 |
+| 22 | 0x1BA3 | 0x45495 | 16 00 06 00 00 00 80 01 |
+| 23 | 0x1BAC | 0x4549E | 04 00 00 11 01 |
+| 24 | 0x1BB2 | 0x454A4 | 04 00 00 18 00 |
+| 25 | 0x1BB8 | 0x454AA | 26 00 31 |
+| 26 | 0x1BBC | 0x454AE | 29 |
+| 27 | 0x1BBE | 0x454B0 | 25 01 00 25 00 07 80 |
+| 28 | 0x1BC6 | 0x454B8 | 25 01 00 25 00 15 80 |
+| 29 | 0x1BCE | 0x454C0 | 25 00 00 1F 01 00 01 05 00 00 00 00 04 |
+| 30 | 0x1BDD | 0x454CF | 26 00 25 |
+| 31 | 0x1BE1 | 0x454D3 | 16 01 06 00 00 00 80 01 |
+| 32 | 0x1BEA | 0x454DC | 00 4F A9 00 1A 01 05 |
+| 33 | 0x1BF2 | 0x454E4 | 16 00 06 00 00 00 80 01 |
+| 34 | 0x1BFB | 0x454ED | 04 00 00 0E 00 |
+| 35 | 0x1C01 | 0x454F3 | 04 00 00 15 01 |
+| 36 | 0x1C07 | 0x454F9 | 26 00 31 |
+| 37 | 0x1C0B | 0x454FD | 29 |
+| 38 | 0x1C0D | 0x454FF | 29 |
+| 39 | 0x1C0F | 0x45501 | 29 |
+| 40 | 0x1C11 | 0x45503 | 25 01 00 31 00 0A 80 |
+| 41 | 0x1C19 | 0x4550B | 25 01 00 31 00 18 80 |
+| 42 | 0x1C21 | 0x45513 | 25 00 00 2C 01 00 02 05 00 00 00 00 04 |
+| 43 | 0x1C30 | 0x45522 | 26 00 31 |
+| 44 | 0x1C34 | 0x45526 | 16 01 06 00 00 00 80 01 |
+| 45 | 0x1C3D | 0x4552F | 00 50 A9 00 1F 01 06 |
+| 46 | 0x1C45 | 0x45537 | 16 00 06 00 00 00 80 01 |
+| 47 | 0x1C4E | 0x45540 | 04 00 00 10 00 |
+| 48 | 0x1C54 | 0x45546 | 04 00 00 18 01 |
+| 49 | 0x1C5A | 0x4554C | 29 |
+| 50 | 0x1C5C | 0x4554E | 2A |
+
+### 4.4 Confirmed / inferred / open
 
 **Confirmed**
-- Map33 section/event structure, raw descriptors, offsets, command counts, raw-stream hashes, and exact section-end parse.
-- Event2/event3 selector4 routes via SetGameEnd; event4 selector5 route via SetBaseUser owner change.
-- Event2's seven command handlers and numeric tuples/result1.
-- Event3's 45-command parse, bit53 repeat/skip gate, numeric EventText tuples, waits, sound/flash/fade commands, group2 bit53 set, and result0 termination.
-- Event4 command0–6 branch structure and native variable/flag predicates.
+- Every one of the 51 command records parses and is included in the raw stream hash above.
+- The command graph is forward-only and acyclic; all branch targets and goto destinations are the indices listed in §4.1.
+- If neutral-base count <=17, the script ends at command50. Otherwise its subsequent path is selected by group0 bits13/14, bit10/bit17, bit7/bit21, and base-count thresholds for states0/1.
+- All non-short-circuit paths converge at command49→50 or branch directly to command50. It does not contain Map32's category13 infinite loop.
+- Event4 command bodies mutate only the listed group0 bits; no command sets the Map33 group2 bit53 used by event3.
 
 **Inferred**
-- Event3's group2 bit53 appears to distinguish a first/repeat execution because the bit is tested before it is set; keep this as inference until all writers/call paths are audited.
-- Event4 has a short-circuit path when neutral base count is <=17, and otherwise tests Map33-specific group0 bits13/14 and state0 base count. No player-facing meaning is assigned.
+- The numeric group0 flags gate and re-arm several mutually exclusive presentation branches; their player-facing names and design meaning remain unknown.
 
 **Open**
-- Map33 type0/type1 startup script bodies and actual release/order.
-- Event4 command7–50 control-flow graph and the runtime meaning of all numeric flags/messages.
-- Localized EventText strings, live timing/rendering, and visible outcome of gameEnd result selectors0/1.
+- Actual state/base counts and group0 values at the moment event4 is selected; therefore which presentation branch executes in a live playthrough.
+- The localized content and exact visual meaning of the four EventText tuples, tone effects and numeric result fields.
+- Whether any external scene consumer changes/overrides the selected game state after the current event ends.
