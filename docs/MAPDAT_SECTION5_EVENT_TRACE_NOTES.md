@@ -392,3 +392,94 @@ MapScrollScript's V7 entry is `0x71C08`; its paired V6 coordinate/transform oper
 **Confirmed:** all67 native strings are decoded and hash-verified. The first branch checks group2 bit14 and optionally configures skip66. Normal completion performs two STATE_DATA action3 writes, four map scrolls, two state18 head-base YAS plays, one generic selector20 marker effect at `(4,3)`, one non-looping SoundEffect index10 request, 17 numeric EventText submissions and 24 waitScript sites totaling390 update passes; the bgmFade command is a no-op; command65 sets/saves group2 bit14; command66 ScriptFuncEnd closes.
 
 **Open:** initial group2 bit14 value and any actual skip action; runtime STATE_DATA[1]/[2]/[0] first fields and head-base indices; dynamic scale/map position at the four scroll calls; actual SoundEffect audibility; contents/visual identity of `base_flash.png` tile3 and YAS resource; localized EventText text and authored story meaning.
+
+## 9. Event2 — 21-command selector3 / SetBattle owner-pair `{1,3}` body
+
+Caller route is proven in §6.1: `SetBattle(BASE_DATA&,int)` reaches `EventCheck(4,3,armyOwner+1,baseOwner+1)` only on the unequal-owner path; selector3 rejects `isBattled(third,fourth)==true`, then independently matches descriptor +19 and +20 to either owner+1 value (or individual wildcard5). Event2 raw +18..+20=`03 01 03`, so its required unordered caller pair is `{1,3}` (actual owner IDs `{0,2}`).
+
+### 9.1 Exact original wire records and native strings
+
+| Index | Wire marker/length/payload | Native marker+payload | Decode |
+|---:|---|---|---|
+| 0 | `25 06 01 00 02 00 0F 02` | `25 01 00 02 00 0F 02` | Opcode37 ifScript, category1, target2; group2 bit15 expected clear. |
+| 1 | `23 03 01 00 14` | `23 01 00 14` | Opcode35 skipGotoScript permission1, future skip target20. |
+| 2 | `29 00` | `29` | Opcode41, shared cursor advance. |
+| 3 | `1C 01 07` | `1C 07` | Opcode28 waitScript(7)=14 Script/EventCtrl update passes. |
+| 4 | `16 07 01 08 00 00 00 80 01` | `16 01 08 00 00 00 80 01` | Opcode22 tone-in: direction1, duration8 ToneFunc updates, RGB(0,0,0), max alpha128, wait flag1. |
+| 5 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 passes. |
+| 6 | `20 01 0A` | `20 0A` | Opcode32 sePlayScript selector10 → `Manager::playSe(8)`, non-looping request. |
+| 7 | `15 05 FF FF FF 01 80` | `15 FF FF FF 01 80` | Opcode21 flashScript: input RGB(255,255,255)→stored RGB(127,127,127), duration4 EventCtrl passes, alpha128. |
+| 8 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 passes. |
+| 9 | `20 01 1C` | `20 1C` | sePlayScript selector28 → `Manager::playSe(20)`, non-looping request. |
+| 10 | `15 05 FF FF FF 01 80` | `15 FF FF FF 01 80` | Second flashScript: stored RGBA(127,127,127,128), duration4 EventCtrl passes. |
+| 11 | `1C 01 0F` | `1C 0F` | waitScript(15)=30 passes. |
+| 12 | `00 06 12 A9 00 0B 01 01` | `00 12 A9 00 0B 01 01` | Opcode0 messageScript → `addEventText(0,18,1,11)`. |
+| 13 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 14 | `00 06 13 1F 01 02 01 03` | `00 13 1F 01 02 01 03` | messageScript → `addEventText(1,19,3,2)`. |
+| 15 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 16 | `00 06 14 A9 00 0B 01 01` | `00 14 A9 00 0B 01 01` | messageScript → `addEventText(0,20,1,11)`. |
+| 17 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 passes. |
+| 18 | `16 07 00 08 00 00 00 80 01` | `16 00 08 00 00 00 80 01` | Opcode22 tone-out: direction0, duration8, RGB(0,0,0), max alpha128, wait flag1. |
+| 19 | `04 04 02 00 0F 01` | `04 02 00 0F 01` | Opcode4 flagScript: EventFlag group2, bit15, operation1 (set); group2 save tail copies all16 words to SaveData::Skip and calls save(). |
+| 20 | `2A 00` | `2A` | Opcode42 ScriptFuncEnd. |
+
+Concatenated native strings contain85 bytes; SHA-256 `b62a97d705ff68a19ca9a83aa5d00aa313bb70501333ef8e179bbbd1fb90e879` matches the section5 directory.
+
+### 9.2 Condition, optional skip, and effect sequence
+
+Command0 payload `00 0F 02` is category1 EventFlag test: group2, bit15, expected clear. If bit15 is clear, ifScript branches directly to command2 and bypasses command1. If bit15 is already set, execution falls through to command1, which stores skip destination20 in Script+`0x11C`. This only enables the separate `Script::skip()` action; it is not an immediate jump, and no actual skip input is observed.
+
+Without a separate skip action, both condition paths execute the same presentation body and reach command19, which sets/saves group2 bit15. If the optional skip is consumed when already-set bit15 made it available, it jumps to command20 and bypasses the body/flag writer; the bit is already set in that case. Event2 does not assign a symbolic name to bit15.
+
+Command4 fades a black overlay in over eight ToneFunc calls; the nonzero tone direction remains active at max alpha128 after completion. Command18 fades it out over eight ToneFunc calls and disables the tone state at completion. These waits are ToneFunc state22 completion gates, separate from opcode28 wait counts.
+
+Commands7 and10 each store RGBA(127,127,127,128) after halving the white input RGB. Duration byte1 shifts left two to a four-call EventCtrl countdown; DrawEventCtrl emits the full-screen flash fill only while that countdown is odd. The adjacent 20-pass/30-pass waitScript countdowns are separate and do not define flash duration.
+
+SE selectors10 and28 map through the native 35-entry table to SoundEffect indices8 and20 respectively; Manager::playSe calls `SoundEffect::play(false)`, so these are non-looping requests. Actual audibility and resource display names remain unobserved/unresolved.
+
+EventText calls use `addEventText(cmd[+3],cmd[+1],signed(cmd[+6]),cmd[+4])`, giving the three numeric tuples in the table. No localized text labels are assigned. The seven waitScript values are `[7,10,10,15,5,5,10]`, sum62, therefore124 Script/EventCtrl wait-update passes. This total excludes two eight-call ToneFunc fades and two four-call flash countdowns.
+
+**Confirmed:** all21 commands and their wire/native forms are accounted for; branch target20 is optional skip configuration; both normal condition paths reach tone/SE/flash/EventText sequence and set/save group2 bit15; exact native hash matches the descriptor. **Open:** caller pair/runtime `isBattled`, initial bit15, actual skip/SE/display occurrence, localized text and authored flag meaning.
+
+## 10. Event4 — 22-command selector3 / SetBattle owner-pair `{1,2}` body
+
+Caller route is proven in §6.1. Event4 raw +18..+20=`03 01 02`; selector3 requires unordered owner+1 pair `{1,2}` (actual owner IDs `{0,1}`), the guarded unequal-owner SetBattle path, and `isBattled(armyOwner+1,baseOwner+1)==false`.
+
+### 10.1 Exact original wire records and native strings
+
+| Index | Wire marker/length/payload | Native marker+payload | Decode |
+|---:|---|---|---|
+| 0 | `25 06 01 00 02 00 10 02` | `25 01 00 02 00 10 02` | ifScript category1 target2; group2 bit16 expected clear. |
+| 1 | `23 03 01 00 15` | `23 01 00 15` | skipGotoScript permission1, future destination21. |
+| 2 | `29 00` | `29` | Opcode41 shared cursor advance. |
+| 3 | `1C 01 07` | `1C 07` | waitScript(7)=14 wait-update passes. |
+| 4 | `16 07 01 08 00 00 00 80 01` | `16 01 08 00 00 00 80 01` | Tone-in: direction1, duration8, RGB(0,0,0), max alpha128, wait1. |
+| 5 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 passes. |
+| 6 | `20 01 1C` | `20 1C` | sePlay selector28 → `Manager::playSe(20)`, non-looping. |
+| 7 | `15 05 FF FF FF 01 80` | `15 FF FF FF 01 80` | Flash: input white→stored RGB(127,127,127), duration4 EventCtrl passes, alpha128. |
+| 8 | `1C 01 0F` | `1C 0F` | waitScript(15)=30 passes. |
+| 9 | `00 06 15 A9 00 02 01 03` | `00 15 A9 00 02 01 03` | messageScript → `addEventText(0,21,3,2)`. |
+| 10 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 11 | `00 06 16 1F 01 13 01 02` | `00 16 1F 01 13 01 02` | messageScript → `addEventText(1,22,2,19)`. |
+| 12 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 13 | `00 06 17 A9 00 02 01 03` | `00 17 A9 00 02 01 03` | messageScript → `addEventText(0,23,3,2)`. |
+| 14 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 15 | `00 06 18 1F 01 13 01 02` | `00 18 1F 01 13 01 02` | messageScript → `addEventText(1,24,2,19)`. |
+| 16 | `1C 01 05` | `1C 05` | waitScript(5)=10 passes. |
+| 17 | `00 06 19 A9 00 02 01 03` | `00 19 A9 00 02 01 03` | messageScript → `addEventText(0,25,3,2)`. |
+| 18 | `1C 01 0A` | `1C 0A` | waitScript(10)=20 passes. |
+| 19 | `16 07 00 08 00 00 00 80 01` | `16 00 08 00 00 00 80 01` | Tone-out: direction0, duration8, RGB black, max alpha128, wait1. |
+| 20 | `04 04 02 00 10 01` | `04 02 00 10 01` | flagScript sets group2 bit16 (operation1); persists through SaveData::Skip/save. |
+| 21 | `2A 00` | `2A` | ScriptFuncEnd. |
+
+Concatenated native strings contain93 bytes; SHA-256 `c8c2b00ac5baaaf7af8d077bb7e6579666a29be4cd64ad687b44a3e4a7336b61` matches the section5 directory.
+
+### 10.2 Condition, optional skip and presentation
+
+Command0 tests group2 bit16 expected clear. A clear bit branches to command2, bypassing command1. If already set, command1 configures skip target21 in Script+`0x11C`; only a separate Script::skip action consumes it. Without that action, both predicate paths execute the same body and command20 sets/saves bit16. If skip is consumed, the script jumps to its final ScriptFuncEnd while the bit was already set.
+
+Command4 tones the black overlay in for eight ToneFunc update calls and leaves it at max alpha128; command19 tones it out for eight calls and disables it. Command7 produces the stored gray flash RGBA(127,127,127,128) for a four-EventCtrl-update countdown; the following 30-pass waitScript is longer but independent.
+
+Command6 is SE selector28→SoundEffect index20, non-looping request. Five EventText tuples are `(0,21,3,2)`, `(1,22,2,19)`, `(0,23,3,2)`, `(1,24,2,19)`, `(0,25,3,2)`. The eight waitScript values `[7,10,15,5,5,5,5,10]` sum62, therefore124 Script/EventCtrl wait-update passes. That count excludes the two tone fades and the flash countdown.
+
+**Confirmed:** all22 command records and wire/native forms are accounted; the script optionally configures skip21 when bit16 is already set, otherwise runs black tone-in, SE20 request, flash, five numeric EventText submissions, black tone-out, sets/saves group2 bit16 and ScriptFuncEnd. The native hash matches the section directory. **Open:** runtime owner pair/isBattled result, initial bit16 and skip occurrence, actual audio/visual outcome, localized text and authored meaning.
