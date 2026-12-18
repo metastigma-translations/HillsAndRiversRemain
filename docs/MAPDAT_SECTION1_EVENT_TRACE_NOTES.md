@@ -630,3 +630,130 @@ Command3 stores signed byte +1 (=3) into Game+0xA850, calls ScriptStackClear(), 
 **Confirmed:** all four native commands are accounted for: wait20 → EventText(2,25,0,0) → gated no-op bgmFade → gameEndScript(3), which clears the Script queue and terminates the current ScriptFunc.
 
 **Open:** whether state0's SetGameEnd predicates are true at runtime; actual EventText presentation; the meaning of numeric result3 and authored story intent.
+
+## 13. Event5 — 43-command selector5 / SetBaseUser owner-change graph
+
+Event5 is the type4 descriptor at section offset `0x1510` / file offset `0x154C`, raw +18..+20=`05 04 00`. Section6 proves its caller route: `Scene::Game::SetBaseUser(x,y,newOwner)` calls `EventCheck(4,5,newOwner,0)` only after the selected BASE_DATA row passes the leading -1 sentinel guard and its existing owner differs from `newOwner`. Selector5 accepts descriptor +19=4 as a wildcard; +20 is not read. The outer EventCheck appearance and no-winner gates still apply.
+
+### 13.1 Stream identity and complete native strings
+
+- Command count: 43.
+- Concatenated native marker+payload stream: 258 bytes (wire signed-length bytes excluded).
+- SHA-256: `b1062f4d75c5d230ecc12a285d4af3e5734920e3c7393d36b22f3e99f9c8ac09`, matching §3.
+
+| Index | Native string hex |
+|---:|---|
+| 0 | `29` |
+| 1 | `25 00 00 2A 01 00 00 04 00 00 00 00 00 06` |
+| 2 | `29` |
+| 3 | `25 01 00 0C 00 00 80` |
+| 4 | `25 00 00 06 01 00 04 04 00 00 00 00 00 0F` |
+| 5 | `26 00 0C` |
+| 6 | `16 01 06 00 00 00 80 01` |
+| 7 | `00 6E A9 00 06 01 03` |
+| 8 | `16 00 06 00 00 00 80 01` |
+| 9 | `04 00 00 00 01` |
+| 10 | `04 00 00 02 00` |
+| 11 | `26 00 29` |
+| 12 | `29` |
+| 13 | `25 01 00 16 00 01 80` |
+| 14 | `25 00 00 1A 01 00 01 04 05 00 00 00 00 03` |
+| 15 | `26 00 16` |
+| 16 | `16 01 06 00 00 00 80 01` |
+| 17 | `00 69 A9 00 01 01 02` |
+| 18 | `16 00 06 00 00 00 80 01` |
+| 19 | `04 00 00 01 01` |
+| 20 | `04 00 00 03 00` |
+| 21 | `26 00 29` |
+| 22 | `29` |
+| 23 | `25 01 00 20 00 02 80` |
+| 24 | `25 00 00 1A 01 00 04 05 00 00 00 00 00 03` |
+| 25 | `26 00 20` |
+| 26 | `16 01 06 00 00 00 80 01` |
+| 27 | `00 70 A9 00 07 01 03` |
+| 28 | `16 00 06 00 00 00 80 01` |
+| 29 | `04 00 00 00 00` |
+| 30 | `04 00 00 02 01` |
+| 31 | `26 00 29` |
+| 32 | `29` |
+| 33 | `25 01 00 2A 00 03 80` |
+| 34 | `25 00 00 24 01 00 01 05 00 00 00 00 00 03` |
+| 35 | `26 00 2A` |
+| 36 | `16 01 06 00 00 00 80 01` |
+| 37 | `00 6B A9 00 02 01 02` |
+| 38 | `16 00 06 00 00 00 80 01` |
+| 39 | `04 00 00 01 00` |
+| 40 | `04 00 00 03 01` |
+| 41 | `29` |
+| 42 | `2A` |
+
+### 13.2 Global short-circuit and count operand semantics
+
+Command0 is the shared cursor advance. Command1 is opcode37 ifScript, category0, target42:
+
+`25 00 00 2A 01 00 00 04 00 00 00 00 00 06`
+
+It evaluates `GetExpressionVariable(type1,arg0)` = `Game::getNeutralBaseCount()`, operator4, against literal6. ConditionCheck compares B op A, so `6 <= neutralBaseCount`. When the neutral-base count is at least6, the branch jumps directly to command42 ScriptFuncEnd. Only a neutral count below6 proceeds to the state-marker groups.
+
+For the other category0 checks, expression variable type1 with argument1 selects `Game::getBaseCount(0)` (state0); argument4 selects `Game::getBaseCount(3)` (state3). Operator4 with literal15 or3 means `baseCount >=15` or `baseCount >=3`, respectively. Preserve the native B-op-A operand order; do not reverse these inequalities.
+
+### 13.3 Four priority branches and exact thresholds
+
+After the global neutral-count short-circuit, the command graph tests four group0 marker bits and state base counts in this exact order:
+
+| Branch | Marker test | Count test if marker clear | Action body | Cursor exit |
+|---|---|---|---|---|
+| A | group0 bit0 set? command3; if set, skip A | `getBaseCount(3) >=15` (state3), command4 | commands6–10 | command11 goto41 |
+| B | group0 bit1 set? command13; if set, skip B | `getBaseCount(0) >=3` (state0), command14 | commands16–20 | command21 goto41 |
+| C | group0 bit2 set? command23; if set, skip C | `getBaseCount(3) >=3` (state3), command24 | commands26–30 | command31 goto41 |
+| D | group0 bit3 set? command33; if set, skip D | `getBaseCount(0) >=3` (state0), command34 | commands36–40 | command41 shared advance →42 |
+
+Each marker condition is category1 with BE16 bit index0/1/2/3 and selector byte `0x80`, meaning group0 and expected EventFlag result1. If a marker is already set, the corresponding action is bypassed. If a marker is clear but the count predicate is false, the branch's gotoScript skips to the next marker group. The first body whose marker is clear and count threshold passes exits to command41; later action bodies are not reached in that invocation. If no body qualifies, execution reaches command42 without a presentation body.
+
+### 13.4 Four action bodies and their numeric side effects
+
+All four bodies share the pattern tone-in → messageScript → tone-out → two EventFlag writes. Their tone strings are `16 01 06 00 00 00 80 01` and `16 00 06 00 00 00 80 01`: direction1/0, duration6 ToneFunc updates, RGB `(0,0,0)`, maximum alpha128, wait flag1. ToneFunc releases state22 after each six-update transition.
+
+| Body | Selected predicate | EventText tuple | Group0 writes |
+|---|---|---|---|
+| A (commands6–10) | bit0 clear and state3 base count≥15 | `(0,110,3,6)` | set bit0; clear bit2 |
+| B (commands16–20) | bit1 clear and state0 base count≥3 | `(0,105,2,1)` | set bit1; clear bit3 |
+| C (commands26–30) | bit2 clear and state3 base count≥3 | `(0,112,3,7)` | clear bit0; set bit2 |
+| D (commands36–40) | bit3 clear and state0 base count≥3 | `(0,107,2,2)` | clear bit1; set bit3 |
+
+Each messageScript is opcode0 with exact native argument order `(cmd[+3],cmd[+1],signed(cmd[+6]),cmd[+4])`. The tuples remain numeric; the command's field1 values110/105/112/107 are not assigned localized names.
+
+All eight EventFlag writes use group0. Unlike group2, group0 does not take EventFlag's special `SaveData::Skip` copy/save tail. Do not claim these marker bits are persisted by that path; their other lifecycle/persistence is outside this event body.
+
+### 13.5 Complete forward-only graph and raw behavior
+
+Branch destinations (inclusive command indices) are:
+
+| Command | Native operation | Target / effect |
+|---:|---|---|
+| 1 | ifScript category0 | neutralBaseCount≥6 →42 |
+| 3 | ifScript category1 | group0 bit0 set →12 |
+| 4 | ifScript category0 | state3 base count≥15 →6 |
+| 5 | gotoScript | 12 |
+| 11 | gotoScript | 41 |
+| 13 | ifScript category1 | group0 bit1 set →22 |
+| 14 | ifScript category0 | state0 base count≥3 →26 |
+| 15 | gotoScript | 22 |
+| 21 | gotoScript | 41 |
+| 23 | ifScript category1 | group0 bit2 set →32 |
+| 24 | ifScript category0 | state3 base count≥3 →26 |
+| 25 | gotoScript | 32 |
+| 31 | gotoScript | 41 |
+| 33 | ifScript category1 | group0 bit3 set →42 |
+| 34 | ifScript category0 | state0 base count≥3 →36 |
+| 35 | gotoScript | 42 |
+
+All branch/goto targets are greater than their source indices; there are no cycles. The native opcode37 handler stores target−1 and the common command advance lands at the encoded target; opcode38 gotoScript uses the same target−1/common-increment rule.
+
+Action order is first-match, not four independent always-run blocks: a qualifying A/B/C body jumps directly to command41 and ScriptFuncEnd, preventing later bodies from running in the same event. The raw marker transitions are intentionally preserved: A sets bit0/clears bit2; B sets bit1/clears bit3; C clears bit0/sets bit2; D clears bit1/sets bit3. Do not normalize these pairs into an assumed semantic state machine.
+
+Command42 `2A` is the only explicit ScriptFuncEnd. The event contains no opcode28 waits, no dedicated BGM/SE/flash command and no direct BASE_DATA mutation. Its only presentation wait is tone state22; the rest of the script advances synchronously through message and flag handlers plus shared/goto cursor operations.
+
+**Confirmed:** all 43 native strings are accounted for. A global neutral-base threshold `>=6` ends the script; otherwise the first eligible priority branch is selected from state3 `>=15`, state0 `>=3`, state3 `>=3`, state0 `>=3`, with four group0 marker bits controlling the branch gates. Each selected body performs one black tone-in/message/tone-out and paired group0 flag writes. The graph is strictly forward-only with no cycles.
+
+**Open:** runtime neutral/base counts and group0 marker values; actual SetBaseUser owner-change calls; whether any branch is selected; EventText display names/content; persistence/readers of group0 marker bits and authored meaning.
