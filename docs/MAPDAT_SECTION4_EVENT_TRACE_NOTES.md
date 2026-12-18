@@ -6,7 +6,7 @@ Date: 2026-12-19
 
 Original archive SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`. Bundled `map.dat` is 105,397 bytes, SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`; version1, 13 sections, header size `0x3C`.
 
-Story section indices are zero-based in `Game+0xA7E0`; the DAT header indexes sections one-based. Story stage3's expected next resource is section index3, which is the fourth indexed section.
+Story section indices are zero-based in `Game+0xA7E0`; the DAT header indexes sections one-based. Story stage3 is the zero-based stage index3 and loads the fourth indexed DAT section (section4) through the Story selector0 path proven in §4.
 
 Section4 file bounds `[0x4438,0x63CB)`, size `0x1F93` (8,051 bytes). Section SHA-256 `a4754531f04b29496a8f88c774e22f36a3e24cb502f88ec0181f08e1a231e9b0`.
 
@@ -109,3 +109,137 @@ Numeric type inventory: type0 event0; type1 event1; type4 events2–7. Event2/ev
 ## Next bounded native action
 
 Trace the non-final Story transition from stage2 index2 to stage3 index3 in both ARMv6 and ARMv7, prove that `GameStart(false)` selects `map.dat` zero-based section3, then establish section4's immediate type0/deferred type1 reservation and release timing. Separately match each type4 event2–7 against the true EventCheck caller tuples and selector-specific readers; do not infer selector3 solely from +18=3 or transfer state numbering from section3. Decode command bodies only after their callers/scheduling paths are proven.
+
+## 4. Story stage2 → stage3 progression and section selection
+
+The paired original universal Mach-O slices show the same non-final Result transition. `Game::updateResult()` reads Game+0xA7E4; in Story selector0 it compares the current stage index at Game+0xA7E0 against final index9. Current section3/stage2 has index2, so the `!=9` branch is taken in both slices:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Game::updateResult()` entry | `0x386A4` | `0x39854` |
+| Story selector0 gate | `0x386D8–0x386E4` | `0x39888–0x39894` |
+| read stage index and compare against9 | `0x386E8–0x386F4` | `0x39898–0x398A4` |
+| non-final branch target | `0x38734` | `0x398E4` |
+| increment Game+0xA7E0 and clear Game+0xA84C | `0x38744–0x38750` | `0x398F0–0x39900` |
+| `GameStart(false)` call | `0x38758` | `0x39908` |
+| `GameStart(bool)` entry | `0x37F10` | `0x39064` |
+| `GameStart` calls `initState()` | `0x37F28` | `0x3907C` |
+| `GameStart` calls `LoadMapData(true)` | `0x37F34` | `0x39088` |
+| `Game::LoadMapData(bool)` entry | `0x37A7C` | `0x38B90` |
+| `LoadMapData` calls `MapData::LoadMapData(true)` | `0x37BDC` | `0x38D2C` |
+
+The increment is unconditional on the non-final branch: the current stage index2 becomes3 before `GameStart(false)`. `GameStart(false)` passes true to `LoadMapData`; the bool controls the GameStart reset path, not the MapData read flag.
+
+`Game::LoadMapData()` copies Game+0xA7E0 (=3) into temporary `MapData+0x04`. `MapData::Initialize()` clears resource selector `MapData+0x00` to0; no intervening write changes it. `MapData::readPackData(0)` therefore chooses `map.dat`, and the zero-based section index3 selects the fourth indexed section. The indexed header maps that section to file bounds `[0x4438,0x63CB)`, exactly section4 in §§1–3.
+
+**Confirmed:** under the Story selector0/non-final Result path, current index2 increments to3 and `GameStart(false) → LoadMapData(true)` selects `map.dat` section index3 / one-based section4 in both ARMv6 and ARMv7. This is static native-path proof; live Result completion and mode values have not been captured.
+
+## 5. Section4 type0/type1 startup reservation and release
+
+### 5.1 Descriptor appearance bytes and EventDataInit behavior
+
+The full 30-byte descriptors at section offsets `0x18F2` and `0x193B` were read from the original `map.dat`:
+
+| Event | Type | Descriptor offset | +6 | +7 | Nested commands |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 0 | `0x18F2` | `0` | `0` | `6` |
+| 1 | 1 | `0x193B` | `0` | `0` | `37` |
+
+`Script::IsEventAppear()` (ARMv7 `0x73C90`, ARMv6 `0x754D4`) reads descriptor byte +6 and returns success immediately when it is zero; it does not enter `ConditionCheck` on this fast path. Byte +7 is zero but is not consulted by this branch. Thus both startup descriptors pass their appearance gate unconditionally for this file.
+
+`Script::LoadMapEvent()` clears the previous Script stack/pending slot, calls ScriptInit and walks descriptors by index. Paired entry/call points are the shared loader addresses already proven for section3:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Script::LoadMapEvent()` entry | `0x74010` | `0x75854` |
+| `ScriptStackClear` call from loader | `0x741D0` | `0x75A14` |
+| `ScriptInit` call from loader | `0x741E4` | `0x75A28` |
+| `EventDataInit(index)` loop call | `0x74324` | `0x75B68` |
+| `EventDataInit()` entry | `0x73EC4` | `0x75708` |
+| `IsEventAppear()` entry | `0x73C90` | `0x754D4` |
+| type1 pending-index store to Script+0x118 | `0x73F44` | `0x75788` |
+
+Native type dispatch for these two section4 records:
+- Event0/type0 passes `IsEventAppear(0)` and `EventDataInit` calls `ReserveScript(0)` immediately. It is the first active/reserved event in the fresh section.
+- Event1/type1 passes `IsEventAppear(1)` and EventDataInit stores event index1 in the single deferred slot `Script+0x118`; it does not call `ReserveScript(1)` in the descriptor loop.
+
+Therefore event0 occupies the Script queue before event1 is submitted. The type1 store is a pending handoff, not inline execution of its 37 nested commands.
+
+### 5.2 Story stage-YAS completion releases the deferred event
+
+After the new Story section loads, the ordinary selector0 stage introduction path runs process0 Introduction → process2 FadeIn → process4 MapView → process3 stage YAS. `GameScene` calls EventCtrl/`isRun` before dispatching its process handler. When `Game::updateStageAnimation()` handles the YAS completion, it sets process1 and calls `RunStartScript()` when Game+0xA7E4 is not selector5. Story selector0 passes this gate; the path has no test of the stage index, so the same caller applies to stage3:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Game::updateStageAnimation()` entry | `0x170C0` | `0x17C68` |
+| stage-YAS completion / disposal | `0x17128–0x17154` | `0x17CD0–0x17CFC` |
+| set process1 | `0x17160` | `0x17D08` |
+| selector check (`Game+0xA7E4 != 5`) | `0x1716C` | `0x17D14` |
+| `RunStartScript()` call | `0x17178` | `0x17D20` |
+| `RunStartScript()` entry | `0x70CD0` | `0x724FC` |
+
+`RunStartScript()` sees pending index1 at Script+0x118, calls `ReserveScript(1)`, clears +0x118 to -1 and writes byte Script+0xB48=1. It does not execute the 37 commands inline. Because event0 was already reserved during EventDataInit, event1 is appended behind event0 in the 16-slot Script queue.
+
+The RunStartScript call occurs inside the stage-YAS process after that GameScene invocation's EventCtrl/`isRun` pass. The newly reserved type1 event's earliest normal dispatch opportunity is the next eligible GameScene update; if event0 is still active, event1 stays behind it until ScriptFuncEnd queue promotion. The `isRun` gate prevents process1 from advancing through the stage continuation while Script work remains.
+
+**Confirmed:** in Story selector0, section4 event0/type0 is immediately reserved and event1/type1 is stored at +0x118. The stage-YAS completion route calls RunStartScript in both slices and transfers event1 behind event0. The actual live stage/YAS timing has not been captured.
+
+## 6. Native type-4 caller routes for events2–7 (paired ARMv6 / ARMv7)
+
+All six type4 descriptors are matched against actual native EventCheck arguments and the relevant selector readers. Raw +18..+20 bytes are not used as standalone proof.
+
+### 6.1 Event2 and event4 — selector3, SetBattle unequal-owner pair
+
+Both descriptors use selector3 at +18. `CheckExtraEvent` selector3 is ARMv7 `0x6F918`, ARMv6 `0x71148`. It first calls `Game::isBattled(thirdArgument,fourthArgument)` and rejects a pair already marked battled. It then reads descriptor signed bytes +19 and +20 independently; each must match either the third or fourth caller argument, unless that individual byte is sentinel5 (wildcard).
+
+`Scene::Game::SetBattle(BASE_DATA&,int)` issues `EventCheck(4,3,armyOwner+1,baseOwner+1)` only when selected BASE_DATA owner differs from selected ARMY_DATA owner. Paired caller entry and EventCheck sites:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `SetBattle(BASE_DATA&,int)` entry | `0x2B240` | `0x2C168` |
+| ARMY_DATA row lookup | `0x2B254–0x2B268` | `0x2C17C–0x2C190` |
+| compare BASE_DATA owner with ARMY_DATA owner | `0x2B26C–0x2B27C` | `0x2C194–0x2C1A4` |
+| `EventCheck(4,3,armyOwner+1,baseOwner+1)` | `0x2B28C–0x2B2AC` | `0x2C1B4–0x2C1D4` |
+
+Map section4 matching:
+
+| Event | Raw +18..+20 | Required caller owner pair (unordered values) | Required owner IDs (unordered) |
+|---:|---|---|---|
+| 2 | `03 01 03` | `{1,3}` | `{0,2}` |
+| 4 | `03 01 02` | `{1,2}` | `{0,1}` |
+
+The actual caller passes ARMY owner+1 as third argument and BASE owner+1 as fourth; preserve this ordering in the `isBattled` call. Both descriptors require the owner pair to be not-battled and the old/new owner inequality path to be reached.
+
+### 6.2 Events3,5,7 — selector4, SetGameEnd state2,0,1
+
+`Scene::Game::SetGameEnd()` entry is ARMv7 `0x15CA4`, ARMv6 `0x167B8`. The four state blocks test the corresponding Game+0xA7EC bit, the matching completion boolean in Game+0xA810, then call `GetSoldier(state)` and require the result to be zero. The completion boolean is set before EventCheck.
+
+**Fourth-argument correction:** the fourth EventCheck argument is the return value retained from `GetSoldier(state)` after the zero guard. It is zero; it is not a duplicate state index. ARMv7 code visibly sets r3 to the state index but stores r6 (the zero GetSoldier result) at `[sp]` before the call. The same register/stack pattern occurs in ARMv6. Thus Story SetGameEnd calls use `(4,4,state,0)`.
+
+| State | EventCheck arguments | ARMv7 call | ARMv6 call | Matching event |
+|---:|---|---:|---:|---:|
+| 0 | `(4,4,0,0)` | `0x15D1C` | `0x16830` | event5 (`04 00 00`) |
+| 1 | `(4,4,1,0)` | `0x15DA0` | `0x168B4` | event7 (`04 01 00`) |
+| 2 | `(4,4,2,0)` | `0x15E28` | `0x1693C` | event3 (`04 02 00`) |
+
+Selector4 is ARMv7 `CheckExtraEvent` branch `0x6F978`, ARMv6 `0x711A8`. It compares descriptor signed byte +19 exactly with EventCheck argument3; descriptor +20 is not read. Therefore event3 maps to state2, event5 to state0, and event7 to state1. These remain conditional checks under the state-bit/completion/GetSoldier gates plus the outer Script::EventCheck `hasWinner()`/queue admission; they are not unconditional triggers.
+
+### 6.3 Event6 — selector5, SetBaseUser guarded owner-change route
+
+Event6 descriptor file offset `0x60E1`, raw +18..+20=`05 04 00`. Selector5 branch is ARMv7 `0x6F984`, ARMv6 `0x711B4`; it reads signed descriptor byte +19 only. Value4 is wildcard; +20 is unused.
+
+`Scene::Game::SetBaseUser(int x,int y,int newOwner)` calls `EventCheck(4,5,newOwner,0)` after coordinate/range validation, after the selected BASE_DATA row passes its leading -1 sentinel guard, and only when its existing owner differs from newOwner:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `SetBaseUser` entry | `0x2CE2C` | `0x2DDA4` |
+| coordinate / range validation | `0x2CE3C–0x2CE9C` | `0x2DDB4–0x2DE14` |
+| BASE_DATA lookup / -1 sentinel guard | `0x2CEC4–0x2CF08` | `0x2DE3C–0x2DE80` |
+| compare existing owner to newOwner | `0x2CF0C–0x2CF14` | `0x2DE84–0x2DE8C` |
+| `EventCheck(4,5,newOwner,0)` | `0x2CF20–0x2CF38` | `0x2DE98–0x2DEB0` |
+
+An invalid/sentinel row or same-owner call bypasses EventCheck. Event6 therefore matches the guarded real owner-change route.
+
+**Confirmed:** all six Map section4 type4 events now have native caller matches in both ARM slices: event2 selector3 SetBattle pair{1,3}; event4 selector3 pair{1,2}; event3/5/7 selector4 SetGameEnd states2/0/1; event6 selector5 SetBaseUser owner change.
+
+**Open:** runtime base/army owner pairs and `isBattled` values; the four SetGameEnd caller state/completion/soldier gates; SetBaseUser actual coordinates/sentinel/owners; outer winner/queue admission; exact command-body branch reachability and user-facing meaning.
