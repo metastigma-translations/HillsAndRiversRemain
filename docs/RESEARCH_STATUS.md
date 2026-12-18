@@ -134,15 +134,24 @@ This supersedes the earlier structural-only and type-3-only status entries above
 - **Open:** localized text for numeric EventText tuples; exact appearance of the selector11 base-point YAS asset; live UI timing; runtime flag/base counts selecting branches. No Map34 event payload remains structurally or command-flow undecoded.
 - Evidence: `docs/MAP34_TRIGGER_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md`, `docs/MAP32_TRIGGER_EVENT_TRACE_NOTES.md` §2.1/2.3/2.7, `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`, `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`.
 
+## Map ID 35 / section 36 — seven type-4 trigger routes mapped (2026-12-18)
+
+- **Confirmed section:** original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; bounds `[0x4707B,0x490FE)`, size `0x2083`; mode0/control `0x0C`; 12 prefix entries; 256 chained signed-BE16 cursor reads end at `0x1A36`; event count8; all records parse to section end, zero trailing bytes. No type0 record. Event5 is the already-audited type1/27-command deferred startup script.
+- **Confirmed selector4 mapping:** Map35 events0/1/2/3 have +19 values0/2/1/3 and match SetGameEnd states0/2/1/3 respectively via `EventCheck(4,4,state,state)`. Both slices call this once per state: V7 `0x15D1C/0x15DA0/0x15E28/0x15EB0`; V6 `0x16830/0x168B4/0x1693C/0x169C4`. Per-state Game+0xA7EC, completion-slot and zero-soldier guards precede the calls.
+- **Confirmed selector1 event4:** turnEnd calls `EventCheck(4,1,0,0)` before Game+0xA7F8 is incremented; V7 `0x1D550`, V6 `0x1E1F0`. Map35 event4's signed BE16 +19..+20 is `0x270F` (9999), selector1's unconditional wildcard.
+- **Confirmed selector5 event6:** SetBaseUser calls `EventCheck(4,5,newOwner,0)` only after old owner differs from new owner; V7 entry/compare/call `0x2CE2C/0x2CF10/0x2CF38`, V6 `0x2DDA4/0x2DE88/0x2DEB0`. Selector5 reads signed byte +19 only; Map35 +19=4 is wildcard; +20 is not read.
+- **Confirmed selector7 event7:** SetGameEnd also calls selector7 for each state after the per-state selector4 call; V7 `0x15D34/0x15DB8/0x15E40/0x15EC8`, V6 `0x16848/0x168CC/0x16954/0x169DC`. Selector7 uses descriptor +19 reference state0; it requires state0 to be entry and not ruin, and every other entry state to be either unioned with state0 or a ruin. Paired CheckExtraEvent branches V7 `0x6F9A4`, V6 `0x711D4`.
+- **Confirmed event7 body:** five commands: wait20 updates, EventText `(2,0,0,0)`, wait20, dynamic generalMessageScript selected STATE_DATA[0], gameEndScript result0.
+- **Open:** seven type4 nested bodies except event7; especially the 99-command owner-change event6 and the 33-command turnEnd event4. Numeric event text and state relationship UI meanings remain open.
+- Evidence: `docs/MAP35_TRIGGER_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md` (ConditionCheck and opcode handlers), `docs/MAP32_TRIGGER_EVENT_TRACE_NOTES.md` §2.1/2.3/2.7.
+
 ## Active native reverse-engineering task
 
-Continue **Map ID 35 / freemap.dat section 36**. Map34 section35 is closed: all five events and their startup/trigger behavior have been traced.
+Continue **Map ID 35 / section 36**. All seven type4 caller/selector routes are now mapped and saved; event7's five-command body is decoded.
 
-Map35 section36 bounds `[0x4707B,0x490FE)`, size `0x2083`; mode0/control `0x0C`; 12 prefix entries; event-count offset `0x1A36`; 8 records parse exactly to section end. The previous caller census already decoded event5 type1/27 commands (the four state-gated inventory conversion loops); it does not close the seven remaining type4 events. No type0 event exists in this section.
+Next bounded action: decode the 99-command event6 body (type4 selector5, SetBaseUser owner-change). Preserve exact ifScript targets and the shared cursor increment; category-5 operands are `isEntryState(index)==expectedBoolean`, distinct from category-5 event types. Follow all group0 bit tests and category0 Script array/count conditions, and annotate actual side effects for opcodes3/4/12/25/26. Check both ARMv6 and ARMv7. Then decode selector1 event4 and the four short selector4/state events0–3. The already-known event5 type1 startup script is separate and must not be reinterpreted as a type4 trigger.
 
-Next bounded action: enumerate and trace the seven type4 descriptors in Map35 through their actual selector/caller paths. Reuse selector4/selector5 semantics only where descriptor bytes and exact native EventCheck arguments match; identify selector1 or other selectors from native callers, not from assumptions. Preserve the already-decoded type1 event5 as a separate deferred startup path. Check both ARMv6 and ARMv7 and keep Confirmed / Inferred / Open boundaries. No implementation, platforms or CI.
-
-Research stage metric remains **65.4% (17/26 weighted points)**. The Map34 checkpoint does not change it.
+Research stage metric remains **65.4% (17/26 weighted points)**. The Map35 selector audit does not change it.
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
 - **Confirmed:** original `freemap.dat` section 31 bounds are `[0x3DBAC,0x3F4FF)`, size `0x1953`. Native mode-0 prefix and all 256 chained signed-BE16 cursor reads lead to event-count offset `0x15EE` (file offset `0x3F19A`), count 6; the event parser consumes exactly through section end with zero trailing bytes.
