@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** freemap.dat section28 type4 caller routing and all30 commands of short events0–3,6,7 are mapped in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md`. Selectors4/5/7 correspond to SetGameEnd/SetBaseUser/SetGameEnd; selector1 event5 is an unconditional turnEnd candidate using descriptor word0x270F. Event6 is deferred type1. Section28 event4 is a 99-command selector5 body differing from section29 only at five thresholds (neutral14/high21 vs15/25); event5 is a 33-command selector1 turnEnd body, both awaiting full semantic decode.
+- **Latest verified native RE evidence checkpoint:** freemap.dat section28 event5/type4/selector1 is fully traced in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md` §6. It is selected by the turnEnd caller via sentinel0x270F; uses Script integer-array slot4 exact-equality-to3 counter, a four-way native random target table, selector16/mode0 playLava coordinates (1,1)/(3,3)/(5,4)/(7,5), and opcode10 direct bounded soldier-setting commands for the four target-index groups. Its counter reset/end flow is decoded; dynamic runtime values, random branch and BASE_DATA conditions remain Open.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,7 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-Decode freemap.dat section28 event5/type4/selector1's 33 nested commands against the confirmed Scene::Game::turnEnd EventCheck(4,1,0,0) caller and paired native handlers. The descriptor's signed BE16 word at +19..+20 is wildcard sentinel0x270F. Exact descriptor routes and short-event wire/native commands are in docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md. Then complete section28's 99-command selector5 event4, whose threshold literals differ from section29 (neutral-base14/high21 rather than15/25). Section29 and section28 structural traces are preserved. Section9 static allocation analysis is closed; only its optional live heap capture is open. Stage0–3 remains65.4% (17/26); docs do not increase it.
+Decode the 99-command freemap.dat section28 event4/type4/selector5 owner-change script. Event4 uses the same native branch graph as section29 event5 except five source-confirmed thresholds: command1 neutral-base count14 rather than15; commands6,18,30,42 high per-state base-count21 rather than25. Reuse common handler semantics only where native bytes and paired ARMv6/ARMv7 branch paths agree. Preserve the section28 command table, offsets, branch targets, state/flag mismatches and all runtime-only unknowns. Section28 event5's 33-command turnEnd/random-Lava/base-soldier body and all short caller routes are complete in docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md. Section29 is complete. Section9 static allocation analysis is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26); docs do not increase it.
 
 ### Section9 static allocation audit and remaining live-evidence boundary — 2026-12-19
 
@@ -531,4 +531,17 @@ Decode freemap.dat section28 event5/type4/selector1's 33 nested commands against
 - **Short bodies:** event0–3 are tone/generalMessage/tone/group0 flag sequences for states0,2,1,3 and flags7,9,10,8. Event0 ends by writing Game+A850 result selector1; events1–3 ScriptFuncEnd. Event7 waits, emits tuple(2,0,0,0), waits, displays a state0 general message and writes result selector0 to Game+A850.
 - **Comparison:** section28 event4 99-command native stream SHA `5bb6bef1a42dd2a17c7d2c230e7abe916f9ba8600131a9407ba134c3b4d432a8` differs from section29 event5 only at five thresholds: neutral14 vs15 (cmd1), high21 vs25 (cmd6,18,30,42). Preserve section-specific constants.
 - **Evidence:** full short records, caller PCs and boundary notes in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md`; structure in `docs/FREEMAP_SECTION28_STRUCTURAL_NOTES.md`.
+- Research Stage0–3 remains65.4% (17/26); documentation does not increase score.
+
+
+## freemap.dat section28 event5 — turnEnd/random-Lava/base-soldier script (2026-12-19)
+
+- **Caller:** type4 selector1 descriptor sentinel `0x270F` matches `Scene::Game::turnEnd` EventCheck(4,1,0,0), before Game+A7F8 increment. The script is reserved subject to hasWinner, not executed inline.
+- **Counter:** cmd0 increments Script integer array +0x78[4] by1 (opcode3 action6 add literal1). Cmd1 compares that slot with literal3 using category0 equality; only exact equality branches to cmd3. Otherwise cmd2 ScriptFuncEnd exits with the increment retained. Cmd9/17/24/31 reset that slot to0 before cmd10/18/25/32 end.
+- **Random branches:** cmd3 opcode39 bound4 selects BE16 targets [4,11,19,26] with Common::Random; paired handler V7 0x6E0F0 / V6 0x6F8EC.
+- **Effects:** branch commands5/12/20/27 are opcode18 selector16/mode0 and call Script::playLava at coords (1,1),(3,3),(5,4),(7,5). Their byte+10 wait flag is0, so no Script state18 wait. effectScript V7 0x72E64/V6 0x746A0; playLava call V7 0x72FE8/V6 0x74824.
+- **Base records:** opcode10 commands are explicit BASE_DATA indexes [0,1,10], [22,23,32,33], [35,45,44], [46,47,57]. All request BE16 soldier value1 and byte+5=0 direct setter path. Handler V7 0x6F3B4/V6 0x70BC8; preserve Game+A7E4==2 early return and Sally provisional branch. Owner-specific/neutral storage follows the native base owner index; don't model as unconditional add-one.
+- **Flow:** one four-way branch is selected only at the exact counter value3; each successful branch performs one playLava and the listed explicit base writes, then resets the cycle counter and ends. No EventText/flags/audio commands occur in this body.
+- **Open:** initial Script+0x78[4], other writers, runtime RNG branch and BASE_DATA owner/type/Sally values; no playthrough cadence or author meaning assigned.
+- **Evidence:** full33 wire/native command table and stream SHA `8967ec7300a38d3fd3561fb00d58b63680bedff418002eceedaebd4d0684774a` in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md` §6.
 - Research Stage0–3 remains65.4% (17/26); documentation does not increase score.

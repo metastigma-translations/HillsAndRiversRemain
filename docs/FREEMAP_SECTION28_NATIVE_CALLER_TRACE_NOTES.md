@@ -152,3 +152,119 @@ All other 99-command native strings are byte-identical by index. The common bran
 ## 5. Next bounded native task
 
 Decode section28 event5/type4/selector1's 33 commands against the confirmed turnEnd caller and exact opcode handlers. Then complete the map-specific 99-command event4 selector5 threshold table, preserving its section28 values14/21 instead of section29's15/25. Keep numeric event/flag meanings unlabelled until resource or caller evidence supports a name.
+
+
+## 6. Event5 / type4 / selector1 — 33-command turnEnd script
+
+### Descriptor and caller gate
+
+- Descriptor section offset `0x1CCC`; file offset `0x396BF`; descriptor bytes:
+  `05 04 39 02 01 01 00 00 00 00 00 05 00 00 00 00 00 01 27 0F 00 00 00 00 00 00 00 00 00 00`.
+- Descriptor type byte+1=4; selector byte+18=1; signed BE16 word at +19..+20=`0x270F`; nested command count33.
+- Original event stream is `[0x1CEC,0x1DE3)`, all33 commands, no trailing bytes.
+- The selector1 caller is `Scene::Game::turnEnd()`, which issues `EventCheck(4,1,0,0)` before incrementing Game+`0xA7F8`: ARMv7 setup0x1D540–0x1D550; ARMv6 0x1E1DC–0x1E1F0. CheckExtraEvent selector1 compares the descriptor's signed BE16 threshold with `getTurnCount()`, except sentinel `0x270F`, which passes unconditionally. EventCheck still applies hasWinner and ReserveScript. The nested script is scheduled, not run inline in turnEnd.
+
+### Exact wire/native command records
+
+Wire record = marker + payload-length byte + payload. Native string = marker + payload after removing exactly the length byte. Absolute file offset = `0x379F3 + section offset`.
+
+| Cmd | Section offset | File offset | Wire record | Native string |
+|---:|---:|---:|---|---|
+| 0 | `0x1CEC` | `0x396DF` | `03 0A 06 00 04 01 00 00 00 00 00 01` | `03 06 00 04 01 00 00 00 00 00 01` |
+| 1 | `0x1CF8` | `0x396EB` | `25 0D 00 00 03 06 00 04 00 00 00 00 00 00 03` | `25 00 00 03 06 00 04 00 00 00 00 00 00 03` |
+| 2 | `0x1D07` | `0x396FA` | `2A 00` | `2A` |
+| 3 | `0x1D09` | `0x396FC` | `27 09 04 00 04 00 0B 00 13 00 1A` | `27 04 00 04 00 0B 00 13 00 1A` |
+| 4 | `0x1D14` | `0x39707` | `29 00` | `29` |
+| 5 | `0x1D16` | `0x39709` | `12 0B 00 10 00 00 01 01 00 00 00 00 01` | `12 00 10 00 00 01 01 00 00 00 00 01` |
+| 6 | `0x1D23` | `0x39716` | `0A 05 FF 00 00 01 00` | `0A FF 00 00 01 00` |
+| 7 | `0x1D2A` | `0x3971D` | `0A 05 FF 01 00 01 00` | `0A FF 01 00 01 00` |
+| 8 | `0x1D31` | `0x39724` | `0A 05 FF 0A 00 01 00` | `0A FF 0A 00 01 00` |
+| 9 | `0x1D38` | `0x3972B` | `03 0A 06 00 04 00 00 00 00 00 00 00` | `03 06 00 04 00 00 00 00 00 00 00` |
+| 10 | `0x1D44` | `0x39737` | `2A 00` | `2A` |
+| 11 | `0x1D46` | `0x39739` | `29 00` | `29` |
+| 12 | `0x1D48` | `0x3973B` | `12 0B 00 10 00 00 03 03 00 00 00 00 01` | `12 00 10 00 00 03 03 00 00 00 00 01` |
+| 13 | `0x1D55` | `0x39748` | `0A 05 FF 16 00 01 00` | `0A FF 16 00 01 00` |
+| 14 | `0x1D5C` | `0x3974F` | `0A 05 FF 17 00 01 00` | `0A FF 17 00 01 00` |
+| 15 | `0x1D63` | `0x39756` | `0A 05 FF 20 00 01 00` | `0A FF 20 00 01 00` |
+| 16 | `0x1D6A` | `0x3975D` | `0A 05 FF 21 00 01 00` | `0A FF 21 00 01 00` |
+| 17 | `0x1D71` | `0x39764` | `03 0A 06 00 04 00 00 00 00 00 00 00` | `03 06 00 04 00 00 00 00 00 00 00` |
+| 18 | `0x1D7D` | `0x39770` | `2A 00` | `2A` |
+| 19 | `0x1D7F` | `0x39772` | `29 00` | `29` |
+| 20 | `0x1D81` | `0x39774` | `12 0B 00 10 00 00 05 04 00 00 00 00 01` | `12 00 10 00 00 05 04 00 00 00 00 01` |
+| 21 | `0x1D8E` | `0x39781` | `0A 05 FF 23 00 01 00` | `0A FF 23 00 01 00` |
+| 22 | `0x1D95` | `0x39788` | `0A 05 FF 2D 00 01 00` | `0A FF 2D 00 01 00` |
+| 23 | `0x1D9C` | `0x3978F` | `0A 05 FF 2C 00 01 00` | `0A FF 2C 00 01 00` |
+| 24 | `0x1DA3` | `0x39796` | `03 0A 06 00 04 00 00 00 00 00 00 00` | `03 06 00 04 00 00 00 00 00 00 00` |
+| 25 | `0x1DAF` | `0x397A2` | `2A 00` | `2A` |
+| 26 | `0x1DB1` | `0x397A4` | `29 00` | `29` |
+| 27 | `0x1DB3` | `0x397A6` | `12 0B 00 10 00 00 07 05 00 00 00 00 01` | `12 00 10 00 00 07 05 00 00 00 00 01` |
+| 28 | `0x1DC0` | `0x397B3` | `0A 05 FF 2E 00 01 00` | `0A FF 2E 00 01 00` |
+| 29 | `0x1DC7` | `0x397BA` | `0A 05 FF 2F 00 01 00` | `0A FF 2F 00 01 00` |
+| 30 | `0x1DCE` | `0x397C1` | `0A 05 FF 39 00 01 00` | `0A FF 39 00 01 00` |
+| 31 | `0x1DD5` | `0x397C8` | `03 0A 06 00 04 00 00 00 00 00 00 00` | `03 06 00 04 00 00 00 00 00 00 00` |
+| 32 | `0x1DE1` | `0x397D4` | `2A 00` | `2A` |
+
+- Concatenated native-command SHA-256: `8967ec7300a38d3fd3561fb00d58b63680bedff418002eceedaebd4d0684774a`.
+- The source section's 33 records consume exactly through section offset `0x1DE3`.
+
+### Confirmed counter and branch logic
+
+1. **Command0 — action6 on Script integer array slot4.** Opcode3 expressionScript uses action selector6, BE16 array index4, and source selector0 with literal value1; byte+4 is1, which means add. It performs `Script[+0x78][4] += 1`. Paired handlers: ARMv7 0x703A0; ARMv6 0x71BD8.
+2. **Command1 — exact-equality gate.** Opcode37 category0, branch target3, compares `GetExpressionVariable(type6,arg4)` (Script integer array slot4) to literal3 with operator0 (equality). If slot4 equals3, branch to command3; otherwise normal fall-through reaches command2 ScriptFuncEnd. The category0 comparison handler is ARMv7 0x737AC / ARMv6 0x74FF4; `GetExpressionVariable` type6 indexes the 20-element integer array beginning at Script+0x78.
+3. **Command2 — ScriptFuncEnd.** Ends the current event when the counter is not exactly3; the counter value is retained.
+4. **Command3 — random branch selection.** Opcode39 uses a bound of4 and four signed BE16 target indices `[4,11,19,26]`. The native handler draws one index using Common::Random, loads the corresponding target, subtracts1, and relies on the common dispatcher increment to arrive at the selected target. Paired handler addresses: ARMv7 0x6E0F0; ARMv6 0x6F8EC. The chosen branch is therefore one of four distinct command blocks; no branch label or authored intent is inferred.
+5. Every block's final action6 command assigns Script integer array slot4 to literal0 (byte+4=0). This resets the script-side counter only after the selected branch's effect/base commands. The following opcode42 ends the script.
+
+The exact predicate is equality to3, not `>=3`. If the array slot reaches a value other than3, the script ends without taking one of the four branches; do not silently replace this with a >= comparison. The constructor/initial runtime value and any external writers of Script integer-array slot4 remain separate questions. If its initial value is0 and each eligible reserved script executes once, the third execution reaches the random branch, but this is a conditional calculation, not a live playthrough cadence claim.
+
+### Four random branches
+
+| Random target | Leading shared advance | Effect command | Effect path | Explicit BASE_DATA indexes set to soldier value1 | Counter reset | End |
+|---:|---:|---:|---|---|---:|---:|
+| 4 | 4 | 5 | `playLava(1,1)` | 0, 1, 10 | 9 | 10 |
+| 11 | 11 | 12 | `playLava(3,3)` | 22, 23, 32, 33 | 17 | 18 |
+| 19 | 19 | 20 | `playLava(5,4)` | 35, 45, 44 | 24 | 25 |
+| 26 | 26 | 27 | `playLava(7,5)` | 46, 47, 57 | 31 | 32 |
+
+#### Effect command contract
+
+Each opcode18 native string has:
+- byte+2 = selector16;
+- byte+4 = placement mode0 (direct map coordinates);
+- bytes+5/+6 = the coordinates in the table;
+- signed byte+10 =0, so no Script state18 wait is requested.
+
+Paired `effectScript`: ARMv7 0x72E64, ARMv6 0x746A0. The selector16/mode0 branch calls `Script::playLava(x,y)` at ARMv7 0x72FE8 / ARMv6 0x74824. The command therefore starts the native Lava effect at that grid point but does not hold the nested script for its completion.
+
+#### Soldier-setting command contract
+
+Each opcode10 native string is `0A FF <base-index> 00 01 00`:
+- byte+1=-1 selects the explicit BASE_DATA index in byte+2;
+- BE16 bytes+3/+4 =1 is the requested soldier value;
+- byte+5=0 selects the direct bounded setter path (not the AddSoldier delegation path).
+
+Paired `setBaseSoldierScript`: ARMv7 0x6F3B4 / ARMv6 0x70BC8. The direct path retains the native `Game+0xA7E4 == 2` early return and Sally-base provisional-row handling; therefore this command-level description does not claim that every target record receives a simple +1 in every possible mode/runtime state. When the path proceeds, the field family is selected by the BASE_DATA row's current owner: neutral soldier slot +0x18/dispatch +0x9C, or owner-specific soldier slot +0x08+4*owner/dispatch +0x8C+4*owner. The pending-send words at +0xA0..+0xB3 are distinct.
+
+#### Branch command grouping
+
+- Branch target4: cmd4 shared advance; cmd5 effect; cmd6–8 set bases0,1,10; cmd9 reset; cmd10 end.
+- Branch target11: cmd11 shared advance; cmd12 effect; cmd13–16 set bases22,23,32,33; cmd17 reset; cmd18 end.
+- Branch target19: cmd19 shared advance; cmd20 effect; cmd21–23 set bases35,45,44; cmd24 reset; cmd25 end.
+- Branch target26: cmd26 shared advance; cmd27 effect; cmd28–30 set bases46,47,57; cmd31 reset; cmd32 end.
+
+The opcode18 call has no wait flag, and the opcode10 commands use the direct setter path with their mode guard. There are no EventText commands, EventFlag writes, or BGM/SE commands in this 33-command body.
+
+### Confirmed / inferred / open boundary
+
+**Confirmed from original DAT bytes plus paired ARMv6/ARMv7 handlers**
+- Type4/selector1/sentinel0x270F is the turnEnd candidate.
+- Script integer array slot4 increments once per execution; only exact value3 branches to random selection.
+- Random selection has four targets and uses the native random helper; each target contains one Lava-coordinate command, three/four explicit base-soldier commands, a counter reset and end.
+- Effect selector16/mode0 calls playLava at the four numeric coordinates; the effect command does not request state18 wait.
+- Opcode10 commands request value1 for explicit BASE_DATA indexes and use the direct bounded setter path.
+
+**Open**
+- Initial runtime value of Script+0x78[4] and any other writers to this slot.
+- Runtime RNG state/branch selection; whether reservations execute once per eligible turnEnd and resulting displayed-turn cadence.
+- Actual BASE_DATA owners/types at those indices, Sally/provisional branches, selected Game mode and whether the early no-op guard applies.
+- The authored/player-facing purpose of each Lava coordinate and base set.
