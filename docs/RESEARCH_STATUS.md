@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event0 numeric tuple audit is complete and source-checked:50 setup baseChain links,100 mapWrite key pairs,50 matching cleanup links,50 mapFill pairs. Exact ten-group matrix, command-index map and four category-specific native/wire hashes are in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`. Important exceptions: setup ArmyCarry mode is -1 for39 rows but11 for the G4 second row and all G8/G9 rows; all50 cleanup rows use11. MapFill selects first key in each of five key pairs per group. Next is section24 event5 selector5 caller/body trace.
+- **Latest verified native RE evidence checkpoint:** section24 event5's99-command selector5 body and paired owner-change caller are complete in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`. Valid BASE_DATA row plus actual owner change calls EventCheck(4,5,newOwner,0) before owner store (V7 0x2CF38, V6 0x2DEB0); descriptor +19=4 wildcard. Full body hash/bounds and 99 wire/native rows are recorded. Branches: neutral-base count>=14 short-circuit; then high state thresholds>=22; then low thresholds<=3. Source anomalies High D entryState2 vs state1 count/message; Low D clears bit16 rather than bit17.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -98,3 +98,13 @@ Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression acti
 - **Map keys:** all100 mapWrite pairs and50 mapFill pairs are listed in the ten-group matrix. Each group's five mapFill pairs equal the first key from mapWrite pair positions0,2,4,6,8.
 - **Integrity:** four category-specific native/wire SHA-256 pairs and the unchanged event0 global body hash are in the native caller note. No Game+0xA7E0 mode, live base/army state or player-visible map label is inferred.
 - **Next:** trace section24 event5, type4/selector5/+19=4, through SetBaseUser and decode its99-command body. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section24 event5 — selector5 caller and 99-command body (2026-12-19)
+
+- **Caller:** paired SetBaseUser V7/V6 `0x2CE2C/0x2DDA4`; valid BASE_DATA row (type != -1) and oldOwner != newOwner gate; EventCheck `0x2CF38/0x2DEB0` with arguments `(4,5,newOwner,0)` before owner store `0x2D120/0x2E098`. Selector5 CheckExtraEvent V7/V6 `0x6F984/0x711B4` compares signed descriptor+19 to4 (wildcard) or caller newOwner. +20 unread. Common hasWinner gate and ReserveScript still apply.
+- **Descriptor:** section/file `0x25CF/0x30FCF`; type4/selector5; signed +19=4; +20=0; appearance+6=0.
+- **Body:** section `[0x25EF,0x28E8)`, file `[0x30FEF,0x312E8)`,99 commands,761 wire/662 native bytes; native SHA `4f4cc7eafd8b7ecfdc2f78413fdd997ce6f01817790400fb9880bb27bb9116e8`; wire SHA `b5512fb7d96c2e0e2e8bc158196fb3bddb64758130f64fef2cc29f952d0b1db7`.
+- **Branches:** global neutral-base count>=14 exits; high phase uses entry/flag gates plus state base count>=22; low phase uses paired entry/flag gates plus state count<=3. Eight ordered candidate branches, with tone/generalMessage/tone/flag transitions, terminal ScriptFuncEnd.
+- **Source anomalies:** High D (state1 count/message) checks isEntryState(2); Low D clears group0 bit16 while High D sets bit17. Both are source-confirmed and retained.
+- **Runtime boundary:** actual mode, BASE_DATA owner/type/count, entry flags, group0 flags and generalIds/localized text remain Open. Stage0–3 remains65.4% (17/26).

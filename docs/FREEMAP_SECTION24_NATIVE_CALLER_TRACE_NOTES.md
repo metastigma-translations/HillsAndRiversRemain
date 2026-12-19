@@ -374,3 +374,196 @@ The four category counts sum to250 command records: 50 setup links +100 mapWrite
 **Inferred only:** the group/alternative pairing is a reusable scenario setup/cleanup configuration mechanism. Numeric pairs may be keys for map-chip/map-rewrite operations, but the authored meaning of those keys is not established by this resource.
 
 **Open:** runtime Game+0xA7E0 selector behavior when these mapWrite/mapFill commands execute; actual BASE_DATA link occupancy and ARMY_DATA matches; whether each mode -1/11 transition reaches ArmyArrival or ArmyVanish in play; actual map-chip visual resources/texture labels and displayed Map ID.
+
+
+
+## Section24 event5 — paired selector5 owner-change caller and complete 99-command body
+
+### Original source and exact descriptor
+
+- Original freemap.dat SHA-256: 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Section24 file bounds [0x2EA00,0x31355); section size 0x2955.
+- Event5 descriptor: section offset 0x25CF, absolute file offset 0x30FCF; exact 30 bytes:
+  07 04 03 05 01 01 00 00 01 00 00 05 00 00 00 00 00 06 05 04 00 00 00 00 00 00 00 00 00 00
+- Descriptor type4, selector5, signed byte+19=4, byte+20=0, appearance+6=0. The selector5 branch compares only signed descriptor byte+19; it does not read byte+20.
+- Nested body section interval [0x25EF,0x28E8); file interval [0x30FEF,0x312E8); 99 commands,761 wire bytes,662 native command-string bytes.
+- Native SHA-256 4f4cc7eafd8b7ecfdc2f78413fdd997ce6f01817790400fb9880bb27bb9116e8.
+- Wire SHA-256 b5512fb7d96c2e0e2e8bc158196fb3bddb64758130f64fef2cc29f952d0b1db7.
+- Replayed all99 marker/length/payload records from original source. Final cursor is exactly file0x312E8 / section0x28E8, the next descriptor boundary; no body remainder.
+
+### Paired ARMv6/ARMv7 caller — SetBaseUser only on an actual valid owner change
+
+The three-argument Scene::Game::SetBaseUser core is:
+- ARMv7 entry 0x2CE2C; ARMv6 entry 0x2DDA4.
+- It computes the flat BASE_DATA index from x/y, reads BASE_DATA type word+0x00 and old owner +0x04, and bypasses the notification when type == -1 or old owner equals proposed newOwner.
+- On a valid row with oldOwner != newOwner, it prepares the exact call EventCheck(eventType=4, selector=5, predicate/newOwner, auxiliary=0):
+  - ARMv7: setup at 0x2CF20–0x2CF34, call 0x2CF38.
+  - ARMv6: setup at 0x2DE98–0x2DEAC, call 0x2DEB0.
+- The call occurs before the later owner-field store at ARMv7 0x2D120 / ARMv6 0x2E098.
+- The two-argument SetBaseUser wrapper used by script opcode11 is ARMv7 0x2D890 / ARMv6 0x2E824; it converts the flat index into 10×10 coordinates and tail-branches to the same three-argument owner transition.
+- Therefore event5 is not a generic owner notification for every command: its caller gate requires BASE_DATA type != -1 and oldOwner != newOwner.
+
+The type4/selector5 branch in Script::CheckExtraEvent is:
+- ARMv7 selector5 branch 0x6F984: loads signed descriptor byte+19; value4 takes the success path directly; otherwise it compares the descriptor value with the caller's newOwner argument.
+- ARMv6 selector5 branch 0x711B4: same signed-byte read and compare at 0x711BC, then compares against newOwner at 0x711C4.
+- Since this descriptor contains +19=4, event5 matches every newOwner value accepted by the caller. Descriptor byte+20 is not read.
+- After the type-specific check succeeds, the common Script::EventCheck path still checks Game::hasWinner(). Only when no winner exists does it call ReserveScript(eventIndex5). Reservation may activate or queue depending on Script+0x108; it does not execute this body inline in SetBaseUser.
+
+### Exact 99-command control flow
+
+All opcode37 conditions below branch to their encoded inclusive target when true. The native wrapper stores target-1 and the common command cursor increment reaches the encoded index. False conditions fall through. Opcode38 stores target-1 synchronously and the same common increment reaches its target.
+
+**Global short-circuit, commands0–2**
+- Cmd0 opcode41 is the shared cursor advance.
+- Cmd1 opcode37/category0/target98 tests GetExpressionVariable(type1,arg0) against literal14 with operator4. Type1/arg0 is Game::getNeutralBaseCount(); ConditionCheck evaluates literal <= variable. Exact predicate: neutral BASE_DATA count >=14. If true, execution jumps directly to cmd98 ScriptFuncEnd; all state-specific branches are skipped.
+- If the predicate is false, cmd2 opcode41 advances into the first candidate branch.
+
+**High-count phase, commands3–50**
+Each candidate requires the selected state to be entered, two group0 flags to be clear, and that state's base count to be at least22. Conditions are in priority order; a successful branch emits its message/tone and updates its flags, then goes to cmd97 so later candidates are not evaluated.
+
+| Candidate | Entry-state gate | Group0 flags that must be clear | Base-count condition | Message state | Flags on success |
+|---|---|---|---|---:|---|
+| High A | cmd3: isEntryState(0)==1 | bit7 and bit14 | cmd6: GetBaseCount(0)>=22 | STATE_DATA[0] | set bit14; clear bit21 |
+| High B | cmd15: isEntryState(3)==1 | bit8 and bit15 | cmd18: GetBaseCount(3)>=22 | STATE_DATA[3] | set bit15; clear bit22 |
+| High C | cmd27: isEntryState(2)==1 | bit9 and bit16 | cmd30: GetBaseCount(2)>=22 | STATE_DATA[2] | set bit16; clear bit23 |
+| High D | cmd39: isEntryState(2)==1 | bit10 and bit17 | cmd42: GetBaseCount(1)>=22 | STATE_DATA[1] | set bit17; clear bit24 |
+
+For each high candidate, its category5 predicate compares isEntryState(index) with expected0; when the state is NOT entered the condition is true and the branch jumps to the next candidate. Therefore the following flag/count checks execute only when the expected state is entered. Category1 flag checks are expected-set gates that jump to the next candidate when the bit is already set; continuing through them requires the bits to be clear. Category0 thresholds use literal22 <= GetBaseCount(state).
+
+**Source anomaly in High D:** command39 checks entry state2, while command42 counts STATE_DATA[1] and the message at command45 also selects STATE_DATA[1]. The raw source is preserved as written; do not silently change the entry-state selector to1.
+
+**Low-count phase, commands51–97**
+The low-count candidates are also priority ordered. Each requires its state to be entered, its paired two group0 flags to be clear, and base count <=3. A successful body emits tone/message and applies the low-side flag transition.
+
+| Candidate | Entry-state gate | Group0 flags that must be clear | Base-count condition | Message state | Flags on success |
+|---|---|---|---|---:|---|
+| Low A | cmd51: isEntryState(0)==1 | bit7 and bit21 | cmd54: GetBaseCount(0)<=3 | STATE_DATA[0] | clear bit14; set bit21 |
+| Low B | cmd63: isEntryState(3)==1 | bit8 and bit22 | cmd66: GetBaseCount(3)<=3 | STATE_DATA[3] | clear bit15; set bit22 |
+| Low C | cmd75: isEntryState(2)==1 | bit9 and bit23 | cmd78: GetBaseCount(2)<=3 | STATE_DATA[2] | clear bit16; set bit23 |
+| Low D | cmd87: isEntryState(1)==1 | bit10 and bit24 | cmd90: GetBaseCount(1)<=3 | STATE_DATA[1] | clear bit16; set bit24 |
+
+Category0 low thresholds use literal3 >= GetBaseCount(state), i.e. count<=3. When no candidate passes, cmd97 opcode41 advances to cmd98.
+
+**Source anomaly in Low D:** the state1 low branch clears group0 bit16, not bit17. High D sets bit17. This asymmetry is explicit in the command records (cmd95) and is retained; no inferred correction is applied.
+
+### Native body pattern and message data
+
+- Each successful branch has tone-in opcode22, generalMessage opcode1, tone-out opcode22, then the two opcode4 flag changes. The high phase uses message base byte+1=61; the low phase uses base byte+1=75.
+- High message commands are 9,21,33,45 and select STATE_DATA indices0,3,2,1 respectively. Their dynamic bytes command[6..12] are [1,1,1,0,1,1,1]. For runtime generalId0..6, the fourth EventData field is [1,6,11,15,25,30,35].
+- Low message commands are57,69,81,93 and select STATE_DATA indices0,3,2,1. Their dynamic bytes command[6..12] are [2,2,2,2,2,2,0]. For runtime generalId0..6, the fourth EventData field is [2,7,12,17,26,31,34].
+- Opcode1 queues addEventText(0, base+generalId, generalId+1, cmd[6+generalId]+generalOffset[generalId]). The runtime generalId is STATE_DATA[state]+0x14; it is not embedded in this DAT record. The localized message selected by map coordinates/generalId remains Open.
+- Tone-in and tone-out both use RGB=(0,0,0), max alpha128, duration6 ToneFunc update passes and wait flag1. Tone-in leaves the overlay enabled at full alpha; tone-out clears it when its six update passes complete.
+- Cmd98 is opcode42 ScriptFuncEnd. Event5 does not write Game+0xA850 and does not contain gameEndScript.
+
+### Confirmed / inferred / open
+
+**Confirmed:** exact descriptor and selector5 wildcard; paired SetBaseUser/EventCheck callsites and owner-change/valid-base guards; CheckExtraEvent selector5 +19 comparison in both slices; all99 source wire/native records; body boundaries, byte totals and hashes; global neutral-base threshold; all eight candidate branch conditions, message-state selectors, flag operations, both source anomalies and terminal ScriptFuncEnd.
+
+**Inferred only:** the high/low phases may represent per-state status notifications as base counts cross extreme thresholds. The numeric counters, flag bits and general-message keys are not assigned authored names.
+
+**Open:** live Game mode, BASE_DATA owner/type/count, entry mask and group0 flags; which branch (if any) qualifies; actual generalId and localized EventText; rendered/audio output; displayed Map ID.
+
+
+### Event5 exact 99-record wire/native source table
+
+| Cmd | Section offset | File offset | Wire record | Native command string |
+|---:|---:|---:|---|---|
+| 0 | 0x25EF | 0x30FEF | 29 00 | 29 |
+| 1 | 0x25F1 | 0x30FF1 | 25 0D 00 00 62 01 00 00 04 00 00 00 00 00 0E | 25 00 00 62 01 00 00 04 00 00 00 00 00 0E |
+| 2 | 0x2600 | 0x31000 | 29 00 | 29 |
+| 3 | 0x2602 | 0x31002 | 25 06 05 00 0E 00 00 00 | 25 05 00 0E 00 00 00 |
+| 4 | 0x260A | 0x3100A | 25 06 01 00 0E 00 07 80 | 25 01 00 0E 00 07 80 |
+| 5 | 0x2612 | 0x31012 | 25 06 01 00 0E 00 0E 80 | 25 01 00 0E 00 0E 80 |
+| 6 | 0x261A | 0x3101A | 25 0D 00 00 08 01 00 01 04 00 00 00 00 00 16 | 25 00 00 08 01 00 01 04 00 00 00 00 00 16 |
+| 7 | 0x2629 | 0x31029 | 26 02 00 0E | 26 00 0E |
+| 8 | 0x262D | 0x3102D | 16 07 01 06 00 00 00 80 01 | 16 01 06 00 00 00 80 01 |
+| 9 | 0x2636 | 0x31036 | 01 0C 3D A9 00 00 01 01 01 01 00 01 01 01 | 01 3D A9 00 00 01 01 01 01 00 01 01 01 |
+| 10 | 0x2644 | 0x31044 | 16 07 00 06 00 00 00 80 01 | 16 00 06 00 00 00 80 01 |
+| 11 | 0x264D | 0x3104D | 04 04 00 00 0E 01 | 04 00 00 0E 01 |
+| 12 | 0x2653 | 0x31053 | 04 04 00 00 15 00 | 04 00 00 15 00 |
+| 13 | 0x2659 | 0x31059 | 26 02 00 61 | 26 00 61 |
+| 14 | 0x265D | 0x3105D | 29 00 | 29 |
+| 15 | 0x265F | 0x3105F | 25 06 05 00 1A 03 00 00 | 25 05 00 1A 03 00 00 |
+| 16 | 0x2667 | 0x31067 | 25 06 01 00 1A 00 08 80 | 25 01 00 1A 00 08 80 |
+| 17 | 0x266F | 0x3106F | 25 06 01 00 1A 00 0F 80 | 25 01 00 1A 00 0F 80 |
+| 18 | 0x2677 | 0x31077 | 25 0D 00 00 14 01 00 04 04 00 00 00 00 00 16 | 25 00 00 14 01 00 04 04 00 00 00 00 00 16 |
+| 19 | 0x2686 | 0x31086 | 26 02 00 1A | 26 00 1A |
+| 20 | 0x268A | 0x3108A | 16 07 01 06 00 00 00 80 01 | 16 01 06 00 00 00 80 01 |
+| 21 | 0x2693 | 0x31093 | 01 0C 3D A9 00 03 01 01 01 01 00 01 01 01 | 01 3D A9 00 03 01 01 01 01 00 01 01 01 |
+| 22 | 0x26A1 | 0x310A1 | 16 07 00 06 00 00 00 80 01 | 16 00 06 00 00 00 80 01 |
+| 23 | 0x26AA | 0x310AA | 04 04 00 00 0F 01 | 04 00 00 0F 01 |
+| 24 | 0x26B0 | 0x310B0 | 04 04 00 00 16 00 | 04 00 00 16 00 |
+| 25 | 0x26B6 | 0x310B6 | 26 02 00 61 | 26 00 61 |
+| 26 | 0x26BA | 0x310BA | 29 00 | 29 |
+| 27 | 0x26BC | 0x310BC | 25 06 05 00 26 02 00 00 | 25 05 00 26 02 00 00 |
+| 28 | 0x26C4 | 0x310C4 | 25 06 01 00 26 00 09 80 | 25 01 00 26 00 09 80 |
+| 29 | 0x26CC | 0x310CC | 25 06 01 00 26 00 10 80 | 25 01 00 26 00 10 80 |
+| 30 | 0x26D4 | 0x310D4 | 25 0D 00 00 20 01 00 03 04 00 00 00 00 00 16 | 25 00 00 20 01 00 03 04 00 00 00 00 00 16 |
+| 31 | 0x26E3 | 0x310E3 | 26 02 00 26 | 26 00 26 |
+| 32 | 0x26E7 | 0x310E7 | 16 07 01 06 00 00 00 80 01 | 16 01 06 00 00 00 80 01 |
+| 33 | 0x26F0 | 0x310F0 | 01 0C 3D A9 00 02 01 01 01 01 00 01 01 01 | 01 3D A9 00 02 01 01 01 01 00 01 01 01 |
+| 34 | 0x26FE | 0x310FE | 16 07 00 06 00 00 00 80 01 | 16 00 06 00 00 00 80 01 |
+| 35 | 0x2707 | 0x31107 | 04 04 00 00 10 01 | 04 00 00 10 01 |
+| 36 | 0x270D | 0x3110D | 04 04 00 00 17 00 | 04 00 00 17 00 |
+| 37 | 0x2713 | 0x31113 | 26 02 00 61 | 26 00 61 |
+| 38 | 0x2717 | 0x31117 | 29 00 | 29 |
+| 39 | 0x2719 | 0x31119 | 25 06 05 00 32 02 00 00 | 25 05 00 32 02 00 00 |
+| 40 | 0x2721 | 0x31121 | 25 06 01 00 32 00 0A 80 | 25 01 00 32 00 0A 80 |
+| 41 | 0x2729 | 0x31129 | 25 06 01 00 32 00 11 80 | 25 01 00 32 00 11 80 |
+| 42 | 0x2731 | 0x31131 | 25 0D 00 00 2C 01 00 02 04 00 00 00 00 00 16 | 25 00 00 2C 01 00 02 04 00 00 00 00 00 16 |
+| 43 | 0x2740 | 0x31140 | 26 02 00 32 | 26 00 32 |
+| 44 | 0x2744 | 0x31144 | 16 07 01 06 00 00 00 80 01 | 16 01 06 00 00 00 80 01 |
+| 45 | 0x274D | 0x3114D | 01 0C 3D A9 00 01 01 01 01 01 00 01 01 01 | 01 3D A9 00 01 01 01 01 01 00 01 01 01 |
+| 46 | 0x275B | 0x3115B | 16 07 00 06 00 00 00 80 01 | 16 00 06 00 00 00 80 01 |
+| 47 | 0x2764 | 0x31164 | 04 04 00 00 11 01 | 04 00 00 11 01 |
+| 48 | 0x276A | 0x3116A | 04 04 00 00 18 00 | 04 00 00 18 00 |
+| 49 | 0x2770 | 0x31170 | 26 02 00 61 | 26 00 61 |
+| 50 | 0x2774 | 0x31174 | 29 00 | 29 |
+| 51 | 0x2776 | 0x31176 | 25 06 05 00 3E 00 00 00 | 25 05 00 3E 00 00 00 |
+| 52 | 0x277E | 0x3117E | 25 06 01 00 3E 00 07 80 | 25 01 00 3E 00 07 80 |
+| 53 | 0x2786 | 0x31186 | 25 06 01 00 3E 00 15 80 | 25 01 00 3E 00 15 80 |
+| 54 | 0x278E | 0x3118E | 25 0D 00 00 38 01 00 01 05 00 00 00 00 00 03 | 25 00 00 38 01 00 01 05 00 00 00 00 00 03 |
+| 55 | 0x279D | 0x3119D | 26 02 00 3E | 26 00 3E |
+| 56 | 0x27A1 | 0x311A1 | 16 07 01 06 00 00 00 80 01 | 16 01 06 00 00 00 80 01 |
+| 57 | 0x27AA | 0x311AA | 01 0C 4B A9 00 00 01 02 02 02 02 02 02 00 | 01 4B A9 00 00 01 02 02 02 02 02 02 00 |
+| 58 | 0x27B8 | 0x311B8 | 16 07 00 06 00 00 00 80 01 | 16 00 06 00 00 00 80 01 |
+| 59 | 0x27C1 | 0x311C1 | 04 04 00 00 0E 00 | 04 00 00 0E 00 |
+| 60 | 0x27C7 | 0x311C7 | 04 04 00 00 15 01 | 04 00 00 15 01 |
+| 61 | 0x27CD | 0x311CD | 26 02 00 61 | 26 00 61 |
+| 62 | 0x27D1 | 0x311D1 | 29 00 | 29 |
+| 63 | 0x27D3 | 0x311D3 | 25 06 05 00 4A 03 00 00 | 25 05 00 4A 03 00 00 |
+| 64 | 0x27DB | 0x311DB | 25 06 01 00 4A 00 08 80 | 25 01 00 4A 00 08 80 |
+| 65 | 0x27E3 | 0x311E3 | 25 06 01 00 4A 00 16 80 | 25 01 00 4A 00 16 80 |
+| 66 | 0x27EB | 0x311EB | 25 0D 00 00 44 01 00 04 05 00 00 00 00 00 03 | 25 00 00 44 01 00 04 05 00 00 00 00 00 03 |
+| 67 | 0x27FA | 0x311FA | 26 02 00 4A | 26 00 4A |
+| 68 | 0x27FE | 0x311FE | 16 07 01 06 00 00 00 80 01 | 16 01 06 00 00 00 80 01 |
+| 69 | 0x2807 | 0x31207 | 01 0C 4B A9 00 03 01 02 02 02 02 02 02 00 | 01 4B A9 00 03 01 02 02 02 02 02 02 00 |
+| 70 | 0x2815 | 0x31215 | 16 07 00 06 00 00 00 80 01 | 16 00 06 00 00 00 80 01 |
+| 71 | 0x281E | 0x3121E | 04 04 00 00 0F 00 | 04 00 00 0F 00 |
+| 72 | 0x2824 | 0x31224 | 04 04 00 00 16 01 | 04 00 00 16 01 |
+| 73 | 0x282A | 0x3122A | 26 02 00 61 | 26 00 61 |
+| 74 | 0x282E | 0x3122E | 29 00 | 29 |
+| 75 | 0x2830 | 0x31230 | 25 06 05 00 56 02 00 00 | 25 05 00 56 02 00 00 |
+| 76 | 0x2838 | 0x31238 | 25 06 01 00 56 00 09 80 | 25 01 00 56 00 09 80 |
+| 77 | 0x2840 | 0x31240 | 25 06 01 00 56 00 17 80 | 25 01 00 56 00 17 80 |
+| 78 | 0x2848 | 0x31248 | 25 0D 00 00 50 01 00 03 05 00 00 00 00 00 03 | 25 00 00 50 01 00 03 05 00 00 00 00 00 03 |
+| 79 | 0x2857 | 0x31257 | 26 02 00 56 | 26 00 56 |
+| 80 | 0x285B | 0x3125B | 16 07 01 06 00 00 00 80 01 | 16 01 06 00 00 00 80 01 |
+| 81 | 0x2864 | 0x31264 | 01 0C 4B A9 00 02 01 02 02 02 02 02 02 00 | 01 4B A9 00 02 01 02 02 02 02 02 02 00 |
+| 82 | 0x2872 | 0x31272 | 16 07 00 06 00 00 00 80 01 | 16 00 06 00 00 00 80 01 |
+| 83 | 0x287B | 0x3127B | 04 04 00 00 10 00 | 04 00 00 10 00 |
+| 84 | 0x2881 | 0x31281 | 04 04 00 00 17 01 | 04 00 00 17 01 |
+| 85 | 0x2887 | 0x31287 | 26 02 00 61 | 26 00 61 |
+| 86 | 0x288B | 0x3128B | 29 00 | 29 |
+| 87 | 0x288D | 0x3128D | 25 06 05 00 61 01 00 00 | 25 05 00 61 01 00 00 |
+| 88 | 0x2895 | 0x31295 | 25 06 01 00 61 00 0A 80 | 25 01 00 61 00 0A 80 |
+| 89 | 0x289D | 0x3129D | 25 06 01 00 61 00 18 80 | 25 01 00 61 00 18 80 |
+| 90 | 0x28A5 | 0x312A5 | 25 0D 00 00 5C 01 00 02 05 00 00 00 00 00 03 | 25 00 00 5C 01 00 02 05 00 00 00 00 00 03 |
+| 91 | 0x28B4 | 0x312B4 | 26 02 00 61 | 26 00 61 |
+| 92 | 0x28B8 | 0x312B8 | 16 07 01 06 00 00 00 80 01 | 16 01 06 00 00 00 80 01 |
+| 93 | 0x28C1 | 0x312C1 | 01 0C 4B A9 00 01 01 02 02 02 02 02 02 00 | 01 4B A9 00 01 01 02 02 02 02 02 02 00 |
+| 94 | 0x28CF | 0x312CF | 16 07 00 06 00 00 00 80 01 | 16 00 06 00 00 00 80 01 |
+| 95 | 0x28D8 | 0x312D8 | 04 04 00 00 10 00 | 04 00 00 10 00 |
+| 96 | 0x28DE | 0x312DE | 04 04 00 00 18 01 | 04 00 00 18 01 |
+| 97 | 0x28E4 | 0x312E4 | 29 00 | 29 |
+| 98 | 0x28E6 | 0x312E6 | 2A 00 | 2A |
