@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event0's selector1 caller route is confirmed in paired ARMv6/ARMv7. Its type4/selector1 descriptor carries BE16 sentinel0x270F; turnEnd calls EventCheck(4,1,0,0) before incrementing Game+A7F8 (V7 0x1D550, V6 0x1E1F0). Selector1 accepts0x270F unconditionally; hasWinner is still checked before ReserveScript(0). Its 344-command body is next.
+- **Latest verified native RE evidence checkpoint:** section24 event0's first8 nested commands are source-decoded. Cmd1 increments Script+0x78[4]; cmd2 tests slot4==2 and branches over `mapWrite(1,87)` when true; cmd5 checks group0 bit0 set and branches over `mapWrite(0,24)` when true. Cmd7 configures directed BASE_DATA link21/direction0 to11/direction1 with passability0 and ArmyArrival mode if a matching army exists. Exact wire/native bytes and offsets are in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md` under “Event0 command-prefix proof”.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Decode all344 original section24 event0 wire/native command records directly from freemap.dat, replay the cursor to0x24A3, and map every ifScript/goto branch and opcode handler in paired ARMv6/ARMv7. Preserve every source asymmetry and exact byte/offset/hash. The paired selector1 turnEnd caller, 0x270F wildcard and ReserveScript boundary are documented in docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md. Section24 structure is in docs/FREEMAP_SECTION24_STRUCTURAL_NOTES.md; do not infer displayed Map ID. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Continue decoding all344 original section24 event0 wire/native commands directly from freemap.dat, replay cursor to0x24A3, and map every ifScript/goto branch and opcode handler in ARMv6/ARMv7. Preserve exact offsets/bytes/hashes. First8 records are decoded: Script+0x78[4] increments; equality-to-2 controls mapWrite(1,87); group0 bit0 controls mapWrite(0,24); cmd7 configures BASE_DATA[21] direction0 to BASE_DATA[11] direction1 with passability0 and ArmyArrival mode for a matching army. Keep live Script/flag/base/army state Open. The selector1 caller and section24 directory are saved in their technical notes. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section24 — structural checkpoint (2026-12-19)
 
@@ -61,3 +61,13 @@ Decode all344 original section24 event0 wire/native command records directly fro
 - **Reservation:** after the predicate, Script::EventCheck still applies hasWinner; if false it calls ReserveScript(0). The no-active path sets Script+0x108=0 directly; the active path scans the16 slots at +0xC8 without deduplicating. The 344-command body is not executed inline during turnEnd.
 - **Body:** event0 `[0x19D9,0x24A3)`, 344 commands,2762 wire/2418 native bytes, native SHA `94ca254fa7c85bca6097d5c5d3896a32d16dd71217c927edd339637dce64aeaf`.
 - **Next:** decode the complete344-command body and paired handler branches. Static caller only; no live playthrough or queue contents claimed. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section24 event0 — command-prefix trace (2026-12-19)
+
+- **Prefix:** section `[0x19D9,0x1A11)`, absolute file `[0x303D9,0x30411)`, commands0–7.
+- **Cmd1:** opcode3/action6, Script+0x78 index4, operation1/add, signed literal1; increments the existing slot4.
+- **Cmd2:** opcode37/category0/target4, GetExpressionVariable(type6,arg4), operator0==, signed literal2; predicate Script+0x78[4]==2. True skips cmd3; false executes opcode26 Game::mapReWrite(1,87).
+- **Cmd5:** opcode37/category1/target7; group0 bit0 expected-set; if set, skip cmd6; if clear, Game::mapReWrite(0,24).
+- **Cmd7:** opcode12 configures directed BASE_DATA link21/dir0 to base11/dir1 with passability0; byte+7=-1 selects ArmyArrival if ArmyCarry finds a matching active ARMY_DATA record. No live array state is inferred.
+- **Correction:** cmd0 is opcode41, not ifScript. The earlier preliminary category13 description was wrong; byte0x25 is opcode37 and cmd2's category byte is0. Stage0–3 remains65.4% (17/26).

@@ -58,3 +58,44 @@ The reservation does not execute the 344-command body inline in turnEnd. Normal 
 ## Next bounded native task
 
 Decode all344 original section24 event0 wire/native command records directly from freemap.dat, replay the cursor to0x24A3, map every ifScript/goto branch and command handler in paired ARMv6/ARMv7, and retain every source asymmetry. Do not copy adjacent-section event bodies or infer the displayed Map ID.
+
+
+
+## Event0 command-prefix proof — records0–7
+
+The first eight nested command strings were replayed directly from the original freemap.dat body at section offset0x19D9. Exact record offsets and bytes:
+
+| Cmd | Section offset | File offset | Wire record | Native command |
+|---:|---:|---:|---|---|
+| 0 | 0x19D9 | 0x303D9 | 29 00 | 29 |
+| 1 | 0x19DB | 0x303DB | 03 0A 06 00 04 01 00 00 00 00 00 01 | 03 06 00 04 01 00 00 00 00 00 01 |
+| 2 | 0x19E7 | 0x303E7 | 25 0D 00 00 04 06 00 04 00 00 00 00 00 02 | 25 00 00 04 06 00 04 00 00 00 00 02 |
+| 3 | 0x19F6 | 0x303F6 | 1A 02 01 57 | 1A 01 57 |
+| 4 | 0x19FA | 0x303FA | 29 00 | 29 |
+| 5 | 0x19FC | 0x303FC | 25 06 01 00 07 00 00 80 | 25 01 00 07 00 00 80 |
+| 6 | 0x1A04 | 0x30404 | 1A 02 00 18 | 1A 00 18 |
+| 7 | 0x1A08 | 0x30408 | 0C 07 15 00 15 00 0B 01 FF | 0C 15 00 15 00 0B 01 FF |
+
+### Confirmed command semantics
+
+- Cmd0 opcode41 is the shared nested-command cursor advance.
+- Cmd1 opcode3 expressionScript: action selector6, Script+0x78 array index4, operation1/add, value-source selector0, signed BE32 literal1. It increments the existing Script+0x78[4] value by1. This is not an assignment and does not imply the old value was zero.
+- Cmd2 opcode37 ifScript has category0, encoded inclusive branch target4, expression variable type6 / argument4, operator0 (equal), second-expression selector0 and signed BE32 literal2. GetExpressionVariable(type6,arg4) reads Script+0x78[4]; the exact predicate is therefore Script+0x78[4] == 2. If true, execution resumes at cmd4 and skips cmd3; if false, it falls through to cmd3.
+- Cmd3 opcode26 mapWriteScript calls Game::mapReWrite(1,87).
+- Cmd4 opcode41 is the shared cursor advance.
+- Cmd5 opcode37 ifScript has category1 and target7. Its flag payload tests group0 bit0 and expects the bit set. If true, execution resumes at cmd7; if false, it falls through to cmd6.
+- Cmd6 opcode26 calls Game::mapReWrite(0,24).
+- Cmd7 is opcode12 baseChainScript. Its native string has source BASE_DATA index21, source direction0, ArmyCarry byte+3=21, passability value0, target BASE_DATA index11, target direction1, and byte+7=-1 (ArmyArrival mode if a matching army is carried).
+
+### Why these branches are confirmed
+
+- The opcode3/action6 branch table and 20-slot Script+0x78 lookup are documented in MAP_EVENT_NOTES.md: action6 at byte+1 uses the BE16 selector+2 as the array index; operation byte+4=1 adds; literal source selector+5=0 takes signed BE32 from bytes+7..+10.
+- GetExpressionVariable type6 accepts indices0..19 and reads Script+0x78[index]; type6/arg4 is therefore not a map variable or STATE_DATA value.
+- ConditionCheck category0 operator0 is exact equality. Its two expression operands resolve as B op A; equality is symmetric.
+- Category1 calls EventFlag(groupSelector,bitIndex,operation3/flopCheck) and compares the returned bit state with the high bit of the selector byte. Here groupSelector=0, bitIndex=0, expected state=1.
+- Opcode26 forwards its two unsigned bytes unchanged to Game::mapReWrite(x,y).
+- Opcode12 baseChainScript uses byte+1 as source BASE_DATA index, +2 as source direction, +3/+7 as ArmyCarry arguments, +4 passability, +5 target index, +6 target direction.
+
+**Correction to preliminary reading:** the event body begins with opcode41 at cmd0, then cmd1 expression action6, and cmd2 category0 ifScript. There is no category13 command in this initial prefix. Cmd1 really executes before cmd2; cmd2 conditionally skips only cmd3.
+
+**Evidence boundary:** these first8 command strings, offsets, expression reads and two conditional mapWrite branches are Confirmed. Incoming Script+0x78[4], group0 bit0, BASE_DATA[21]/[11] state, and any matching ARMY_DATA entry are runtime state and remain Open.
