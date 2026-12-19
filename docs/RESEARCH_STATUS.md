@@ -188,3 +188,8 @@ Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression acti
 - Opcode census: 0x25×33, 0x16×16, 0x04×16, 0x26×15, 0x29×10, 0x01×8, 0x2A×1. Handler semantics are still Open.
 - **Next:** verify handlers for opcodes0x25,0x26,0x29 (and the already-known 0x01/0x04/0x16/0x2A), reconstruct 99-command branch structure, state/base writes and exact conditional thresholds on ARMv6/ARMv7. No player-facing labels inferred.
 - Stage0–3 remains65.4% (17/26); no percentage change from documentation.
+
+
+### Section24 event5 opcode-index correction (2026-12-19)
+
+Paired ScriptFunc jump tables confirm native byte0x25=37→ifScript, 0x26=38→gotoScript, 0x27=39→randomGotoScript, 0x28=40→gameEndScript, 0x29=41→command-index-only pass-through, and 0x2A=42→ScriptFuncEnd. Event5 contains 33 ifScript,15 gotoScript,10 pass-through and one explicit ScriptFuncEnd. This corrects the earlier one-position-lower shorthand; paired PC evidence is in FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md. ConditionCheck and every event5 branch operand remain active work.
