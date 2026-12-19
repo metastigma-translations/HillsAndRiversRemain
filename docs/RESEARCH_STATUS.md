@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event6 is type4/selector7, anchor0 (descriptor +18=7, +19=0 at section/file 0x28E8/0x312E8). Paired SetGameEnd callers issue selector7 as EventCheck(4,7,0,0) at V7 0x15D34/0x15DB8/0x15E40/0x15EC8 and V6 0x16848/0x168CC/0x16954/0x169DC after each eligible state gate; the selector predicate ignores these zero arguments and evaluates anchor0 entry/union/ruin conditions in both slices. Corrected the earlier EventCheck(4,7,i,0) shorthand in section28/29 notes. Section24 event6 five-command body is the next action.
+- **Latest verified native RE evidence checkpoint:** section24 event6 is type4/selector7, anchor0 (descriptor +18=7, +19=0 at section/file 0x28E8/0x312E8). Paired SetGameEnd callers issue selector7 as EventCheck(4,7,0,0) at V7 0x15D34/0x15DB8/0x15E40/0x15EC8 and V6 0x16848/0x168CC/0x16954/0x169DC after each eligible state gate; the selector predicate ignores these zero arguments and evaluates anchor0 entry/union/ruin conditions in both slices. Corrected the earlier EventCheck(4,7,i,0) shorthand in section28/29 notes. Section24 event6's five-command body is decoded and paired with its ARMv6/ARMv7 handlers.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -155,3 +155,14 @@ Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression acti
 - Selector7 predicate: both slices require entryState(0), not ruinState(0), and every other entered state 1–3 to be either IsUnion(0,j) or ruinState(j). It reads signed descriptor+19 and does not use external integer args or descriptor+20.
 - Script::EventCheck then applies hasWinner; on false it reserves the matched event index. No inline body execution at the SetGameEnd caller.
 - Next: independently parse/decode event6's five nested commands and verify opcode handlers. Stage0–3 remains65.4% (17/26); no percentage change from documentation.
+
+
+## freemap.dat section24 event6 — selector7 body (2026-12-19)
+
+- Original archive SHA-256 a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62; freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Descriptor section/file 0x28E8/0x312E8; type4/selector7/anchor0; body section [0x2908,0x2927), file [0x31308,0x31327), five commands,31 wire/26 native bytes. Wire SHA cec4f12a834317ea641fee765474d17389629e319869120ea2464fe5f20b122e; native SHA 35908f87d233218065127179951ba97416109edaf802369fa7e98441c6f744d9.
+- Paired ScriptFunc dispatch confirms opcode28 wait, opcode0 message, opcode1 generalMessage, opcode40 gameEndScript. The sequence is wait20 updates → addEventText(2,0,0,0) → wait20 updates → generalMessage(STATE_DATA[0],base11, first arg0; runtime g from STATE_DATA[0]+0x14) → write numeric0 to Game+0xA850 and ScriptStackClear.
+- Both wait handlers store 2×10=20 countdown units. Both ScriptStackClear versions set all16 queue slots and Script+0x108/+0x110/+0x118 to -1; they do not explicitly write +0x10C or +0x114. There is no opcode42/ScriptFuncEnd.
+- The complete paired handler table, exact command bytes, EventData formula and Confirmed/Inferred/Open boundaries are in docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md.
+- **Next:** trace section24 event7's type1 deferred-start scheduling and RunStartScript consumer in ARMv6/ARMv7, then decode its three original nested commands. Preserve exact type1 scheduling boundary and source bytes/hash; do not infer localized text or result labels.
+- Stage0–3 remains65.4% (17/26); no percentage change from documentation.
