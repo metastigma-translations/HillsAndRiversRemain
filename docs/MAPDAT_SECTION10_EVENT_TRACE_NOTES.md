@@ -270,7 +270,51 @@ As for event2, wait values are multiplied by2 and decremented by Script::wait on
 
 **Combined with the descriptor route:** event3 is type4 selector3 with descriptor +18..+20=`03 01 03`. It matches `SetBattle`'s unequal-owner EventCheck arguments {1,3}, corresponding to zero-based owner states {0,2}; `isBattled` must not report the pair already battled, no winner may be active, and queue reservation must succeed. The descriptor has +6=0, so its appearance is immediate; group2/bit37 is an internal nested-command condition, not the descriptor appearance gate.
 
-### Evidence boundary for event3
+### Event4 — 12-command body and branch graph (paired native handler semantics)
+
+### Exact parse boundary
+
+Event index4 is type4, descriptor section offset `0x2FC1` / file offset `0x15728`. Its 30-byte descriptor is:
+
+```
+05 04 02 0D 01 01 00 00 01 FF FF 00 00 01 00 00
+00 00 03 01 04 00 00 00 00 00 00 00 00 00
+```
+
+The signed BE16 nested-command count after the descriptor is `00 0C` = 12. Its nested wire stream is section-relative `[0x2FE1,0x3024)` (file `[0x15748,0x1578B)`), exactly ending at the event5 descriptor. Native marker+payload strings total 55 bytes; SHA-256 `eee7ce85a1294d1069d7661ec81e589000320b7918a22fff41f74a602aaad97c`, matching the event directory.
+
+### Native command records
+
+| Index | Section offset | Wire record | Native string | Native decode |
+|---:|---:|---|---|---|
+| 0 | `0x2FE1` | `25 06 01 00 02 00 26 02` | `25 01 00 02 00 26 02` | opcode37 ifScript: category1, target2, test group2 / bit38 expected clear |
+| 1 | `0x2FE9` | `23 03 01 00 0B` | `23 01 00 0B` | opcode35 skipGoto: configure skip target11 |
+| 2 | `0x2FEE` | `1C 01 07` | `1C 07` | opcode28 wait7 → 14 EventCtrl wait-update passes |
+| 3 | `0x2FF1` | `16 07 01 08 00 00 00 80 01` | `16 01 08 00 00 00 80 01` | opcode22 tone fade-in, duration8, black, max alpha0x80, wait |
+| 4 | `0x2FFA` | `1C 01 0A` | `1C 0A` | opcode28 wait10 → 20 update passes |
+| 5 | `0x2FFD` | `00 06 32 A9 00 04 01 01` | `00 32 A9 00 04 01 01` | opcode0 messageScript → EventText tuple `(0,50,1,4)` |
+| 6 | `0x3005` | `1C 01 05` | `1C 05` | opcode28 wait5 → 10 update passes |
+| 7 | `0x3008` | `00 06 33 1F 01 1F 01 05` | `00 33 1F 01 1F 01 05` | opcode0 messageScript → EventText tuple `(1,51,5,31)` |
+| 8 | `0x3010` | `1C 01 0A` | `1C 0A` | opcode28 wait10 → 20 update passes |
+| 9 | `0x3013` | `16 07 00 08 00 00 00 80 01` | `16 00 08 00 00 00 80 01` | opcode22 tone fade-out, duration8, black, max alpha0x80, wait |
+| 10 | `0x301C` | `04 04 02 00 26 01` | `04 02 00 26 01` | opcode4 flagScript: EventFlag group2 / bit38 / operation1 (set) |
+| 11 | `0x3022` | `2A 00` | `2A` | opcode42 ScriptFuncEnd |
+
+### Conditional graph and state effect
+
+Command0 is `ifScript(category=1,target=2,operands=00 26 02)`. Category1 calls `EventFlag(group,bit,3)`; group is2, bit index is38, and the expected flag-state high bit is zero. It passes only while group2/bit38 is clear. A true result branches to command2, bypassing skip configuration. If the bit is already set, execution falls through to command1, which configures skip target11 in Script+0x11C. The separate `Script::skip()` operation, not opcode35 itself, consumes the target when skip is requested; the target then lands on command11/ScriptFuncEnd.
+
+On the ordinary path the body runs wait14, an eight-update black tone fade-in to alpha0x80, wait20, EventText tuple `(0,50,1,4)`, wait10, EventText tuple `(1,51,5,31)`, wait20, an eight-update tone fade-out, and then sets group2/bit38 before ending. The two opcode0 tuples are exact `addEventText` arguments/EventData fields0..3, not localized dialogue strings. As in events2/3, the group2 operation1 write invokes the native SaveData::Skip save tail; actual user-visible text and portrait/name resolution remain Open.
+
+**Combined with the descriptor route:** event4 has type4 selector3, raw +18..+20=`03 01 04`. It matches `SetBattle`'s unequal-owner argument pair {1,4}, corresponding to zero-based owner states {0,3}. The pair must not already be marked battled; no winner may be active and ordinary queue reservation must succeed. Descriptor +6=0 is immediate appearance. The nested group2/bit38 test is separate from EventDataInit/IsEventAppear.
+
+### Evidence boundary for event4
+
+**Confirmed static semantics:** all12 wire records and exact stream/hash, category1 group2-bit38 branch, skip target11, wait/tone behavior, EventText tuples, group2 bit set/save and ScriptFuncEnd.
+
+**Open:** final localized text/name resolution, actual SetBattle owner/isBattled values, winner/queue availability, whether skip is requested, live execution and all later event bodies.
+
+## Evidence boundary for event3
 
 **Confirmed static semantics:** all12 wire records, exact stream bounds/hash, opcode mapping, category1 EventFlag condition, branch target2, skip target11, waits/tone behavior, EventText tuples, group2 bit37 set/save, and ScriptFuncEnd.
 
@@ -295,4 +339,4 @@ As for event2, wait values are multiplied by2 and decremented by Script::wait on
 
 ## Next bounded native action
 
-Event2 and event3 bodies are independently parsed and decoded to native handler semantics. Continue with event4 (12 nested commands) as its own body; verify its BE16 count, wire stream to the next descriptor and native SHA before decoding the branch/flag/message/tone path. Keep event5 and later bodies separate. Do not infer presentation/localization from numeric resource IDs alone.
+Events2–4 each have independently parsed and decoded nested command graphs, including their separate group2 completion bits and SetBattle owner-pair routes. Continue with event5 (89 nested commands) as a distinct body, first verifying its signed-BE16 count, wire bounds and native SHA. Its selector4 caller is SetGameEnd/state1; do not assume its long command stream repeats the event2–4 pattern.
