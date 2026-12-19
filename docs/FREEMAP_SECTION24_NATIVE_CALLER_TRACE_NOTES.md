@@ -1087,8 +1087,8 @@ The original ConditionCheck and GetExpressionVariable implementations were disas
 - `ifScript` passes condition type from native command byte+1, command string, fixed data offset4, and its fourth argument. `ConditionCheck` uses that offset to read signed family byte at cmd[4], BE16 variable argument at cmd[5..6], signed comparator at cmd[7], signed RHS-mode byte at cmd[8], and BE32 RHS at cmd[10..13].
 - LHS is `GetExpressionVariable(cmd[4], BE16(cmd+5))`.
 - If cmd[8]==1, RHS is `GetExpressionVariable(cmd[9], BE32(cmd+10))`; otherwise RHS is the BE32 literal at cmd[10..13].
-- Comparator values in both slices: 0 = ==; 1 = !=; 2 = <; 3 = >; 4 = <=; 5 = >=. Relational branches use signed ARM comparisons.
-- Event5's nine family0 tests all have RHS mode0 and literal RHS, so there is no second expression lookup.
+- Critical operand order: the ARM code compares RHS in r0 against LHS in r8 (`CMP(RHS,LHS)`), not LHS against RHS. Comparator values are therefore: 0 = RHS==LHS; 1 = RHS!=LHS; 2 = RHS<LHS (equivalent LHS>RHS); 3 = RHS>LHS (equivalent LHS<RHS); 4 = RHS<=LHS (equivalent LHS>=RHS); 5 = RHS>=LHS (equivalent LHS<=RHS). Relational branches use signed ARM comparisons.
+- Event5's nine family0 tests all have RHS mode0 and literal RHS, so there is no second expression lookup. Correct source-derived thresholds: cmd1 `neutralBaseCount>=14` short-circuits to cmd98; cmds6/18/30/42 require the selected `getBaseCount` to be `>=22`; cmds54/66/78/90 require it to be `<=3`. The body continues past cmd1 only when neutral count is below14.
 
 #### Event5 family1 expression variable — GetExpressionVariable family byte1
 
