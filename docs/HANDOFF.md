@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** 98d16efbb0750e5c09903b0acb2e963e2844ec54; all54 event1 opcode28 waits have exact byte arguments and countdowns; Script::wait state28 decrement/release is confirmed on both slices. Event1 state18 YAS wait remains separate. No wall-clock mapping is asserted.
+- **Most recent verified native RE checkpoint:** 6af29a21415af5075e38d24b29789fe264d9e7b1; event1 fadeScript commands90/91/113/115 have exact direction/style/RGB and duration targets. State20 is a fade marker, not a blocking wait: subsequent ScriptFunc calls can continue while FadeFunc advances. No live rendered output is asserted.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -292,7 +292,7 @@ Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_N
 
 ### Next bounded native action
 
-Decode the seven event1 visual-transition commands: opcode20/fadeScript at indices90,91,113,115 and opcode21/flashScript at77,86,89. Map exact bytes to Script fade/flash state, direction, style, RGB, duration, and asynchronous wait state, using ARMv6 and ARMv7. Preserve per-update behavior and distinguish handler-internal cursor increments from the shared ScriptFunc postamble. Then map BGM and SE selectors, the two setBaseSoldier commands, EventFlag writes and the final branch/skip path. Section9 stock reachability remains Open.
+Decode event1 opcode21/flashScript commands77/86/89. Preserve raw bytes and derive RGB values after native logical-right-shift-by-one, duration countdown (+4 <<2), unchanged alpha (+5), state21 and cursor advance. Trace EventCtrl decrement and odd-counter drawing gate, and confirm whether ScriptFunc dispatch can continue while state21 is active. Then map BGM/SE, base-soldier and group flag commands and complete the branch/skip/goto graph. Section9 stock reachability remains Open.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
