@@ -219,3 +219,14 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Special `baseChainScript` remains active: paired handlers V7 0x71FB4 / V6 0x737D4 call the 4-argument mapReWrite overload at V7 0x72120/0x7226C/0x7235C/0x7244C and V6 0x73940/0x73A8C/0x73B7C/0x73C6C. Overload V7 0x2A23C / V6 0x2B124 maps kind1 to vertical vector +0xA3EC and kind3 to horizontal +0xA3E0; bool true removes existing key, false adds on a miss.
 - Open: runtime BASE_DATA coordinates and prior reciprocal links; actual overlay mutations in a live run; random branch selection and initial state; user-visible identity of numeric ID23.
 - No Stage0–3 percentage change; documentation-only evidence is not progress-score completion.
+
+
+## freemap.dat section24 event0 — setup groups G0–G5 (2026-12-19)
+
+- Completed per-command baseChainScript caller/effect analysis for source commands10,13,16,19 and full G1–G5 setup groups; G0 structure and exact numeric tuple matrix already saved.
+- Group0 flag gates and clears: G0 bit0 at cmd22; G1 gated bit1, clears at42; G2 gated bit2, clears62; G3 gated bit3, clears82; G4 gated bit4, clears102; G5 gated bit5, clears122. Each next group has a true branch to its first command and a false goto that skips to the following gate.
+- 25 setup links have both reciprocal BASE_DATA neighbor writes and both passability fields set0; old link handling remains conditional via GetChain/ArmyCarry. One decoded G4 record, cmd90, uses ArmyCarry mode11 and therefore calls ArmyVanish(armyIndex,11) only if a matching active army exists; other decoded setup records use mode-1/ArmyArrival.
+- FreeMap ID23 overlay attempts for groups G0–G5 are listed individually in technical trace. For each, one supported kind1 or kind3 side can add a vertical/horizontal chip; the other kind0/2 side is a no-op. Actual coordinate keys and old reciprocal removals depend on runtime BASE_DATA.
+- All ordinary mapWrite records interleaved with these setup groups are no-ops on ID23.
+- **Next:** continue G6 from command127, then G7–G9; preserve exact direction/ArmyCarry exceptions and gate bits11–13.
+- Stage0–3 remains65.4% (17/26); no percentage change from documentation.
