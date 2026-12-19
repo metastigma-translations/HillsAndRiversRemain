@@ -98,7 +98,7 @@ The first eight nested command strings were replayed directly from the original 
 
 **Correction to preliminary reading:** the event body begins with opcode41 at cmd0, then cmd1 expression action6, and cmd2 category0 ifScript. There is no category13 command in this initial prefix. Cmd1 really executes before cmd2; cmd2 conditionally skips only cmd3.
 
-**Evidence boundary:** these first8 command strings, offsets, expression reads and two conditional mapWrite branches are Confirmed. Incoming Script+0x78[4], group0 bit0, BASE_DATA[21]/[11] state, and any matching ARMY_DATA entry are runtime state and remain Open.
+**Evidence boundary:** these first8 command strings, offsets, expression reads and two conditional goto branches are Confirmed. Incoming Script+0x78[4], group0 bit0, BASE_DATA[21]/[11] state, and any matching ARMY_DATA entry are runtime state and remain Open.
 
 
 ## Explicit event0 prefix opcode correction — 2026-12-19
@@ -209,3 +209,104 @@ This gives a 50-record baseChain / 50-record mapFill pool across the ten alterna
 **Confirmed:** all344 record lengths and body boundaries; exact opcode counts; cmd1/cmd2 prefix expression and target; cmd3/cmd6 are gotos to343/24; group start indices, 5 baseChain +10 mapWrite per group, group0 flag clear at each group end, nine category1 group0 flag gates and their exact targets; cmd203 target count/indices; ten 14-command branch intervals and per-variant opcode layout; matching flag bits and goto/end exits.
 
 **Open:** exact per-command numeric BASE_DATA/mapWrite/mapFill tuple inventory for all100 baseChain,100 mapWrite and50 mapFill records; opcode39 RNG algorithm/source and selection distribution; expression action6 operation0 precise effect; live Script+0x78[4]/group0 flag values; actual selected branch; runtime base/army availability; rendered effects and displayed Map ID.
+
+
+
+## Event0 opcode39 RNG selection and expression action6 operation0 — paired ARMv6/ARMv7 proof
+
+### Command203 — exact source record and ten targets
+
+- Original freemap.dat SHA-256: 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Event0 command203: section offset 0x201A; file offset 0x30A1A.
+- Exact wire record:
+  27 15 0A 00 CC 00 DA 00 E8 00 F6 01 04 01 12 01 20 01 2E 01 3C 01 4A
+- Exact native command string (wire marker retained, length byte removed):
+  27 0A 00 CC 00 DA 00 E8 00 F6 01 04 01 12 01 20 01 2E 01 3C 01 4A
+- Opcode byte 0x27=39; bound byte +1=10; ten signed-BE16 entries at +2,+4,...,+20:
+  [204,218,232,246,260,274,288,302,316,330].
+- These are the ten exact block starts already independently mapped by the 344-command branch graph. Each alternative block terminates at command343 (options0–8 by goto343; option9 directly at ScriptFuncEnd).
+
+### Script::randomGotoScript — paired native body
+
+| Item | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Entry | 0x6E0F0 | 0x6F8EC |
+| Read bound u8 from command+1 | 0x6E10C | 0x6F908 |
+| Build local RNG receiver | 0x6E108 | 0x6F904 |
+| Call Common::Random::operator()(int) | 0x6E110 | 0x6F90C |
+| Compute (randomIndex+1)*2 | 0x6E114–0x6E11C | 0x6F910–0x6F918 |
+| Read signed BE16 target with GetBuffTo2Byte | 0x6E120 | 0x6F91C |
+| Subtract1 and store Script+0x10C | 0x6E124–0x6E128 | 0x6F920–0x6F924 |
+
+Both implementations:
+1. Load the command std::string pointer and preserve the Script receiver.
+2. Read unsigned byte+1 as the bound (10 for this event).
+3. Call the local Common::Random operator once.
+4. Calculate byte offset 2 * (returnedIndex + 1) and read that signed BE16 from the command string.
+5. Subtract one and store to Script+0x10C. The common ScriptFunc postamble increments +0x10C once, so dispatch resumes at the encoded inclusive command target.
+6. Return0 synchronously; opcode39 does not start a Script wait state.
+
+### The RNG object is Script-local, not Game-local
+
+The ARM PC-relative literal/load pairs in randomGotoScript establish the actual Common::Rand receiver:
+- ARMv7 at 0x6E0FC loads literal word 0x0009AAB8 from 0x6E134. The add at 0x6E108 uses ARM PC=0x6E110, yielding receiver 0x108BC8.
+- ARMv6 at 0x6F8F8 loads literal word 0x0009B2BC from 0x6F930. The add at 0x6F904 uses ARM PC=0x6F90C, yielding receiver 0x10ABC8.
+- These are the Script translation-unit-local Common::Rand objects independently listed in BATTLE_RNG_STREAM_NOTES.md §2; they are not the Game stream at V7 0x104EF0 / V6 0x106EF0.
+- The Script-local object is also used by Script::ShakeFunc and Script::expressionScript; these callsites share this Script MT stream. The stream is independently seeded by its own static initializer using time(0); equal timestamps across distinct local RNG objects are possible. No live seed/state capture is claimed.
+
+### Common::Random — exact bound/draw/reduction contract in both slices
+
+- ARMv7 operator entry: 0x3EC68.
+- ARMv6 operator entry: 0x3FF9C.
+- Both first compare signed bound n with zero. When n<=0 they return0 immediately without calling the MT engine.
+- When n>0 they call Boost MT19937 exactly once, shift the returned uint32 right by4, then call unsigned modulo with n: (output >> 4) % n.
+- For this command n=10, so one raw Script-local MT output is consumed and the selected index is the modulo result0..9.
+- This is modulo reduction, not rejection sampling or a mathematically unbiased bounded-integer distribution. Do not claim equal-probability choices. The modulo behavior itself is part of native compatibility.
+- The engine operator and Common::Random body are structurally identical across ARMv6/ARMv7; only the VAs differ as listed above.
+
+### Event0 reset commands — action6 operation0 is an assignment
+
+The 344-command source contains two identical reset records:
+- command216 at section offset0x2093 / file offset0x30A93;
+- command342 at section offset0x2495 / file offset0x30E95.
+
+Both have native command string:
+  03 06 00 04 00 00 00 00 00 00 00
+
+Decoded fields:
+- opcode3 expressionScript;
+- outer action selector6;
+- destination index BE16=4 (Script+0x78[4]);
+- signed operation byte+4=0;
+- source selector byte+5=0, so RHS is immediate signed BE32 at bytes+7..+10;
+- immediate RHS=0.
+
+The paired expressionScript action6 path proves the mutation:
+- ARMv7 Script::expressionScript entry0x703A0; outer action6 branch0x7077C; destination range guard 0..19 at0x7077C–0x70780; operation0 dispatches to0x707A4, obtains the selected boost::array<int,20> element at Script+0x78, loads the resolved RHS, and reaches the common store at0x707EC–0x707F0.
+- ARMv6 entry0x71BD8; action6 branch0x71FA8; destination range guard0..19 at0x71FA8–0x71FAC; operation0 dispatches to0x71FD0, obtains the selected array element, loads the immediate RHS and reaches the common store at0x72018–0x7201C.
+- Therefore operation0 writes the resolved RHS directly. For both event0 reset records, the exact effect is Script+0x78[4] = 0. The previous value is not read and is irrelevant to the store.
+- Operation1 is the separate add path; operation2 is subtract; operation3 also stores an assigned value but its RHS is randomized before the outer action/operation dispatch. That pre-randomization occurs only when command signed byte+4 equals3; it does not occur in these operation0 records.
+
+### Resulting event0 path through each alternative
+
+Every selected block executes its command+12 reset record before leaving the block:
+- target204 → reset cmd216 → goto343;
+- target218 → reset cmd230 → goto343;
+- target232 → reset cmd244 → goto343;
+- target246 → reset cmd258 → goto343;
+- target260 → reset cmd272 → goto343;
+- target274 → reset cmd286 → goto343;
+- target288 → reset cmd300 → goto343;
+- target302 → reset cmd314 → goto343;
+- target316 → reset cmd328 → goto343;
+- target330 → reset cmd342 → command343 ScriptFuncEnd.
+
+Thus after a selected alternative finishes, Script+0x78[4] is zero, regardless of its prior value. This does not establish the slot's initial value before event0; the initial increment/test still depends on runtime state.
+
+### Confirmed / inferred / open
+
+**Confirmed:** original cmd203 wire/native bytes, bound10 and all ten BE16 target indices; paired V7/V6 randomGotoScript instruction sequence and offsets; the actual Script-local Common::Rand receivers; paired Common::Random n<=0 early return and positive-bound MT draw/shift/modulo; two action6 reset command locations and raw bytes; exact operation0 assignment to Script+0x78[4]=0; every alternative resets this slot before its terminal exit.
+
+**Inferred only:** the ten alternatives encode ten candidate map-layout variants. They are distinct numeric data/branch alternatives; no human-readable map-region or displayed Map ID is assigned.
+
+**Open:** Script-local MT seed and current engine state in any specific run; which target is selected at runtime; initial Script+0x78[4] value and group0 flags; live BASE_DATA/ARMY_DATA conditions; visual meaning of mapFill/mapWrite pairs and player-visible result.
