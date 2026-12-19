@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** the section10 group2/bit35 and user-skip caller audit is saved in `docs/SECTION10_BIT35_SKIP_PATH_AUDIT_NOTES.md`. Across 66 valid sections / 548 events / 12,955 commands, only section10 contains the parsed bit35 writer/readers; the twelve native mode-3 sections6–9 remain outside that census. Paired ARMv6/ARMv7 callsites prove the separate user-input-to-`Script::skip()` path. No stock mode-3 event execution is claimed.
+- **Most recent verified native RE checkpoint:** diagnostic/counterfactual section7 event0/type0 (6 commands) and event1/type1 (64 commands) are fully decoded in `docs/MAPDAT_SECTION7_STARTUP_TRACE_NOTES.md`, including exact wire/native bytes, offsets, 17 EventText tuples, flag gates, skip targets, YAS effects, map-scroll operations and paired ARMv6/ARMv7 handlers. Section7 is byte-identical across map/tgs/trial DAT variants. Stock control07 still stalls at progress3; no event reservation or execution is claimed. The previous section10 bit35/user-skip audit remains in `docs/SECTION10_BIT35_SKIP_PATH_AUDIT_NOTES.md`.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -16,7 +16,18 @@ The completed static census and paired native input/skip path are saved in `docs
 - The original archive scan consumed 66 valid DAT sections: 548 events and 12,955 commands. It found one unique group2/bit35 setter (section10 event1 command143) and two unique clear-bit checks (event0 command6 / event1 command4), repeated as identical duplicate assets in `map.dat`, `tgs2009_map.dat` and `trial_map.dat`.
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
-- **Next active task:** diagnostic/counterfactual section7 event0/type0 (6 commands) and event1/type1 (64 commands), as specified in `docs/RESEARCH_STATUS.md`.
+- **Next active task:** diagnostic/counterfactual section8 event0/type0 (8 commands) and event7/type1 (32 commands), as specified in `docs/RESEARCH_STATUS.md`.
+
+### Section7 startup event decode — 2026-12-19
+
+`docs/MAPDAT_SECTION7_STARTUP_TRACE_NOTES.md` preserves all 70 wire/native command records and the paired handler map.
+
+- section7 bounds `[0xA832,0xCE52)`, size `0x2620`; SHA-256 `a99c8b44a3ebb4859be2f5acd5c5cd76817273928bc3e73f77c617b6c9c89f86`. The same bytes occur in tgs2009_map.dat and trial_map.dat.
+- The diagnostic directory is exact-end: seven descriptors, event0 6 commands, event1 64 commands; no trailing bytes. Native control `0x07` still stalls at progress3, so no stock execution is claimed.
+- event0 sets BASE_DATA[32]+0x2C bit0x02, checks group2/bit22, conditionally configures skip target5, requests BGM2 and double-advances through sentenceScript.
+- event1 sets STATE_DATA first-word values [0,1,1,0] across indices0..3, uses the same group2/bit22 clear gate / skip target63, emits 17 EventText tuples, performs three selector11/mode2 YAS effects and two STATE_DATA head-base scrolls, and sets group2/bit22 at the end.
+- Its 22 opcode28 waits total 390 Script/EventCtrl update passes, excluding effect completion and distance-dependent map-scroll waits.
+- Research metric remains 65.4% (17/26); diagnostic decode and documentation do not increase the weighted score.
 
 ### Confirmed native results saved
 

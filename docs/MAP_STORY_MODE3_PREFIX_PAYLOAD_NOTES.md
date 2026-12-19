@@ -770,3 +770,8 @@ Use --arch armv6 for the ARMv6 slice. The --slide value must be the actual ASLR 
 ### Validation boundary
 
 tests/test_lldb_capture_section9_heap.py verifies pointer lookup, _Rep validation, full-class capture, the complete in-class length-byte cursor replay, the first candidate outside the block, the all-zero 0x109-byte tail case and fail-closed short reads against synthetic memory. These tests do not exercise live LLDB SBProcess/breakpoint APIs against the original app. Exact-SHA GitHub Actions #2814 for capture-helper commit 8433c5d012aa9a351e6d6d3d60ae35e2d48a884a completed success: sdl3-platform-build, native-progression-tests and python-tests passed, including the synthetic decoder tests. This validates repository build/tests only, not a live LLDB attachment. The first full-cursor replay test run in CI #2816 exposed an over-strict test expectation: a nonzero length byte may move the next candidate past the block end by more than one byte (the fixture reaches offset 0x3049). The replay's reported overshoot is correct; the assertion is corrected to require an offset strictly beyond the block, while the all-zero 0x109-byte-tail test still requires the exact one-past offset 0x3000. No runtime byte value is known until the original iOS 4.3 process is attached and the breakpoint actually hits. The helper captures block contents at that instant; it does not reconstruct prior malloc/free history or claim event-directory, EventCtrl, opcode-24 or mapScrollScript execution.
+
+
+## Section7 diagnostic command-body trace
+
+The section7 diagnostic event0/type0 (6 commands) and event1/type1 (64 commands) command-level wire/native trace is now in `docs/MAPDAT_SECTION7_STARTUP_TRACE_NOTES.md`; do not reinterpret it as evidence of stock mode3 execution.

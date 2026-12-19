@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** the original-archive group2/bit35 census and paired ARMv6/ARMv7 user-skip caller audit are saved in `docs/SECTION10_BIT35_SKIP_PATH_AUDIT_NOTES.md`. The scan covered 66 valid sections / 548 events / 12,955 commands; the twelve native mode-3 sections6–9 remain explicitly excluded. Section6's 7/43-command diagnostic decode remains saved separately; no stock mode-3 event execution is claimed.
+- **Latest verified native RE evidence checkpoint:** diagnostic/counterfactual map.dat section7 event0/type0 (6 commands) and event1/type1 (64 commands) are fully decoded in `docs/MAPDAT_SECTION7_STARTUP_TRACE_NOTES.md`, with all 70 exact wire/native records, offsets, branch/cursor behavior, 17 EventText tuples and paired ARMv6/ARMv7 handlers. The same section bytes occur in map.dat/tgs2009_map.dat/trial_map.dat. Native mode3 control07 still stalls at progress3; no stock event execution is claimed. The earlier section10 bit35/user-skip caller census is preserved separately.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,7 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-Decode the native command semantics of diagnostic/counterfactual map.dat section7 event0/type0 (6 commands) and event1/type1 (64 commands). For each preserve exact wire record, native marker+payload string after the signed wire-length byte is stripped, command index and section/file offset; map opcodes to confirmed paired ARMv6/ARMv7 handlers; resolve operands, EventFlag predicates, skip targets, EventText tuples, waits, effects, and static branch/cursor behavior. Keep group/bit/resource values numeric and label results Diagnostic / counterfactual only: native section7 control07 still stalls at progress counter3, and no direct loader bypass exists. Section6's 7/43-command startup decode and all section6–9 directory inventories are saved. Actual iOS heap contents/live execution, stock Story section6–9 reachability, and section9 gate remain Open. Stage0–3 metric remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Decode the native command semantics of diagnostic/counterfactual map.dat section8 event0/type0 (8 commands) and event7/type1 (32 commands). Preserve exact wire records, native marker+payload strings after removing the signed wire-length byte, command indices and section/file offsets; map opcodes to paired ARMv6/ARMv7 handlers; resolve operands, EventFlag predicates, skip targets, EventText tuples, waits, effects and static branch/cursor behavior. Keep group/bit/resource values numeric and label results Diagnostic / counterfactual only: native section8 control07 still stalls at progress counter3. Section6 (7/43) and section7 (6/64) command traces plus section6–9 directory inventories are saved. Actual iOS heap contents/live execution, stock Story section6–9 reachability and section9 gate remain Open. Stage0–3 metric remains 65.4% (17/26 weighted points); documentation alone does not increase it.
 
 
 
@@ -409,3 +409,14 @@ Decode the native command semantics of diagnostic/counterfactual map.dat section
 - **Evidence:** `docs/SECTION10_BIT35_SKIP_PATH_AUDIT_NOTES.md`; `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`; original archive and paired ARMv6/ARMv7 binary/callsite tables.
 - **Next active task:** diagnostic/counterfactual map.dat section7 event0/type0 (6 commands) and event1/type1 (64 commands). Preserve exact wire/native records and paired handler evidence; do not claim stock execution while mode3/control07 stalls.
 - Research Stage0–3 remains **65.4% (17/26 weighted points)**. The documentation checkpoint does not increase the score.
+
+
+## Map.dat section7 — diagnostic startup event0/event1 decode (2026-12-19)
+
+- **Scope:** diagnostic/counterfactual only. Native control byte at section offset `0xC7F` is `0x07`; the stock mode3 progress counter stalls at3. Do not claim native event reservation or execution.
+- **Identity:** section bounds `[0xA832,0xCE52)`, size `0x2620`, SHA `a99c8b44a3ebb4859be2f5acd5c5cd76817273928bc3e73f77c617b6c9c89f86`. Same section bytes occur in `tgs2009_map.dat` and `trial_map.dat`.
+- **Directory:** seven 30-byte descriptors, 256 chained signed-BE16 cursor reads, event count7 at `0x1E9F`; event0/type0 has 6 commands and event1/type1 has64. The directory/records consume exactly to section end.
+- **Event0:** opcode13 sets `BASE_DATA[32]+0x2C` bit0x02 (ComputerInroad exclusion); command1 checks group2/bit22 clear; command2 configures skip target5 only when bit is set; command3 requests BGM2; command4 sentenceScript double-advances over command5 ScriptFuncEnd.
+- **Event1:** action3 writes STATE_DATA first words [0,1,1,0] at indices0..3; command8 tests the same group2/bit22 clear and command9 configures skip target63 only when set. It contains 17 exact EventText tuples, three selector11/mode2 YAS effects (states0,2,0), two map-scroll targets (states2,0), BGM2, 22 opcode28 waits totaling390 update passes, and terminal flag set group2/bit22.
+- **Inference only:** group2/bit22 can act as a persistent completion/skip-enable marker on subsequent traversals; its player-facing meaning remains unknown.
+- **Full evidence:** `docs/MAPDAT_SECTION7_STARTUP_TRACE_NOTES.md`.
