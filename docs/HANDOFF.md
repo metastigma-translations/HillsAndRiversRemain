@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** section24 is structurally validated in `docs/FREEMAP_SECTION24_STRUCTURAL_NOTES.md`: bounds `[0x2EA00,0x31355)`, size0x2955, SHA `5a9d1533…cf9c91dc6`; dimension factors18×18, mode0/control0x0C,12 CP932 prefixes,256 chained signed-BE16 cursor reads, event-count offset0x19B8/count8 and zero trailing bytes. Event0 is type4/selector1 with signed BE16 +19..+20=0x270F and has344 commands; event5 is type4/selector5 +19=4 with99 commands; event7 is deferred type1 with3 commands. Section25 is fully source-replay closed.
+- **Most recent verified native RE checkpoint:** section24 event0's paired selector1 caller route is documented in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`. Its descriptor is type4/selector1 with signed BE16 +19..+20=0x270F; `turnEnd()` calls EventCheck(4,1,0,0) before incrementing Game+0xA7F8 (V7 0x1D550, V6 0x1E1F0). Selector1 accepts0x270F unconditionally; the common hasWinner gate still applies, then ReserveScript(0) reserves active or queued depending on Script+0x108. The 344-command body is next.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -38,6 +38,10 @@ Paired ARMv6/ARMv7 inspection corrects the older selector4/selector7 tuple text 
 ### Related SetGameEnd selector4 tuple correction — 2026-12-19
 
 The same `EventCheck(4,4,state,state)` wording in Map32/33/34 trigger notes was corrected to `EventCheck(4,4,state,0)`. SetGameEnd passes the state index as argument3 (selector4 compares it to descriptor+19); argument4 is `GetSoldier(state)` and must be zero to pass the call gate.
+
+### Section24 event0 selector1 caller trace — 2026-12-19
+
+`docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md` records paired selector1 path. `Scene::Game::turnEnd()` calls `EventCheck(4,1,0,0)` before turn-count increment at V7 `0x1D550` / V6 `0x1E1F0`. CheckExtraEvent selector1 accepts descriptor word `0x270F` unconditionally. The common hasWinner gate still applies; successful EventCheck then calls ReserveScript(0), whose direct-active or queue path depends on Script+0x108. Event0 body has344 commands, `[0x19D9,0x24A3)`, wire2762/native2418, SHA `94ca254f…ce64aeaf`.
 
 ### Section24 structural checkpoint — freemap.dat — 2026-12-19
 
