@@ -66,6 +66,74 @@ Descriptor offsets are section-relative; file offsets add section base `0x12767`
 
 Numeric event-type inventory: type0 event0; type1 event1; type4 events2–8 and14; type2 events9–13. Paired ARMv6/ARMv7 callers now confirm type4 selectors: events2–4 use selector3 / SetBattle, events5–8 selector4 / SetGameEnd, and event14 selector5 / SetBaseUser. Type2 events9–13 use selector4 / CheckBaseEvent on the ordinary DamageCalculate capture path. The raw +18..+20 bytes remain shown in the directory table as evidence, but the selector/caller mapping is independently documented below.
 
+## Event0 — 12-command immediate type0 startup body
+
+### Exact parse boundary
+
+Event index0 is type0, descriptor section offset 0x2B46 / file offset 0x152AD. Its 30-byte descriptor is:
+
+```
+00 00 00 0C 01 01 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00
+```
+
+Descriptor +6=0 qualifies for the immediate type0 EventDataInit reservation path. The signed BE16 nested-command count after the descriptor is 00 0C = 12. The nested wire stream is section-relative [0x2B66,0x2BAD) (file [0x152CD,0x15314)), exactly ending at the event1 descriptor. It contains 59 native marker+payload bytes. SHA-256 5804c374600211d8dcb88b62bee3c4535844a9fe64788ad3ce43ecac3f99dc7f, matching the event directory row. The next descriptor is event1/type1 at section offset 0x2BAD.
+
+### Native command records
+
+| Index | Section offset | Wire record | Native string | Native decode |
+|---:|---:|---|---|---|
+| 0 | 0x2B66 | 09 03 FF 14 FF | 09 FF 14 FF | opcode9 setBaseType: explicit BASE_DATA[20], new base_type_index=-1 (cleanup/removal path) |
+| 1 | 0x2B6B | 09 03 FF 31 FF | 09 FF 31 FF | opcode9: explicit BASE_DATA[49], new base_type_index=-1 |
+| 2 | 0x2B70 | 09 03 FF 5A FF | 09 FF 5A FF | opcode9: explicit BASE_DATA[90], new base_type_index=-1 |
+| 3 | 0x2B75 | 09 03 FF 61 FF | 09 FF 61 FF | opcode9: explicit BASE_DATA[97], new base_type_index=-1 |
+| 4 | 0x2B7A | 09 03 FF 60 FF | 09 FF 60 FF | opcode9: explicit BASE_DATA[96], new base_type_index=-1 |
+| 5 | 0x2B7F | 09 03 FF 47 FF | 09 FF 47 FF | opcode9: explicit BASE_DATA[71], new base_type_index=-1 |
+| 6 | 0x2B84 | 25 06 01 00 08 00 23 02 | 25 01 00 08 00 23 02 | opcode37 ifScript category1: EventFlag group2/bit35 expected clear; true -> index8 |
+| 7 | 0x2B8C | 23 03 01 00 0B | 23 01 00 0B | opcode35 skipGoto: configure skip target11 |
+| 8 | 0x2B91 | 1F 01 02 | 1F 02 | opcode31 bgmPlayScript: Manager::playBgm(2) |
+| 9 | 0x2B94 | 02 12 00 00 C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00 | 02 00 00 C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00 | opcode2 sentenceScript; handler ignores payload and performs Story final-stage/sole-survivor gate |
+| 10 | 0x2BA8 | 1C 01 0F | 1C 0F | opcode28 waitScript value15 -> 30 EventCtrl wait-update passes, but not reached on the ordinary path |
+| 11 | 0x2BAB | 2A 00 | 2A | opcode42 ScriptFuncEnd |
+
+### Base cleanup performed by commands0–5
+
+All six opcode9 strings use signed byte +1=-1, so signed byte +2 is the explicit BASE_DATA index. Signed byte +3=-1 selects the handler's cleanup path. In execution order the affected indices are 20, 49, 90, 97, 96 and 71.
+
+For each selected record, the native handler:
+- writes base_type_index=-1;
+- sets BASE_DATA +0x1C and +0x28 to -1 and +0x30 to 0;
+- if Game +0xA624 equals the removed base index, replaces that Game field with the current selected state's STATE_DATA head-base index;
+- scans all four STATE_DATA records and clears references that equal the removed base index. The directly observed offsets include STATE_DATA +0x04, +0x08 and +0x10; related 10-element arrays are also reset by the same native branch.
+
+These are six ordered cleanup operations encoded in the event body. Other related per-base/STATE_DATA cleanup fields remain numeric until their readers/writers are mapped; this trace does not relabel them as destination, transport or ownership fields.
+
+### EventFlag branch, skip path and BGM
+
+Command6 is ifScript(category1,target8) with operands selecting EventFlag group2/bit35 and expected state clear. The type1 ConditionCheck returns true when the selected flag is clear:
+- if group2/bit35 is clear, ifScript branches directly to command8, bypassing skipGoto;
+- if group2/bit35 is set, the condition is false and command7 executes, configuring absolute skip destination11 in Script +0x11C.
+
+Opcode35 only configures the destination; it does not jump immediately. The separate Script::skip() consumes the destination if a player/system skip is actually requested. If consumed, the cursor lands on command11/ScriptFuncEnd and commands8–10 are bypassed. No live skip input is claimed.
+
+On the ordinary non-skipped route, command8 invokes Manager::playBgm(2) via opcode31. The handler passes signed byte +1 unchanged, has no command-level gate, and does not set a Script wait state. Manager's existing current-track/guard checks still apply; the native call is confirmed, actual audible playback is not.
+
+### Final-stage check, cursor and wait behavior
+
+Command9 is opcode2 sentenceScript. The native handler ignores its 19 payload bytes. For Story selector Game +0xA7E4=0 it checks whether Game +0xA7E0 equals final index9; only then does it call isOwnOnlyAlive(). If exactly one of the four states has a non-ruin flag and that state equals Game +0xA7E8, it calls toEndingProcess(). This is a native predicate/call route, not proof the runtime condition is true or an assignment of a player-facing ending label.
+
+sentenceScript increments Script +0x10C internally and returns0. The common ScriptFunc postamble increments the same cursor once more. Therefore command9 advances directly from index9 to index11 and skips the encoded wait15 at command10. If the skip target configured by command7 is actually consumed, Script::skip() lands directly at command11 instead. The waitScript at index10 is therefore not reached on either documented command path. Command11 then calls ScriptFuncEnd.
+
+### Script+0x75C and state18 evidence boundary
+
+This event contains no opcode18/effectScript, no tone/fade wait and no command that writes Script +0x75C. Its six opcode9 cleanup operations target BASE_DATA/STATE_DATA/Game fields; the remaining opcodes are flag check, skip target, BGM play, sentenceScript, waitScript (unreached) and ScriptFuncEnd.
+
+The new-map loader path calls ScriptStackClear, sets the skip target to -1 and then ScriptInit before EventDataInit. ScriptInit writes -1 to Script +0x75C. Event0 itself leaves this field unchanged on its ordinary route. If a configured skip is consumed, Script::skip() calls ScriptInit again, which also restores +0x75C to -1. Thus event0 supplies no observed transition to the release modes0/1 required by the event5–7 opcode18 selector13 wait. This narrows the residual-state search to later event writers, particularly the deferred type1 event1 and any other native code that writes +0x75C. It does not yet prove event1 is the writer or that a live wait hangs.
+
+**Confirmed static semantics:** all12 wire/native records, exact stream bounds/hash and event1 boundary; six base_type_index=-1 cleanup targets; group2/bit35-clear branch; skip destination11; BGM track2 call; sentenceScript final-index9/isOwnOnlyAlive/toEndingProcess gate; double cursor increment skipping wait15; no direct event0 writer to Script+0x75C; ScriptInit reset to -1.
+
+**Open:** actual BASE_DATA/STATE_DATA contents and whether any cleanup branch changes Game +0xA624; group2/bit35 value; actual skip action; Manager BGM guard/current track and audible playback; sole-survivor/ending gate; event0 live execution; the remaining Script+0x75C writer/release dependency in later scripts; section9 live reachability.
+
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
 **Confirmed caller contract**
@@ -1093,8 +1161,8 @@ The outer event is type4 / selector5. SetBaseUser reaches EventCheck(4,5,newOwne
 **Open**
 - **Open:** whether the supplied stock section9 can reach its Result/next-stage caller; actual runtime gate values and a live transition into section10.
 - **Open:** actual runtime values/gates for the now-matched section10 callers (owner pairs, isBattled, entered/ruin flags, GetSoldier, group0 event flags, hasWinner and queue availability) and a live transition through the blocked section9.
-- **Open:** event0/event1 nested bodies; event14 live count/flag/owner gates and live execution; actual localized presentation/meaning for all15 events. Events5–7 retain their distinct state preambles and shared suffix; event8 is a separate four-command state0 terminal body; events9–13 are separate type2 capture records for BASE_DATA64/71/45/36/96. Event14's type4 selector5 static caller is SetBaseUser on valid owner change; its final body parse consumes the rest of section10 exactly.
+- **Open:** event1/type1 nested body (145 commands); event0 live BASE_DATA/STATE_DATA contents, group2/bit35 value, skip input, BGM/ending runtime gates; event14 live count/flag/owner gates and queue admission; all15 localized EventText resources and presentation; runtime base ownership/Sally/link/army values, EventFlags, residual Script+0x75C writers in later scripts; live execution and section9 reachability.
 
 ## Next bounded native action
 
-Continue with event0/type0 (12 nested commands). Independently re-derive its BE16 count, wire stream, native SHA and exact boundary before decoding the startup body. Trace writers/readers of Script+0x75C and Script wait state18, because event5–7 opcode18 selector13/mode0/wait1 release depends on residual state that earlier type0/type1 startup scripts may change. Keep event1/type1 (145 commands) separate until event0 is independently decoded; preserve unknown commands and numeric EventText resources. Section9 stock reachability remains Open.
+Continue with event1/type1 (145 nested commands), independently verify its signed-BE16 count, wire stream, native SHA and exact boundary. Decode its native command handlers and trace every direct/indirect writer of Script +0x75C and wait state18. Event0 has no direct +0x75C writer and ScriptInit/consumed Script::skip reset the field to -1; event1 is a candidate dependency only until its own bytes/callsites prove otherwise. Keep all string/resource values numeric and keep section9 stock reachability Open.
