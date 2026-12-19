@@ -715,11 +715,104 @@ The previous category6/default-true interpretation and the claim that command142
 **Open:** initial group0/bit15 and group2/bit35 values; whether an actual skip request is made and when relative to command130; runtime STATE_DATA[0] head-base/owner/garrison and AddSoldier cap inputs; live event execution.
 
 
+## SaveData::Skip — persistent EventFlag group2 restore into every map Script (paired ARMv6/ARMv7)
+
+### Persistent owner and storage key
+
+`SaveData::Skip` is one native singleton shared by the app's Script instances. Its constructor initializes:
+- `boost::array<bool,40>` at object +0x00..+0x27;
+- `boost::array<int,16>` at object +0x28..+0x67 (decimal offsets +40..+103).
+
+Paired constructors:
+- ARMv7 `SaveData::Skip::Skip()`: `0xE5358`;
+- ARMv6: `0xE7184`.
+
+The constructor zero-initializes both arrays. The native `Manager::Manager()` startup sequence explicitly loads the singleton after StoryStageData and Stage data and before Level/FreeMapPurchase/Achievement/NewStage:
+- ARMv7 Manager constructor `0xDFC20`; Skip::instance `0xDFE98`; Skip::load `0xDFE9C`.
+- ARMv6 Manager constructor `0xE1A10`; Skip::instance `0xE1C88`; Skip::load `0xE1C8C`.
+
+This is the in-image direct `SaveData::Skip::load()` call in each slice; it is a Manager-startup load, not a per-map disk read.
+
+`SaveData::Skip::load()` uses `NSUserDefaults standardUserDefaults`, then `dataForKey:` with the constant NSString key `direct_flag.dat`, then reads the returned NSData's `bytes`:
+- ARMv7 load entry `0xE53C0`;
+- ARMv6 load entry `0xE71EC`.
+
+The CFString object for that key is at ARMv7 VA `0x1033BC`; its string bytes are at `0xFA1DC`, length `0x0F` = 15, spelling `direct_flag.dat`. This is the key passed to NSUserDefaults `forKey:`, not a loose file opened by the game and not a resource in the supplied ZIP. The original bundle has no standalone `direct_flag.dat`; the native persistence API is NSUserDefaults.
+
+When `dataForKey:` returns nil, load returns immediately and the constructor's zero arrays remain in place. Otherwise it obtains NSData `bytes` and copies:
+- byte-buffer offset +8 through +168 (40 × 32-bit integer values) into the 40 bool slots at Skip object +0;
+- byte-buffer offset +168 through +232 (16 × 32-bit integers) into Skip object +40.
+
+Paired native copy sites:
+- ARMv7: +0x08/+0xA8 source bounds and object +0/+0x28 destination at `0xE5404–0xE542C`;
+- ARMv6: `0xE7230–0xE7258`.
+
+The load routine does not call NSData `length` or read/validate the first two 32-bit header words. Its non-nil data path assumes the expected serialized layout; no additional validation is claimed.
+
+### Serialized NSData format
+
+`SaveData::Skip::save() const` constructs a `std::vector<int>`, reserves58 entries, then appends:
+1. header word1;
+2. header word0;
+3. all40 bool-array values, each promoted to an int entry;
+4. all16 group2 int words.
+
+It creates an NSData with `initWithBytes:length:`, where length is vector.size() × 4 = 58 × 4 = **232 bytes**. It then obtains NSUserDefaults, calls `setObject:forKey:` with that NSData and the `direct_flag.dat` CFString key, releases the NSData, obtains NSUserDefaults and calls `synchronize`.
+
+Paired save entries:
+- ARMv7 `0xE5448`;
+- ARMv6 `0xE7274`.
+
+This makes the serialized byte layout:
+`[header 1][header 0][40 × int(bool)][16 × int(group2 word)]`.
+The load function skips the first eight bytes rather than interpreting the header. The save routine persists both the 40 tutorial/skip booleans and the 16-word EventFlag group2 array in the same preference blob.
+
+### EventFlag group2 write-through
+
+The native `Script::EventFlag(group,bit,operation)` mutator copies the complete 16-word Script group2 array at Script +0x38 into Skip object +0x28 and calls `SaveData::Skip::save()` whenever group==2 and operation is not3 (flopCheck). This happens after clear/set/xor; a check does not persist.
+
+Paired call paths:
+- ARMv7 `Script::EventFlag`: `0x700C4`; group2 copy begins at `0x701A0`; save call `0x701E4`.
+- ARMv6 `Script::EventFlag`: `0x718FC`; group2 copy begins at `0x719D8`; save call `0x71A1C`.
+
+The persistence operation copies the **whole** 16-word group2 array, not just the changed bit. Group0 at Script +0x14 and group1 at +0x34 are not copied by this EventFlag save branch.
+
+### Restore into each newly loaded map Script
+
+The key cross-map link is in `Script::LoadMapEvent`: each map event load initializes the three EventFlag groups before descriptor appearance checks:
+- group0 Script +0x14..+0x33 is zero-filled;
+- group1 Script +0x34..+0x37 is zero-filled;
+- group2 is populated by copying all16 words from `SaveData::Skip::instance() +0x28` (object byte offset +40) to Script +0x38..+0x77.
+
+Paired implementation:
+- ARMv7 `Script::LoadMapEvent` entry `0x74010`; group0 fill `0x74088`; group1 fill `0x740B0`; Skip singleton read `0x740D8`; 16-word group2 copy `0x740E0–0x74110`.
+- ARMv6 entry `0x75854`; group0 fill `0x758CC`; group1 fill `0x758F4`; Skip singleton read `0x7591C`; group2 copy `0x75924–0x75954`.
+
+Only after this group2 restore does LoadMapEvent call `ScriptStackClear()` and `ScriptInit()`:
+- ARMv7 calls `0x741D0` / `0x741E4`;
+- ARMv6 calls `0x75A14` / `0x75A28`.
+
+Neither helper clears the three EventFlag arrays. ScriptInit resets unrelated control/effect fields (including Script +0x75C and +0x110-related state), while ScriptStackClear resets the 16-entry event queue at Script +0xC8. Thus the group2 words copied from the singleton survive initialization and are available before EventDataInit evaluates the map's event descriptors.
+
+### Consequence for section10 Event0/Event1
+
+This closes the cross-map persistence mechanism for bit35:
+- Event0 command6 reads group2/bit35 expected clear.
+- Event1 command4 reads the same group2/bit35 expected clear.
+- Event1 command143 sets group2/bit35; EventFlag then writes the full 16-word array into SaveData::Skip and persists it under NSUserDefaults key `direct_flag.dat`.
+- On the next map's LoadMapEvent, the saved group2 array is copied back into the new Script before Event0/Event1 appearance/condition checks. A later Event0/1 load therefore sees the stored bit35 value, unless another group2 mutation cleared/toggled it in between.
+
+The *mechanism* is confirmed in both ARM slices. The bit's actual value when a new app session starts depends on whether NSUserDefaults already has valid data for the key; first-install/no-key behavior starts from the zero-initialized arrays. No live device preference value or user-facing meaning for bit35 is claimed.
+
+**Confirmed:** singleton construction/init, Manager startup load call, `direct_flag.dat` NSUserDefaults key, 232-byte serialized vector layout, group2 EventFlag write-through, per-map Script group2 restore, and order relative to ScriptStackClear/ScriptInit; all paired ARMv6/ARMv7 addresses above.
+
+**Open:** actual saved NSUserDefaults value on a particular device/session; which other Story/FreeMap event mutates group2 bit35 between section10 loads; live skip input and live event execution; localized/player-facing meaning of bit35; section9 stock reachability.
+
 ### Evidence boundary for event1 structure
 
-**Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5; all145 native marker families and every event1 command handler/operand family; complete static branch graph including command4/5, command139–144; separate wire/native bytes for all terminal commands; event0/event1 shared Script+0x75C/state18 findings.
+**Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5; all145 native marker families and every event1 command handler/operand family; complete static branch graph including command4/5, command139–144; separate wire/native bytes for all terminal commands; event0/event1 shared Script+0x75C/state18 findings; persistent SaveData::Skip group2 load/save/restore lifecycle and group2 availability to each newly loaded Script.
 
-**Open:** runtime starting values for group0/bit15 and group2/bit35; whether and when Script::skip actually consumes the configured target; STATE_DATA[0] head-base index, BASE_DATA owner/garrison/aggregate soldier values and the conditional AddSoldier result; actual YAS animation completion and live EventCtrl/draw cadence; audible BGM/SE playback and resource availability; localized EventText text/name/portrait resolution; section9 stock reachability. No live event execution is asserted.
+**Open:** saved NSUserDefaults contents/initial value of group0/bit15 and group2/bit35 on a particular device; whether and when Script::skip actually consumes the configured target; STATE_DATA[0] head-base index, BASE_DATA owner/garrison/aggregate soldier values and the conditional AddSoldier result; which other event mutates group2/bit35 between section10 loads; actual YAS animation completion and live EventCtrl/draw cadence; audible BGM/SE playback and resource availability; localized EventText text/name/portrait resolution; section9 stock reachability. No live event execution is asserted.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
