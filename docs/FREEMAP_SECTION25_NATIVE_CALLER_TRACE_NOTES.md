@@ -911,14 +911,64 @@ Command6 is opcode0 messageScript:
 
 **Open:** initial STATE_DATA team values and which of the four commands actually invoke BetrayFunc in a live match; runtime BASE_DATA/ARMY_DATA state selecting BetrayFunc Branch A/B and Sally prelude; actual RunStartScript transition path for this map; WinInfo/message dictionary result and localized dialogue; rendered/audio output; displayed Map ID.
 
-## 17. Confirmed / inferred / open
 
-**Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 callsites and their selectors; only DamageCalculate supplies selector4; all type2/selector4 descriptors map to BASE_DATA indices66,38,2,61; events5 and7–16 have complete native bodies/effects; event4 has complete91-command body/branch graph; event6's seven-command type1/deferred body, all command bytes and state/WinInfo/message effects are now recorded.
+## 17. Event0 — complete seven-command type4/selector4 end-result body
 
-**Inferred only:** high/low count result pairs may represent paired notifications; event6's four numeric team values may encode faction groupings. Neither narrative/presentation interpretation is established.
+### Descriptor and caller
 
-**Open:** runtime type2 caller reachability, actual BASE_DATA+0x1C values and incoming flags/team values; which event6 expression commands call BetrayFunc; actual BetrayFunc Branch A/B and Sally path in a live match; actual RunStartScript transition; WinInfo/message dictionary and localized text; visible/audio output and displayed Map ID.
+- Descriptor: section offset 0x1C4D, file offset 0x32FA2; raw30 bytes:
+  00 04 00 00 01 01 00 00 00 00 00 00 00 00 00 00 00 00 04 00 00 00 00 00 00 00 00 00 00 00.
+- Type4 / selector4, rectangle (0,0,1,1), signed descriptor +19=0, +20=0, appearance +6=0.
+- The paired SetGameEnd caller scans state slots0–3. For state0 it reaches EventCheck(4,4,0,0) only when entry bit0 is set, Game+0xA810[0]==0 and GetSoldier(0)==0; it sets Game+0xA810[0]=1 before issuing the check. Caller sites V7 0x15D1C / V6 0x16830. Event0 is therefore the state0 SetGameEnd record; it is not fired by an arbitrary base change or by the turn counter.
 
-## 18. Next bounded native task
+### Complete seven-command wire/native table
 
-Decode section25 event0 (type4/selector4; SetGameEnd state0 caller) from its seven original wire/native commands. Map every opcode and branch target with paired ARMv6/ARMv7 handlers, then continue with the state2/state1/state3 selector4 records in descriptor order. Preserve the existing source bytes and do not infer a player-facing map identity.
+- Body section interval [0x1C6D,0x1CA1); absolute file interval [0x32FC2,0x32FF6).
+- 7 records,52 wire bytes,45 native command-string bytes.
+- Native concatenation SHA-256 c4c10c6bab6c45c251ff385fdebfba9000b98e77ad660cb7a32e860ceb678b9f.
+- Wire concatenation SHA-256 d30ef9eaa85124f9292012b20dad69938ab0bcc4bb251fb81df66f32983bacf3.
+- Exact cursor replay ends at section offset0x1CA1, immediately before event1's descriptor.
+
+| Cmd | Section offset | File offset | Wire record | Native string |
+|---:|---:|---:|---|---|
+| 0 | 0x1C6D | 0x32FC2 | 16 07 01 08 00 00 00 80 01 | 16 01 08 00 00 00 80 01 |
+| 1 | 0x1C76 | 0x32FCB | 01 0C 1A 1F 01 00 01 02 02 03 02 02 02 02 | 01 1A 1F 01 00 01 02 02 03 02 02 02 02 |
+| 2 | 0x1C84 | 0x32FD9 | 16 07 00 08 00 00 00 80 01 | 16 00 08 00 00 00 80 01 |
+| 3 | 0x1C8D | 0x32FE2 | 04 04 00 00 07 01 | 04 00 00 07 01 |
+| 4 | 0x1C93 | 0x32FE8 | 1C 01 0A | 1C 0A |
+| 5 | 0x1C96 | 0x32FEB | 00 06 01 5B 02 00 01 00 | 00 01 5B 02 00 01 00 |
+| 6 | 0x1C9E | 0x32FF3 | 28 01 01 | 28 01 |
+
+### Native effects in execution order
+
+1. **cmd0 — opcode22 tone-in:** tone direction1; duration8 ToneFunc update passes; RGB=(0,0,0); maximum alpha128; wait flag1. It sets Script state22 and yields until ToneFunc completes the eight update increments.
+2. **cmd1 — opcode1 generalMessageScript:** byte +4 selects STATE_DATA[0]. Runtime generalId is read from STATE_DATA[0]+0x14. The handler queues:
+   addEventText(1,26+generalId,generalId+1,cmd[6+generalId]+generalOffset[generalId]).
+   The source bytes for dynamic cmd[6+generalId], generalId0..6, are [2,2,3,2,2,2,2]. With the native generalOffset table [0,5,10,15,24,29,34,...], the resulting fourth EventData fields for IDs0..6 are [2,7,13,17,26,31,36]. The generalId itself, localized string, and any values outside the in-bounds command-byte range remain Open. Command byte+2=0x1F and byte+5=1 are not read by this handler.
+3. **cmd2 — opcode22 tone-out:** tone direction0; duration8 ToneFunc update passes; RGB=(0,0,0); maximum alpha128; wait flag1. On completion ToneFunc clears the active tone overlay and releases state22.
+4. **cmd3 — opcode4 flagScript:** native bytes 04 00 00 07 01; calls EventFlag(group0,bit7,operation1), setting Script group0 bit7.
+5. **cmd4 — opcode28 waitScript:** value10; stores a countdown of20 Script/EventCtrl update calls and state28. This is update-call count, not seconds.
+6. **cmd5 — opcode0 messageScript:** native bytes 00 01 5B 02 00 01 00; the handler forwards addEventText(byte[+3],byte[+1],signed(byte[+6]),byte[+4]) = (2,1,0,0). Bytes +2 and +5 are not read by this handler. No user-facing name/text is assigned.
+7. **cmd6 — opcode40 gameEndScript:** signed byte+1=1 is stored to Game+0xA850. The handler then calls ScriptStackClear, clearing the active event/wait/deferred fields and all16 queued script entries. Game::hasWinner() is true whenever Game+0xA850 != -1. Thus the confirmed effect is numeric winner/result-present value1; the player-facing meaning of selector1 is Open.
+
+The command stream is linear: tone-in → state0 generalMessage → tone-out → set bit7 → wait10 → messageScript → gameEndScript(1). The last command does not use ScriptFuncEnd; opcode40 clears the stack and exits ScriptFunc immediately.
+
+### Confirmed / inferred / open
+
+**Confirmed:** exact descriptor and caller match to SetGameEnd state0; all seven wire/native records, offsets, hash and exact-end cursor; tone parameters and waits; dynamic state0 generalMessage formula and command bytes; group0 bit7 set; messageScript tuple (2,1,0,0); gameEndScript(1) writes Game+0xA850 and clears the ScriptStack.
+
+**Inferred only:** the combined text and result may describe the completion of a state0 elimination check. The bytes do not establish the authored narrative or what the UI labels numeric result1.
+
+**Open:** runtime entry/ruin/soldier gates; state0 generalId and resolved dialogue; actual flag state and rendered tone/message; player-facing meaning of result1; actual map identity.
+
+## 18. Confirmed / inferred / open
+
+**Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 callsites and their selectors; only DamageCalculate supplies selector4; all type2/selector4 descriptors map to BASE_DATA indices66,38,2,61; events5 and7–16 have complete native bodies/effects; event4 has complete91-command body/branch graph; event6's seven-command type1/deferred body; event0's seven-command selector4/state0 body, tone/generalMessage/flag/wait/message/result effects.
+
+**Inferred only:** high/low count result pairs may represent paired notifications; event6's four numeric team values may encode faction groupings; event0's text/result may describe state0 completion. None of these authored narrative interpretations is established.
+
+**Open:** runtime type2 caller reachability, actual BASE_DATA+0x1C values and incoming flags/team values; which event6 expression commands call BetrayFunc and actual Branch A/B/Sally path; actual RunStartScript transition; event0 runtime gates, generalId and localized dialogue; WinInfo/message dictionary and visible/audio output; displayed Map ID.
+
+## 19. Next bounded native task
+
+Decode section25 event1 (type4/selector4, SetGameEnd state2 caller) from its sixteen original wire/native commands. Map every opcode and branch target with paired ARMv6/ARMv7 handlers; preserve any event-specific thresholds/flags and exact source offsets. Do not copy event0's semantics or infer a player-facing map identity.

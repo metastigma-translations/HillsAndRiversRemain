@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 event6 is fully traced in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §16. Type1/EventDataInit stores index6 to Script+0x118; RunStartScript later reserves it and clears the slot. Its body `[0x21C8,0x2206)` contains7 commands,62 wire bytes/55 native bytes, SHA `d002b51e…b1746361ff5d400e6`. Four opcode3/action3 commands target STATE_DATA rows0,2,3,1 with values0,1,1,2 and conditionally call `BetrayFunc`; opcode14 selects WinInfo0x68, opcode28 waits20 update calls, and final messageScript tuple is `(2,223,0,0).
+- **Latest verified native RE evidence checkpoint:** section25 event0's complete seven-command type4/selector4 body is in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §17. It matches SetGameEnd state0; body `[0x1C6D,0x1CA1)`, 52 wire/45 native bytes, SHA `c4c10c6b…ceb678b9f`. It runs tone-in, dynamic generalMessage(STATE_DATA0,base26), tone-out, sets group0 bit7, waits20 update calls, submits EventData `(2,1,0,0)`, then gameEndScript(1) clears ScriptStack after writing Game+A850.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Decode section25 event0 (type4/selector4, SetGameEnd state0 caller) from its seven original wire/native commands. Trace all opcodes, condition arguments and branch targets with paired ARMv6/ARMv7 handlers. Section25 event6's seven-command deferred type1 body, Script+0x118/RunStartScript release path and BetrayFunc/WinInfo/message effects are now documented in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §16. Do not infer player-facing labels or map identity. Section9 static allocation remains closed; only live heap bytes are runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Decode section25 event1 (type4/selector4, SetGameEnd state2 caller) from its sixteen original wire/native commands. Trace each opcode, condition and branch through paired ARMv6/ARMv7 handlers, preserving source-specific values and exact offsets. Section25 event0's complete seven-command type4/state0 body is saved in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §17. Do not infer labels or displayed Map ID. Section9 static allocation remains closed; only live heap bytes are runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -184,3 +184,12 @@ Decode section25 event0 (type4/selector4, SetGameEnd state0 caller) from its sev
 - **State/team operations:** opcode3/action3 commands set STATE_DATA+0 for state indices0,2,3,1 to values0,1,1,2, in that exact sequence. For each value RHS must be0..3; if old value differs, `BetrayFunc(stateIndex,RHS)` executes before the common final store; equal values skip the call but still execute the store. Paired BetrayFunc V7/V6 entries `0x2B4C8/0x2C3F4`; its branch details are in `BETRAY_FUNC_NOTES.md`. No initial team values or actual Branch A/B/Sally path is inferred from this DAT body.
 - **Presentation commands:** opcode14 sets Game+A7F4 to WinInfo selector0x68; paired handler V7/V6 `0x6F0F0/0x708F4`; WarInfo::setWinRequirementsNo V7/V6 `0x8CC80/0x8E5EC`. Opcode28 wait10 is20 Script/EventCtrl update calls. Opcode0 queues EventData tuple `(2,223,0,0)`; paired handler V7/V6 `0x6F6E0/0x70F0C`. Localized WinInfo/message content and display remain Open.
 - **Next:** decode section25 event0, type4/selector4, seven commands. Research Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section25 event0 — selector4/state0 end-result body (2026-12-19)
+
+- **Caller:** SetGameEnd state0 path calls EventCheck(4,4,0,0) only after entry bit0 set, A810[0]==0 and GetSoldier(0)==0; it sets A810[0]=1 before EventCheck. Paired PCs V7 `0x15D1C`, V6 `0x16830`.
+- **Descriptor:** section `0x1C4D`, file `0x32FA2`; type4/selector4; rectangle `(0,0,1,1)`; +19=0; appearance+6=0.
+- **Body:** section `[0x1C6D,0x1CA1)`, file `[0x32FC2,0x32FF6)`,7 commands,52 wire bytes,45 native bytes; native SHA `c4c10c6bab6c45c251ff385fdebfba9000b98e77ad660cb7a32e860ceb678b9f`; wire SHA `d30ef9eaa85124f9292012b20dad69938ab0bcc4bb251fb81df66f32983bacf3`.
+- **Effects:** tone-in and tone-out, each duration8 update passes; generalMessage STATE_DATA[0], base26, first EventData arg1; group0 bit7 set; wait10 (=20 Script/EventCtrl update calls); messageScript EventData `(2,1,0,0)`; gameEndScript(1) writes Game+A850=1 and clears the ScriptStack. The seven source records/conditional generalId field values are in the section25 native note §17.
+- **Evidence boundary:** static caller/body/handlers Confirmed; the entry/ruin/soldier gates, generalId, localized output, rendered tone and meaning of numeric result1 remain Open. Stage0–3 remains65.4% (17/26).

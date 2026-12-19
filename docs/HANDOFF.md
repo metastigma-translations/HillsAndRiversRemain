@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** section25 event6's complete seven-command type1/deferred-start body is recorded in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §16. Descriptor section/file `0x21A8/0x334FD`, immediate appearance +6=0; `EventDataInit` stores index6 to Script+0x118, later consumed only by `RunStartScript`. Body `[0x21C8,0x2206)` / file `[0x3351D,0x3355B)`, 62 wire/55 native bytes, native SHA `d002b51e…b1746361ff5d400e6`. Four opcode3 action-3 records target STATE_DATA indices0/2/3/1 with RHS0/1/1/2; changed team values conditionally call paired `BetrayFunc` before the final +0 store. Opcode14 selects WinInfo0x68; opcode28 waits20 update calls; final message tuple is `(2,223,0,0)`. Runtime initial team values, BetrayFunc branch state and localized text remain Open.
+- **Most recent verified native RE checkpoint:** section25 event0's complete seven-command type4/selector4 body is recorded in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §17. Descriptor section/file `0x1C4D/0x32FA2` maps to SetGameEnd state0; body `[0x1C6D,0x1CA1)` / file `[0x32FC2,0x32FF6)`, 52 wire/45 native bytes, native SHA `c4c10c6b…ceb678b9f`. It performs tone-in, generalMessage state0 (dynamic base26), tone-out, set group0 bit7, wait10, EventData `(2,1,0,0)` and gameEndScript(1), which writes Game+0xA850 and clears ScriptStack. Actual localized output and result1 label remain Open.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -17,7 +17,7 @@ The completed static census and paired native input/skip path are saved in `docs
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
 - **Static section9 allocation audit: CLOSED.** In both ARMv6/ARMv7, MapData::LoadMapData clones the leaked ReadBuffPackData temporary into the working string at sp+0x1C0, dropping the temporary's spare capacity. Working _Rep: length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; default iPhoneOS 4.3 scalable-zone class 0x3000, clear=0. First invalid logical index 0x2EEB maps to allocation-base +0x2EF7, inside that physical class, with 0x109 bytes remaining. The static request/class/COW arithmetic is complete in sections12–14 of docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md.
-- **Next active task:** decode section25 event0 (type4/selector4, SetGameEnd state0 caller) from its seven original wire/native commands. Trace every opcode and condition/branch target through paired ARMv6/ARMv7 handlers. Section25 event6's complete type1 deferred-start body, Script+0x118 scheduling, four selector3 team updates, WinInfo selector0x68, wait10 and message tuple (2,223,0,0) are saved in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §16.
+- **Next active task:** decode section25 event1 (type4/selector4, SetGameEnd state2 caller) from its sixteen original wire/native commands. Trace all opcode effects, thresholds and branches against paired ARMv6/ARMv7 handlers; preserve exact offsets and bytes. Section25 event0's complete seven-command selector4/state0 body, including state0 generalMessage, group0 bit7, message tuple `(2,1,0,0)` and gameEndScript(1), is saved in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §17.
 
 ### Section28 native caller and short-event trace — 2026-12-19
 
@@ -38,6 +38,10 @@ Paired ARMv6/ARMv7 inspection corrects the older selector4/selector7 tuple text 
 ### Related SetGameEnd selector4 tuple correction — 2026-12-19
 
 The same `EventCheck(4,4,state,state)` wording in Map32/33/34 trigger notes was corrected to `EventCheck(4,4,state,0)`. SetGameEnd passes the state index as argument3 (selector4 compares it to descriptor+19); argument4 is `GetSoldier(state)` and must be zero to pass the call gate.
+
+### Section25 event0 — complete type4/selector4 state0 body — 2026-12-19
+
+`docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §17 records all7 wire/native records, exact offsets and hashes. Event0 is called by SetGameEnd for state0. It performs tone-in, generalMessage on STATE_DATA[0] using base26, tone-out, sets group0 bit7, wait10, messageScript `(2,1,0,0)`, and gameEndScript(1) clears the ScriptStack after writing Game+0xA850=1. Runtime gates, generalId/text and selector1 meaning remain Open.
 
 ### Section25 type1 event6 — complete deferred-start body — 2026-12-19
 
