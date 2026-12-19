@@ -1112,3 +1112,102 @@ No team/faction name is inferred from numeric getBaseCount indices0..3.
 **Confirmed:** paired ARMv6/ARMv7 routine addresses and matching operand interpretation; all comparator selectors; family1 expression mapping; family1 EventFlag test semantics; family5 EntryState equality and event5 expected value0.
 
 **Open:** dynamic runtime values of neutral/base counts and event flags in an actual SetBaseUser-triggered match; exact fourth ifScript argument provenance beyond the inspected current-script slot; whether any particular block is reached live.
+
+
+### Section24 event5 — complete branch graph, ToneFunc, EventText and flag effects (2026-12-19)
+
+This section consolidates the exact 99-command graph after correcting the CMP operand order described above. All details below were checked against the original native command records and the paired ARMv6/ARMv7 handlers.
+
+#### Global gate and priority order
+
+- Cmd0 is native opcode0x29 (no opcode-specific operation; normal command-index advance).
+- Cmd1 is `ifScript`, condition family0, target98, LHS `getNeutralBaseCount()`, RHS literal14, comparator4. Because the machine code performs `CMP(RHS,LHS)`, selector4 means RHS<=LHS. Thus **cmd1 is true when neutralBaseCount>=14**, and branches directly to explicit `ScriptFuncEnd` at cmd98. The remaining graph is considered only when neutralBaseCount<14.
+- Cmd2 is another 0x29 pass-through.
+- The eight candidates are evaluated in source order. Each candidate has an entry-state equality guard, two “flag already set” guards, then its count threshold. The first candidate that passes all guards executes its six-command effect body. Every body A–G ends with `gotoScript(97)`; H falls through to cmd97. Therefore a single invocation executes **at most one** body.
+- If no candidate qualifies, execution reaches cmd97 (0x29 pass-through), then cmd98 (explicit 0x2A ScriptFuncEnd).
+
+| Candidate | Guard command indices | State required | Group0 flags that must both be clear | Count expression | Effect body | Next candidate |
+|---|---:|---:|---|---|---:|---:|
+| A | 3–6 | entry state0 | 7,14 | getBaseCount(0)>=22 | 8–13 | 14 |
+| B | 15–18 | entry state3 | 8,15 | getBaseCount(3)>=22 | 20–25 | 26 |
+| C | 27–30 | entry state2 | 9,16 | getBaseCount(2)>=22 | 32–37 | 38 |
+| D | 39–42 | entry state2 | 10,17 | getBaseCount(1)>=22 | 44–49 | 50 |
+| E | 51–54 | entry state0 | 7,21 | getBaseCount(0)<=3 | 56–61 | 62 |
+| F | 63–66 | entry state3 | 8,22 | getBaseCount(3)<=3 | 68–73 | 74 |
+| G | 75–78 | entry state2 | 9,23 | getBaseCount(2)<=3 | 80–85 | 86 |
+| H | 87–90 | entry state1 | 10,24 | getBaseCount(1)<=3 | 92–96 | 97 |
+
+Exact branch destinations, to preserve command-index semantics:
+
+| Candidate | Entry guard true target | Flag guard targets | Count guard true target | Count false `gotoScript` |
+|---|---:|---:|---:|---:|
+| A | 14 | 14,14 | 8 | 14 (cmd7) |
+| B | 26 | 26,26 | 20 | 26 (cmd19) |
+| C | 38 | 38,38 | 32 | 38 (cmd31) |
+| D | 50 | 50,50 | 44 | 50 (cmd43) |
+| E | 62 | 62,62 | 56 | 62 (cmd55) |
+| F | 74 | 74,74 | 68 | 74 (cmd67) |
+| G | 86 | 86,86 | 80 | 86 (cmd79) |
+| H | 97 | 97,97 | 92 | 97 (cmd91) |
+
+- The entry-state condition is `isEntryState(state)==0`; because the ifScript takes its jump when the condition is true, a state which is **not** entered skips the candidate. A candidate falls through only when its required state is entered.
+- Each flag condition tests `EventFlag(0,index,3)` against expected1. A set flag takes the jump and skips the candidate; therefore both tested flags must be clear for the count check to run.
+- Count condition selector4 means `literal22<=getBaseCount(index)`, equivalent to count>=22. Selector5 means `literal3>=getBaseCount(index)`, equivalent to count<=3.
+- The next-candidate `gotoScript` is taken only when the count condition is false. If true, the ifScript target enters the effect body directly.
+- Source anomaly D/high is retained exactly: entry guard uses state2, while count expression and message use index/state1. Source anomaly H/low is retained exactly: it clears group0 flag16, not17.
+
+#### Tone command and ToneFunc paired behavior
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Script::toneScript(std::string const&)` | 0x6D990 | 0x6F18C |
+| `Script::ToneFunc()` | 0x70960 | 0x72184 |
+| `Script::EventCtrl()` call to ToneFunc | 0x73C4C | 0x75490 |
+
+- `toneScript` copies native command fields to Script: byte+1 → +0x150 (mode); byte+2 → +0x154 (duration); bytes+3,+4,+5 → +0x158,+0x15C,+0x160 (RGB); byte+6 → +0x164 (alpha); it resets progress +0x168 to0.
+- If signed byte+7 is nonzero (all16 event5 tone records use1), the handler increments Script+0x10C and sets Script+0x110=22, yielding a wait state for ToneFunc completion.
+- EventCtrl invokes ToneFunc once per EventCtrl call in both slices. ToneFunc does nothing when mode is -1 or progress is already at/above duration; otherwise it increments +0x168 by1. On reaching duration, mode0 is reset to -1 at +0x150, and if Script+0x110==22 the wait state is reset to -1. Mode1 is not reset to -1 by this function.
+- Each event5 effect body uses two commands with duration6, RGB=(0,0,0), alpha128 and wait1: first mode1, then mode0. Thus each is a six-ToneFunc-invocation progression; this is not a wall-clock duration claim.
+- At completion ToneFunc also has a separate conditional call to `Scene::Game::toEndEpilogueMode()` when Game+0xA7E4==3. Whether that branch can occur on this event5 owner-change route is Open; no claim is made that it occurs in a live match.
+
+#### GeneralMessage command fields and exact EventText tuples
+
+- `Script::generalMessageScript(std::string const&)`: ARMv7 0x6F654; ARMv6 0x70E80. Both slices resolve `STATE_DATA[cmd[4]]`, read runtime generalId `g=STATE_DATA[cmd[4]]+0x14`, and call `Scene::Game::addEventText(cmd[3],cmd[1]+g,g+1,cmd[6+g]+generalOffset[g])`.
+- The already independently recovered `generalOffset[0..6]` table is `[0,5,10,15,24,29,34]`. The bytes at cmd[2]=0xA9 and cmd[5]=1 are not consumed by this handler; no meaning is assigned here.
+- The eight message records all use first addEventText argument cmd[3]=0. Their exact parameters are:
+
+| Bodies | Message command indices | STATE_DATA index (cmd[4]) | Base (cmd[1]) | Dynamic cmd[6..12] | Fourth EventText argument for g=0..6 |
+|---|---|---:|---:|---|---|
+| A–D | 9,21,33,45 | 0,3,2,1 | 61 (0x3D) | [1,1,1,0,1,1,1] | [1,6,11,15,25,30,35] |
+| E–H | 57,69,81,93 | 0,3,2,1 | 75 (0x4B) | [2,2,2,2,2,2,0] | [2,7,12,17,26,31,34] |
+
+For any runtime `g` in the table's indexed range, the generated tuple is respectively:
+- A–D: `addEventText(0,61+g,g+1,([1,1,1,0,1,1,1][g])+generalOffset[g])`.
+- E–H: `addEventText(0,75+g,g+1,([2,2,2,2,2,2,0][g])+generalOffset[g])`.
+
+The actual runtime g, localized string, and rendered EventText are not embedded in this DAT stream.
+
+#### Exact group0 flag writes after each selected message
+
+`flagScript` paired entries are ARMv7 0x701FC / ARMv6 0x71A34; `EventFlag` entries are ARMv7 0x700C4 / ARMv6 0x718FC. Opcode0x04 passes category byte, BE16 index and operation byte to EventFlag. Operation0 calls flopClear; operation1 flopSet; operation2 flopXor; operation3 flopCheck.
+
+| Candidate | First flag command | Second flag command | Net intended command operations |
+|---|---|---|---|
+| A | cmd11: EventFlag(0,14,1) | cmd12: EventFlag(0,21,0) | set14; clear21 |
+| B | cmd23: EventFlag(0,15,1) | cmd24: EventFlag(0,22,0) | set15; clear22 |
+| C | cmd35: EventFlag(0,16,1) | cmd36: EventFlag(0,23,0) | set16; clear23 |
+| D | cmd47: EventFlag(0,17,1) | cmd48: EventFlag(0,24,0) | set17; clear24 |
+| E | cmd59: EventFlag(0,14,0) | cmd60: EventFlag(0,21,1) | clear14; set21 |
+| F | cmd71: EventFlag(0,15,0) | cmd72: EventFlag(0,22,1) | clear15; set22 |
+| G | cmd83: EventFlag(0,16,0) | cmd84: EventFlag(0,23,1) | clear16; set23 |
+| H | cmd95: EventFlag(0,16,0) | cmd96: EventFlag(0,24,1) | clear16; set24 |
+
+All these writes use category0 and indices7–24; operation values above are directly taken from the body records. The only post-body jump is the explicit cmd13/25/37/49/61/73/85 to command97 for candidates A–G; H ends directly at cmd97. Cmd97 is a 0x29 pass-through, and cmd98 is the explicit 0x2A ScriptFuncEnd.
+
+### Confirmed / inferred / open boundary for the complete event5 body
+
+**Confirmed:** all99 original commands and hashes; paired ARMv6/ARMv7 opcode dispatch; all eight branch conditions with correct RHS/LHS operand order; exact branch targets and priority; getNeutralBaseCount/getBaseCount mapping; both per-state guard anomalies; tone command fields and ToneFunc progress/wait behavior; all eight generalMessage field sets and EventText formulas; every group0 set/clear operation; explicit terminal ScriptFuncEnd and absence of gameEndScript/Game+0xA850 write.
+
+**Inferred only:** the data has two threshold bands and appears to move paired group0 flags in opposing directions after an EventText/tone sequence. These patterns do not establish authored names for the statuses, factions, messages, or map.
+
+**Open:** whether the selector5 wildcard candidate is reserved in a live SetBaseUser owner change; actual neutral/base counts and group0 flags; which candidate is first to qualify; STATE_DATA generalId values; whether Game+0xA7E4==3 reaches ToneFunc's epilogue path; localized EventText and visual presentation; player-facing meaning.
