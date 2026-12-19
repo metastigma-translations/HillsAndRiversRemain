@@ -1636,3 +1636,36 @@ Confirmed: G6 gate bit6 and false skip target144; five source/target/direction t
 Inferred only: G6 is admitted by group0 bit6 and is another five-link numeric setup bundle.
 
 Open: live bit6/bit11 values; runtime reciprocal links and active armies; coordinate keys and duplicate chips; actual G6 branch reachability.
+## Section24 event0 commands147–166 — G7 flag gate and five baseChain operations (2026-12-19)
+
+### G7 admission and closing flag
+
+- Cmd145 tests EventFlag(group0,bit11,flopCheck)==1; true target147. Cmd146 is gotoScript target164 when bit11 is clear.
+- Cmd162 (section0x1EDA/file0x308DA), wire 04 04 00 00 0B 00, native 04 00 00 0B 00, clears group0 bit11 via EventFlag(0,11,0).
+- Cmd163/164 are shared advances. Cmd165 tests group0 bit12 and branches true to167; cmd166 goes to184 when bit12 is clear.
+
+### G7 five directed links and ID23 overlay requests
+
+All five commands use passability0 and ArmyCarry mode-1. The usual conditional old-link path applies: only reciprocal old links returned by GetChain are detached, and only a matching active ARMY_DATA row reaches ArmyArrival.
+
+| Cmd | Section / file | Native bytes | New pair | Accepted overlay side |
+|---:|---|---|---|---|
+| 147 | 0x1E53 / 0x30853 | 0C 2D 00 2D 00 23 01 FF | BASE_DATA[45]/dir0 → BASE_DATA[35]/dir1 | Target35, mapKind1 vertical |
+| 150 | 0x1E6E / 0x3086E | 0C 1E 01 1E 00 28 00 FF | BASE_DATA[30]/dir1 → BASE_DATA[40]/dir0 | Source30, mapKind1 vertical |
+| 153 | 0x1E89 / 0x30889 | 0C 02 03 02 00 03 02 FF | BASE_DATA[2]/dir3 → BASE_DATA[3]/dir2 | Source2, mapKind3 horizontal |
+| 156 | 0x1EA4 / 0x308A4 | 0C 0A 01 0A 00 14 00 FF | BASE_DATA[10]/dir1 → BASE_DATA[20]/dir0 | Source10, mapKind1 vertical |
+| 159 | 0x1EBF / 0x308BF | 0C 21 02 21 00 20 03 FF | BASE_DATA[33]/dir2 → BASE_DATA[32]/dir3 | Target32, mapKind3 horizontal |
+
+For each pair S/dS → T/dT, new-link writes are BASE_DATA[T]+0x34+4*dT=S and BASE_DATA[S]+0x34+4*dS=T, plus passability0 at both corresponding +0x44 directional fields. The accepted mapKind1/3 side requests removeExisting=false under the FreeMap selector1/mapID23/base-index gates; it uses that base's +0x7C/+0x80 coordinates, and appends only if the coordinate key is absent. The opposite kind0/2 call makes no overlay-vector change.
+
+- Interleaved mapWrite pairs: cmd148/149 (16,11)/(16,12), cmd151/152 (1,11)/(1,12), cmd154/155 (8,1)/(9,1), cmd157/158 (1,5)/(1,6), cmd160/161 (8,10)/(9,10). All ten are no-ops on FreeMap ID23.
+- G7 overlay-side distribution: three vertical attempts (147,150,156) and two horizontal (153,159).
+- All five G7 ArmyCarry modes are -1; no ArmyVanish mode11 appears in this group.
+
+### Confirmed / inferred / open
+
+Confirmed: commands145–166 exact source bytes/offsets and gate targets; five directed link operands and reciprocal/passability writes; all ten mapWrite no-op pairs for ID23; three possible vertical and two possible horizontal overlay insertions; bit11 clear and next bit12 gate; mode-1 across all five links.
+
+Inferred only: G7 is the five-link setup bundle guarded by group0 bit11.
+
+Open: runtime bit11/12 values; existing reciprocal links and active armies; BASE_DATA coordinate keys/duplicate overlays; whether any G7 command is executed in a live run.
