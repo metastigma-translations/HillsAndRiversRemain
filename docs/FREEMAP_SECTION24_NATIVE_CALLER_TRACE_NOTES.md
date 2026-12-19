@@ -1380,3 +1380,24 @@ The original 50 setup records in the already verified numeric tuple inventory we
 Notation: `Tn` = target BASE_DATA index n; `Sn` = source BASE_DATA index n; `V` = vertical mapKind1; `H` = horizontal mapKind3. The direction remains a numeric slot; no compass words are assigned.
 
 The50 cleanup records have target=-1, passability0, mode11. They do not request new overlay additions. If the source link and reciprocal link exist, the handler's detach path may call ArmyCarry with mode11 (ArmyVanish) and remove an existing overlay using the dynamically returned reverse direction. Thus cleanup overlay removals cannot be enumerated as a fixed kind from the cleanup command's source-direction byte alone.
+
+
+## Section24 event0 command16 — BASE_DATA[3]/dir1 to BASE_DATA[13]/dir0 (2026-12-19)
+
+- Command index16; section/file offset0x1A59/0x30459.
+- Wire: `0C 07 03 01 03 00 0D 00 FF`; native: `0C 03 01 03 00 0D 00 FF`.
+- Fields: source base3, source direction1, ArmyCarry arg6=3, passability0, target base13, target direction0, mode=-1.
+- If the old source/target slots contain reciprocal links and the requested target is not the unchanged-link case, the existing-edge paths use `ArmyCarry(3,1,oldNeighbor,reverseDirection,-1,3)` and/or `ArmyCarry(13,0,oldTargetNeighbor,reverseDirection,-1,3)`; mode-1 selects ArmyArrival only when a matching active army exists. Old reciprocal BASE_DATA slots are then cleared and old overlays may be removed by reverse mapKind.
+- New pair writes: `BASE_DATA[13]+0x34+4*0 = 3`; `BASE_DATA[3]+0x34+4*1 = 13`; both corresponding `+0x44) passability slots receive0.
+- The target-side new overlay call uses mapKind0 and is a no-op. The source-side call V7 0x7244C / V6 0x73C6C uses mapKind1, `removeExisting=false`, and coordinates from `BASE_DATA[3]+0x7C/+0x80`. It attempts to append the **vertical** ID23 static chip to Game+0xA3EC if that key is absent.
+- Confirmed source bytes, slots, ArmyCarry tuples, paired overlay call semantics; Open old neighbor/army state, source coordinate key, duplicate-key state and live reachability.
+
+## Section24 event0 command19 — BASE_DATA[10]/dir0 to BASE_DATA[0]/dir1 (2026-12-19)
+
+- Command index19; section/file offset0x1A74/0x30474.
+- Wire: `0C 07 0A 00 0A 00 00 01 FF`; native: `0C 0A 00 0A 00 00 01 FF`.
+- Fields: source base10, source direction0, ArmyCarry arg6=10, passability0, target base0, target direction1, mode=-1.
+- Conditional old-edge handling is identical at the generic handler boundary: valid reciprocal source/target links are carried with `ArmyCarry(10,0,oldNeighbor,reverseDirection,-1,10)` and/or `ArmyCarry(0,1,oldTargetNeighbor,reverseDirection,-1,10)`; any matching active army takes ArmyArrival, old reciprocal slots are cleared, and old overlay removal depends on the returned reverse direction.
+- New pair writes: `BASE_DATA[0]+0x34+4*1 = 10`; `BASE_DATA[10]+0x34+4*0 = 0`; both corresponding `+0x44) passability slots receive0.
+- The source-side new overlay request has mapKind0 and is a no-op. The target-side call V7 0x7235C / V6 0x73B7C uses mapKind1, `removeExisting=false`, and coordinates from `BASE_DATA[0]+0x7C/+0x80`; it attempts to append the **vertical** ID23 static chip to Game+0xA3EC only if the coordinate key is absent.
+- Confirmed source bytes, reciprocal slots, ArmyCarry tuple, passability writes and paired vertical-add call. Runtime old links, armies, BASE_DATA[0] coordinates, duplicate-key state and reachability remain Open.
