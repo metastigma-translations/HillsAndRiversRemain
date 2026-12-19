@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** section25 event10's single type2/selector4 command is verified against the original archive. It matches BASE_DATA[2] with auxiliary2 and executes `EventFlag(0,3,0)`, clearing group0 bit3. Wire record `04 04 00 00 03 00` at section/file `0x2337/0x3368C`; native string `04 00 00 03 00`, SHA `d0afec12…7cf588d3b`. The original archive hash and freemap.dat SHA were independently rechecked; see section25 native note §9.
+- **Most recent verified native RE checkpoint:** section25 event11's one-command type2/selector4 body is verified from the original archive. It matches BASE_DATA[2] with auxiliary3 and contains the same native command as event10: `04 00 00 03 00` → `EventFlag(0,3,0)` → clear group0 bit3. Descriptor file offset `0x33692`; body file `0x336B2`; native SHA `d0afec12…7cf588d3b`; wire SHA `e3154919…b1d6b3`. Event10 is the same clear for auxiliary2.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -17,7 +17,7 @@ The completed static census and paired native input/skip path are saved in `docs
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
 - **Static section9 allocation audit: CLOSED.** In both ARMv6/ARMv7, MapData::LoadMapData clones the leaked ReadBuffPackData temporary into the working string at sp+0x1C0, dropping the temporary's spare capacity. Working _Rep: length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; default iPhoneOS 4.3 scalable-zone class 0x3000, clear=0. First invalid logical index 0x2EEB maps to allocation-base +0x2EF7, inside that physical class, with 0x109 bytes remaining. The static request/class/COW arithmetic is complete in sections12–14 of docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md.
-- **Next active task:** decode section25 event11 (type2/selector4, rectangle matching BASE_DATA[2], descriptor +19=3) from its single original command. Confirm the auxiliary equality, native EventFlag operation and whether its group0 mutation matches or differs from event10. Preserve exact bytes/offset and both architecture handler addresses. Section25 event10 and the complete caller map are in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §§4–9.
+- **Next active task:** decode section25 event12 (type2/selector4, rectangle matching BASE_DATA[38], descriptor +19=1) from its single original command. Verify the rectangle/auxiliary match and exact EventFlag index/operation in paired ARMv6/ARMv7 handlers. Events10 and11 are confirmed to clear group0 bit3 for BASE_DATA[2] auxiliary values2 and3 respectively. Source bytes and handler semantics are in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §§9–10.
 
 ### Section28 native caller and short-event trace — 2026-12-19
 
@@ -38,6 +38,10 @@ Paired ARMv6/ARMv7 inspection corrects the older selector4/selector7 tuple text 
 ### Related SetGameEnd selector4 tuple correction — 2026-12-19
 
 The same `EventCheck(4,4,state,state)` wording in Map32/33/34 trigger notes was corrected to `EventCheck(4,4,state,0)`. SetGameEnd passes the state index as argument3 (selector4 compares it to descriptor+19); argument4 is `GetSoldier(state)` and must be zero to pass the call gate.
+
+### Section25 event11 type2/selector4 one-command body — 2026-12-19
+
+Event11 maps to BASE_DATA[2], auxiliary3. Its body is byte-identical to event10: wire `04 04 00 00 03 00`, native `04 00 00 03 00`, `EventFlag(0,3,0)` clears group0 bit3. Descriptor file `0x33692`; body file `0x336B2); native SHA `d0afec12…7cf588d3b`.
 
 ### Section25 event10 type2/selector4 one-command body — 2026-12-19
 
