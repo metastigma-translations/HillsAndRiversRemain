@@ -270,9 +270,9 @@ The 99 raw records are listed below. The wire record retains marker, signed-leng
 - Command6 (category0) compares `GetBaseCount(state0)` with literal25 using operator4; true means `25 <= baseCount(state0)`, branching to command8. If false, command7 gotoScript routes to command14.
 - First-segment outcome: only when neutralBaseCount<15, state0 is entered, group0 bits7 and14 are clear, and state0's base count is at least25 does the first tone/message/flag segment execute. No game-facing name is assigned to these flags or this segment.
 
-### Structural next step
+### Semantic checkpoint
 
-Continue the remaining repeated blocks and establish the exact state index, flag gates, threshold direction, EventText inputs, and reciprocal set/clear writes for each block. This checkpoint does not yet assign an overall player-facing or narrative purpose to event5.
+The complete repeated-block scan, exact SetBaseUser caller ordering, all eight state/count branches, tone/message values and two source-confirmed asymmetries are recorded in §7 below. Player-facing meaning remains Open.
 
 
 ### Wire-record correction — 2026-12-19
@@ -280,3 +280,65 @@ Continue the remaining repeated blocks and establish the exact state index, flag
 The first event5 table draft had eight opcode37 category-0 wire rows with an erroneous `0x13` length byte and one omitted payload byte. The original source records at section offsets `0x245E`, `0x24BB`, `0x2518`, `0x2575`, `0x25D2`, `0x262F`, `0x268C`, and `0x26E9` each carry length `0x0D` and a complete 13-byte payload. Command42's operator byte is also corrected from the first transcription's `0x05` to source byte `0x04`. The table above now reflects the source bytes exactly.
 
 Independent full-table validation succeeds for all99 rows: wire byte1 equals payload length; native string is exactly marker+payload after removing the wire-length byte; and file offset equals `0x39843 + section_offset`. SHA-256 of concatenated native command strings: `c157c0a1429872e8853dfcbd31594e1651db2c0cc17f011a500ff0b4d1cfd687`.
+## 7. Event5 semantic reconstruction — paired ARMv6/ARMv7
+
+### SetBaseUser caller order
+
+The owner-change caller is confirmed directly in both disassemblies:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| SetBaseUser entry | 0x2CE2C | 0x2DDA4 |
+| BASE_DATA base_type_index read / -1 gate | 0x2CEE8 / 0x2CEFC–0x2CF0C | 0x2E860 / 0x2DE70–0x2DE80 |
+| Existing owner read and proposed-owner comparison | 0x2CF00–0x2CF1C | 0x2DE78–0x2DE94 |
+| EventCheck(4,5,newOwner,0) | 0x2CF38 | 0x2DEB0 |
+| Later BASE_DATA+0x04 new-owner store | 0x2D120 | 0x2E098 |
+
+The EventCheck path is reached only for a valid base row (base_type_index != -1) where the old owner differs from proposed newOwner. Section29 event5 has selector5 and descriptor+19=4, which is the CheckExtraEvent wildcard. The check is therefore eligible for any passed newOwner, still subject to the common hasWinner gate. EventCheck reserves the Script; it does not execute the 99-command body inline. The EventCheck call precedes the later BASE_DATA+0x04 owner store.
+
+### ConditionCheck semantics
+
+- Category0 compares B op A. Opcode4 is true when B<=A; opcode5 is true when B>=A.
+- Expression selector type1: argument0 is GetNeutralBaseCount(); arguments1..4 are GetBaseCount(argument-1).
+- Category1 checks EventFlag(group,bit,3), then compares the result with the high-bit expected value. All event5 category1 predicates use group0 and expected1; a set bit takes the ifScript branch.
+- Category5 compares isEntryState(index) with expected0. A not-entered state therefore takes the ifScript branch and skips that candidate block.
+
+### Global gate and ordered candidate blocks
+
+Command1 tests GetNeutralBaseCount()>=15 and, when true, jumps directly to command98 ScriptFuncEnd. Otherwise the script scans the high-count candidates first (>=25), then low-count candidates (<=4). In both passes the state/count order is 0,3,2,1. Every successful candidate jumps to common command97/98, so at most one tone/message block is selected.
+
+| Candidate | Commands | Entry-state gate | Group0 gate bits (both must be clear) | Base-count predicate | GeneralMessage state | Successful flag writes |
+|---|---:|---|---|---|---:|---|
+| High A | 3–13 | state0 | 7,14 | GetBaseCount(0)>=25 | 0 | set14, clear21 |
+| High B | 15–25 | state3 | 8,15 | GetBaseCount(3)>=25 | 3 | set15, clear22 |
+| High C | 27–37 | state2 | 9,16 | GetBaseCount(2)>=25 | 2 | set16, clear23 |
+| High D | 39–49 | **state2** | 10,17 | GetBaseCount(1)>=25 | 1 | set17, clear24 |
+| Low A | 51–61 | state0 | 7,21 | GetBaseCount(0)<=4 | 0 | clear14, set21 |
+| Low B | 63–73 | state3 | 8,22 | GetBaseCount(3)<=4 | 3 | clear15, set22 |
+| Low C | 75–85 | state2 | 9,23 | GetBaseCount(2)<=4 | 2 | clear16, set23 |
+| Low D | 87–97 | state1 | 10,24 | GetBaseCount(1)<=4 | 1 | **clear16**, set24 |
+
+The first category5/category1 checks in each candidate jump to the next candidate when the entry state is absent or either gate bit is already set. The category0 count branch selects the action block only when its threshold is met; the adjacent goto skips to the next candidate when it is not. A successful block's final goto targets command97 (shared cursor advance), then command98 ends the script. Values in the interval 5..24 satisfy neither per-state threshold.
+
+### Source-confirmed asymmetries — preserve exactly
+
+1. **High D entry-state mismatch:** command39 checks isEntryState(2)==0, while command42 checks GetBaseCount(1)>=25 and command45 selects STATE_DATA[1] for the general message. Do not normalize its entry-state index to1.
+2. **Low D flag-write mismatch:** command95 clears group0 bit16, while High D sets bit17 and clears bit24. The preceding low candidates clear their matching high-result bits (14,15,16); the last candidate does not. Do not silently change command95 to bit17.
+
+The first-pass gate bits7–10 are not written by this event. All flag commands are group0; the special SaveData::Skip persistence tail documented for group2 EventFlag mutations does not apply here. Their external writers/authored meaning remain Open.
+
+### Tone and dynamic general messages
+
+The 16 opcode22 commands form eight tone-in/out pairs. Each uses duration6 ToneFunc update passes, RGB=(0,0,0), maximum alpha128 and wait flag1. Direction1 fades in; direction0 fades out and disables the overlay at completion. The native draw path is a 320×480 rectangle; no wall-clock/frame conversion is inferred.
+
+Eight opcode1 generalMessageScript commands occur at indices 9,21,33,45,57,69,81,93. High-pass messages use base byte61; low-pass messages use base byte75. Selected STATE_DATA indexes in each pass are 0,3,2,1. The native formula is:
+addEventText(cmd[+3], cmd[+1]+generalId, generalId+1, cmd[6+generalId]+generalOffset[generalId]),
+where generalId is read dynamically from selected STATE_DATA+0x14 and generalOffset begins [0,5,10,15,24,29,34,20,21,22,23,22]. Actual generalId values and localized strings remain Open. Conditional on IDs0..6, the high-pass payload calculates field3 values [1,6,11,15,25,30,35], and low-pass [2,7,12,17,26,31,34].
+
+### Confirmed / inferred / open
+
+**Confirmed:** all99 event5 commands and exact wire/native records; caller/descriptor gate; global neutral-base threshold; all eight candidate predicates, target indexes, tone/message and raw flag writes; both source asymmetries.
+
+**Inferred only:** the high/low passes may be paired count-state notifications because their flag changes partially complement each other. Their authored purpose is not established.
+
+**Open:** runtime neutral/base counts, entry bits and group0 flags; runtime general IDs and localized text; actual branch selected during play; external writers/readers and user-facing meaning of group0 bits7–24.

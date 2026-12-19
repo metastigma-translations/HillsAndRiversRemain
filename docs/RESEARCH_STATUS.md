@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section29 event5 now has99/99 wire/native rows independently revalidated against original `freemap.dat`: wire lengths/payloads, native strings and file offsets all match. Eight category0 ifScript records have complete source-correct length0x0D payloads; command42's comparison operator is corrected to0x04. Concatenated native-stream SHA-256 `c157c0a1429872e8853dfcbd31594e1651db2c0cc17f011a500ff0b4d1cfd687` is recorded in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md`. Remaining state/flag/base-count semantics are active. All other section29 descriptor caller routes and short event bodies remain documented in the same note.
+- **Latest verified native RE evidence checkpoint:** freemap.dat section29 event5 is fully decoded across all99 commands in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md` §6–§7. All wire/native rows are source-validated. The two-pass GetBaseCount thresholds (>=25, then <=4), state/flag gates, branch targets, 8 general messages, 8 tone pairs and group0 flag writes are mapped. Two source-confirmed asymmetries are retained: High D uses entry-state2 with state1's count/message, and Low D clears bit16 rather than17. Native-stream SHA-256 `c157c0a1429872e8853dfcbd31594e1651db2c0cc17f011a500ff0b4d1cfd687`.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,7 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-Finish semantic decoding of original freemap.dat section29 event5 commands14–97. All99 wire/native rows are now source-validated: each wire length equals payload size, each native string equals marker+payload, and all file offsets match the original section base. Eight category0 ifScript rows were corrected to source length0x0D/full payloads; command42 operator corrected to0x04; concatenated native-stream SHA-256 is c157c0a1429872e8853dfcbd31594e1651db2c0cc17f011a500ff0b4d1cfd687. Confirmed: first condition branches to command98 when GetNeutralBaseCount()>=15; first block's state/flag/base-count gate also decoded. Continue remaining condition/state/flag/base-count/message/tone/jump flow with numeric labels. Section9 static allocator analysis is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26); docs do not increase it.
+Perform a bounded source-first coverage audit of original freemap.dat sections and identify one section whose native caller routes/event bodies are not already documented. Section29 (one-based section29 / zero-based index28) is complete in docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md §1–§7: all7 descriptors and all129 commands are mapped, including the 99-command SetBaseUser selector5 event5. Do not revisit section30: it is already traced as Map ID29 in docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md. Preserve exact section bounds/hashes, native descriptor/event indexes and caller evidence; after selecting a genuine gap, trace one section's callers/descriptors before command bodies. Section9 static allocation analysis remains closed; only its optional live heap capture is open. Stage0–3 remains65.4% (17/26); documentation does not increase the score.
 
 ### Section9 static allocation audit and remaining live-evidence boundary — 2026-12-19
 
@@ -495,3 +495,17 @@ Finish semantic decoding of original freemap.dat section29 event5 commands14–9
 - **Correction:** eight opcode37 category0 rows at section offsets `0x245E`, `0x24BB`, `0x2518`, `0x2575`, `0x25D2`, `0x262F`, `0x268C`, and `0x26E9` were first transcribed with length byte `0x13` and one missing payload byte. The original records each have wire length `0x0D` and 13 payload bytes. Command42's operator byte was also corrected from `0x05` to `0x04`.
 - **Validation:** all99 command rows pass wire-length, native-string and file-offset checks against the source parse. Concatenated native-command SHA-256 is `c157c0a1429872e8853dfcbd31594e1651db2c0cc17f011a500ff0b4d1cfd687`.
 - **Next:** finish commands14–97 semantics. Research score remains65.4% (17/26); no percentage change from the correction.
+
+
+## freemap.dat section29 event5 — complete native semantic trace (2026-12-19)
+
+- **Caller:** SetBaseUser triggers EventCheck(4,5,newOwner,0) only for an existing base (`base_type_index != -1`) whose current owner differs from proposed newOwner. V7 EventCheck call0x2CF38 precedes the later BASE_DATA+4 owner store0x2D120; V6 call0x2DEB0 precedes store0x2E098. EventCheck reserves the Script; it does not execute the body inline.
+- **Global gate:** GetNeutralBaseCount()>=15 branches to command98 ScriptFuncEnd; below15 enters the block scan.
+- **High pass:** ordered state/count checks 0,3,2,1 for GetBaseCount>=25. Candidate flag gates are respectively group0 (7,14), (8,15), (9,16), (10,17); each requires both bits clear and the corresponding entry-state condition. Success runs a tone/general-message/tone sequence, sets bit14/15/16/17 and clears bit21/22/23/24 respectively, then jumps to shared command97/end.
+- **Low pass:** ordered state/count checks 0,3,2,1 for GetBaseCount<=4. Gates respectively group0 (7,21), (8,22), (9,23), (10,24), each requiring both bits clear and the associated entry state. Success runs tone/general-message/tone and updates corresponding group0 flags. The final low state1 block clears bit16, not bit17.
+- **Nonregularity:** High D checks isEntryState(2) but count and general message select state1. Low D clears bit16, not17. Both are exact source/native behavior and remain unnormalized.
+- **At most one block:** every successful block jumps to common command97/98; no successful block falls through into a later candidate. Counts5..24 match neither high nor low threshold for a given state.
+- **Presentation data:** eight dynamic generalMessage commands (base byte61 for high,75 for low) and eight tone in/out pairs (duration6 ToneFunc passes, black RGB, max alpha128, wait state22). Runtime generalIds/localized text and actual branch selection remain Open. Tone is a full 320×480 overlay; no time conversion is made.
+- **Flags:** all group0, no group2 SaveData::Skip persistence tail. Numeric bits and authored meaning remain Open.
+- **Evidence:** full command table, source corrections, native handlers, exact branches and open boundary in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md`.
+- Research Stage0–3 remains65.4% (17/26); no percentage change from documentation.
