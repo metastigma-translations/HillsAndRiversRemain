@@ -1569,3 +1569,37 @@ For old reciprocal links, the usual conditional GetChain/ArmyCarry/detach proces
 **Inferred only:** G4 contains a single deliberate ArmyVanish-mode edge embedded among four ArmyArrival-mode edges. This is a distinction in native operation, not a named unit or story action.
 
 **Open:** whether cmd90 finds an existing reciprocal edge or matching active army; its runtime ArmyVanish/splash occurrence; all old-link states, coordinates, duplicate keys and live group4 reachability.
+
+## Section24 event0 commands107–126 — G5 flag gate and five baseChain operations (2026-12-19)
+
+### G5 admission and end-of-group flags
+
+- Cmd105 checks EventFlag(group0,bit5,flopCheck)==1; true target107. Cmd106 is gotoScript target124 when bit5 is clear.
+- Cmd122 (section0x1DA0/file0x307A0), wire 04 04 00 00 05 00, native 04 00 00 05 00, clears group0 bit5 with EventFlag(0,5,0).
+- Cmd123/124 are shared advances. Cmd125 checks group0 bit6 and branches true to127; cmd126 goes to144 if bit6 is clear.
+
+### G5 five directed links and ID23 overlay requests
+
+All five records have passability0 and ArmyCarry mode-1. Old reciprocal links, if present and verified by GetChain, use the normal ArmyArrival branch only when an active matching ARMY_DATA row exists. A changed requested pair writes both BASE_DATA neighbor slots and both passability fields.
+
+| Cmd | Section / file | Native bytes | New pair | Accepted overlay side |
+|---:|---|---|---|---|
+| 107 | 0x1D19 / 0x30719 | 0C 0E 02 0E 00 0D 03 FF | BASE_DATA[14]/dir2 → BASE_DATA[13]/dir3 | Target13, mapKind3 horizontal |
+| 110 | 0x1D34 / 0x30734 | 0C 2A 01 2A 00 34 00 FF | BASE_DATA[42]/dir1 → BASE_DATA[52]/dir0 | Source42, mapKind1 vertical |
+| 113 | 0x1D4F / 0x3074F | 0C 14 03 14 00 15 02 FF | BASE_DATA[20]/dir3 → BASE_DATA[21]/dir2 | Source20, mapKind3 horizontal |
+| 116 | 0x1D6A / 0x3076A | 0C 22 01 22 00 2C 00 FF | BASE_DATA[34]/dir1 → BASE_DATA[44]/dir0 | Source34, mapKind1 vertical |
+| 119 | 0x1D85 / 0x30785 | 0C 17 03 17 00 18 02 FF | BASE_DATA[23]/dir3 → BASE_DATA[24]/dir2 | Source23, mapKind3 horizontal |
+
+For each row, new link writes are BASE_DATA[target]+0x34+4*targetDir=source and BASE_DATA[source]+0x34+4*sourceDir=target; both corresponding +0x44+4*direction passability fields become0. The accepted side is gated by FreeMap ID23 and the relevant base index !=-1; it calls the ID23 overload with removeExisting=false and the selected base's map coordinates. A duplicate coordinate key is not appended again. Unsupported opposite-side kinds0/2 do not touch either vector.
+
+- Interleaved mapWrite pairs: cmd108/109 (11,4)/(12,4), cmd111/112 (7,14)/(7,15), cmd114/115 (2,7)/(3,7), cmd117/118 (13,11)/(13,12), cmd120/121 (11,7)/(12,7). All ten are no-ops on FreeMap ID23.
+- G5 new overlay-side distribution: three horizontal attempts (107,113,119) and two vertical (110,116).
+- No mode11 ArmyVanish operation occurs in G5; all five ArmyCarry modes are -1.
+
+### Confirmed / inferred / open
+
+Confirmed: commands105–126 raw bytes/offsets and gate targets; five link tuples and both neighbor/passability writes; all ten mapWrite no-op pairs for ID23; three possible horizontal and two possible vertical overlay insertions; G5 bit5 clear and following bit6 gate; ArmyCarry mode-1 for all five.
+
+Inferred only: G5 is the five-link group admitted by group0 bit5. Numeric base/direction operands remain unlabelled.
+
+Open: whether bit5 is set; runtime old links, armies, coordinates and overlay duplicate keys; whether any operation is reached in a live execution.
