@@ -212,11 +212,76 @@ These three actions return synchronously when the native branch completes. The s
 
 **Open:** initial team words and whether each BetrayFunc call is taken; exact runtime BetrayFunc base/garrison/army/Sally results; external presentation requests; any indirect writes by BetrayFunc to Script-owned effect state (the direct effectScript calls are separately traced below).
 
+## Event1 command10 — mode2 base-point effect sets +0x75C and releases state18 (paired ARMv6/ARMv7)
+
+### Exact command record
+
+Event1 command10 is at section offset `0x2C09` / file offset `0x15370`. Its complete wire record and native command string are:
+
+- wire: `12 0B 00 0B 02 02 00 00 00 00 00 01 00`
+- native marker+payload (wire signed-length byte excluded): `12 00 0B 02 02 00 00 00 00 00 01 00`
+
+The fields consumed by `Script::effectScript` are:
+- command +2 = signed effect selector11;
+- command +4 = signed placement mode2;
+- command +5 = signed STATE_DATA index0;
+- command +6 is not consumed by this mode-2 selector-11 branch;
+- command +10 = signed wait flag1.
+
+### Mode2 / selector11 native side effects
+
+The paired handler entries are ARMv7 `0x72E64` and ARMv6 `0x746A0`. The branch compares selector11 and mode2, then:
+
+1. Opens/loads the Script-owned YAS animation object at Script +0x7C0 when its animation texture has not yet been loaded.
+2. Reads the signed state index0 from command +5, resolves `STATE_DATA[0].headBaseIndex` at STATE_DATA +0x04, then resolves that BASE_DATA row and reads its hit-test origin at BASE_DATA +0x84/+0x88.
+3. Converts that point with `Scene::Game::toLocalPoint`, positions the Script-owned animation, sets it visible and calls `yas::Animation::play(1)`.
+4. Explicitly writes zero to Script +0x760 and Script +0x75C.
+5. Reads command +10. Because it is nonzero, writes18 to Script +0x110, increments the current event command index Script +0x10C by one, and returns1 to ScriptFunc.
+
+Paired instruction/call sites:
+
+| Native operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| effectScript entry | `0x72E64` | `0x746A0` |
+| mode2 selector11 branch | `0x73094` | `0x748D0` |
+| signed STATE_DATA index load from command +5 | `0x730EC` | `0x74928` |
+| STATE_DATA head-base word +0x04 read | `0x73100` | `0x7493C` |
+| BASE_DATA hit-test origin +0x84/+0x88 loads | `0x73114–0x73118` | `0x74948–0x74954` |
+| `Game::toLocalPoint` call | `0x73128` | `0x74964` |
+| animation setPosition / setVisible / play | `0x73164/0x7316C/0x73178` | `0x749A0/0x749A8/0x749B8` |
+| write Script +0x760 = 0 | `0x73184` | `0x749C0` |
+| write Script +0x75C = 0 | `0x73188` | `0x749C4` |
+| read wait byte +10 | `0x73190` | `0x749CC` |
+| write Script +0x110 = 18 | `0x731A4` | `0x749E0` |
+| increment/store Script +0x10C | `0x731A8–0x731AC` | `0x749E4–0x749E8` |
+| return nonzero to ScriptFunc | `0x731B4` | `0x749EC` |
+
+This establishes a real writer for the mode field: event1 command10 changes Script +0x75C from the ScriptInit value -1 to0 before it enters wait state18. The first effect is a base-point/YAS animation path, not the generic base-cursor atlas path (+0x75C=1).
+
+### State18 completion consumer
+
+The same paired slices show that `Script::EventCtrl` calls ScriptFunc first and later calls EffectFunc on its ordinary update path. EffectFunc checks Script +0x110; when it equals18 it reads Script +0x75C:
+- value0 calls `updateBasePointEffect()`;
+- value1 calls `updateBaseCursorEffect()`;
+- any other value does not take either release branch in this consumer.
+
+EffectFunc addresses are ARMv7 `0x733A8` and ARMv6 `0x74BF0`; the value0 tail-calls are at V7 `0x733F8` and V6 `0x74C40`.
+
+`updateBasePointEffect()` updates the same YAS animation at Script +0x7C0, calls `isPlayEnd()`, and only when playback is reported complete writes -1 to Script +0x110:
+- ARMv7 entry `0x7080C`; Animation::update `0x70820`; isPlayEnd `0x70828`; conditional wait release `0x70834`.
+- ARMv6 entry `0x7203C`; Animation::update `0x72050`; isPlayEnd `0x72058`; conditional wait release `0x72064`.
+
+Therefore command10 has a complete native state transition: it establishes +0x75C=0, enters +0x110=18, and leaves ScriptFunc suspended with cursor already advanced to command11. EventCtrl's EffectFunc drives the base-point animation update and releases +0x110 only when that animation reports play-end. This is a completion gate, not a fixed wait count. EventCtrl invokes EffectFunc after ScriptFunc in the same EventCtrl call, so the first EffectFunc update is eligible after the command has installed this state; no wall-clock/frame duration is inferred.
+
+**Confirmed:** all consumed operands, state0→head-base resolution, animation setup, writes +0x760=0 and +0x75C=0, entry to state18, internal command-cursor increment, paired EffectFunc mode0 route and paired isPlayEnd wait release.
+
+**Open:** runtime STATE_DATA[0] head-base index and BASE_DATA animation origin; actual YAS animation duration/completion in a live session; whether the later command132 changes the mode/state (it is audited separately); any subsequent ScriptInit or skip action that may reset +0x75C after this command; section9 live reachability.
+
 ### Evidence boundary for event1 structure
 
 **Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
 
-**Open:** remaining operand semantics and branch graph; numeric EventText resources; runtime flag/base/state inputs; every indirect Script +0x75C/state18 writer outside the decoded selector3 calls and mode2 effect path; actual deferred reservation/execution; section9 live reachability.
+**Open:** command132 and remaining operand/branch semantics; numeric EventText resources; runtime flag/base/state inputs; later ScriptInit/skip resets after command10; actual YAS animation completion and deferred execution; section9 live reachability.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
