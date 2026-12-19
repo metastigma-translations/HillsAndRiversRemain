@@ -620,11 +620,58 @@ The gated opcode30 records at58/101/114/138 contribute no request. The command t
 
 **Open:** current Manager track/guard and sound-resource availability, actual BGM/SE playback/mixing, localized/resource names and live event execution.
 
+## Event1 setBaseSoldier commands129/142 — STATE_DATA[0] head-base AddSoldier +15
+
+### Exact command records
+
+Both event1 opcode10 records are byte-identical:
+
+| Command | Section offset | Native marker+payload | Selected STATE_DATA | Requested value | +5 path |
+|---:|---:|---|---:|---:|---|
+| 129 | `0x2E8D` | `0A 00 00 00 0F 01` | 0 | 15 | AddSoldier |
+| 142 | `0x2ED6` | `0A 00 00 00 0F 01` | 0 | 15 | AddSoldier |
+
+Opcode10 argument layout:
+- +1 signed STATE_DATA selector0 (not -1);
+- +2 explicit BASE_DATA index0 is ignored because +1 is not -1;
+- +3..+4 signed BE16 value `0x000F` =15;
+- +5 signed byte1 selects the AddSoldier branch, not the direct setBaseSoldier branch.
+
+The handler resolves the target from `STATE_DATA[0].headBaseIndex` at STATE_DATA +0x04. If that field is -1 it logs/returns without a soldier mutation. Game +0xA7E4==2 is another early return for this script handler; section10 is Story mode with +0xA7E4==0, so that mode2 guard does not apply.
+
+Paired native handler and call sites:
+- `Script::setBaseSoldierScript`: ARMv7 `0x6F3B4`, ARMv6 `0x70BC8`.
+- +5 nonzero AddSoldier call: ARMv7 `0x6F468`, ARMv6 `0x70C7C`.
+- `Scene::Game::AddSoldier(int baseIndex,int state,int value)`: ARMv7 `0x13454`, ARMv6 `0x13E9C`.
+
+The caller passes the selected BASE_DATA row's current owner_state_index as AddSoldier's state argument, not a hard-coded state0. If that owner word equals -1 (neutral), AddSoldier takes its immediate no-op return. If the base is owned by state0..3, it adds15 to that owner's current garrison slot.
+
+### AddSoldier mutation and caps
+
+Paired AddSoldier code reads the selected BASE_DATA owner at +0x04, then adds the requested delta to the corresponding owner soldier slot:
+- states0..3 use BASE_DATA +0x08 + 4×owner;
+- neutral ownership maps to BASE_DATA +0x18, but AddSoldier's native owner==-1 branch returns before the owned-garrison addition.
+- the resulting per-base soldier value is clamped to at most999.
+- it then calls Game::GetSoldier(owner), which sums that state's garrisons and army rows. If the resulting global owner total exceeds999, it subtracts the excess from this selected base's soldier slot, so the owner-wide aggregate remains capped at999.
+- it updates the selected base's matching dispatch-pool word at BASE_DATA +0x8C + 4×owner by the change in garrison value (new base soldier slot minus the previous slot value). The pending-send words at +0xA0 onward are separate and are not the target of this update.
+
+The native AddSoldier function contains a further Sally-specific adjustment behind `Game +0xA7E4 == 2`: it includes the provisional Sally army soldier count and caps the combined base+provisional count at100. Section10's Story mode is `Game +0xA7E4 == 0`, so that mode2 branch is not taken for these event1 commands. No live head-base index, current owner or resulting soldier total is asserted.
+
+### Relationship to the two command positions
+
+Command129 occurs near the end of the ordinary startup body before the final presentation/audio commands. Command142 is reached only by the explicit skip-to-terminal branch described below; it is not an unconditional second +15.
+
+Command139 is opcode38 goto target143, so normal sequential completion skips commands140–142. Command5 configures skip target140, but skip execution requires a separate Script::skip request. At target140, command141 checks EventFlag group0/bit15; if set it jumps to143 and bypasses command142; if clear it falls through to command142 and performs the conditional AddSoldier +15 before command143 sets group2/bit35. Thus the second opcode10 is a guarded catch-up action on the skip path, not a second unconditional addition in the ordinary path.
+
+**Confirmed:** both raw command records, STATE_DATA[0] head-base selector, requested value15, +5 AddSoldier branch, paired handler/call PCs, owner-specific slot and owner/global caps, dispatch-pool delta update, Story-mode exclusion of Sally mode2 path, and the final goto/skip guard that makes command142 conditional.
+
+**Open:** runtime STATE_DATA[0].headBaseIndex, selected base's owner and pre-existing garrison/army totals, whether the skip request targets command140, EventFlag group0/bit15 value at command141, and resulting live soldier/dispatch totals.
+
 ### Evidence boundary for event1 structure
 
 **Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
 
-**Open:** remaining opcode/operand/branch semantics; runtime flag/base/state inputs; live render/audio cadence and visible compositing of flash/fade/wait; branch reachability of each wait; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; sound playback and resource availability; final localized name/text/portrait resource resolution; section9 live reachability.
+**Open:** remaining opcode/operand/branch semantics; runtime flag/base/state inputs including STATE_DATA[0] head base and owner/garrison snapshot; whether skip reaches the guarded command142; live render/audio cadence and compositing; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; sound playback and resource availability; final localized name/text/portrait resource resolution; section9 live reachability.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
