@@ -250,6 +250,37 @@ Section 9 group 150 entry 2 is the 28-byte span at length byte 0x2723, payload 0
 The two pack-difference bytes at 0x2734/0x2735 are payload bytes (map.dat `08 06`; trial_map.dat/tgs2009_map.dat `19 13`); the length byte remains 0x1C. Full paired instruction PCs and the strict evidence boundary: `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`.
 
 
+## 12. Full native caller census — no direct MapData/Script event-loader bypass
+
+The paired executable disassembly was searched for direct branch-and-link references to the three loader symbols. Each has one direct in-image caller in each architecture slice:
+
+| Edge | ARMv7 callsite | ARMv7 target | ARMv6 callsite | ARMv6 target |
+|---|---:|---:|---:|---:|
+| GameStart(bool) → Scene::Game::LoadMapData(bool) | 0x37F34 | 0x37A7C | 0x39088 | 0x38BA4 |
+| Scene::Game::LoadMapData(bool) → MapData::LoadMapData(bool) | 0x37BDC | 0x6C1E4 | 0x38D04 | 0x6D9B0 |
+| MapData::LoadMapData(bool) → Script::LoadMapEvent(std::string const&,int) | 0x6D0F0 | 0x118440 | 0x6E8B4 | 0x119455 |
+
+The symbol addresses in the final row are the disassembly labels for the corresponding Script::LoadMapEvent entry; the addresses above the arrow are the unique direct BL callsites.
+
+### Consequence for sections 6–9
+
+The only in-image direct route from the ordinary Game map loader into MapData::LoadMapData passes through the common prefix parser. Within that function, Script::LoadMapEvent is called only after:
+1. the prefix loop has exited;
+2. the 256 chained signed-BE16 cursor reads have completed;
+3. the event-count byte has been read and the parser reaches its descriptor/event handling path.
+
+The disassembly contains no second direct caller of MapData::LoadMapData and no second direct caller of Script::LoadMapEvent that could feed these section records into the Script queue while bypassing the stalled prefix loop. This is a direct-callsite census, not proof about arbitrary external code, runtime memory patching or indirect control flow outside the supplied image.
+
+For raw control bytes 0x07/0x0B, the mode-3 counter invariant remains independent of all returned prefix length bytes: each completed triple leaves the counter at3. Even when the unchecked string access happens to return a byte and execution continues, that byte updates only the string cursor; it cannot raise the progress counter to bounds7/11. Therefore no valid in-bounds prefix exit or alternate direct loader route is present in the supplied stock executable/data pair.
+
+### Keep the two recovered representations separate
+
+- **Native execution evidence:** the progress counter remains3 against bound7/11; the byte cursor continues; the first out-of-logical-string index and subsequent heap behavior are separately documented above. A valid event directory is not delivered to Script by this path.
+- **Diagnostic format reconstruction:** docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md consumes exactly7/11 name-prefix entries, reconstructs the intended 256-delta table and event directory, and validates exact section-end consumption. This is strong evidence for the intended resource layout, but it does not create a second runtime loader or make those event bodies natively reachable.
+- **Live evidence:** no original iOS process/LLDB capture is included here. Do not claim that a particular invalid heap byte, exception, crash, watchdog, or event execution occurred.
+
+The literal resource scan separately establishes map.dat as the only scenario-map filename directly present in both binary slices; the trial/tgs packs remain comparison fixtures unless a dynamic resource-selection path is independently found.
+
 ## 11. Correction — mode-3 control is the exact name-prefix count
 
 The earlier interpretation of section 9 group 150 entry 2 as an opaque prefix record is withdrawn. The native mode-3 loop stalls its progress counter at 3 and consequently reads later event bytes as if they were more prefix entries. A bounded diagnostic parse that consumes exactly the control byte's number of length-prefixed entries yields CP932-compatible Japanese speaker/name strings, then 256 chained signed-BE16 cursor reads, then a complete event directory ending exactly at section end.
