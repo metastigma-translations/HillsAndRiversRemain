@@ -573,14 +573,58 @@ Do not infer a player-facing meaning for these numeric bits or the apparent pair
 
 **Open:** runtime values of group0 bits2/3; whether BASE_DATA[61] passes the DamageCalculate owner/IsSallyBase gate; BASE_DATA[61]+0x1C at call time; runtime generalId/localized output, actual branch and player-facing meaning of result0.
 
-## 9. Confirmed / inferred / open
 
-**Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 caller sites and their selectors; only DamageCalculate supplies selector4 and its fourth argument is BASE_DATA+0x1C; all eleven type2/selector4 descriptors' rectangles and auxiliary match values; event4 full91-command body and branch graph; events5,7,8 and9 complete wire/native bodies, branch conditions and terminal operations.
+## 9. Event10 — one-command type2/selector4 clear of group0 bit3
+
+### Original source identity
+
+- The source archive `HillsAndRiversRemain-original.zip` has SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`, matching the original archive hash in the retained clone manifest.
+- Extracted `freemap.dat` SHA-256: `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`, matching the source identity used throughout the section25/26 notes.
+- Event10 descriptor at section offset `0x2317`, file offset `0x3366C`; exact 30 bytes:
+  `0A 02 07 01 01 01 00 00 00 00 00 00 00 00 00 00 00 00 04 02 00 00 00 00 00 00 00 00 00 00`.
+- Descriptor type2, selector4, rectangle `(7,1,1,1)` → BASE_DATA index2; signed +19=2; +20=0; appearance +6=0.
+- The unique type2/selector4 caller is `DamageCalculate`, which passes `EventCheck(2,4,2,BASE_DATA[2]+0x1C)`. CheckBaseEvent requires the rectangle/index2 and exact auxiliary equality +19=2. The caller additionally requires owner==active state and `IsSallyBase(2)`; EventCheck requires `hasWinner()==false`. This is a static candidate path, not proof it executed in a match.
+
+### Complete single-command record
+
+| Command | Section offset | File offset | Wire record | Native string |
+|---:|---:|---:|---|---|
+| 0 | `0x2337` | `0x3368C` | `04 04 00 00 03 00` | `04 00 00 03 00` |
+
+- Body interval: section `[0x2337,0x233D)`; file `[0x3368C,0x33692)`.
+- Wire extent6 bytes; native command string5 bytes.
+- Native-string SHA-256: `d0afec12a37dc429402314a8b81ea7ac000d2d10783428961c6cabc7cf588d3b`.
+- The wire and native hashes differ by design: the wire record includes the one-byte length field; the native string drops that byte. The native hash above matches the structural event10 row.
+
+### Native handler path and exact mutation
+
+Opcode4 dispatches to `Script::flagScript(std::string const&)`:
+- ARMv7 entry: `0x701FC`;
+- ARMv6 entry: `0x71A34`.
+
+Both implementations read and pass these command-string operands unchanged to `Script::EventFlag(group,bitIndex,operation)`:
+- byte+1 = signed group0;
+- bytes+2..+3 = signed BE16 bit index3;
+- byte+4 = signed operation0.
+
+The shared `EventFlag` implementation is ARMv7 `0x700C4` / ARMv6 `0x718FC`. Its group0 storage is the 256-bit flag array at Script+0x14. Operation0 calls `flopClear`; therefore event10 synchronously **clears group0 bit3**. It does not set/toggle/check the bit, does not queue EventText, and does not change Game+0xA850. The handler returns synchronously to ScriptFunc; there is no wait or second command in this body.
+
+### Relationship to the earlier one-cell scripts
+
+Event8 maps to BASE_DATA[2] with auxiliary0 and sets group0 bit3. Event10 maps to the same BASE_DATA[2] rectangle with auxiliary2 and clears group0 bit3. Their effects are exact inverses on that one group0 bit, but their auxiliary predicates differ and the archive does not establish a narrative interpretation for the two branches. Event11 and event14 also contain this identical native clear-bit3 command under their own descriptor matches.
+
+**Confirmed:** original archive and freemap hashes; exact event10 descriptor and one wire/native command; BASE_DATA[2]/aux2 descriptor match; paired flagScript/EventFlag entry addresses; operation0=flopClear; group0 bit3 is cleared.
+
+**Open:** whether BASE_DATA[2] satisfies owner/IsSallyBase and auxiliary==2 at runtime; current group0 bit3 state; whether this event is reached before or after event8; any player-facing meaning for bit3 or the numeric auxiliary value.
+
+## 10. Confirmed / inferred / open
+
+**Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 caller sites and their selectors; only DamageCalculate supplies selector4 and its fourth argument is BASE_DATA+0x1C; all eleven type2/selector4 descriptors' rectangles and auxiliary match values; event4 full91-command body and branch graph; events5,7,8,9 and10 complete wire/native bodies, branch conditions and terminal operations.
 
 **Inferred only:** high/low result pairs may represent paired count-state notifications. The resource bytes and native callers establish the mechanics but not their authored narrative labels.
 
-**Open:** runtime type2 caller reachability and BASE_DATA+0x1C values; event10–16 bodies; type1 event6 presentation; localized generalId resolution, visible/audio result and displayed Map ID.
+**Open:** runtime type2 caller reachability and BASE_DATA+0x1C values; event11–16 bodies; type1 event6 presentation; localized generalId resolution, visible/audio result and displayed Map ID.
 
-## 10. Next bounded native task
+## 11. Next bounded native task
 
 Decode section25 event7 (the next type2/selector4 record after event5, rectangle for BASE_DATA[38] and auxiliary value0) from its ten original wire/native commands. Trace each opcode through paired ARMv6/ARMv7 handlers. Do not assign a player-facing label to numeric base index38 or event operands.

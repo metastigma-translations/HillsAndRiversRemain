@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 event9's complete ten-command type2/selector4 body is in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §8. It matches BASE_DATA[61], aux0, SHA `66480e6795bd99bae7c63e1d8821136025fd1f47a612f7af5eacbdc302870828`; it sets group0 bit1 and requires bits2 and3. Failure ends via ScriptFuncEnd; success submits `(2,137,0,0)`, generalMessage(STATE_DATA0,base11), then gameEndScript(0) clears ScriptStack. Events7/8/9 are a rotated three-bit set/check pattern.
+- **Latest verified native RE evidence checkpoint:** section25 event10's one-command type2/selector4 body is confirmed against the original `HillsAndRiversRemain-original.zip` and matching `freemap.dat` SHA. It matches BASE_DATA[2]/aux2 and executes `EventFlag(0,3,0)`, clearing group0 bit3. Wire `04 04 00 00 03 00` at `0x2337`; native `04 00 00 03 00`, SHA `d0afec12…7cf588d3b`. The paired opcode4/EventFlag semantics establish operation0=flopClear.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Decode section25 event10 (type2/selector4, rectangle matching BASE_DATA[2], descriptor +19=2) from its single original wire/native command. Confirm the native CheckBaseEvent auxiliary equality and flag mutation with paired ARMv6/ARMv7 handlers; preserve exact bytes, file/section offset, selector value and terminal behavior. Section25 type2 caller map and event5/7/8/9 bodies are in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§4–8. Do not infer narrative labels. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Decode section25 event11 (type2/selector4, rectangle matching BASE_DATA[2], descriptor +19=3) from its single original command. Verify auxiliary equality and native EventFlag mutation in paired ARMv6/ARMv7. Compare with event10 and preserve exact bytes/offset/hash; do not infer narrative labels. Section25 event10 source identity and flagScript→EventFlag path are saved in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §9. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -116,3 +116,12 @@ Decode section25 event10 (type2/selector4, rectangle matching BASE_DATA[2], desc
 - **Success path:** messageScript tuple `(2,137,0,0)`; wait10; generalMessage STATE_DATA[0], base11; gameEndScript(0) writes Game+A850=0 and clears ScriptStack.
 - **Pattern:** events7/8/9 map to BASE_DATA[38]/[2]/[61], set group0 bits2/3/1 respectively, and require the other two bits. No user-facing interpretation is assigned.
 - **Research:** Stage0–3 remains65.4% (17/26); no percentage change from documentation.
+
+
+## freemap.dat section25 event10 — original-source flag clear (2026-12-19)
+
+- **Source verification:** `HillsAndRiversRemain-original.zip` SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`; extracted `freemap.dat` SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+- **Descriptor:** section `0x2317`, file `0x3366C`; type2/selector4; rectangle `(7,1,1,1)` → BASE_DATA[2]; +19=2, +20=0, appearance+6=0.
+- **Body:** section `[0x2337,0x233D)`, file `[0x3368C,0x33692)`; one six-byte wire record `04 04 00 00 03 00`; native string `04 00 00 03 00`, five bytes, SHA-256 `d0afec12a37dc429402314a8b81ea7ac000d2d10783428961c6cabc7cf588d3b`.
+- **Effect:** opcode4 `flagScript` calls `EventFlag(0,3,0)`; paired ARMv7/ARMv6 `flagScript` entries `0x701FC/0x71A34`, EventFlag `0x700C4/0x718FC`. Operation0 is `flopClear`, so group0 bit3 is cleared.
+- **Boundary:** static descriptor/caller match only; no live Sally-base owner, +0x1C, or group0 bit3 state is claimed. Stage0–3 remains65.4% (17/26 weighted points).
