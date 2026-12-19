@@ -4,10 +4,19 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** b6b3263575e9ed87c7371d263ff5f9ac08fb72ad; diagnostic section6 event0/type0 (7 commands) and event1/type1 (43 commands) are decoded to native handlers/operands. Event0 tests group2/bit18 and double-advances over wait15; event1 sets state1/2 team1, uses bit18 skip gate, two selector11/mode2 state18 YAS effects, two map-scroll waits, nine EventText tuples and sets group2/bit18 at terminal. Counterfactual only.
+- **Most recent verified native RE checkpoint:** the section10 group2/bit35 and user-skip caller audit is saved in `docs/SECTION10_BIT35_SKIP_PATH_AUDIT_NOTES.md`. Across 66 valid sections / 548 events / 12,955 commands, only section10 contains the parsed bit35 writer/readers; the twelve native mode-3 sections6–9 remain outside that census. Paired ARMv6/ARMv7 callsites prove the separate user-input-to-`Script::skip()` path. No stock mode-3 event execution is claimed.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
+
+### Section10 group2/bit35 and user-skip caller audit — 2026-12-19
+
+The completed static census and paired native input/skip path are saved in `docs/SECTION10_BIT35_SKIP_PATH_AUDIT_NOTES.md`.
+
+- The original archive scan consumed 66 valid DAT sections: 548 events and 12,955 commands. It found one unique group2/bit35 setter (section10 event1 command143) and two unique clear-bit checks (event0 command6 / event1 command4), repeated as identical duplicate assets in `map.dat`, `tgs2009_map.dat` and `trial_map.dat`.
+- The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
+- On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
+- **Next active task:** diagnostic/counterfactual section7 event0/type0 (6 commands) and event1/type1 (64 commands), as specified in `docs/RESEARCH_STATUS.md`.
 
 ### Confirmed native results saved
 
@@ -2493,7 +2502,7 @@ GameScene calls EventCtrl (ScriptFunc then MapScrollFunc) before checking Script
 
 ## Script-time direct zoom gate narrowed — not applicable to section 9 process 1
 
-Selectors 6 and 16 route touchMove into pinch-capable helpers without the selector-9/15 Script::isRun guard when Game+0xABC0>15 and Game+0xA87C==0. Selector 4 MapView::touchMove is empty. The conditional section-9 type-1 route, if supplied by a compatible loader, starts under process 1; childTouchMove process 1 returns without calling pinch. More importantly, stock section 9's native mode-3 parser has no valid in-bounds exit, so the diagnostic command is not proven to execute. Do not claim an actual section-9 EventCheck caller or event-time zoom value. The next action is the native out-of-range string/unwind path audit, before deciding whether a compatibility implementation is justified. See `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md` and `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`.
+Selectors 6 and 16 route touchMove into pinch-capable helpers without the selector-9/15 Script::isRun guard when Game+0xABC0>15 and Game+0xA87C==0. Selector 4 MapView::touchMove is empty. The conditional section-9 type-1 route, if supplied by a compatible loader, starts under process 1; childTouchMove process 1 returns without calling pinch. More importantly, stock section 9's native mode-3 parser has no valid in-bounds exit, so the diagnostic command is not proven to execute. Do not claim an actual section-9 EventCheck caller or event-time zoom value. The section9 out-of-range string/unwind and live-heap investigation is deferred; do not make a compatibility change or infer runtime bytes from this static result. The active native task is the section7 diagnostic/counterfactual command trace in `docs/RESEARCH_STATUS.md`. See `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md` and `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`.
 
 
 ## Section-9 native parser and physical-read boundary
@@ -2511,6 +2520,6 @@ The mode3 progress counter is independent of every returned length byte: increme
 
 The full iPhoneOS4.3 SDK `libstdc++.6.0.9.dylib` matches the app's current7.9.0 / compatibility7.0.0 import tuple. The app's mutable `__ZNSsixEm` returns `data+index` unchecked; it does not throw. The parser's working string has capacity0x2ED6 and C++ allocation request0x2EE3. Its scalar new→malloc path reaches the default scalable-zone small allocator, which uses class0x3000 and clear=0. The first invalid LDRB is within the physical block, but its byte is not zero-guaranteed; after that byte the next length-byte read also stays within the class. A subsequent cursor may leave the class depending on the next arbitrary byte. Exact ARMv6/ARMv7 callsites and arithmetic: section14 of `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`.
 
-**Next bounded action (runtime evidence required):** use tools/lldb_capture_section9_heap.py to stop immediately before the first invalid LDRB and capture the parser's complete 0x3000-byte allocator class; the helper also replays every subsequent length-byte read within that captured block and reports the first next candidate outside it. The helper and synthetic-memory tests are committed; no live iOS 4.3 process/LLDB session is attached here, so no live byte value or post-block behavior is claimed. Do not invent either.
+**Deferred runtime-evidence follow-up (parked; not the active workstream):** use tools/lldb_capture_section9_heap.py to stop immediately before the first invalid LDRB and capture the parser's complete 0x3000-byte allocator class; the helper also replays every subsequent length-byte read within that captured block and reports the first next candidate outside it. The helper and synthetic-memory tests are committed; no live iOS 4.3 process/LLDB session is attached here, so no live byte value or post-block behavior is claimed. Do not invent either.
 
 

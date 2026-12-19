@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** `b6b3263575e9ed87c7371d263ff5f9ac08fb72ad`; diagnostic/counterfactual map.dat section6 event0/type0 (7 commands) and event1/type1 (43 commands) are mapped to native handlers. Event0 removes BASE_DATA55 type, checks group2/bit18, requests BGM2, and sentenceScript double-advances over wait15. Event1 applies expression selector3 team1 to STATE_DATA1/2; bit18 controls skip target42; two selector11/mode2 state18 YAS effects target states0/2; two selector0/2 map-scroll state24 operations; nine EventText tuples; opcode4 sets persistent group2/bit18. No stock event execution is claimed because section6 mode3 parser stalls.
+- **Latest verified native RE evidence checkpoint:** the original-archive group2/bit35 census and paired ARMv6/ARMv7 user-skip caller audit are saved in `docs/SECTION10_BIT35_SKIP_PATH_AUDIT_NOTES.md`. The scan covered 66 valid sections / 548 events / 12,955 commands; the twelve native mode-3 sections6–9 remain explicitly excluded. Section6's 7/43-command diagnostic decode remains saved separately; no stock mode-3 event execution is claimed.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -398,3 +398,14 @@ Decode the native command semantics of diagnostic/counterfactual map.dat section
 - Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 5.5; `docs/MAP_EVENT_NOTES.md` expressionScript outer selector5/6, ConditionCheck, opcode0/1/37/38/39.
 - **Next:** map32 event types 2/4 and their native EventCheck caller matching.
 - Stage 0–3 research remains **65.4% (17/26 weighted points)**.
+
+
+## Map.dat section10 — group2/bit35 and user-skip caller audit (2026-12-19)
+
+- **Confirmed archive census:** 66 bounded/valid sections across `freemap.dat`, `map.dat`, `tgs2009_map.dat`, and `trial_map.dat`; 548 events and 12,955 commands. The only parsed group2/bit35 writer is section10 event1 command143, operation1/set. The only parsed checks are section10 event0 command6 and event1 command4, both expected-clear predicates. These three records are duplicated byte-for-byte in the three Story-oriented DAT variants.
+- **Coverage limit:** map/tgs/trial sections6–9 (12 sections total) have native mode3 controls `0x07` / `0x0B` and are not included in the successful event-directory scan. Do not generalize the census to those sections; their event directories are diagnostic reconstructions only.
+- **Confirmed paired native caller chain:** opcode35's `Script::skipGotoScript` only configures `Script+0x11C`. `EventText::touchEnd` calls `skipEnd` only when the enabled skip button remains down and release is in range; `skipEnd` sets `EventText+0x17`, which aliases `Game+0xBE3`. `Game::updateDialog` consumes that latch via `Game::skip`; `Game::skip` is the only direct caller of `Script::skip` in both ARMv6 and ARMv7. `Script::skip` returns immediately when `Script+0x11C == -1`, otherwise moves the target to the execution cursor, clears skip state and calls ScriptInit.
+- **Open:** on-device `direct_flag.dat` value, actual player skip timing, live transition into section10, stock section9 reachability, and any additional bit35 records in the twelve excluded native mode3 sections.
+- **Evidence:** `docs/SECTION10_BIT35_SKIP_PATH_AUDIT_NOTES.md`; `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`; original archive and paired ARMv6/ARMv7 binary/callsite tables.
+- **Next active task:** diagnostic/counterfactual map.dat section7 event0/type0 (6 commands) and event1/type1 (64 commands). Preserve exact wire/native records and paired handler evidence; do not claim stock execution while mode3/control07 stalls.
+- Research Stage0–3 remains **65.4% (17/26 weighted points)**. The documentation checkpoint does not increase the score.
