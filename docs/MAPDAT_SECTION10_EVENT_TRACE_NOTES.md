@@ -507,11 +507,67 @@ Thus state20 is a fade-progress/completion marker, not a blocking wait equivalen
 
 **Open:** exact rendered output during actual event execution, draw/update cadence and visual asset/player-facing meaning.
 
+## Event1 flashScript commands77/86/89 — decoded color/countdown and interleaving
+
+Opcode21 dispatches to `Script::flashScript`:
+- ARMv7 entry `0x6D92C`;
+- ARMv6 entry `0x6F128`.
+
+### Exact records and native stored RGBA
+
+| Command | Section offset | Native marker+payload | Input RGB bytes (+1/+2/+3) | Stored RGB after native `ASR #1` | Duration (+4) | Countdown `+4 << 2` | Alpha (+5) |
+|---:|---:|---|---|---|---:|---:|---:|
+| 77 | `0x2D7A` | `15 FF FF FF 02 80` | (255,255,255) | (127,127,127) | 2 | 8 | 128 |
+| 86 | `0x2DA8` | `15 FF FF 00 02 80` | (255,255,0) | (127,127,0) | 2 | 8 | 128 |
+| 89 | `0x2DB5` | `15 CB 00 00 02 80` | (203,0,0) | (101,0,0) | 2 | 8 | 128 |
+
+The bytes are first loaded with `LDRB` (zero-extended), then each RGB channel is shifted right by1 using the native arithmetic-shift instruction. Since the loaded byte is nonnegative, the stored value is its integer half rounded down: 255→127 and203→101. Alpha is copied unchanged.
+
+The paired handler:
+- V7: reads RGB at `0x6D938–0x6D944`, halves them at `0x6D944–0x6D94C`, loads alpha +5 at `0x6D950`, stores RGBA at Script+`0x140/+0x144/+0x148/+0x14C` at `0x6D954–0x6D960`, reads duration +4 at `0x6D96C`, advances command cursor at `0x6D970–0x6D974`, writes state21 at `0x6D978`, shifts the duration by2 at `0x6D97C` and stores countdown at `0x6D980`.
+- V6: corresponding RGB loads/halves at `0x6F134–0x6F148`, alpha load `0x6F14C`, RGBA stores `0x6F150–0x6F15C`, duration load `0x6F168`, cursor advance `0x6F16C–0x6F170`, state21 write `0x6F174`, shift left2 `0x6F178`, countdown store `0x6F17C`.
+
+All three commands therefore set Script +0x13C=8, Script +0x110=21, and advance Script +0x10C before returning1. The first draw/update path happens after the command has installed this state.
+
+### Paired countdown and drawing consumers
+
+`Script::EventCtrl()` calls ScriptFunc first, then MessageFunc, optional SelectFunc, ShakeFunc, MapScrollFunc, EffectFunc, FadeFunc, ToneFunc, and finally decrements the flash countdown:
+- ARMv7 entry `0x73BF8`; counter decrement/clamp/store at `0x73C50–0x73C78`; conditional release of state21 at `0x73C78–0x73C84`.
+- ARMv6 entry `0x7543C`; decrement/clamp/store at `0x75494–0x754B8`; conditional release of state21 at `0x754B8–0x754C8`.
+
+The countdown logic computes `max(oldCountdown-1,0)` and stores it at Script +0x13C. If the **new** countdown equals1 and the current Script +0x110 is still21, the code subtracts22 and writes -1 to Script +0x110. Consequently, an uninterrupted state21 command reaches the state-release test on the seventh EventCtrl update (8→7→6→5→4→3→2→1); the counter is then1, and the next update clamps it to0. This count is update-call based, not elapsed milliseconds.
+
+`Script::DrawEventCtrl()` checks the low bit of Script +0x13C and calls drawFlash only while odd:
+- ARMv7 entry `0x70E9C`; +0x13C load/test and draw branch `0x70ECC–0x70EE0`.
+- ARMv6 entry `0x726C8`; +0x13C load/test and draw branch `0x726F8–0x7270C`.
+
+`drawFlash()` fills the full 320×480 logical area using the RGBA record at Script +0x140:
+- ARMv7 entry `0x70D88`;
+- ARMv6 entry `0x725B4`.
+
+If the counter proceeds uninterrupted from8, positive odd values7,5,3,1 are the four draw-enabled countdown values. The native draw method is gated by parity; this does not prove a specific number of rendered frames or a wall-clock duration.
+
+### State21 does not block the next event command
+
+The paired ScriptFunc early-return tests are for states36/0,24 and18; states28/29 take the separate wait helper. State21 is not an early-return or wait-helper state. For an active event whose Script +0xB48 continuation byte is nonzero, the next ScriptFunc call continues the command stream while the flash countdown is still active:
+- V7 ScriptFunc entry `0x73840`; state gates `0x73858–0x73888`; the general command path checks +0xB48 at `0x73BE4–0x73BF0`.
+- V6 ScriptFunc entry `0x75088`; state gates `0x750A0–0x750D4`; the general +0xB48 check is `0x75428–0x75434`.
+
+Event1 command77 is immediately followed by command78 waitScript (argument10, initial state28 countdown20); command86 is followed by command87 waitScript (argument20, initial state28 countdown40); command89 is followed by command90 fadeScript (state20). Therefore:
+- On the next ScriptFunc after commands77/86, the following waitScript replaces state21 with state28. EventCtrl still decrements +0x13C after ScriptFunc, so flash countdown continues while the distinct wait28 countdown runs. At flash countdown1 the release comparison sees state28, not21, so it leaves +0x110 unchanged; the flash counter subsequently reaches0.
+- After command89, command90 fadeScript can replace state21 with state20 on the next ScriptFunc call. EventCtrl still decrements +0x13C after FadeFunc; since +0x110 is no longer21, the flash-specific state21 release does not run. The flash counter reaches0 independently of the fade state.
+
+Thus the state21 marker is a same-update completion notification for the flash only when it remains the current control state at countdown1. It is not a global event lock, and replacing it with state28 or state20 does not stop the independent +0x13C countdown/draw parity logic.
+
+**Confirmed:** all three raw commands/offsets; byte-to-RGBA transform; countdown8; state21/cursor writes; paired EventCtrl decrement/conditional release and DrawEventCtrl odd test; paired ScriptFunc control gates; exact following event1 command types.
+
+**Open:** actual render cadence and visible compositing with wait/fade overlays; whether every flash command is reached on a live path; actual display output and section9 stock reachability.
+
 ### Evidence boundary for event1 structure
 
 **Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
 
-**Open:** remaining opcode/operand/branch semantics; runtime flag/base/state inputs; live EventCtrl/draw cadence and rendered fade/flash presentation; branch reachability of each wait; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; final localized name/text/portrait resource resolution; section9 live reachability.
+**Open:** remaining opcode/operand/branch semantics; runtime flag/base/state inputs; live render cadence and visible compositing of flash/fade/wait; branch reachability of each wait; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; final localized name/text/portrait resource resolution; section9 live reachability.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
