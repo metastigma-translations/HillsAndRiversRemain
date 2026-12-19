@@ -961,7 +961,90 @@ The command stream is linear: tone-in → state0 generalMessage → tone-out →
 
 **Open:** runtime entry/ruin/soldier gates; state0 generalId and resolved dialogue; actual flag state and rendered tone/message; player-facing meaning of result1; actual map identity.
 
-## 18. Confirmed / inferred / open
+
+## 18. Event1 — complete sixteen-command type4/selector4 end-result branch
+
+### Descriptor and caller
+
+- Descriptor: section offset 0x1CA1, file offset 0x32FF6; raw30 bytes:
+  01 04 00 01 01 01 00 00 00 00 00 00 00 00 00 00 00 00 04 02 00 00 00 00 00 00 00 00 00 00.
+- Type4 / selector4, rectangle (0,1,1,1), signed descriptor +19=2, +20=0, appearance +6=0.
+- The paired SetGameEnd caller scans state slots0–3. Event1 matches state2 via EventCheck(4,4,2,0), only after entry bit2 is set, Game+0xA810[2]==0 and GetSoldier(2)==0; it sets A810[2]=1 before issuing EventCheck. Paired selector4 call sites are V7 0x15E28 / V6 0x1693C.
+- This is the state2 SetGameEnd record. Descriptor order does not impose event execution order; the caller queries by state value.
+
+### Complete sixteen-command wire/native table
+
+- Body section interval [0x1CC1,0x1D3F); absolute file interval [0x33016,0x33094).
+- 16 records,126 wire bytes,110 native command-string bytes.
+- Native concatenation SHA-256 b23c8e3b4dcd92d204ea72cc957f1da23e210bf359d4d5161500098bcfc5af02.
+- Wire concatenation SHA-256 91fb2edb104da2000b0d7e3ba9dcc81481c9a9017d2359f4ecf18a32584d6146.
+- Exact cursor replay ends at section offset0x1D3F, the next event descriptor boundary.
+
+| Cmd | Section offset | File offset | Wire record | Native string |
+|---:|---:|---:|---|---|
+| 0 | 0x1CC1 | 0x33016 | 25 0D 00 00 06 00 00 00 00 00 00 00 00 00 01 | 25 00 00 06 00 00 00 00 00 00 00 00 00 01 |
+| 1 | 0x1CD0 | 0x33025 | 16 07 01 08 00 00 00 80 01 | 16 01 08 00 00 00 80 01 |
+| 2 | 0x1CD9 | 0x3302E | 01 0C 1A 1F 01 02 01 02 02 03 02 02 02 02 | 01 1A 1F 01 02 01 02 02 03 02 02 02 02 |
+| 3 | 0x1CE7 | 0x3303C | 16 07 00 08 00 00 00 80 01 | 16 00 08 00 00 00 80 01 |
+| 4 | 0x1CF0 | 0x33045 | 04 04 00 00 09 01 | 04 00 00 09 01 |
+| 5 | 0x1CF6 | 0x3304B | 2A 00 | 2A |
+| 6 | 0x1CF8 | 0x3304D | 29 00 | 29 |
+| 7 | 0x1CFA | 0x3304F | 16 07 01 08 00 00 00 80 01 | 16 01 08 00 00 00 80 01 |
+| 8 | 0x1D03 | 0x33058 | 01 0C 1A 1F 01 02 01 02 02 03 02 02 02 02 | 01 1A 1F 01 02 01 02 02 03 02 02 02 02 |
+| 9 | 0x1D11 | 0x33066 | 16 07 00 08 00 00 00 80 01 | 16 00 08 00 00 00 80 01 |
+| 10 | 0x1D1A | 0x3306F | 04 04 00 00 09 01 | 04 00 00 09 01 |
+| 11 | 0x1D20 | 0x33075 | 1C 01 0A | 1C 0A |
+| 12 | 0x1D23 | 0x33078 | 00 06 00 5B 02 00 01 00 | 00 00 5B 02 00 01 00 |
+| 13 | 0x1D2B | 0x33080 | 1C 01 0A | 1C 0A |
+| 14 | 0x1D2E | 0x33083 | 01 0C 0B A9 00 00 01 00 00 01 00 01 01 01 | 01 0B A9 00 00 01 00 00 01 00 01 01 01 |
+| 15 | 0x1D3C | 0x33091 | 28 01 00 | 28 00 |
+
+### Command0 condition — exact alive-state predicate and branch
+
+Command0 is opcode37 ifScript, category0, encoded branch target6. Its condition payload starts at command offset +4:
+
+- First expression type = 0, BE16 argument = 0. GetExpressionVariable(type0,argument0) calls Game::getAliveStateCount().
+- Operator byte = 0 (equal).
+- Second-expression selector = 0, so the second operand is the signed BE32 literal1.
+- ConditionCheck evaluates B op A; here equality is symmetric. The condition is exactly GetAliveStateCount()==1.
+- If true, ifScript stores target-1 and the common dispatcher increment resumes at command6. This bypasses commands1–5.
+- If false, execution continues at command1.
+
+GetAliveStateCount is not a base/army counter. It loops states0–3 and counts one only when Game+0xA7EC entry bit is set and Game+0xA810[i] ruin byte is false. Its paired bodies are ARMv7 0xF8C8 and ARMv6 0x1029C. The ruin bytes are seeded by GameStart(false) or restored by suspendLoad; their live values are not in the DAT event.
+
+### False branch — count is not exactly one
+
+If GetAliveStateCount()!=1:
+1. cmd1 tone-in: selector1, duration8, RGB black, alpha128, wait flag1.
+2. cmd2 generalMessageScript: STATE_DATA[2], base26, first EventData argument1. Dynamic bytes cmd[6..12] are [2,2,3,2,2,2,2]; for runtime generalId0..6, resulting EventData field3 values are [2,7,13,17,26,31,36].
+3. cmd3 tone-out: selector0, duration8, RGB black, alpha128, wait flag1.
+4. cmd4 sets group0 bit9 via EventFlag(0,9,1).
+5. cmd5 opcode42 ScriptFuncEnd ends the current script function. Command6 and all later records are not executed on this branch. No Game+0xA850 result is written by this branch.
+
+### True branch — exactly one alive/entered non-ruined state
+
+If GetAliveStateCount()==1, branch target6 lands on cmd6 opcode41 (shared cursor advance), which advances to the second sequence:
+1. cmd7 tone-in, same duration8 parameters.
+2. cmd8 generalMessageScript, again STATE_DATA[2], base26, first EventData argument1 and dynamic bytes [2,2,3,2,2,2,2].
+3. cmd9 tone-out, same duration8 parameters.
+4. cmd10 sets group0 bit9 via EventFlag(0,9,1).
+5. cmd11 waitScript value10, i.e.20 Script/EventCtrl update calls.
+6. cmd12 messageScript queues EventData tuple (2,0,0,0).
+7. cmd13 another waitScript value10 (20 update calls).
+8. cmd14 generalMessageScript selects STATE_DATA[0], base11, first EventData argument0. Dynamic bytes cmd[6..12] are [0,0,1,0,1,1,1]; for generalId0..6, resulting EventData field3 values are [0,5,11,15,25,30,35].
+9. cmd15 opcode40 gameEndScript(0) stores numeric result0 into Game+0xA850 and calls ScriptStackClear, clearing the active event/wait/deferred fields and all16 queued script entries. Game::hasWinner() returns true because result0 != -1.
+
+The two branches are mutually exclusive. The false branch performs the first tone/message/bit-set block and ends with ScriptFuncEnd; the true branch skips that block, executes the second tone/message/bit-set sequence, then messageScript, wait, a state0 generalMessage, and result0.
+
+### Confirmed / inferred / open
+
+**Confirmed:** all16 wire/native strings and exact offsets, body bounds/hash and final cursor; selector4/state2 caller; condition0 resolves GetAliveStateCount()==1; native branch target6; both branch command sequences; tones, dynamic messages, group0 bit9, waits, message tuple and conditional gameEndScript(0).
+
+**Inferred only:** the two result paths may distinguish an ordinary state2 completion from a sole-surviving-state outcome. The raw values and UI selection do not establish authored labels.
+
+**Open:** live entry/ruin-state bytes; state2/state0 general IDs; localized EventData messages; whether the true or false branch is taken in a match; player-facing meaning of result0 and group0 bit9; displayed Map ID.
+
+## 19. Confirmed / inferred / open
 
 **Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 callsites and their selectors; only DamageCalculate supplies selector4; all type2/selector4 descriptors map to BASE_DATA indices66,38,2,61; events5 and7–16 have complete native bodies/effects; event4 has complete91-command body/branch graph; event6's seven-command type1/deferred body; event0's seven-command selector4/state0 body, tone/generalMessage/flag/wait/message/result effects.
 
@@ -969,6 +1052,6 @@ The command stream is linear: tone-in → state0 generalMessage → tone-out →
 
 **Open:** runtime type2 caller reachability, actual BASE_DATA+0x1C values and incoming flags/team values; which event6 expression commands call BetrayFunc and actual Branch A/B/Sally path; actual RunStartScript transition; event0 runtime gates, generalId and localized dialogue; WinInfo/message dictionary and visible/audio output; displayed Map ID.
 
-## 19. Next bounded native task
+## 20. Next bounded native task
 
-Decode section25 event1 (type4/selector4, SetGameEnd state2 caller) from its sixteen original wire/native commands. Map every opcode and branch target with paired ARMv6/ARMv7 handlers; preserve any event-specific thresholds/flags and exact source offsets. Do not copy event0's semantics or infer a player-facing map identity.
+Decode section25 event2 (type4/selector4, SetGameEnd state1 caller) from its sixteen original wire/native commands. Trace its ConditionCheck arguments, command effects and branch targets with paired ARMv6/ARMv7 handlers. Preserve source-specific bytes and do not infer a player-facing map identity.
