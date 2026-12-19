@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section29 event5's final command records have been corrected from original DAT replay: command97 is `29 00` (opcode41 shared advance), not `26 02 00 61`; command98 starts at `0x272A` / file `0x3BF6D` and ends at `0x272C`. The previous table's command97 overlength caused command98's offset to be two bytes late. Source command stream SHA and semantic branch graph are unchanged. Section28 event4 remains the active task.
+- **Latest verified native RE evidence checkpoint:** freemap.dat section28 event4/type4/selector5 is fully source-decoded in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md` §7. All99 wire/native command strings, section/file offsets and branch targets are preserved. It short-circuits at neutralBaseCount>=14, then scans high candidates at>=21 and low candidates at<=4 in state order0,3,2,1. The state/flag gates, dynamic message formulas, tone pairs and group0 writes are mapped; High D entry-state2 and Low D bit16-clear asymmetries remain explicit. Section28 event5/turnEnd is in §6.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,7 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-Decode the 99-command freemap.dat section28 event4/type4/selector5 owner-change script. Event4 uses the same native branch graph as section29 event5 except five source-confirmed thresholds: command1 neutral-base count14 rather than15; commands6,18,30,42 high per-state base-count21 rather than25. Reuse common handler semantics only where native bytes and paired ARMv6/ARMv7 branch paths agree. Preserve the section28 command table, offsets, branch targets, state/flag mismatches and all runtime-only unknowns. Section28 event5's 33-command turnEnd/random-Lava/base-soldier body and all short caller routes are complete in docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md. Section29 is complete. Section9 static allocation analysis is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26); docs do not increase it.
+Audit the original freemap.dat section/event coverage against completed native traces, source hashes and structural inventories. Identify one next structurally terminating section whose descriptor caller and command payload are not already decoded; preserve exact section/file bounds, native wire strings and paired ARMv6/ARMv7 evidence. Do not assign a Map ID by section-index arithmetic without loader/runtime proof. Section28 event4's 99-command selector5 body and event5's 33-command turnEnd body are complete in docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md §§7 and6. Section9 static allocation analysis is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26); docs do not increase it.
 
 ### Section9 static allocation audit and remaining live-evidence boundary — 2026-12-19
 
@@ -553,3 +553,16 @@ Decode the 99-command freemap.dat section28 event4/type4/selector5 owner-change 
 - **Source cursor:** replaying all99 nested wire records from `0x2433` ends at `0x272C`, precisely the next descriptor boundary. The last two records now align as cmd97 at `0x2728`, cmd98 at `0x272A`.
 - **Impact:** the byte table is corrected to agree with the already-documented branch graph (shared advance then ScriptFuncEnd). Concatenated native stream SHA and earlier command bytes are unchanged.
 - **Next:** finish the active section28 event4/type4/selector5 source-byte and branch trace.
+
+
+## freemap.dat section28 event4 — complete 99-command selector5 trace (2026-12-19)
+
+- **Source:** original `freemap.dat` SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; one-based section28 bounds `[0x379F3,0x39843)`, section SHA-256 `741e77d6e4c9b9996588c7dbc6509a28d9bf4a3ba391dbc312c7dfa723b10341`.
+- **Descriptor:** event index4 at section offset `0x19B3` / file offset `0x393A6`; type4, selector5, descriptor+19 wildcard4; 99 nested commands.
+- **Command stream:** section `[0x19D3,0x1CCC)`, file `[0x393C6,0x396BF)`, 761 wire bytes, 662 native bytes; concatenated native-string SHA-256 `5bb6bef1a42dd2a17c7d2c230e7abe916f9ba8600131a9407ba134c3b4d432a8`. Every wire-length field and marker+payload reconstruction validated against original ZIP source.
+- **Caller:** SetBaseUser(4,5,newOwner,0), only for a valid BASE_DATA record with old owner != newOwner; EventCheck precedes BASE_DATA+0x04 owner store. Paired PCs V7 entry/call/store `0x2CE2C/0x2CF38/0x2D120`; V6 `0x2DDA4/0x2DEB0/0x2E098`.
+- **Exact differences from section29:** only command1 (neutral threshold14 vs15) and commands6,18,30,42 (high base threshold21 vs25). The other94 native command strings are byte-identical by index; the complete section28 table is in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md` §7.
+- **Branch graph:** if neutral count>=14, command98 ends. Otherwise high-count candidates tested in state order0,3,2,1 at>=21, then low candidates in the same order at<=4. A candidate requires the entry state to be set and both listed group0 gate bits clear. A successful candidate branches through shared command97 to command98, so no later candidate is executed.
+- **Candidate flags:** High A/B/C/D check group0 pairs(7,14)/(8,15)/(9,16)/(10,17), set14/15/16/17 and clear21/22/23/24. Low A/B/C/D check(7,21)/(8,22)/(9,23)/(10,24), clear14/15/16/**16** and set21/22/23/24. High D checks entry-state2 but uses base-count/message state1; Low D clears bit16. Preserve both source asymmetries.
+- **Presentation:** 16 tone commands form eight black alpha128 fade-in/out pairs, duration6 ToneFunc passes and wait flag1. Eight dynamic generalMessage commands select states0,3,2,1 in each phase, high base byte61 and low base byte75; actual generalIds/localized strings remain open. Flags are group0 only; group2-specific SaveData::Skip persistence does not apply.
+- Research Stage0–3 remains65.4% (17/26 weighted points); documentation does not increase score.

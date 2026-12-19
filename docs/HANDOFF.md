@@ -17,11 +17,11 @@ The completed static census and paired native input/skip path are saved in `docs
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
 - **Static section9 allocation audit: CLOSED.** In both ARMv6/ARMv7, MapData::LoadMapData clones the leaked ReadBuffPackData temporary into the working string at sp+0x1C0, dropping the temporary's spare capacity. Working _Rep: length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; default iPhoneOS 4.3 scalable-zone class 0x3000, clear=0. First invalid logical index 0x2EEB maps to allocation-base +0x2EF7, inside that physical class, with 0x109 bytes remaining. The static request/class/COW arithmetic is complete in sections12–14 of docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md.
-- **Next active task:** decode the 99-command freemap.dat section28 event4/type4/selector5 owner-change script. Its native strings match section29 event5 except five thresholds: neutral-base count14 (not15) and high per-state base count21 (not25) at commands6,18,30,42. Reuse section29's confirmed branch/handler graph only where source bytes are identical; preserve section28's own offsets and constants. Section28 event5 is complete in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md` §6; section9 LLDB heap capture remains separate deferred runtime-only evidence.
+- **Next active task:** audit original `freemap.dat` section/event coverage against completed native traces and structural inventories. Select one next structurally terminating section whose descriptor caller/event payload is not already decoded. Preserve exact boundaries, source bytes and paired ARMv6/ARMv7 evidence; do not infer Map ID from section number alone. Section28 events4 and5 are fully decoded in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md` §§7 and6 respectively. Section9 LLDB heap capture remains a separate deferred runtime-only question.
 
 ### Section28 native caller and short-event trace — 2026-12-19
 
-`docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md` records paired ARMv6/ARMv7 routes for selector4 (SetGameEnd), selector5 (SetBaseUser), selector1 (turnEnd wildcard0x270F) and selector7 (SetGameEnd union/ruin predicate), plus the deferred type1 slot. All30 wire/native commands in short events0–3,6,7 are decoded. The 99-command selector5 body differs from section29 at exactly five threshold bytes; the 33-command selector1 turnEnd script is the next task.
+`docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md` records paired ARMv6/ARMv7 routes for selector4 (SetGameEnd), selector5 (SetBaseUser), selector1 (turnEnd wildcard0x270F) and selector7 (SetGameEnd union/ruin predicate), plus the deferred type1 slot. All30 short-event commands, the 33-command selector1 turnEnd body and the 99-command selector5 owner-change body are decoded. The long bodies share a 94/99-command-string graph; section28's five thresholds are preserved as neutral-count14 and high per-state count21.
 
 ### Section28 structural checkpoint — freemap.dat — 2026-12-19
 
@@ -30,6 +30,10 @@ The completed static census and paired native input/skip path are saved in `docs
 ### Section29 event5 final two command-record correction — 2026-12-19
 
 The original DAT confirms command97 is `29 00` (opcode41 shared advance), not the earlier table's `26 02 00 61` messageScript record. Command98 therefore starts at section offset `0x272A` / file `0x3BF6D`, ends at `0x272C`, and does not overlap the next descriptor. Full 99-record cursor replay is recorded in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md`; semantic graph/hash are unchanged.
+
+### Section28 selector5 99-command body — 2026-12-19
+
+`docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md` §7 preserves every wire/native command record, section/file offset, source stream SHA and paired caller route. The body short-circuits at neutral-base count>=14, then scans high candidates at>=21 and low candidates at<=4 in state order0,3,2,1. The High D entry-state index2 and Low D clear of group0 bit16 are preserved as original source asymmetries.
 
 ### Section29 native caller and short-event trace — 2026-12-19
 
