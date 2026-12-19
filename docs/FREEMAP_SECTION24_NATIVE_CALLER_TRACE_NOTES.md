@@ -1530,3 +1530,42 @@ The accepted overlay side calls the four-argument ID23 mapReWrite overload with 
 **Inferred only:** G3 is admitted by group0 bit3 and encodes a five-link update bundle. Numeric indices and directions are not assigned names.
 
 **Open:** live bit3 value; old reciprocal links and active Army rows; actual BASE_DATA coordinates and duplicate overlay keys; whether any operation is reached in a live execution.
+
+
+## Section24 event0 commands87–106 — G4 flag gate and first ArmyVanish-mode link (2026-12-19)
+
+### G4 admission
+
+- Cmd85 checks `EventFlag(group0,bit4,flopCheck)==1`; true target87. Cmd86 is gotoScript target104 if bit4 is clear.
+- Cmd102 (section0x1D03/file0x30703), wire `04 04 00 00 04 00`, native `04 00 00 04 00`, clears `EventFlag(group0,bit4)`.
+- Cmd103/104 are shared opcode0x29 advances. Cmd105 tests group0 bit5 and branches true to107; cmd106 goes to124 if bit5 is clear.
+
+### G4 five requested BASE_DATA links
+
+| Cmd | Section / file | Native bytes | New directed pair | ArmyCarry mode | Accepted new overlay |
+|---:|---|---|---|---:|---|
+| 87 | 0x1C7C / 0x3067C | `0C 1F 03 1F 00 20 02 FF` | BASE_DATA[31]/dir3 → BASE_DATA[32]/dir2 | -1 | Source31, vertical? no: kind3 = horizontal |
+| 90 | 0x1C97 / 0x30697 | `0C 05 02 05 00 04 03 0B` | BASE_DATA[5]/dir2 → BASE_DATA[4]/dir3 | 11 | Target4, kind3 = horizontal |
+| 93 | 0x1CB2 / 0x306B2 | `0C 23 00 23 00 19 01 FF` | BASE_DATA[35]/dir0 → BASE_DATA[25]/dir1 | -1 | Target25, vertical |
+| 96 | 0x1CCD / 0x306CD | `0C 00 03 00 00 01 02 FF` | BASE_DATA[0]/dir3 → BASE_DATA[1]/dir2 | -1 | Source0, horizontal |
+| 99 | 0x1CE8 / 0x306E8 | `0C 0C 01 0C 00 16 00 FF` | BASE_DATA[12]/dir1 → BASE_DATA[22]/dir0 | -1 | Source12, vertical |
+
+Direction2/0 on the opposite side is not supported by the ID23 four-argument overlay overload and makes no new-vector change. The accepted mapKind3 side inserts to horizontal vector Game+0xA3E0; kind1 inserts to vertical vector Game+0xA3EC.
+
+For every command, when the unchanged-link exit is not taken, the requested reciprocal writes are:
+- `BASE_DATA[target]+0x34+4*targetDir = source`;
+- `BASE_DATA[source]+0x34+4*sourceDir = target`;
+- both associated `BASE_DATA+0x44+4*direction` passability values receive0.
+
+For old reciprocal links, the usual conditional GetChain/ArmyCarry/detach processing applies. **The mode11 exception at cmd90 is materially different:** when the old link and a matching active ARMY_DATA row exist, `ArmyCarry(5,2,oldNeighbor,reverseDirection,11,5)` or its target-side equivalent takes the non--1 branch and calls `ArmyVanish(armyIndex,11)`, not ArmyArrival. The general native helper can add its splash effect for a positive vanish argument. If no matching active army exists, no Army record is changed. Old reciprocal BASE_DATA slots are still cleared, and any ID23 overlay removal depends on the dynamic reverse direction from GetChain.
+
+- Ordinary mapWrite pairs: cmd88/89 (5,10)/(6,10), cmd91/92 (14,1)/(15,1), cmd94/95 (16,8)/(16,9), cmd97/98 (2,1)/(3,1), cmd100/101 (7,5)/(7,6). All ten are no-ops on actual FreeMap ID23.
+- G4's overlay-side distribution: three horizontal attempts (cmd87,90,96), two vertical attempts (cmd93,99).
+
+### Confirmed / inferred / open
+
+**Confirmed:** commands85–106 source bytes/offsets and gate targets; all five numeric link pairs; mode11 at cmd90 versus mode-1 at the other four; mode11's ArmyVanish route and possible splash; all requested reciprocal/passability writes; all five accepted overlay sides and ten ordinary mapWrite no-ops; G4 bit4 clear and next bit5 gate.
+
+**Inferred only:** G4 contains a single deliberate ArmyVanish-mode edge embedded among four ArmyArrival-mode edges. This is a distinction in native operation, not a named unit or story action.
+
+**Open:** whether cmd90 finds an existing reciprocal edge or matching active army; its runtime ArmyVanish/splash occurrence; all old-link states, coordinates, duplicate keys and live group4 reachability.
