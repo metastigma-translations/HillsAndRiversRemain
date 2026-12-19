@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** 3e4bb2f536bcddee061cc13e8f7a7f8c54742a95; event1 flash commands77/86/89 decode to RGBA and countdown8. Paired slices confirm EventCtrl decrement/draw parity and state21 clear only if still active at countdown1; subsequent wait28/fade20 replace state21 while +0x13C continues.
+- **Most recent verified native RE checkpoint:** 66125f10c3ef94bbd9e28d3b57f8704875a02829; event1 audio commands have exact BGM requests (track5, gate-controlled6, track1) and SE selector→Manager indexes (27→20,24→17,14→10,25→18). BGM/SE requests return synchronously; actual audio playback is Open.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -292,7 +292,7 @@ Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_N
 
 ### Next bounded native action
 
-Decode the five event1 opcode30/BGM-fade commands (58,101,104,114,138), two opcode31/BGM-play commands (71,119), and four opcode32/SE commands (76,85,88,128). Preserve command bytes, resolve exact track IDs and SE selector→Manager index mapping, and prove that opcode30 calls Manager::playBgm only when its gate byte is exactly1; opcode31 uses its direct track byte. Then decode base-soldier and flagScript commands and the final branch/skip/goto graph. Section9 stock reachability remains Open.
+Decode event1 opcode10 setBaseSoldier commands129/142 and opcode4 flagScript commands130/143. Preserve full raw command bytes and determine the exact BASE_DATA target/base-vs-state selector, requested soldier count, operation, owner slot and any Sally/army adjustment through paired ARMv6/ARMv7 handlers. Then decode category1 ifScript command141's group/bit/expected state, skipGoto command5's configured destination and goto command139's unconditional target. Finish the branch graph at command144 ScriptFuncEnd; keep user skip as a separate requested action, not an automatic branch. Section9 stock reachability remains Open.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
