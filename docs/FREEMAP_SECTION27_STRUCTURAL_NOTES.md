@@ -49,10 +49,10 @@ All six event descriptors have appearance byte +6 equal to zero; the common `IsE
 
 **Confirmed from original bytes and independent bounded parser replay:** outer pack section bounds, source and section SHA values, 21×21 dimension factors, mode0/control0x0C prefix, 12 CP932 entry boundaries, all 256 chained signed-BE16 cursor advances, event-count byte, six 30-byte descriptors, all six nested counts and exact stream endings with zero trailing bytes.
 
-**Native caller routes and event1 semantics** are now documented in docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md. The directory and source-byte inventory remain here. Runtime reservation/execution, actual branch selection and player-facing presentation remain unobserved.
+**All six native caller routes and all six event bodies** are now documented in docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md. Event1 has the 91-command SetBaseUser body; events0,2,3,4,5 are decoded as short scripts. Runtime reservation/execution, actual branch selection and player-facing presentation remain unobserved.
 
 The section number is not used as a player-facing Map ID in this note; section27 still requires loader-selection/runtime proof before assigning a displayed ID.
 
 ## Next bounded native task
 
-Decode the five short event bodies (events0,2,3,4,5) against their confirmed SetGameEnd selector4/7 caller routes. Preserve raw wire/native bytes and paired architecture evidence.
+Audit original freemap.dat section coverage and select one next structurally terminating section whose native caller/body is not already traced. Do not infer a Map ID by section index alone.

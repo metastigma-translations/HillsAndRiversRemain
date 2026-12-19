@@ -233,12 +233,94 @@ A successful candidate branches to common cmd89 (opcode41 shared advance), then 
 
 Low D / state1 command87 clears group0 bit16, whereas the corresponding High D block sets bit17 and clears bit24. The preceding low candidates clear their matching high-result bits14,15,16; Low D instead repeats bit16 rather than clearing17. Preserve this original byte value; do not normalize it to a pattern.
 
-## 3. Confirmed / inferred / open boundary
+
+## 3. Five short type4 event bodies — exact source bytes and effects
+
+All five short event streams were replayed from the original section27 bytes. Wire records are marker + one-byte payload length + payload; native strings are marker + payload. File offsets use section base `0x35A22`. Each event's chained wire lengths end at the next descriptor/body boundary.
+
+### Complete wire/native table
+
+| Event | Cmd | Section offset | File offset | Wire record | Native string |
+|---:|---:|---:|---:|---|---|
+| 0 | 0 | 0x1BAD | 0x375CF | 16 07 01 08 00 00 00 80 01 | 16 01 08 00 00 00 80 01 |
+| 0 | 1 | 0x1BB6 | 0x375D8 | 01 0C 1A 1F 01 00 01 02 02 03 02 02 02 02 | 01 1A 1F 01 00 01 02 02 03 02 02 02 02 |
+| 0 | 2 | 0x1BC4 | 0x375E6 | 16 07 00 08 00 00 00 80 01 | 16 00 08 00 00 00 80 01 |
+| 0 | 3 | 0x1BCD | 0x375EF | 04 04 00 00 07 01 | 04 00 00 07 01 |
+| 0 | 4 | 0x1BD3 | 0x375F5 | 1C 01 0A | 1C 0A |
+| 0 | 5 | 0x1BD6 | 0x375F8 | 00 06 01 5B 02 00 01 00 | 00 01 5B 02 00 01 00 |
+| 0 | 6 | 0x1BDE | 0x37600 | 28 01 01 | 28 01 |
+| 2 | 0 | 0x1EDA | 0x378FC | 16 07 01 08 00 00 00 80 01 | 16 01 08 00 00 00 80 01 |
+| 2 | 1 | 0x1EE3 | 0x37905 | 01 0C 1A 1F 01 02 01 02 02 03 02 02 02 02 | 01 1A 1F 01 02 01 02 02 03 02 02 02 02 |
+| 2 | 2 | 0x1EF1 | 0x37913 | 16 07 00 08 00 00 00 80 01 | 16 00 08 00 00 00 80 01 |
+| 2 | 3 | 0x1EFA | 0x3791C | 04 04 00 00 09 01 | 04 00 00 09 01 |
+| 2 | 4 | 0x1F00 | 0x37922 | 2A 00 | 2A |
+| 3 | 0 | 0x1F22 | 0x37944 | 16 07 01 08 00 00 00 80 01 | 16 01 08 00 00 00 80 01 |
+| 3 | 1 | 0x1F2B | 0x3794D | 01 0C 1A 1F 01 03 01 02 02 03 02 02 02 02 | 01 1A 1F 01 03 01 02 02 03 02 02 02 02 |
+| 3 | 2 | 0x1F39 | 0x3795B | 16 07 00 08 00 00 00 80 01 | 16 00 08 00 00 00 80 01 |
+| 3 | 3 | 0x1F42 | 0x37964 | 04 04 00 00 08 01 | 04 00 00 08 01 |
+| 3 | 4 | 0x1F48 | 0x3796A | 2A 00 | 2A |
+| 4 | 0 | 0x1F6A | 0x3798C | 16 07 01 08 00 00 00 80 01 | 16 01 08 00 00 00 80 01 |
+| 4 | 1 | 0x1F73 | 0x37995 | 01 0C 1A 1F 01 01 01 02 02 03 02 02 02 02 | 01 1A 1F 01 01 01 02 02 03 02 02 02 02 |
+| 4 | 2 | 0x1F81 | 0x379A3 | 16 07 00 08 00 00 00 80 01 | 16 00 08 00 00 00 80 01 |
+| 4 | 3 | 0x1F8A | 0x379AC | 04 04 00 00 0A 01 | 04 00 00 0A 01 |
+| 4 | 4 | 0x1F90 | 0x379B2 | 2A 00 | 2A |
+| 5 | 0 | 0x1FB2 | 0x379D4 | 1C 01 0A | 1C 0A |
+| 5 | 1 | 0x1FB5 | 0x379D7 | 00 06 00 5B 02 00 01 00 | 00 00 5B 02 00 01 00 |
+| 5 | 2 | 0x1FBD | 0x379DF | 1C 01 0A | 1C 0A |
+| 5 | 3 | 0x1FC0 | 0x379E2 | 01 0C 0B A9 00 00 01 00 00 01 00 01 01 01 | 01 0B A9 00 00 01 00 00 01 00 01 01 01 |
+| 5 | 4 | 0x1FCE | 0x379F0 | 28 01 00 | 28 00 |
+
+### Event0 — selector4 / state0 / seven commands
+
+- cmd0 opcode22 toneScript: direction1, duration8 ToneFunc update calls, RGB=(0,0,0), max alpha128, wait flag1. It starts fade-in and waits in Script state22.
+- cmd1 opcode1 generalMessageScript: selected STATE_DATA index is command byte+4 = 0; base field is byte+1 = 26; first EventData argument is byte+3 = 1. The native handler obtains runtime generalId from STATE_DATA[0]+0x14 and submits the dynamic tuple `(1,26+generalId,generalId+1,cmd[6+generalId]+generalOffset[generalId])`. generalId and resolved localized output remain Open.
+- cmd2 opcode22: direction0 fade-out, duration8 ToneFunc calls, RGB=(0,0,0), max alpha128, wait flag1. ToneFunc clears the overlay at completion and releases state22.
+- cmd3 opcode4 flagScript: group0 bit7 operation1/set.
+- cmd4 opcode28 wait value10: stores20 Script/EventCtrl wait-update passes.
+- cmd5 opcode0 messageScript: exact EventData tuple `(2,1,0,0)`.
+- cmd6 opcode40 gameEndScript: stores signed result selector1 in Game+`0xA850` and calls ScriptStackClear. This is the native result value, not a decoded result label.
+
+### Events2, 3 and4 — selector4 / states2, 3 and1 / five commands each
+
+Each has the same five-operation shape:
+1. opcode22 fade-in, duration8, black RGB, alpha128, wait flag1;
+2. opcode1 dynamic general message using base byte26 and selected STATE_DATA index;
+3. opcode22 fade-out with the same duration/colour/alpha/wait;
+4. opcode4 EventFlag group0 set;
+5. opcode42 ScriptFuncEnd.
+
+Exact differences:
+
+| Event | Selector4 state (+19) | generalMessage STATE_DATA | Group0 bit set | Terminal |
+|---:|---:|---:|---:|---|
+| 2 | 2 | 2 | 9 | ScriptFuncEnd |
+| 3 | 3 | 3 | 8 | ScriptFuncEnd |
+| 4 | 1 | 1 | 10 | ScriptFuncEnd |
+
+The generalMessage second/third/fourth arguments are dynamic from that selected state's `+0x14` generalId: `(1,26+generalId,generalId+1,cmd[6+generalId]+generalOffset[generalId])`. These scripts do not write the Game winner/result field; they finish the active event and allow ScriptFuncEnd's normal queued-script promotion.
+
+### Event5 — selector7 / anchor state0 / five commands
+
+- cmd0 opcode28 wait value10 =20 Script/EventCtrl update passes.
+- cmd1 opcode0 messageScript submits EventData tuple `(2,0,0,0)`.
+- cmd2 opcode28 wait value10 =20 update passes.
+- cmd3 opcode1 generalMessageScript selects STATE_DATA[0], base byte11 and first EventData argument0. It submits `(0,11+generalId,generalId+1,cmd[6+generalId]+generalOffset[generalId])`; runtime generalId and localized output remain Open.
+- cmd4 opcode28 wait value0: it still enters wait state28, but stores a countdown of0. On the next eligible `Script::wait()` call the value is decremented to -1 and state28 is cleared; ordinary ScriptFunc command-limit handling then ends the event because the cursor has reached the five-command limit. There is no explicit opcode42 in this stream and this is not a gameEndScript result write.
+
+### Caller/order and evidence boundary
+
+- Events0,2,3,4 are selector4 records submitted by SetGameEnd per-state caller with exact `EventCheck(4,4,state,0)` tuples.
+- Event5 is the selector7 anchor0 record. The CheckExtraEvent predicate and its SetGameEnd caller interaction are in §1 above. The state0 SetGameEnd call has already set Game+A810[0]=1 before EventCheck, so that particular selector7 candidate cannot satisfy anchor0 non-ruined; selector7 reservation is only potentially available on a later state1–3 call where anchor0 still qualifies.
+- The raw descriptor index order is not event execution order. EventCheck's GetTargetEvent chooses the first matching record for a particular type/selector/predicate; only an actually passing caller reserves it. No descriptor list is asserted to be executed as a linear sequence.
+- No live gameplay, actual runtime branch, current group0 flags, base counts, generalIds, audio audibility, rendered text or authored flag labels are claimed.
+- Source byte totals for these five event streams: 27 command records, 203 wire bytes and 176 native command bytes. Event-specific SHA values and bounds remain in `FREEMAP_SECTION27_STRUCTURAL_NOTES.md`.
+
+## 4. Confirmed / inferred / open boundary
 
 **Confirmed:** all six type4 descriptors pass unconditional IsEventAppear (+6=0); selector4 events0/2/3/4 map to SetGameEnd state0/2/3/1 with tuples (4,4,state,0); selector5 event1 is the SetBaseUser owner-change wildcard4 record; selector7 event5 uses anchor0; event1 all91 wire/native records, offsets, lengths, native SHA, opcode census, branch graph and numeric thresholds/flags. Event1 contains no isEntryState/category5 conditions.
 
-**Open:** bodies of short events0,2,3,4,5 (their callers are now mapped); actual runtime base counts, neutral count, entry/ruin flags, group0 flag values and selected branch; runtime generalId values and localized/dialogue text; rendered timing and whether any event was seen in a playthrough; player-facing meaning of group0 flag bits7–24.
+**Open:** actual runtime base counts, neutral count, entry/ruin flags, group0 flag values and selected branch; runtime generalId values and localized/dialogue text; rendered timing and whether any event was seen in a playthrough; player-facing meaning of group0 flag bits7–24.
 
-## 4. Next bounded native task
+## 5. Next bounded native task
 
-Decode the five short section27 event bodies (event0 selector4/state0, event2 selector4/state2, event3 selector4/state3, event4 selector4/state1, event5 selector7/anchor0) against paired ARMv6/ARMv7 handlers. Preserve exact wire/native records, caller gates, EventText, flag/tone/effect and terminal semantics; do not infer an execution order from descriptor order.
+Audit original freemap.dat section coverage against completed native event traces. Select one next structurally terminating section without an existing caller/body trace, then trace its type4 callers before decoding payloads. Do not assign a Map ID by section index alone.

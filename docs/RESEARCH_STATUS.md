@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** original freemap.dat section27 caller routes and event1's complete91-command selector5 body are decoded in docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md. Selector4 events0/2/3/4 map to SetGameEnd states0/2/3/1 with exact arguments (4,4,state,0); selector5 event1 maps to SetBaseUser (4,5,newOwner,0) on real owner change; selector7 event5 uses anchor0. Event1 threshold logic: neutral count>=12 short-circuit; high base counts>=23; low<=4; no isEntryState gates; Low D clears group0 bit16. Five short bodies remain active.
+- **Latest verified native RE evidence checkpoint:** original freemap.dat section27 all-six caller routes and all-six event bodies are complete in docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md. Its short-event streams total27 commands/203 wire bytes/176 native bytes; event0 tone/generalMessage sets group0 bit7, submits tuple(2,1,0,0), then writes Game+A850 result1; events2/3/4 set group0 bits9/8/10 after tone/generalMessage pairs; event5 uses selector7 anchor0, tuple(2,0,0,0), state0 generalMessage and wait0/end-of-list. Runtime values and event reachability remain Open.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,7 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-Decode the five short original freemap.dat section27 event bodies (events0,2,3,4,5) against their now-confirmed SetGameEnd selector4/7 caller paths. Preserve exact raw/wire/native bytes, section/file offsets, opcode operands, paired ARMv6/ARMv7 handler behavior, flag effects and terminal semantics. All six descriptor routes and event1's complete91-command selector5/SetBaseUser body are in docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md. Section27 is not assigned a displayed Map ID without loader/runtime evidence. Section9 remains runtime-only heap evidence; do not repeat its closed static analysis. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Audit original freemap.dat section coverage against completed native event traces. Select one next structurally terminating section whose descriptor caller and nested command body are not already traced. Preserve exact section/file bounds, hashes, wire/native records and paired ARMv6/ARMv7 caller evidence. Do not infer a displayed Map ID from section-index arithmetic without loader/runtime proof. Section27 all six type4 caller routes and all six event bodies (including event1's91-command selector5 body) are complete in docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ### Section9 static allocation audit and remaining live-evidence boundary — 2026-12-19
 
@@ -592,3 +592,13 @@ Paired ARMv6/ARMv7 `Scene::Game::SetGameEnd()` call setup proves the exact selec
 - **Branch behavior:** neutral count>=12 terminates at cmd90. Otherwise high candidates state0,3,2,1 require two group0 bits clear and base count>=23; low candidates same order require two group0 bits clear and base count<=4. First successful candidate executes tone-in/generalMessage/tone-out, applies its two group0 writes and transfers to common cmd89/90. There are no category5/isEntryState gates in this event body.
 - **Anomaly:** Low D clears bit16 rather than17 while setting bit24; source byte retained.
 - **Next:** decode short event bodies0,2,3,4,5. Stage0–3 remains65.4% (17/26); no percentage change from documentation.
+
+
+## freemap.dat section27 — short event bodies complete (2026-12-19)
+
+- **Bodies:** all five short events0,2,3,4,5 are decoded with exact wire/native command bytes and section/file offsets in `docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md` §3. They contain27 commands,203 wire bytes and176 native bytes; each event's chained wire lengths reach its next descriptor/body boundary exactly.
+- **Event0 selector4/state0:** tone-in/generalMessage(state0,base26)/tone-out; set group0 bit7; wait10 (20 Script/EventCtrl passes); EventText tuple(2,1,0,0); opcode40 writes Game+A850 result1 and ScriptStackClear.
+- **Events2/3/4 selector4 states2/3/1:** tone-in/generalMessage/tone-out, set group0 bits9/8/10, then opcode42 ScriptFuncEnd.
+- **Event5 selector7 anchor0:** wait10, EventText tuple(2,0,0,0), wait10, dynamic generalMessage(state0,base11), then opcode28 wait0. It has no explicit opcode42 or opcode40; the next Script::wait call decrements its zero countdown to -1, then ordinary end-of-list handling closes it.
+- **Evidence boundary:** caller routes are static and paired ARMv6/ARMv7; no runtime event reachability, branch values, general IDs, localized text, player-facing flag/result names or rendered/audio outcome are claimed.
+- **Next:** audit original freemap.dat for the next untraced structurally terminating section. Research Stage0–3 remains65.4% (17/26); no percentage change from documentation.
