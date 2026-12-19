@@ -556,6 +556,46 @@ The inherited suffix contains the same 23 opcode0 EventText tuples listed under 
 
 Event7 is type4 / selector4, descriptor +18..+20=`04 03 00`; it matches `SetGameEnd` state3 call `EventCheck(4,4,3,0)` (ARMv7 `0x15EB0`, ARMv6 `0x169C4`). Descriptor +6=0 takes immediate appearance. The caller still requires state3's entered bit, Game+0xA810[state3] clear, GetSoldier(3)==0, no existing winner and successful queue reservation.
 
+## Event8 — four-command state0 terminal body (paired native handler semantics)
+
+### Exact parse boundary
+
+Event index8 is type4, descriptor section offset `0x3645` / file offset `0x15DAC`. Its complete 30-byte descriptor is:
+
+```
+0B 04 00 0F 01 01 00 00 00 00 00 00 00 00 00 00
+00 00 04 00 00 00 00 00 00 00 00 00 00 00
+```
+
+The signed BE16 nested-command count after the descriptor is `00 04` = 4. Its command wire stream is section-relative `[0x3665,0x3679)` (file `[0x15DCC,0x15DE0)`), exactly ending at the event9 descriptor. Native marker+payload strings total 16 bytes; SHA-256 `e2f26cffe8a5cd70ff7b5817782b977371453186ecf880900fcc3e301e212868`, matching the event directory.
+
+### Native command records
+
+| Index | Section offset | Wire record | Native string | Native decode |
+|---:|---:|---|---|---|
+| 0 | `0x3665` | `1C 01 0A` | `1C 0A` | opcode28 wait10 → 20 EventCtrl wait-update passes |
+| 1 | `0x3668` | `00 06 4E 5B 02 00 01 00` | `00 4E 5B 02 00 01 00` | opcode0 messageScript → EventText tuple `(2,78,0,0)` |
+| 2 | `0x3670` | `1E 04 00 01 00 14` | `1E 00 01 00 14` | opcode30 bgmFadeScript; gate byte0, so no BGM call |
+| 3 | `0x3676` | `28 01 01` | `28 01` | opcode40 gameEndScript, numeric result selector1 |
+
+### Execution and terminal state
+
+The four commands are strictly sequential: wait20 EventCtrl update passes, submit EventText `(2,78,0,0)`, run opcode30 with gate0 (therefore no-op), then execute opcode40 with selector1. The opcode30 suffix bytes are not evidence of a fade: with gate0 the handler does not call Manager::playBgm.
+
+The EventText values are the exact four EventData arguments passed to addEventText; they do not reveal a localized string, voice, portrait identity or player-facing message. The numeric field0=2 is retained as a renderer selector only where the existing EventText consumer census supports it; no text is translated here.
+
+Opcode40 stores the numeric result selector1 at Game+0xA850, calls ScriptStackClear() and returns1 from ScriptFunc. The current-script/queue state is cleared; hasWinner() is true whenever Game+0xA850 is not -1. The meaning of result value1 is not named here, and the trailing descriptor/body boundary is not treated as an additional command.
+
+### Descriptor/caller relationship
+
+Event8 is type4 / selector4, descriptor +18..+20=`04 00 00`; it matches `SetGameEnd` state0 call `EventCheck(4,4,0,0)` (ARMv7 `0x15D1C`, ARMv6 `0x16830`). Descriptor +6=0 takes the immediate appearance branch. The SetGameEnd caller still requires state0's entered-state bit, Game+0xA810[state0] clear, GetSoldier(0)==0, no existing winner and successful queue reservation.
+
+### Evidence boundary for event8
+
+**Confirmed static semantics:** all four wire/native records, exact stream bounds/hash; wait, EventText tuple, gate0 BGM no-op and opcode40 numeric result1 behavior; type4 selector4 SetGameEnd/state0 caller.
+
+**Open:** actual state0 entered/ruin/GetSoldier gates, winner/queue availability, localization and runtime presentation, result1's player-facing meaning, actual execution and section9 reachability.
+
 ### Evidence boundary for event7
 
 **Confirmed static semantics:** all89 wire/native records, exact stream bounds/hash; the seven-command state3 preamble; required group0 bits1/2; exact shared-suffix differences including unread BGM byte; EventText tuple; selector4 SetGameEnd/state3 callsites; and inherited suffix semantics.
@@ -601,8 +641,8 @@ Event7 is type4 / selector4, descriptor +18..+20=`04 03 00`; it matches `SetGame
 **Open**
 - **Open:** whether the supplied stock section9 can reach its Result/next-stage caller; actual runtime gate values and a live transition into section10.
 - **Open:** actual runtime values/gates for the now-matched section10 callers (owner pairs, isBattled, entered/ruin flags, GetSoldier, group0 event flags, hasWinner and queue availability) and a live transition through the blocked section9.
-- **Open:** event0/event1 nested bodies, event8–14 nested bodies, live execution and actual localized presentation/meaning for all15 events. Events5/6 have identical native/wire suffixes at indices7–88; event7 matches the inherited suffix from indices8–56 and58–88, with a different unused trailing BGM byte at57. Events5–7 have distinct group0 preambles and SetGameEnd state callers. Static trace coverage of event2–7 does not imply live section10 reachability.
+- **Open:** event0/event1 nested bodies, event9–14 nested bodies, live execution and actual localized presentation/meaning for all15 events. Events5/6 have identical native/wire suffixes at indices7–88; event7 matches the inherited suffix from indices8–56 and58–88, with a different unused trailing BGM byte at57. Event8 is a separate four-command state0 terminal body. Events5–7 have distinct group0 preambles and SetGameEnd state callers. Static trace coverage of event2–8 does not imply live section10 reachability.
 
 ## Next bounded native action
 
-Event7's 89-command body is bounded and hashed; it sets group0/bit0, then requires bits1/2 before entering its suffix. Indices8–56 and58–88 match event5/6, while command57 differs only in the trailing byte not read by opcode30. Continue with event8 (4 nested commands), verify its own descriptor/count/wire bounds and native SHA, then decode its type4 selector4 SetGameEnd/state0 path. Keep event8 independent; it is not an 89-command body. Section9 stock reachability remains Open.
+Event8 is a separate four-command type4 selector4 body for SetGameEnd/state0: wait20, EventText `(2,78,0,0)`, BGM gate0 no-op, gameEndScript numeric result1. Continue with event9 (12 nested commands), but switch to its distinct type2/selector4 DamageCalculate base-capture route. Verify its descriptor/count/wire bounds and native SHA before decoding; preserve raw opcode numbers and unknown payloads until the native handlers identify them. Section9 stock reachability remains Open.
