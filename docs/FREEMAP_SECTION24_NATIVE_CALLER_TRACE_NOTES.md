@@ -1683,7 +1683,7 @@ Every G8 baseChain command has passability0 and ArmyCarry mode11, not -1. When t
 
 | Cmd | Section / file | Native bytes | New pair | Accepted overlay side |
 |---:|---|---|---|---|
-| 167 | 0x1EF0 / 0x3090B | 0C 33 00 33 00 29 01 0B | BASE_DATA[51]/dir0 → BASE_DATA[41]/dir1 | Target41, mapKind1 vertical |
+| 167 | 0x1EF0 / 0x308F0 | 0C 33 00 33 00 29 01 0B | BASE_DATA[51]/dir0 → BASE_DATA[41]/dir1 | Target41, mapKind1 vertical |
 | 170 | 0x1F0B / 0x3090B | 0C 05 01 05 00 0F 00 0B | BASE_DATA[5]/dir1 → BASE_DATA[15]/dir0 | Source5, mapKind1 vertical |
 | 173 | 0x1F26 / 0x30926 | 0C 17 01 17 00 21 00 0B | BASE_DATA[23]/dir1 → BASE_DATA[33]/dir0 | Source23, mapKind1 vertical |
 | 176 | 0x1F41 / 0x30941 | 0C 1E 03 1E 00 1F 02 0B | BASE_DATA[30]/dir3 → BASE_DATA[31]/dir2 | Source30, mapKind3 horizontal |
@@ -1702,3 +1702,44 @@ Confirmed: G8 bit12 admission/clear and next bit13 gate; five exact link tuples/
 Inferred only: G8 is a five-link update bundle whose army-carry behavior differs from groups using mode-1.
 
 Open: whether any old edge has an active army and invokes ArmyVanish/splash; live coordinates and duplicate overlay keys; bit12/13 state and live G8 reachability.
+## Section24 event0 commands187–203 — G9, final group gate and random cleanup dispatch (2026-12-19)
+
+### G9 admission and flag close
+
+- Cmd185 tests EventFlag(group0,bit13,flopCheck)==1; true target187. Cmd186 is gotoScript target204 when bit13 is clear.
+- Cmd202 (section0x2014/file0x30A14), wire 04 04 00 00 0D 00, native 04 00 00 0D 00, clears group0 bit13.
+- Cmd203 is the final randomGotoScript dispatcher. It is reached only after G9's five baseChain operations, interleaved mapWrite no-ops, and bit13 clear.
+
+### G9 five directed links — every ArmyCarry mode is11
+
+Every G9 baseChain command uses passability0 and mode11. Thus any matching active army on an old reciprocal edge takes ArmyVanish(armyIndex,11), not ArmyArrival; the positive vanish argument can reach the helper's splash branch. No matching active ARMY_DATA row means no Army record mutation. Reciprocal BASE_DATA link detach/add still follows the generic handler.
+
+| Cmd | Section / file | Native bytes | New pair | Accepted overlay side |
+|---:|---|---|---|---|
+| 187 | 0x1F8D / 0x3098D | 0C 32 03 32 00 33 02 0B | BASE_DATA[50]/dir3 → BASE_DATA[51]/dir2 | Source50, mapKind3 horizontal |
+| 190 | 0x1FA8 / 0x309A8 | 0C 03 03 03 00 04 02 0B | BASE_DATA[3]/dir3 → BASE_DATA[4]/dir2 | Source3, mapKind3 horizontal |
+| 193 | 0x1FC3 / 0x309C3 | 0C 35 03 35 00 36 02 0B | BASE_DATA[53]/dir3 → BASE_DATA[54]/dir2 | Source53, mapKind3 horizontal |
+| 196 | 0x1FDE / 0x309DE | 0C 22 00 22 00 18 01 0B | BASE_DATA[34]/dir0 → BASE_DATA[24]/dir1 | Target24, mapKind1 vertical |
+| 199 | 0x1FF9 / 0x309F9 | 0C 0C 00 0C 00 02 01 0B | BASE_DATA[12]/dir0 → BASE_DATA[2]/dir1 | Target2, mapKind1 vertical |
+
+For each pair S/dS → T/dT, new-link writes are BASE_DATA[T]+0x34+4*dT=S and BASE_DATA[S]+0x34+4*dS=T, plus0 to both associated +0x44 directional passability fields. The supported kind3/kind1 side requests a FreeMap ID23 overlay insertion using the selected base's +0x7C/+0x80 coordinates and removeExisting=false; duplicate keys are not appended. The opposite kind2/0 side is unsupported and has no vector effect.
+
+- Interleaved mapWrite pairs: cmd188/189 (2,16)/(3,16), cmd191/192 (11,1)/(12,1), cmd194/195 (11,16)/(12,16), cmd197/198 (13,8)/(13,9), cmd200/201 (7,2)/(7,3). All ten ordinary mapWrite commands are no-ops on actual FreeMap ID23.
+- G9 overlay distribution is three horizontal attempts (187,190,193) and two vertical (196,199).
+- All five G9 ArmyCarry modes are11; this is the second complete mode11 group after G8.
+
+### Command203 random selection among ten cleanup alternatives
+
+- Exact command203 is at section0x201A/file0x30A1A. Wire bytes: 27 15 0A 00 CC 00 DA 00 E8 00 F6 01 04 01 12 01 20 01 2E 01 3C 01 4A. Native string: 27 0A 00 CC 00 DA 00 E8 00 F6 01 04 01 12 01 20 01 2E 01 3C 01 4A.
+- Opcode0x27 (decimal39) reads bound10 and the signed-BE16 target table: [204,218,232,246,260,274,288,302,316,330].
+- ARMv7 randomGotoScript uses Script-local RNG receiver0x108BC8 and operator at0x3EC68; ARMv6 uses receiver0x10ABC8 and operator0x3FF9C. Each call consumes one Script-local MT19937 output, shifts right4, then applies unsigned modulo10. This is modulo reduction, not rejection sampling; do not claim mathematically equal probabilities.
+- The selected target is converted to target-1 in Script+0x10C; the common dispatcher increment resumes at the exact encoded block start. The random command is synchronous and does not add a wait state.
+- Each target is one of the ten cleanup block starts already enumerated in the source matrix. It selects a cleanup alternative; no human-readable map-region or displayed-map label is established.
+
+### Confirmed / inferred / open
+
+Confirmed: G9 gate bit13 and false target204; five exact mode11 link records; reciprocal/passability write semantics; three horizontal and two vertical possible overlay insertions; mapWrite no-op pairs; group bit13 clear; exact random command bytes, bound, all ten target indices, Script-local RNG receivers and modulo-reduction algorithm.
+
+Inferred only: G8/G9 are ArmyVanish-mode variants among ten conditional setup bundles, and command203 chooses one of ten cleanup blocks after G9 executes. No semantic names are assigned to those options.
+
+Open: whether bit13 is set; whether any old links contain an active army and produce ArmyVanish/splash; live coordinates/duplicate overlay keys; actual random seed/state and selected cleanup target in a particular run; which cleanup block later executes.
