@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 event8's complete ten-command type2/selector4 body is in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §7. It maps to BASE_DATA[2], aux0, SHA `a683c8f0…11cbe2f26`; it sets group0 bit3 and requires bits1 and2 set. Failure ends via ScriptFuncEnd; success submits `(2,137,0,0)`, generalMessage(STATE_DATA0,base11), then gameEndScript(0) clears ScriptStack. Event7 uses the counterpart bit2 with gates1/3.
+- **Latest verified native RE evidence checkpoint:** section25 event9's complete ten-command type2/selector4 body is in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §8. It matches BASE_DATA[61], aux0, SHA `66480e6795bd99bae7c63e1d8821136025fd1f47a612f7af5eacbdc302870828`; it sets group0 bit1 and requires bits2 and3. Failure ends via ScriptFuncEnd; success submits `(2,137,0,0)`, generalMessage(STATE_DATA0,base11), then gameEndScript(0) clears ScriptStack. Events7/8/9 are a rotated three-bit set/check pattern.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Decode section25 event9 (type2/selector4, rectangle matching BASE_DATA[61], descriptor +19=0) from its ten original wire/native commands. Trace all handlers, condition operands, branch targets and terminal operations against paired ARMv6/ARMv7 behavior. Section25 type2 caller mapping plus event5/event7/event8 bodies are in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§4–7. Preserve source-specific bytes and do not infer player-facing labels. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Decode section25 event10 (type2/selector4, rectangle matching BASE_DATA[2], descriptor +19=2) from its single original wire/native command. Confirm the native CheckBaseEvent auxiliary equality and flag mutation with paired ARMv6/ARMv7 handlers; preserve exact bytes, file/section offset, selector value and terminal behavior. Section25 type2 caller map and event5/7/8/9 bodies are in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§4–8. Do not infer narrative labels. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -107,3 +107,12 @@ Decode section25 event9 (type2/selector4, rectangle matching BASE_DATA[61], desc
 - **Success path:** messageScript tuple `(2,137,0,0)`; wait10; generalMessage STATE_DATA[0], base11, dynamic bytes cmd[6..12]=`[0,0,1,0,1,1,1]`; gameEndScript(0) stores Game+A850=0 and clears ScriptStack.
 - **Relationship to event7:** event7 sets bit2 and gates bits1/3; event8 sets bit3 and gates bits1/2. Their successful message/result tail is the same; preserve their differing flag operands.
 - **Evidence:** full ten-command table and branch graph in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §7. Runtime flags, Sally eligibility, generalId, localized output and result0 label remain Open. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section25 event9 — complete type2/selector4 body (2026-12-19)
+
+- **Source:** descriptor section offset `0x22BC` / file `0x33611`; type2/selector4, rectangle `(4,19,1,1)` → BASE_DATA[61], +19=0, +20=0, appearance+6=0. Body `[0x22DC,0x2317)` / file `[0x33631,0x3366C)`, ten commands,59 wire bytes,49 native bytes; concatenated native SHA `66480e6795bd99bae7c63e1d8821136025fd1f47a612f7af5eacbdc302870828`.
+- **Flow:** wait10; set group0 bit1; if bit2 set, continue, otherwise goto ScriptFuncEnd; then if bit3 set continue, otherwise ScriptFuncEnd. Bit1 is set before both gates and remains set on either failure.
+- **Success path:** messageScript tuple `(2,137,0,0)`; wait10; generalMessage STATE_DATA[0], base11; gameEndScript(0) writes Game+A850=0 and clears ScriptStack.
+- **Pattern:** events7/8/9 map to BASE_DATA[38]/[2]/[61], set group0 bits2/3/1 respectively, and require the other two bits. No user-facing interpretation is assigned.
+- **Research:** Stage0–3 remains65.4% (17/26); no percentage change from documentation.
