@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** 9738afb3e975945f2b4e1728ed6bbca8319df34c; event1 command132 selector23/mode2/wait0 is a paired-slice no-op and leaves command10's Script+0x75C=0 unchanged. No Script effect/state writes or animation occur on command132.
+- **Most recent verified native RE checkpoint:** 9edb688ea75e85a5c49e73c482636845d6277bd1; all49 event1 opcode0 records have raw command bytes and exact addEventText tuples using the native argument reorder. EventData field0 distribution is29×0,18×1,2×2; text/name/portrait resolution remains Open.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -291,7 +291,7 @@ Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_N
 
 ### Next bounded native action
 
-Decode the 49 opcode0 messageScript commands using the native call order `addEventText(command[+3], command[+1], signed(command[+6]), command[+4])`; produce a command-index table of all eight-byte message arguments and preserve IDs numerically. Then map downstream EventText resources only through the established EventText owner. Next decode the 54 opcode28 waits, 20/21 fade/flash transitions, BGM/SE, base-soldier and group flag mutations; preserve update-pass semantics and interleaving with command10 state18. Finish with the branch/skip/goto graph and final command144 ScriptFuncEnd. Event1 command132 is a proven no-op; do not treat it as a reset of command10's +0x75C=0. Section9 stock reachability remains Open.
+Decode all54 event1 opcode28/waitScript records. Preserve each command byte, command index and current nested cursor; derive the native stored wait count (2×the argument byte) and verify Script::wait decrements Script+0x114 on subsequent ScriptFunc calls while +0x110==28. Distinguish wait state28 from the command10 YAS state18, which releases only when Animation::isPlayEnd. Then decode fade/flash, BGM/SE, base-soldier and flag handlers; complete the branch/skip/goto graph after handler semantics are known. Section9 stock reachability remains Open.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
