@@ -17,7 +17,7 @@ The completed static census and paired native input/skip path are saved in `docs
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
 - **Static section9 allocation audit: CLOSED.** In both ARMv6/ARMv7, MapData::LoadMapData clones the leaked ReadBuffPackData temporary into the working string at sp+0x1C0, dropping the temporary's spare capacity. Working _Rep: length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; default iPhoneOS 4.3 scalable-zone class 0x3000, clear=0. First invalid logical index 0x2EEB maps to allocation-base +0x2EF7, inside that physical class, with 0x109 bytes remaining. The static request/class/COW arithmetic is complete in sections12–14 of docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md.
-- **Next active task:** perform a final source/disassembly consistency audit of section26 event6's full command table and branch graph, then audit the corpus inventory for the next untraced structurally terminating section. Keep the one native-RE workstream; preserve exact source boundaries, hashes and paired ARMv6/ARMv7 callers. Section26 event6's complete 99-command table and five source-specific thresholds are now recorded in `docs/FREEMAP_SECTION26_NATIVE_CALLER_TRACE_NOTES.md` §4.
+- **Next active task:** trace the section25 type4 caller routes in paired ARMv6/ARMv7, then decode event4's91-command selector5 owner-change body directly from original freemap.dat bytes. Compare its nine differing command strings against section27 event1 and the 82 common strings; preserve all source thresholds, offsets, branch targets and asymmetries. Section25 structure, all17 descriptors and exact body hashes/bounds are in `docs/FREEMAP_SECTION25_STRUCTURAL_NOTES.md`. No displayed Map ID is inferred from section index.
 
 ### Section28 native caller and short-event trace — 2026-12-19
 
@@ -38,6 +38,10 @@ Paired ARMv6/ARMv7 inspection corrects the older selector4/selector7 tuple text 
 ### Related SetGameEnd selector4 tuple correction — 2026-12-19
 
 The same `EventCheck(4,4,state,state)` wording in Map32/33/34 trigger notes was corrected to `EventCheck(4,4,state,0)`. SetGameEnd passes the state index as argument3 (selector4 compares it to descriptor+19); argument4 is `GetSoldier(state)` and must be zero to pass the call gate.
+
+### Section25 structural checkpoint — freemap.dat — 2026-12-19
+
+`docs/FREEMAP_SECTION25_STRUCTURAL_NOTES.md` validates bounds `[0x31355,0x33776)`, section SHA, dimensions30×21, mode0/control0x0C,12 CP932 prefix entries,256 signed-BE16 cursor reads and17 descriptors/197 nested commands. It ends exactly at `0x2421` with zero trailing bytes. Event4 is type4/selector5 wildcard4 with91 commands; it shares82 native command strings with section27 event1 and differs at indexes1,5,16,27,38,49,60,71,82.
 
 ### Section26 event6 complete 99-command body — freemap.dat — 2026-12-19
 

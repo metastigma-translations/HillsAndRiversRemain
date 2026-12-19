@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section26 event6's complete 99-command source trace and branch graph are saved in `docs/FREEMAP_SECTION26_NATIVE_CALLER_TRACE_NOTES.md` §4. Its body `[0x1FB3,0x22AC)` contains 761 wire bytes and 662 native bytes, with native SHA `c576de47…8ae62c8`. Thresholds: neutral count>=17, high base counts>=32, low base counts<=4. Eight candidate blocks, all branch targets, 8 dynamic messages, 16 tone commands and 16 group0 flag writes are mapped. High D and Low D source anomalies are preserved. Caller/startup lifecycle is in §§1–3.
+- **Latest verified native RE evidence checkpoint:** original `freemap.dat` section25 is structurally validated in `docs/FREEMAP_SECTION25_STRUCTURAL_NOTES.md`: bounds `[0x31355,0x33776)`, size `0x2421`, SHA `a7781a9c…4a8dadb7`, dimension factors30×21, mode0/control0x0C,12 CP932 prefixes,256 chained signed-BE16 cursor reads,17 exact-end event descriptors,197 nested commands and zero trailing bytes. Event4 is type4/selector5 wildcard4 with91 commands; it shares82 native strings with section27 event1 and differs at nine threshold indexes.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -40,3 +40,12 @@
 ## Section26 nested-command count correction (2026-12-19)
 
 The structural note previously displayed147 as the sum of all section26 event commands. Re-adding the seven descriptor counts (9+2+7+16+16+3+99) gives **152**. The1,151 wire-byte total,999 native-byte total, all individual per-event counts, command-stream hashes, exact event end offsets and zero trailing bytes remain correct. Only the arithmetic total row and cross-references were corrected.
+
+
+## freemap.dat section25 — structural checkpoint (2026-12-19)
+
+- **Source:** original `freemap.dat` SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; one-based section25 / zero-based index24; bounds `[0x31355,0x33776)`, size `0x2421`; section SHA-256 `a7781a9ca0f6767aca56699ae5e6799718d9bfde851be4a3143539554a8dadb7`.
+- **Directory:** dimension factors30×21; mode0/control0x0C;12 CP932 entries at offsets `0x0F74..0x0FDD`; cursor table begins `0x0FEC`, first signed-BE16 delta+26; all256 chained reads end at event-count `0x1C4C` (file `0x32FA1`), count17.
+- **Events:** type4/selector4 events0–3 (7/16/16/16 commands), type4/selector5 event4 (+19=4 wildcard,91 commands), type2 events5 and7–16 (7/10/10/10/1/1/1/1/1/1/1 commands), type1 event6 (7 commands). All+6 appearance bytes are0. Total197 commands,1,460 wire bytes,1,263 native bytes; final cursor0x2421 with no trailing bytes.
+- **Event4 source comparison:** native body SHA `b97e3e5c6b69c5437b924992eba92f6c2e2bba6c4fee85b2a391bc2730994fbc`; section body `[0x1E9B,0x2154)`, file `[0x331F0,0x334A9)`. It shares82/91 command strings with section27 event1; differing indexes1,5,16,27,38,49,60,71,82.
+- **Next:** trace paired type4 caller paths and decode event4's91-command selector5 owner-change body. Stage0–3 remains65.4% (17/26 weighted points); structural documentation alone does not increase the score.
