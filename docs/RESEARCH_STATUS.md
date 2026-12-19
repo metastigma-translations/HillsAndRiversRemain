@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Current verified native RE checkpoint before this update:** `aebceef04fd1faccc4cbe8cca01766a6f8000606`; main was verified at this exact SHA after the paired Story Result progression trace into section5. No CI success is asserted for this documentation/analysis checkpoint.
+- **Latest verified native RE evidence checkpoint:** `94bd2c20eb836130a153aefa4fa4ad9ab356d8c7`; map.dat section10 structure and all15 event descriptors are parsed to section end. The later `b08a9b2c80dc72ba92ac4eb2d6edf836eed40d0b` commit only synchronized the handoff; it adds no new native-analysis claim. No CI success is asserted for the RE checkpoint.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -288,16 +288,6 @@ This supersedes the earlier structural-only and type-3-only status entries above
 ## Active native reverse-engineering task
 
 Continue **map.dat section10** (one-based section10 / zero-based index9). The structural checkpoint is saved. Next prove which native caller actually selects index9, including whether it is reached by the normal final-Story progression or another Story entry path; trace paired ARMv6/ARMv7 gates and section-index arguments. Then prove EventDataInit type0/type1 ordering and deferred release, and match the six type4 records plus five type2 records to their actual native callers/selectors. Keep raw descriptors as bytes until matching the selector-specific reader; do not infer Story stage labels, execution order or player-facing meaning from section numbering. Sections6–9 remain blocked before event-directory parsing with no in-image direct bypass found. Stage0–3 metric remains65.4% (17/26); no denominator or score change is implied.
-eads end at event-count offset`0x2B45`; count15.
-- **Directory:** event0 type0/12; event1 type1/145; events2/3/4 type4/16/12/12 raw `03 01 02` / `03 01 03` / `03 01 04`; events5/6/7 type4/89 each raw `04 01 00` / `04 02 00` / `04 03 00`; event8 type4/4 raw `04 00 00`; events9–13 type2/12,7,7,7,7 all raw `04 04 00`; event14 type4/89 raw `05 04 00`. Exact descriptor file/section offsets and native-command SHA-256 are in `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`.
-- All15 nested strings parse exactly through exclusive section end`0x3AC4`, trailing bytes0. Raw descriptor fields and hashes are structural evidence only, not selector/caller proof.
-- Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, current-main parser blobs and original archive/map.dat.
-- **Open:** native Story caller that selects section index9; type0/type1 startup reservation/release; type4 and type2 caller/selector paths; all15 nested command graphs; player-facing Story/stage meaning.
-
-## Active native reverse-engineering task
-
-Continue **map.dat section10** (one-based section10 / zero-based index9), the next Story resource section after the mode3-blocked sections6–9. Verify section10 bounds/hash from the original 13-section header, run the current-main native mode-prefix/256-cursor/nested-event parsers on the original bytes, and preserve raw control/mode, prefix groups, event descriptors, native-command hashes and exact consumption. Do not assign a Story label or event execution order from section number alone. After the structural checkpoint, prove the actual Story caller and EventDataInit/startup routes in ARMv6 and ARMv7 before decoding bodies. Keep sections6–9 explicitly blocked before event-directory parsing; do not synthesize their events. Stage0–3 metric remains65.4% (17/26); no denominator or score change is implied.
-
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
 - **Confirmed:** original `freemap.dat` section 31 bounds are `[0x3DBAC,0x3F4FF)`, size `0x1953`. Native mode-0 prefix and all 256 chained signed-BE16 cursor reads lead to event-count offset `0x15EE` (file offset `0x3F19A`), count 6; the event parser consumes exactly through section end with zero trailing bytes.
