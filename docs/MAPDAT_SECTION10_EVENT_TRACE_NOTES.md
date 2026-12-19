@@ -657,15 +657,21 @@ Paired AddSoldier code reads the selected BASE_DATA owner at +0x04, then adds th
 
 The native AddSoldier function contains a further Sally-specific adjustment behind `Game +0xA7E4 == 2`: it includes the provisional Sally army soldier count and caps the combined base+provisional count at100. Section10's Story mode is `Game +0xA7E4 == 0`, so that mode2 branch is not taken for these event1 commands. No live head-base index, current owner or resulting soldier total is asserted.
 
-### Relationship to the two command positions
+### Relationship to the two command positions — correction of the prior branch interpretation
 
-Command129 occurs near the end of the ordinary startup body before the final presentation/audio commands. Command142 is reached only by the explicit skip-to-terminal branch described below; it is not an unconditional second +15.
+The earlier interpretation in this note was **incorrect**: command141 was described as a category1 EventFlag test of group0/bit15, with a clear result falling through to command142. That is not what the command bytes or the paired ConditionCheck implementations do. The corrected native path is:
 
-Command139 is opcode38 goto target143, so normal sequential completion skips commands140–142. Command5 configures skip target140, but skip execution requires a separate Script::skip request. At target140, command141 checks EventFlag group0/bit15; if set it jumps to143 and bypasses command142; if clear it falls through to command142 and performs the conditional AddSoldier +15 before command143 sets group2/bit35. Thus the second opcode10 is a guarded catch-up action on the skip path, not a second unconditional addition in the ordinary path.
+- Command129 is the ordinary AddSoldier(+15) operation on STATE_DATA[0]'s current head base, subject to the runtime base/owner/neutral/cap conditions described above.
+- Command130 is flagScript bytes `04 00 00 0F 01`: it calls EventFlag(group0, bit15, operation1/set). Its write is confirmed, but command141 does not read this bit. No player-facing meaning or other consumer is assigned here.
+- Command139 is opcode38 `gotoScript` target143. On the ordinary sequential path, it jumps over commands140–142 and reaches command143.
+- Command5 configures skip target140, but opcode35 only stores that target. The actual jump requires a separate player/system Script::skip request.
+- If Script::skip is actually requested while target140 remains configured, execution resumes at command140 (opcode41/shared advance), then command141 (raw bytes `25 06 01 00 8F 00 0F 80`) runs. It is opcode37 ifScript with category byte +1=6 and encoded target143. It is **not** category1. Both ARMv7 and ARMv6 ConditionCheck dispatchers handle recognized categories0..5 and take the default branch for category>5, returning1: ARMv7 compares at `0x73420` and returns1 at `0x73778`; ARMv6 compares at `0x74C68` and returns1 at `0x74FC0`. Thus this condition is always true, stores target-1 at Script+0x10C, and the shared cursor increment resumes at command143. The operand bytes after +4 are not evaluated as an EventFlag condition.
+- Therefore **command142 is unreachable** from the native event1 command stream, both on the normal path (command139→143) and after a user-requested skip to140 (command140→141/category6 default true→143). It is a structurally present but dead nested opcode10 record, not a guarded catch-up AddSoldier operation. There is no second +15 from command142 in either branch.
+- Command143 is flagScript bytes `04 02 00 23 01`: it calls EventFlag(group2, bit35, operation1/set). The native group2 non-check EventFlag tail persists the group2 words through SaveData::Skip. Command144 is opcode42 ScriptFuncEnd.
 
-**Confirmed:** both raw command records, STATE_DATA[0] head-base selector, requested value15, +5 AddSoldier branch, paired handler/call PCs, owner-specific slot and owner/global caps, dispatch-pool delta update, Story-mode exclusion of Sally mode2 path, and the final goto/skip guard that makes command142 conditional.
+**Confirmed:** command129's conditional +15 AddSoldier; command130's group0/bit15 set; command139's unconditional goto target143; command5's configured skip target140 versus the separate actual Script::skip action; command141 category6 default-true branch on both slices; command142 unreachable; command143 group2/bit35 set; command144 terminal ScriptFuncEnd.
 
-**Open:** runtime STATE_DATA[0].headBaseIndex, selected base's owner and pre-existing garrison/army totals, whether the skip request targets command140, EventFlag group0/bit15 value at command141, and resulting live soldier/dispatch totals.
+**Open:** runtime head-base/owner/garrison values for command129; whether/when a user/system actually consumes skip target140; group0/bit15 consumers outside this event; current group2/bit35 value before event load; SaveData::Skip runtime state and live execution.
 
 ### Evidence boundary for event1 structure
 
