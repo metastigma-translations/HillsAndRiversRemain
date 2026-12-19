@@ -1603,3 +1603,36 @@ Confirmed: commands105–126 raw bytes/offsets and gate targets; five link tuple
 Inferred only: G5 is the five-link group admitted by group0 bit5. Numeric base/direction operands remain unlabelled.
 
 Open: whether bit5 is set; runtime old links, armies, coordinates and overlay duplicate keys; whether any operation is reached in a live execution.
+## Section24 event0 commands127–146 — G6 flag gate and five baseChain operations (2026-12-19)
+
+### G6 admission and closing flag
+
+- Cmd125 checks EventFlag(group0,bit6,flopCheck)==1; true target127. Cmd126 is gotoScript target144 when bit6 is clear.
+- Cmd142 (section0x1E3D/file0x3083D), wire 04 04 00 00 06 00, native 04 00 00 06 00, clears group0 bit6 via EventFlag(0,6,0).
+- Cmd143/144 are shared advances. Cmd145 checks group0 bit11 and branches true to147; cmd146 goes to164 if bit11 is clear. Group numbering therefore skips from bit6 to bit11 after G6.
+
+### G6 five directed links and ID23 overlay requests
+
+All five commands use passability0 and ArmyCarry mode-1. Old reciprocal link detach/carry effects remain conditional on GetChain and active ARMY_DATA matches. If the requested pair is not unchanged, the handler writes both reciprocal BASE_DATA neighbor slots and both associated +0x44 directional passability fields to0.
+
+| Cmd | Section / file | Native bytes | New pair | Accepted overlay side |
+|---:|---|---|---|---|
+| 127 | 0x1DB6 / 0x307B6 | 0C 0B 00 0B 00 01 01 FF | BASE_DATA[11]/dir0 → BASE_DATA[1]/dir1 | Target1, mapKind1 vertical |
+| 130 | 0x1DD1 / 0x307D1 | 0C 29 03 29 00 2A 02 FF | BASE_DATA[41]/dir3 → BASE_DATA[42]/dir2 | Source41, mapKind3 horizontal |
+| 133 | 0x1DEC / 0x307EC | 0C 36 02 36 00 35 03 FF | BASE_DATA[54]/dir2 → BASE_DATA[53]/dir3 | Target53, mapKind3 horizontal |
+| 136 | 0x1E07 / 0x30807 | 0C 0F 02 0F 00 0E 03 FF | BASE_DATA[15]/dir2 → BASE_DATA[14]/dir3 | Target14, mapKind3 horizontal |
+| 139 | 0x1E22 / 0x30822 | 0C 1F 00 1F 00 15 01 FF | BASE_DATA[31]/dir0 → BASE_DATA[21]/dir1 | Target21, mapKind1 vertical |
+
+The accepted side requests insertion with removeExisting=false under the FreeMap selector1/mapID23/base-index gates. mapKind1 uses the vertical static table and Game+0xA3EC; mapKind3 uses the horizontal static table and Game+0xA3E0. The opposite kind0/2 side is a no-op. An already-present coordinate key is not duplicated.
+
+- Interleaved mapWrite pairs: cmd128/129 (4,2)/(4,3), cmd131/132 (5,13)/(6,13), cmd134/135 (11,16)/(12,16), cmd137/138 (14,4)/(15,4), cmd140/141 (4,8)/(4,9). All ten are default no-ops on FreeMap ID23.
+- G6 overlay-side distribution: two vertical attempts (127,139), three horizontal (130,133,136).
+- All five G6 baseChain commands use ArmyCarry mode-1; no ArmyVanish mode11 occurs in this group.
+
+### Confirmed / inferred / open
+
+Confirmed: G6 gate bit6 and false skip target144; five source/target/direction tuples and exact bytes/offsets; reciprocal BASE_DATA and passability writes; five possible overlay requests and their vertical/horizontal sides; ten ID23 mapWrite no-op pairs; flag6 clear and next bit11 gate; ArmyCarry mode-1 across all five.
+
+Inferred only: G6 is admitted by group0 bit6 and is another five-link numeric setup bundle.
+
+Open: live bit6/bit11 values; runtime reciprocal links and active armies; coordinate keys and duplicate chips; actual G6 branch reachability.
