@@ -149,11 +149,38 @@ Descriptor +6=0 qualifies for the type1 appearance-success branch. The signed BE
 
 The section10 loader's already-confirmed scheduling contract applies: type1 event1 is not reserved in the immediate LoadMapEvent pass. Its index is stored in Script +0x118, then Game::RunStartScript later transfers it to the 16-slot Script queue. This is a deferred-start reservation fact, not a claim that the 145-command body executes inline with the stage-animation transition.
 
+### Opcode census and command-index inventory (native marker bytes)
+
+All145 records were independently decoded from the original `map.dat` wire stream and classified by the native marker byte. The resulting census sums to145 exactly; there are no unclassified marker values in this event.
+
+| Marker | Native opcode / handler family | Count | Command indices |
+|---:|---|---:|---|
+| `0x00` | 0 — messageScript | 49 | 13,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49,51,53,55,57,59,61,63,65,67,69,72,74,79,81,83,93,95,98,100,105,107,109,111,117,120,122,124,126,133,137 |
+| `0x03` | 3 — expressionScript | 3 | 1,2,3 |
+| `0x04` | 4 — flagScript | 2 | 130,143 |
+| `0x0A` | 10 — setBaseSoldierScript | 2 | 129,142 |
+| `0x12` | 18 — effectScript | 2 | 10,132 |
+| `0x13` | 19 — shared advance | 2 | 11,134 |
+| `0x14` | 20 — fadeScript | 4 | 90,91,113,115 |
+| `0x15` | 21 — flashScript | 3 | 77,86,89 |
+| `0x1B` | 27 — shared advance | 1 | 135 |
+| `0x1C` | 28 — waitScript | 54 | 7,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,60,62,64,66,68,70,73,75,78,80,82,84,87,92,94,96,99,102,106,108,110,112,116,118,121,123,125,127,131,136 |
+| `0x1E` | 30 — bgmFadeScript | 5 | 58,101,104,114,138 |
+| `0x1F` | 31 — bgmPlayScript | 2 | 71,119 |
+| `0x20` | 32 — sePlayScript | 4 | 76,85,88,128 |
+| `0x23` | 35 — skipGotoScript | 1 | 5 |
+| `0x25` | 37 — ifScript | 2 | 4,141 |
+| `0x26` | 38 — gotoScript | 1 | 139 |
+| `0x29` | 41 — shared advance | 7 | 0,6,8,9,97,103,140 |
+| `0x2A` | 42 — ScriptFuncEnd | 1 | 144 |
+
+The native command-string lengths (marker + payload; excluding the signed wire-length byte) have this distribution: length1=9, length2=62, length3=1, length4=1, length5=7, length6=5, length7=55, length11=3, length12=2. This is a raw structure census only; it does not assign command-operand meaning beyond the native opcode dispatch table. The branch targets, EventText fields, waits, effects, flags and owner/state side effects remain subject to the handler-by-handler pass below.
+
 ### Evidence boundary for event1 structure
 
 **Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
 
-**Open:** opcode/operand semantics across all145 commands; branch graph; numeric EventText resources; runtime flag/base/state inputs; all direct and indirect writes that could set Script +0x75C or Script wait/control state18; actual deferred reservation/execution; section9 live reachability.
+**Open:** operand semantics and branch graph; numeric EventText resources; runtime flag/base/state inputs; all direct and indirect writes that could set Script +0x75C or Script wait/control state18; actual deferred reservation/execution; section9 live reachability.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
