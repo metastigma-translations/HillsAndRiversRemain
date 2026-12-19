@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** freemap.dat section29 event5 is fully decoded across all99 commands in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md` §6–§7. All wire/native rows are source-validated. The two-pass GetBaseCount thresholds (>=25, then <=4), state/flag gates, branch targets, 8 general messages, 8 tone pairs and group0 flag writes are mapped. Two source-confirmed asymmetries are retained: High D uses entry-state2 with state1's count/message, and Low D clears bit16 rather than17. Native-stream SHA-256 `c157c0a1429872e8853dfcbd31594e1651db2c0cc17f011a500ff0b4d1cfd687`.
+- **Latest verified native RE evidence checkpoint:** `freemap.dat` section28 is structurally validated in `docs/FREEMAP_SECTION28_STRUCTURAL_NOTES.md`: bounds `[0x379F3,0x39843)`, size `0x1E50`, SHA `741e77d6…23b10341`, 24×18 mode0/control0x0C, 12 CP932 names, 256 signed-BE16 cursor reads, eight exact-end descriptors and 162 commands. Seven descriptors are type4 (selectors4,5,1,7), plus one type1. Section29 event5 is complete in its dedicated native note.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,7 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-Perform a bounded source-first coverage audit of original freemap.dat sections and identify one section whose native caller routes/event bodies are not already documented. Section29 (one-based section29 / zero-based index28) is complete in docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md §1–§7: all7 descriptors and all129 commands are mapped, including the 99-command SetBaseUser selector5 event5. Do not revisit section30: it is already traced as Map ID29 in docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md. Preserve exact section bounds/hashes, native descriptor/event indexes and caller evidence; after selecting a genuine gap, trace one section's callers/descriptors before command bodies. Section9 static allocation analysis remains closed; only its optional live heap capture is open. Stage0–3 remains65.4% (17/26); documentation does not increase the score.
+Trace original freemap.dat section28's paired ARMv6/ARMv7 native caller routes for type4 selectors4,5,1,7, then decode its event0/type4 selector4/state0 short body and event6/type1 deferred record. Exact source structure (bounds/hash, mode0 prefix, 256 cursor reads, eight descriptors, 162 commands) is preserved in docs/FREEMAP_SECTION28_STRUCTURAL_NOTES.md. Section28 includes a 99-command type4/selector5 event4 and a 33-command type4/selector1 event5; after callers and short bodies, trace those two long bodies. Section29 event5 is complete. Section9 static allocator analysis is closed; only its optional live heap capture is open. Stage0–3 remains65.4% (17/26); documentation does not change it.
 
 ### Section9 static allocation audit and remaining live-evidence boundary — 2026-12-19
 
@@ -509,3 +509,13 @@ Perform a bounded source-first coverage audit of original freemap.dat sections a
 - **Flags:** all group0, no group2 SaveData::Skip persistence tail. Numeric bits and authored meaning remain Open.
 - **Evidence:** full command table, source corrections, native handlers, exact branches and open boundary in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md`.
 - Research Stage0–3 remains65.4% (17/26); no percentage change from documentation.
+
+
+## freemap.dat section28 — structural checkpoint (2026-12-19)
+
+- **Source:** original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+- **Section:** one-based section28 / zero-based index27; file bounds `[0x379F3,0x39843)`, size `0x1E50`; section SHA-256 `741e77d6e4c9b9996588c7dbc6509a28d9bf4a3ba391dbc312c7dfa723b10341`.
+- **Native format:** dimension factors24×18; dataEnd/control offset `0x0C5B`; control `0x0C` (mode0, 12-entry prefix); cursor table `0x0CD4`; 256 chained signed-BE16 reads; event-count offset `0x1886`, count8.
+- **Descriptors:** event types `[4,4,4,4,4,4,1,4]`; type4 selectors at descriptor+18 are `[4,4,4,4,5,1,—,7]`; descriptor+19 values `[0,2,1,3,4,39,—,0]`; nested counts `[7,5,5,5,99,33,3,5]`, total162. All nested records consume exactly through section offset0x1E50; trailing0.
+- **Boundary:** directory structure is Confirmed. Caller routes, event scheduling/order, command semantics, runtime gates and presentation remain Open.
+- **Next:** trace type4 selector4/5/1/7 callers and decode short bodies before the two long event bodies. Stage0–3 remains65.4% (17/26); structural docs do not change score.
