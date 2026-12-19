@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 event15 matches BASE_DATA[38]/aux2 and executes `EventFlag(0,2,0)`, clearing group0 bit2. Descriptor section/file `0x23D5/0x3372A`; body `0x23F5/0x3374A`; wire `04 04 00 00 02 00`; native `04 00 00 02 00`; native SHA `1a1dd4d3…7c41fad89`. Event12 performs the same clear at aux1; event7 sets bit2 at aux0.
+- **Latest verified native RE evidence checkpoint:** section25 event16 matches BASE_DATA[61]/aux3 and executes `EventFlag(0,1,0)`, clearing group0 bit1. Descriptor section/file `0x23FB/0x33750`; body `0x241B/0x33770`; wire `04 04 00 00 01 00`; native `04 00 00 01 00`; native SHA `b01cca9e…b2655792`. Event13 performs the same clear at aux1; event9 sets bit1 at aux0.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Decode section25 event16 (type2/selector4, rectangle matching BASE_DATA[61], descriptor +19=3) from its single original command. Verify auxiliary equality and EventFlag bit/operation with paired ARMv6/ARMv7. Section25 event13 clears group0 bit1 for BASE_DATA[61]/aux1; event15 clears bit2 for BASE_DATA[38]/aux2; events10/11/14 clear bit3 for BASE_DATA[2] auxiliary2/3/1. Source evidence is in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§9–14. Do not infer labels. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Decode section25 event6, the type1 descriptor stored by EventDataInit in Script+0x118, from its seven original nested commands. Trace RunStartScript's deferred release and every opcode through paired ARMv6/ARMv7 handlers; preserve exact source bytes/bounds/hash and keep runtime generalId/text fields Open. Section25 type2/selector4 caller, descriptor and body audit is closed in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§4–15. Do not infer labels. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -165,3 +165,11 @@ Decode section25 event16 (type2/selector4, rectangle matching BASE_DATA[61], des
 - **Body:** section `[0x23F5,0x23FB)`, file `[0x3374A,0x33750)`; wire `04 04 00 00 02 00`; native `04 00 00 02 00`; native SHA `1a1dd4d3eb8c45da4a0b93b2e6e6d1fd23f684d29f239702c3959b97c41fad89`.
 - **Effect:** opcode4 → `EventFlag(0,2,0)` → `flopClear` group0 bit2.
 - **Comparison:** event7 sets bit2 at BASE_DATA[38]/aux0; events12/15 clear it at aux1/2. Their bodies are identical; only descriptor auxiliary values differ. Static only; no runtime owner/IsSallyBase or +0x1C value is claimed. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section25 event16 — auxiliary3 clear-bit1 branch and type2 corpus closure (2026-12-19)
+
+- **Event16:** descriptor section `0x23FB`, file `0x33750`; type2/selector4, rectangle `(4,19,1,1)` → BASE_DATA[61]; +19=3. Body `[0x241B,0x2421)` / file `[0x33770,0x33776)`, wire `04 04 00 00 01 00`; native `04 00 00 01 00`; native SHA `b01cca9e4bf7d0350b3e73f385df1656a5afc36afc58bf0d3e2fde55b2655792`. Effect `EventFlag(0,1,0)` clears group0 bit1.
+- **Complete type2/selector4 set:** event5 wildcard at BASE_DATA[66]; events7/12/15 at BASE_DATA[38] with aux0 set bit2, aux1/2 clear bit2; events8/10/11/14 at BASE_DATA[2] with aux0 set bit3, aux1/2/3 clear bit3; events9/13/16 at BASE_DATA[61] with aux0 set bit1, aux1/3 clear bit1. BASE_DATA[38]/aux3 and BASE_DATA[61]/aux2 have no section25 descriptors.
+- **Unique caller:** DamageCalculate, with owner==active-state and IsSallyBase gates, passes `EventCheck(2,4,baseIndex,BASE_DATA[baseIndex]+0x1C)`; hasWinner must be false. No actual runtime eligibility is claimed.
+- **Next:** trace type1 event6 through Script+0x118 and RunStartScript. Stage0–3 remains65.4% (17/26).
