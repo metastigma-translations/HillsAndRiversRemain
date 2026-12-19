@@ -141,6 +141,55 @@ For each row, event type is the signed descriptor byte +1. Nested hashes cover t
 
 **Evidence label:** diagnostic intended-format reconstruction only. The reconstructed event ordering/types and appearance byte0 do not establish that EventDataInit, EventCheck, ReserveScript or any nested handler executes. The stock ARMv6/ARMv7 mode3 progress counter still stalls at3 against bound7 and no direct loader bypass exists.
 
+### 2.4. Section 9 — diagnostic event-directory and nested-body inventory
+
+A bounded diagnostic parse was run directly on original map.dat section 9. File bounds are `[0xF891,0x12767)`; size `0x2ED6`; section SHA-256 `8dee6e11cdfa21e32f93bb91c75916d32fa75bff53390cafdafddf719a93907f`.
+
+Diagnostic prefix/cursor identity:
+- dimensions30×30; dataEnd/control offset `0x13AB`;
+- control `0x0B`: mode3 selector, unsigned prefix count11;
+- raw prefix entries in order:
+
+| Entry | Section offset | Length | Raw CP932 bytes | Decoded text |
+|---:|---:|---:|---|---|
+| 0 | `0x13AC` | 0 | *(empty)* | *(empty)* |
+| 1 | `0x13AD` | 8 | `83 66 83 42 81 5B 83 93` | ディーン |
+| 2 | `0x13B6` | 8 | `83 94 83 42 83 49 83 89` | ヴィオラ |
+| 3 | `0x13BF` | 14 | `83 74 83 8D 83 58 83 67 95 BA 91 E0 92 B7` | フロスト部隊長 |
+| 4 | `0x13CE` | 6 | `83 41 83 89 83 93` | アラン |
+| 5 | `0x13D5` | 6 | `81 48 81 48 81 48` | ？？？ |
+| 6 | `0x13DC` | 10 | `83 5B 83 8B 83 4D 83 45 83 58` | ゼルギウス |
+| 7 | `0x13E7` | 10 | `83 86 83 8A 83 45 83 58 95 BA` | ユリウス兵 |
+| 8 | `0x13F2` | 10 | `83 74 83 8D 83 58 83 67 95 BA` | フロスト兵 |
+| 9 | `0x13FD` | 4 | `83 54 83 4C` | サキ |
+| 10 | `0x1402` | 6 | `83 5F 83 82 83 93` | ダモン |
+
+- cursor-table start `0x1409`; first signed BE16 delta is `+422` (`0x01A6`), so the first chained cursor is `0x15B1`;
+- after256 chained signed-BE16 reads, event-count byte offset is `0x2505`, value11; its file offset is `0x11D96`;
+- all11 descriptors and nested signed-length records consume through `0x2ED6`, with trailing bytes0.
+
+Complete diagnostic event inventory:
+
+| Event index | Descriptor offset | Descriptor raw 30 bytes | Type +1 | Appearance +6 | Nested commands | Event end | Native marker+payload SHA-256 |
+|---:|---:|---|---:|---:|---:|---:|---|
+| 0 | `0x2506` | `0000030C0101000000000000000000000000000000000000000000000000` | 0 | 0 | 7 | `0x2553` | `afb1e04efefaf2c39c534a32c8ef821bf18a39c4f3e2d18613d351f80628969f` |
+| 1 | `0x2553` | `0101040C0101000000000000000000000000000000000000000000000000` | 1 | 0 | 101 | `0x276C` | `d4c11588a5df10ec0a5c57714657741ecd8332e0cd666a49897bb1c1547b85a4` |
+| 2 | `0x276C` | `0304030D0101010100000000000000000000030103000000000000000000` | 4 | 1 | 33 | `0x2833` | `870beb64964773fbed4e41842834fe1373dfc3690231b8ddad64cc5c4d6f340f` |
+| 3 | `0x2833` | `0404040D0101010100000000000000000000030203000000000000000000` | 4 | 1 | 19 | `0x28AD` | `a9e496df745ff6249a73ff375beafcf5dfd5da271f6eaacf692d6a9538596a4e` |
+| 4 | `0x28AD` | `0504050D0101000000000000000000000000030104000000000000000000` | 4 | 0 | 18 | `0x292A` | `3b69fc99001e5f3839945549b85561886bce940616c858d173525f93e9f1ddbd` |
+| 5 | `0x292A` | `060207040101010100000000000000000000030103000000000000000000` | 2 | 1 | 81 | `0x2B0C` | `6a49f93cb427dedd1a5403fefb293787a2baea7df35a146767f4d1fffb52891c` |
+| 6 | `0x2B0C` | `0704030F0101010100008000000000000000040200000000000000000000` | 4 | 1 | 22 | `0x2BA7` | `ab26414248c6d972310f358720433e766a5b39d5869c0b7feefe26b3a12aa15e` |
+| 7 | `0x2BA7` | `0804040F0101000000000000000000000000040000000000000000000000` | 4 | 0 | 4 | `0x2BDB` | `a6558501259b6242a443447125adfccb193ad11a2ef755a7d1e15dfd1db6dd3c` |
+| 8 | `0x2BDB` | `0904030E0101000100000000000000000000040100000000000000000000` | 4 | 0 | 7 | `0x2C22` | `8c30b903495c286cbd719b58b7da3a05a8315c0a3b6ef4bdab1119c9d149f88d` |
+| 9 | `0x2C22` | `0204040E0101000000000000000000000000040300000000000000000000` | 4 | 0 | 2 | `0x2C4D` | `d81847f12023f140a69fd459f0285765acea3ec29a767e168be6238cc182ab89` |
+| 10 | `0x2C4D` | `0A04070B0101000001000005000000000006050400000000000000000000` | 4 | 0 | 87 | `0x2ED6` | `68dc6f6853f7b66067835b579fa0a7279c958e4f63a7deebda584f15dc08ece5` |
+
+For each row, event type is the signed descriptor byte +1. Nested hashes cover concatenated native strings (marker + payload), with each wire signed-length byte excluded. All11 descriptors are30 bytes; each nested count and signed record length is valid; every record fits the section and the final record lands at the exclusive section end.
+
+The previously traced map-scroll record belongs to diagnostic event index1, nested command ordinal90 (zero-based), at section offset `0x2731`; its raw wire bytes/three-pack target difference and opcode24 semantics remain in sections3 and6 above. This inventory does not reclassify that record as natively executed.
+
+**Evidence label:** diagnostic intended-format reconstruction only. Appearance bytes1 on event indices2,3,5,6 are raw descriptor gates, not evidence that EventDataInit, EventCheck, ReserveScript or any nested handler executes. The stock ARMv6/ARMv7 mode3 progress counter still stalls at3 against bound11 and no direct loader bypass exists.
+
 ## 3. Section 9's two changed bytes are a map-scroll target
 
 After the corrected cursor trace, section 9's event directory begins at 0x2505 with 11 events. The second descriptor (zero-based event index 1) starts at 0x2553, has descriptor type byte +1 = 1, and contains 101 nested commands.
