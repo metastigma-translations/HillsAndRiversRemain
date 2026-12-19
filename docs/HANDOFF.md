@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** original `freemap.dat` section27 is structurally validated in `docs/FREEMAP_SECTION27_STRUCTURAL_NOTES.md`: bounds `[0x35A22,0x379F3)`, size `0x1FD1`, section SHA `e2fb9e3d…e5c8cbdea`, 21×21, mode0/control0x0C, 12 CP932 prefix entries, 256 chained signed-BE16 reads, six type4 descriptors and 118 nested commands, exact-end parse. Event1 is type4/selector5 wildcard4 with 91 commands; caller and body semantics remain the next analysis.
+- **Most recent verified native RE checkpoint:** original `freemap.dat` section26 is structurally validated in `docs/FREEMAP_SECTION26_STRUCTURAL_NOTES.md`: bounds `[0x33776,0x35A22)`, size `0x22AC`, section SHA `3f9125da…55a6818`, dimensions27×27, mode0/control0x0C, 12 CP932 prefix entries, 256 chained signed-BE16 reads and seven exact-end event descriptors with147 nested commands / zero trailing bytes. Event0 is selector1 with BE16 +19 value0x001D; event6 is selector5 wildcard4; event1 is type0 immediate and event5 type1 deferred.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -17,7 +17,7 @@ The completed static census and paired native input/skip path are saved in `docs
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
 - **Static section9 allocation audit: CLOSED.** In both ARMv6/ARMv7, MapData::LoadMapData clones the leaked ReadBuffPackData temporary into the working string at sp+0x1C0, dropping the temporary's spare capacity. Working _Rep: length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; default iPhoneOS 4.3 scalable-zone class 0x3000, clear=0. First invalid logical index 0x2EEB maps to allocation-base +0x2EF7, inside that physical class, with 0x109 bytes remaining. The static request/class/COW arithmetic is complete in sections12–14 of docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md.
-- **Next active task:** audit original `freemap.dat` coverage and select one next structurally terminating section whose native descriptor callers and nested script body are not already decoded. Preserve exact boundaries/source hashes and paired ARMv6/ARMv7 evidence; do not infer a displayed Map ID from section index alone. Section27 all-six caller routes and all six event bodies are complete in `docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md`.
+- **Next active task:** trace original `freemap.dat` section26's selector1 turnEnd, selector4 SetGameEnd, selector5 SetBaseUser and type0/type1 scheduling paths against ARMv6/ARMv7. Then decode event6's 99-command selector5 owner-change body and any shorter records required to establish caller/order semantics. Preserve exact section26 source bytes, thresholds, offsets and architecture-specific caller evidence; do not infer a displayed Map ID from section index alone.
 
 ### Section28 native caller and short-event trace — 2026-12-19
 
@@ -38,6 +38,10 @@ Paired ARMv6/ARMv7 inspection corrects the older selector4/selector7 tuple text 
 ### Related SetGameEnd selector4 tuple correction — 2026-12-19
 
 The same `EventCheck(4,4,state,state)` wording in Map32/33/34 trigger notes was corrected to `EventCheck(4,4,state,0)`. SetGameEnd passes the state index as argument3 (selector4 compares it to descriptor+19); argument4 is `GetSoldier(state)` and must be zero to pass the call gate.
+
+### Section26 structural checkpoint — freemap.dat — 2026-12-19
+
+`docs/FREEMAP_SECTION26_STRUCTURAL_NOTES.md` records bounds `[0x33776,0x35A22)`, section SHA, dimensions27×27, mode0/control0x0C,12 CP932 prefixes, all256 chained signed-BE16 cursor reads, seven descriptors/147 commands and exact-end parse. Event0 is type4/selector1 with signed BE16 operand0x001D; event6 is selector5/wildcard4; event1 is type0 immediate; event5 is type1 deferred.
 
 ### Section27 short event bodies — freemap.dat — 2026-12-19
 
