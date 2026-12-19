@@ -717,9 +717,9 @@ The previous category6/default-true interpretation and the claim that command142
 
 ### Evidence boundary for event1 structure
 
-**Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
+**Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5; all145 native marker families and every event1 command handler/operand family; complete static branch graph including command4/5, command139–144; separate wire/native bytes for all terminal commands; event0/event1 shared Script+0x75C/state18 findings.
 
-**Open:** remaining opcode/operand/branch semantics; runtime flag/base/state inputs including STATE_DATA[0] head base and owner/garrison snapshot; whether skip reaches the guarded command142; live render/audio cadence and compositing; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; sound playback and resource availability; final localized name/text/portrait resource resolution; section9 live reachability.
+**Open:** runtime starting values for group0/bit15 and group2/bit35; whether and when Script::skip actually consumes the configured target; STATE_DATA[0] head-base index, BASE_DATA owner/garrison/aggregate soldier values and the conditional AddSoldier result; actual YAS animation completion and live EventCtrl/draw cadence; audible BGM/SE playback and resource availability; localized EventText text/name/portrait resolution; section9 stock reachability. No live event execution is asserted.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
