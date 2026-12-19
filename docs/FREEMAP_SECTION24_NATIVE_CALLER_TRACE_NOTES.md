@@ -1066,3 +1066,49 @@ This corrects the earlier offset-shift shorthand in which the control-flow handl
 - ifScript reads the signed condition type from native command byte+1. If ConditionCheck returns true it reads the 16-bit target at command offset2, stores target-1 into Script+0x10C, then the dispatcher increments the command index once. On false it leaves the pointer unchanged and the common dispatcher step advances to the following command.
 - gotoScript reads the 16-bit target at command offset1, stores target-1 into Script+0x10C and returns false; the common dispatcher step advances to that target.
 - Both ARM slices use this same dispatch mapping. Event5 has33 × ifScript (0x25),15 × gotoScript (0x26),10 × pass-through (0x29), and one explicit ScriptFuncEnd (0x2A). Do not reinterpret its 0x26 records as randomGotoScript; randomGoto is 0x27 and does not occur in this body.
+
+
+### Section24 event5 — paired ConditionCheck semantics (2026-12-19)
+
+The original ConditionCheck and GetExpressionVariable implementations were disassembled from both architecture slices. Event5 uses condition families 0,1 and5; the same field offsets and Boolean results are present in ARMv7 and ARMv6.
+
+| Routine / branch | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Script::ConditionCheck` entry | 0x73408 | 0x74C50 |
+| condition family0 numeric comparator | 0x73444 | 0x74C8C |
+| condition family1 EventFlag query | 0x7353C | 0x74D84 |
+| condition family5 EntryState query | 0x7370C | 0x74F54 |
+| `Script::GetExpressionVariable(char,int)` | 0x70240 | 0x71A78 |
+| `Script::EventFlag(int,int,int)` | 0x700C4 | 0x718FC |
+| `Script::ifScript(std::string const&)` | 0x737AC | 0x74FF4 |
+
+#### Family0 — signed integer expression comparator
+
+- `ifScript` passes condition type from native command byte+1, command string, fixed data offset4, and its fourth argument. `ConditionCheck` uses that offset to read signed family byte at cmd[4], BE16 variable argument at cmd[5..6], signed comparator at cmd[7], signed RHS-mode byte at cmd[8], and BE32 RHS at cmd[10..13].
+- LHS is `GetExpressionVariable(cmd[4], BE16(cmd+5))`.
+- If cmd[8]==1, RHS is `GetExpressionVariable(cmd[9], BE32(cmd+10))`; otherwise RHS is the BE32 literal at cmd[10..13].
+- Comparator values in both slices: 0 = ==; 1 = !=; 2 = <; 3 = >; 4 = <=; 5 = >=. Relational branches use signed ARM comparisons.
+- Event5's nine family0 tests all have RHS mode0 and literal RHS, so there is no second expression lookup.
+
+#### Event5 family1 expression variable — GetExpressionVariable family byte1
+
+The paired GetExpressionVariable switch proves:
+- family1, argument0 calls `Scene::Game::getNeutralBaseCount()`;
+- family1, arguments1..4 call `Scene::Game::getBaseCount(argument-1)`;
+- any other argument in family1 returns0.
+No team/faction name is inferred from numeric getBaseCount indices0..3.
+
+#### Family1 — EventFlag query
+
+- `ConditionCheck` reads BE16 flag index at cmd[4..5], takes category as cmd[6] & 0x7F and invokes `EventFlag(category,index,3)`; op3 is `flopCheck` in both slices.
+- It compares the returned bit (0/1) with cmd[6] >> 7. Event5's condition records all contain cmd[6]=0x80, so they test whether category0/index is currently set.
+- This is a query only; family1 condition records do not mutate a flag. Mutations come later through opcode0x04/flagScript.
+
+#### Family5 — EntryState equality
+
+- `ConditionCheck` reads state index cmd[4], calls `Scene::Game::isEntryState(index)`, and returns whether that result equals cmd[5].
+- Every event5 family5 record has expected byte cmd[5]=0. Therefore its `ifScript` jump occurs exactly when the indexed state is not an entry state; it falls through only when the state is an entry state.
+
+**Confirmed:** paired ARMv6/ARMv7 routine addresses and matching operand interpretation; all comparator selectors; family1 expression mapping; family1 EventFlag test semantics; family5 EntryState equality and event5 expected value0.
+
+**Open:** dynamic runtime values of neutral/base counts and event flags in an actual SetBaseUser-triggered match; exact fourth ifScript argument provenance beyond the inspected current-script slot; whether any particular block is reached live.
