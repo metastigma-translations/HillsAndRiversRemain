@@ -40,6 +40,37 @@ As a format-validation experiment, consuming exactly the control byte's number o
 
 From each table start, all 256 signed-BE16 cursor deltas remain in bounds. The resulting event-count byte, all 30-byte descriptors, signed nested-command counts, and every nested command record parse exactly to section end with zero trailing bytes. This independent exact-end validation across four sections and three pack variants strongly confirms that the control byte is the name-entry count and that the table begins immediately after those names. It is a diagnostic reconstruction of the intended data layout, not a claim that the native mode-3 loop successfully performs it.
 
+### 2.1. Section 6 — diagnostic event-directory and nested-body inventory
+
+A second bounded parse was run directly on the original archive's map.dat section 6. The section was sliced from file bounds `[0x8395,0xA832)`; its size is `0x249D` and section SHA-256 is `331ce123ab9574278836bfb67d41aa215011242beb27db0d96358c8479a08ae1`.
+
+Diagnostic prefix/cursor identity:
+- dimensions: 21×21; dataEnd/control offset `0xC7F`;
+- control `0x07`: low two bits select mode3; unsigned prefix-entry count7;
+- seven length-prefixed entries are the CP932 name list recorded in section1 of this note;
+- cursor-table start `0xCC3`; first signed BE16 delta is `+320` (`0x0140`), so the first chained cursor is `0xE05`;
+- after256 chained signed-BE16 reads, the event-count byte is at `0x1AE5`, value10;
+- diagnostic event descriptors and signed nested-command records consume exactly through `0x249D`, with trailing bytes0.
+
+The complete diagnostic event inventory is:
+
+| Event index | Descriptor offset | Descriptor type byte +1 | Appearance byte +6 | Nested command count | Event end | Native marker+payload SHA-256 |
+|---:|---:|---:|---:|---:|---:|---|
+| 0 | `0x1AE6` | 0 | 0 | 7 | `0x1B34` | `acb38f3dabe914c0b3e7f252c5b22715028f2032248db0497dda57ce2ba49cee` |
+| 1 | `0x1B34` | 1 | 0 | 43 | `0x1C36` | `131c462f0a08c005cc2324e96cfff1509b8020163a4878d3ba9d6b2984f9b07a` |
+| 2 | `0x1C36` | 4 | 0 | 70 | `0x1DD8` | `41a695e0353d9dda287561ae169735624b01bd47a0eb8b289cebaad64fbc3540` |
+| 3 | `0x1DD8` | 4 | 0 | 16 | `0x1E4A` | `cd57eae9d26e933f1f4772e62f8843728ca401ed9de2946292de588bc3994e60` |
+| 4 | `0x1E4A` | 4 | 0 | 66 | `0x1FCE` | `ea5a77504520a957e23d0118c54bc8f8d1e347589c7cda3df3dd1bc0c398d4aa` |
+| 5 | `0x1FCE` | 4 | 0 | 4 | `0x2002` | `1e1af6f06481bf5c6a7b9b78dfdb37789269e5dcd60aa67005bcc8969454f68a` |
+| 6 | `0x2002` | 4 | 0 | 3 | `0x2033` | `caa7cee1f6de0bdaf9503cb8e49edba1da2e3c17fc257a08eba6284bd8d52a2a` |
+| 7 | `0x2033` | 4 | 0 | 3 | `0x2064` | `5dec39e224bcd3cfd9e769d2f154ca724f6873b815c9cbda7b5a440c48274399` |
+| 8 | `0x2064` | 4 | 0 | 90 | `0x230C` | `24934fd98b17fcc71df3bd9bb560c67b1abb95f3af43816f1160e5c121bb685f` |
+| 9 | `0x230C` | 4 | 0 | 68 | `0x249D` | `3c9e1838069c5429df75d837688fdbeef9c6a5d06adb2c08f1af483418d09969` |
+
+For each row, the event type is the signed descriptor byte +1; nested-command hashes cover the concatenated native strings (marker + payload), with each wire signed-length byte excluded, matching the repository event parser's hash convention. All10 descriptors are30 bytes, each nested count is nonnegative, every signed nested-record length is nonnegative, and every record remains within the diagnostic section boundary.
+
+**Evidence label:** this is a deterministic diagnostic reconstruction of the intended section6 data layout. It is not a native execution trace and does not prove that the stock executable reaches event0, event1 or any type4 body in this section: the ARMv6/ARMv7 mode3 progress counter still stalls at3 against bound7 and the byte cursor eventually leaves the logical string.
+
 ## 3. Section 9's two changed bytes are a map-scroll target
 
 After the corrected cursor trace, section 9's event directory begins at 0x2505 with 11 events. The second descriptor (zero-based event index 1) starts at 0x2553, has descriptor type byte +1 = 1, and contains 101 nested commands.
