@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** bf12381d84bcdefa8d4600230c9a5507592cfd61; diagnostic section9 map.dat recovery contains11 CP932 prefix entries,256 BE16 deltas,11 descriptors and nested records/hashes, exact end0x2ED6 and trailing0. Native mode3 remains non-terminating at bound11; event1 command90 opcode24 is linked from the full diagnostic event1 inventory, not claimed executed.
+- **Most recent verified native RE checkpoint:** b6b3263575e9ed87c7371d263ff5f9ac08fb72ad; diagnostic section6 event0/type0 (7 commands) and event1/type1 (43 commands) are decoded to native handlers/operands. Event0 tests group2/bit18 and double-advances over wait15; event1 sets state1/2 team1, uses bit18 skip gate, two selector11/mode2 state18 YAS effects, two map-scroll waits, nine EventText tuples and sets group2/bit18 at terminal. Counterfactual only.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -295,7 +295,7 @@ Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_N
 
 ### Next bounded native action
 
-Decode the native command semantics of diagnostic/counterfactual map.dat section6 event0/type0 (7 commands) and event1/type1 (43 commands). For each preserve the original wire record, native marker+payload bytes after stripping the signed wire-length byte, command index/section offset, paired ARMv6/ARMv7 handler, exact operands and static cursor/branch effects. Use already-confirmed native opcode contracts; keep numeric EventText/resource IDs and do not invent display names. This is diagnostic payload analysis only: stock section6's mode3 control07 parser does not reach the event directory and has no direct loader bypass. Sections6–9 diagnostic directories/nested hashes are now saved, and section9 event1 nested command90 opcode24 is separately mapped. No stock event execution or section6–9 reachability is claimed.
+Decode diagnostic/counterfactual map.dat section7 event0/type0 (6 commands) and event1/type1 (64 commands) against existing paired ARMv6/ARMv7 handler contracts. Preserve every wire record and native marker+payload string after removing the signed length byte, command index and section/file offset; map opcodes, operands, branch/skip targets, EventText tuples, wait/effect behavior and static cursor effects. Keep EventFlag group/bit/resource IDs numeric. This is not stock execution: section7 control07 stalls native mode3 progress at3 and no direct loader bypass exists. Section6 startup body semantics and full section6–9 directory/hash inventories are now saved. No live heap or stock event execution is claimed.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
