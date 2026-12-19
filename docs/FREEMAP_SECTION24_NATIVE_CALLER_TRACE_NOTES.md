@@ -1247,12 +1247,12 @@ Paired `Script::baseChainScript(std::string const&)` handlers:
 
 | baseChain operation | ARMv7 call PC | ARMv6 call PC | bool argument | mapKind source |
 |---|---:|---:|---:|---|
-| Remove an existing reciprocal link from the source-side detach | 0x720D4? | 0x738? | true (1) | GetChain(oldNeighbor,sourceBase) reverse direction |
+| Remove an existing reciprocal link from the source-side detach | 0x72120 | 0x73940 | true (1) | GetChain(oldNeighbor,sourceBase) reverse direction |
 | Remove an existing reciprocal link from target-side detach | 0x7226C | 0x73A8C | true (1) | GetChain(oldTargetNeighbor,targetBase) reverse direction |
 | Add the new target-side overlay | 0x7235C | 0x73B7C | false (0) | command byte+6, target direction |
 | Add the new source-side overlay | 0x7244C | 0x73C6C | false (0) | command byte+2, source direction |
 
-- Exact verified call PCs in the four paired paths are V7 `0x72120,0x7226C,0x7235C,0x7244C` and V6 `0x73940,0x73A8C,0x73B7C,0x73C6C`. The first row in the table above is the first of these pairs; its disassembly begins at V7 0x720D4/V6 0x738B0 and branches on the old link and mode gates.
+- Exact verified call PCs in the four paired paths are V7 `0x72120,0x7226C,0x7235C,0x7244C` and V6 `0x73940,0x73A8C,0x73B7C,0x73C6C`. The first two calls are in the old-link detach routes; the last two are in the new-link add routes.
 - For each call, x/y are copied from the relevant `BASE_DATA+0x7C/+0x80` map-coordinate fields, with the original direction-dependent -1 adjustment preserved in the caller. The third argument is a numeric direction/mapKind; the fourth is the removeExisting flag.
 - The overload's paired dispatcher accepts only mapKind1 or3:
   - mapKind1 selects the vertical static rewrite map and second live `OverrideMapChip` vector at Game+0xA3EC.
