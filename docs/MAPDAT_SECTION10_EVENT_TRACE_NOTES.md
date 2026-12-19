@@ -471,11 +471,47 @@ These are serialized wait values. Whether each is reached in a real event run de
 
 **Open:** live EventCtrl cadence and wall-clock mapping; which wait records execute under runtime EventFlag/choice paths; exact relative timing alongside message/tone/flash operations; actual live event execution and section9 reachability.
 
+## Event1 fadeScript commands90/91/113/115 — exact fields and asynchronous state20 behavior
+
+Opcode20 dispatches to `Script::fadeScript` (ARMv7 entry `0x6D8AC`, ARMv6 entry `0x6F0A8`). The four records have these exact native marker+payload bytes:
+
+| Command | Section offset | Native bytes | Direction (+1) | Style (+2) | RGB (+3..+5) | Duration byte (+6) | FadeFunc target |
+|---:|---:|---|---:|---:|---|---:|---:|
+| 90 | `0x2DBC` | `14 00 00 CB 00 00 01` | 0 / forward | 0 | (203,0,0) | 1 | 2 update calls |
+| 91 | `0x2DC4` | `14 01 00 CB 00 00 0F` | 1 / reverse | 0 | (203,0,0) | 15 | 30 update calls |
+| 113 | `0x2E37` | `14 00 00 00 00 00 0F` | 0 / forward | 0 | (0,0,0) | 15 | 30 update calls |
+| 115 | `0x2E45` | `14 01 00 00 00 00 0F` | 1 / reverse | 0 | (0,0,0) | 15 | 30 update calls |
+
+The native handler writes:
+- direction byte +1 → Script +0x120;
+- style byte +2 → Script +0x124;
+- RGB bytes +3..+5 → Script +0x128/+0x12C/+0x130 (style0 only; nonzero style clears these three channels);
+- progress Script +0x134 =0;
+- doubled duration byte +6 → Script +0x138;
+- increments Script +0x10C itself;
+- writes20 to Script +0x110 and returns1.
+
+For style0, drawFade uses progress/duration to form alpha. Direction0 uses the forward alpha ramp `progress*255/duration`; direction1 uses the reverse ramp `255 - progress*255/duration`. Direction1 is the outgoing fade and disables the overlay at completion; direction0 is the forward overlay. The raw color channels are kept numeric; no story-specific color meaning is assigned.
+
+### State20 does not gate subsequent command dispatch
+
+ScriptFunc's paired early-return tests include states0,36,24,18 and the wait helper path for28/29; state20 is not an early-return state. Opcode20 increments the command cursor and returns1, ending that ScriptFunc call, but on a later EventCtrl update the dispatcher may continue to the next command while FadeFunc advances the current fade.
+
+EventCtrl calls ScriptFunc before FadeFunc. FadeFunc runs once per EventCtrl update, increments Script +0x134 until it reaches +0x138, and at completion:
+- disables the fade overlay when Script +0x120 ==1;
+- clears Script +0x110 only if it is still20.
+
+Thus state20 is a fade-progress/completion marker, not a blocking wait equivalent to state18 or state28. A later command can overwrite the fade fields or Script +0x110 before the earlier fade's target duration completes; do not assume all four serialized fade durations run uninterrupted. For command90 followed immediately by command91, command90's fade state can receive only the FadeFunc update in the EventCtrl pass where command90 is dispatched before command91 replaces the fade parameters on the next ScriptFunc pass. The actual rendered result still depends on the draw path and live update cadence; no live visual observation is claimed.
+
+**Confirmed:** all four command bytes and offsets, direction/style/RGB/duration fields, doubled update targets, Script field stores, cursor/state return behavior, state20's nonblocking dispatch classification and FadeFunc completion logic.
+
+**Open:** exact rendered output during actual event execution, draw/update cadence and visual asset/player-facing meaning.
+
 ### Evidence boundary for event1 structure
 
 **Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
 
-**Open:** remaining opcode/operand/branch semantics; runtime flag/base/state inputs; live EventCtrl cadence/wall-clock mapping and branch reachability of each wait; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; final localized name/text/portrait resource resolution; section9 live reachability.
+**Open:** remaining opcode/operand/branch semantics; runtime flag/base/state inputs; live EventCtrl/draw cadence and rendered fade/flash presentation; branch reachability of each wait; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; final localized name/text/portrait resource resolution; section9 live reachability.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
