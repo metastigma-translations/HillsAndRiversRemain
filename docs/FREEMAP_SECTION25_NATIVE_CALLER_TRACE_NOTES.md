@@ -827,14 +827,98 @@ Event9 maps to BASE_DATA[61]/aux0 and sets group0 bit1 in its successful branch.
 
 Event16 completes the selector4 corpus: there is no section25 match for BASE_DATA[38]/aux3 or BASE_DATA[61]/aux2. This table is a static descriptor and command map only. Every row still depends on the DamageCalculate owner/IsSallyBase path and EventCheck's hasWinner() gate; the set bodies also depend on their runtime flag gates.
 
-## 16. Confirmed / inferred / open
 
-**Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 caller sites and their selectors; only DamageCalculate supplies selector4 and its fourth argument is BASE_DATA+0x1C; all eleven type2/selector4 descriptors' rectangles and auxiliary match values; event4 full91-command body and branch graph; all section25 type2 bodies (event5, events7–16), wire/native bytes, branch predicates and effects.
+## 16. Event6 — complete seven-command type1 deferred-start body
 
-**Inferred only:** high/low result pairs may represent paired count-state notifications. The resource bytes and native callers establish the mechanics but not their authored narrative labels.
+### Original source identity and descriptor
 
-**Open:** runtime type2 caller reachability and BASE_DATA+0x1C values; type1 event6 presentation; localized generalId resolution, visible/audio result and displayed Map ID.
+- Original archive HillsAndRiversRemain-original.zip SHA-256: a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62.
+- Extracted freemap.dat SHA-256: 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089, matching the retained source manifest and all section25 structural/caller notes.
+- Event6 descriptor: section offset 0x21A8, absolute file offset 0x334FD; exact30 bytes:
+  06 01 00 04 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00.
+- Numeric event type +1=1; appearance byte +6=0; selector byte +18=0; signed +19/+20=0. It therefore passes IsEventAppear's immediate-success path and is the one type1 record in section25.
 
-## 17. Next bounded native task
+### Deferred-start scheduling — not immediate command execution
 
-Decode section25 event7 (the next type2/selector4 record after event5, rectangle for BASE_DATA[38] and auxiliary value0) from its ten original wire/native commands. Trace each opcode through paired ARMv6/ARMv7 handlers. Do not assign a player-facing label to numeric base index38 or event operands.
+Paired ARMv6/ARMv7 trace from MAP_EVENT_NOTES.md and the native callers:
+
+1. LoadMapEvent entry V7 0x74010, V6 0x75854; after decoding records, it first calls ScriptStackClear (V7 0x741D0, V6 0x75A14), writes -1 to Script+0x11C, then calls ScriptInit (V7 0x741E4, V6 0x75A28) before looping through EventDataInit.
+2. EventDataInit entry V7 0x73EC4, V6 0x75708. For type1 and an appearing descriptor it stores event index6 into the single pending word Script+0x118 (conditional store V7 0x73F44, V6 0x75788). It does not dispatch the nested command body inline.
+3. RunStartScript is the only runtime consumer of Script+0x118: V7 entry 0x70CD0, V6 0x724FC. It reads +0x118, calls ReserveScript(index) if not -1, writes -1 back to +0x118, sets byte Script+0xB48=1 and returns1. The pending body is therefore submitted to the normal active/queue reservation mechanism, not run inside RunStartScript.
+4. The Game-side callers are transition/resume paths: V7/V6 pairs include toStartAnimation 0x151C4/0x15C9C, updateStageAnimation 0x17178/0x17D20, updateMapView 0x17288/0x17E38, updateFadeIn 0x173A0/0x17F5C and 0x173E4/0x17FA0, plus four suspendLoad restore sites. Their selector/process gates are documented in MAP_EVENT_NOTES.md; the section25 bytes alone do not prove which transition occurs in a live match.
+5. The ordinary GameScene sequence calls Script::EventCtrl before dispatching the current Game process handler. A RunStartScript call made inside a Game process handler reserves the pending event after that frame's EventCtrl; earliest ordinary dispatch is the next eligible GameScene/EventCtrl update. toStartAnimation sets process8 after reservation, whose YAS path bypasses EventCtrl until it completes and moves to process9.
+
+This is a deferred-start path, distinct from section26 type0 event1's direct-active ReserveScript path. Neither the descriptor index nor type1 alone supplies a player-facing event name.
+
+### Complete seven-command wire/native table
+
+- Body section interval [0x21C8,0x2206); absolute file interval [0x3351D,0x3355B).
+- 7 records; 62 wire bytes; 55 native command-string bytes.
+- Concatenated native-string SHA-256: d002b51e4f8c8873725030d91426901a4559064e349ac38b1746361ff5d400e6.
+- Concatenated wire SHA-256: f2714f99aa7d2553a6df5c5194265e5006f742679fbf77bf631c6d025d933298.
+- The final record ends at section offset 0x2206, exactly the next descriptor (event7) boundary.
+
+| Cmd | Section offset | File offset | Wire record | Native string |
+|---:|---:|---:|---|---|
+| 0 | 0x21C8 | 0x3351D | 03 0A 03 00 00 00 00 00 00 00 00 00 | 03 03 00 00 00 00 00 00 00 00 00 |
+| 1 | 0x21D4 | 0x33529 | 03 0A 03 00 02 00 00 00 00 00 00 01 | 03 03 00 02 00 00 00 00 00 00 01 |
+| 2 | 0x21E0 | 0x33535 | 03 0A 03 00 03 00 00 00 00 00 00 01 | 03 03 00 03 00 00 00 00 00 00 01 |
+| 3 | 0x21EC | 0x33541 | 03 0A 03 00 01 00 00 00 00 00 00 02 | 03 03 00 01 00 00 00 00 00 00 02 |
+| 4 | 0x21F8 | 0x3354D | 0E 01 68 | 0E 68 |
+| 5 | 0x21FB | 0x33550 | 1C 01 0A | 1C 0A |
+| 6 | 0x21FE | 0x33553 | 00 06 DF 5B 02 00 01 00 | 00 DF 5B 02 00 01 00 |
+
+### Command effects in exact execution order
+
+The first four commands are opcode3 expressionScript, action selector3. The paired caller path is ARMv7 0x703A0, ARMv6 0x71BD8; the action-3 caller checks the selected STATE_DATA row's existing +0x00 value against the resolved RHS, calls BetrayFunc(stateIndex,RHS) only when they differ, then performs its common store of RHS to that row.
+
+| Cmd | STATE_DATA index (BE16 +2) | RHS (signed BE32 +7) | Confirmed outer effect |
+|---:|---:|---:|---|
+| 0 | 0 | 0 | STATE_DATA[0].+0 = 0 |
+| 1 | 2 | 1 | STATE_DATA[2].+0 = 1 |
+| 2 | 3 | 1 | STATE_DATA[3].+0 = 1 |
+| 3 | 1 | 2 | STATE_DATA[1].+0 = 2 |
+
+For each row, the resolved RHS must be in the unsigned range 0..3. If the previous STATE_DATA+0 value already equals the RHS, BetrayFunc is skipped but the common store still writes the same value. If it differs, the call is BetrayFunc(stateIndex,RHS), exactly once, before the final field write. The initial team values are not in the DAT event body; therefore the number of BetrayFunc calls in a real match remains conditional on pre-event state.
+
+BetrayFunc has a paired standalone trace in BETRAY_FUNC_NOTES.md §§1–7 (same Mach-O SHA listed above):
+- ARMv7 entry/return: 0x2B4C8/0x2BAC0; ARMv6: 0x2C3F4/0x2C9EC.
+- It loops all100 BASE_DATA rows and skips entries whose base-type word +0x00 is -1. Its one pre-loop IsSallyBase(0) check and provisional Sally-army merge are distinct from the per-base processing.
+- When BASE_DATA+0x1C contains an attacker marker, Branch A may clear that marker/attack-animation key, convert positive garrisons of hostile teams into ARMY_DATA rows, debit BASE_DATA soldier/dispatch pools and route through the first occupied neighbor with GetChain + SetArmyMove(...,false). A missing occupied neighbor leaves the allocated army row without route setup.
+- When BASE_DATA+0x1C is -1, Branch B allocates battle armies for qualifying positive garrisons and calls SetBattle(base,armyIndex); its candidate set depends on base owner, changed state, entered-state mask, team comparisons and free ARMY_DATA capacity.
+- Those are conditional native effects of the call; they are not claims that all100 rows or any specific branch were active in this map run.
+
+Command4 is opcode14 winInfoScript:
+- ARMv7 handler 0x6F0F0; ARMv6 0x708F4.
+- Unsigned byte +1 is 0x68 (104). The handler stores it to Game+0xA7F4 and calls WarInfo::setWinRequirementsNo(Game+0xA7E4,Game+0xA7E0,0x68).
+- Callee: ARMv7 0x8CC80, ARMv6 0x8E5EC; it resolves a message ID through Event::Map::getMessageId and rebuilds the WinInfo text. The actual message ID and localized content selected by coordinates/section are not embedded in this command and remain Open.
+
+Command5 is opcode28 waitScript:
+- Native string 1C 0A; value10 is doubled to20 Script+0x114 countdown units and state28.
+- Script::wait decrements on subsequent ScriptFunc/EventCtrl update calls; this is update-call count, not seconds or proven rendered frames.
+
+Command6 is opcode0 messageScript:
+- Native string 00 DF 5B 02 00 01 00.
+- Paired handler addresses: ARMv7 0x6F6E0; ARMv6 0x70F0C.
+- It queues addEventText(cmd[+3],cmd[+1],signed(cmd[+6]),cmd[+4]) = (2,223,0,0) as the four-word EventData tuple. Its map/localized message ID and player-facing text are not inferred.
+- Event6 has no opcode40/42 terminal record. The final message command yields to EventText and the seven-command body ends through ordinary script cursor processing when the queued dialogue has completed.
+
+### Confirmed / inferred / open
+
+**Confirmed:** archive and freemap hashes; event6 exact descriptor/type/appearance; deferred Script+0x118 scheduling and RunStartScript consumer; all7 original wire/native rows and cursor end; all four STATE_DATA/team targets and RHS values; selector3 guard/call/store ordering; paired BetrayFunc addresses and conditional state-changing semantics; WinInfo selector0x68; wait10; final message tuple (2,223,0,0).
+
+**Inferred only:** the final STATE_DATA+0x00 assignments form numeric team/group values across the four states. This is a description of their resulting numeric relation, not an authored faction or narrative label.
+
+**Open:** initial STATE_DATA team values and which of the four commands actually invoke BetrayFunc in a live match; runtime BASE_DATA/ARMY_DATA state selecting BetrayFunc Branch A/B and Sally prelude; actual RunStartScript transition path for this map; WinInfo/message dictionary result and localized dialogue; rendered/audio output; displayed Map ID.
+
+## 17. Confirmed / inferred / open
+
+**Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 callsites and their selectors; only DamageCalculate supplies selector4; all type2/selector4 descriptors map to BASE_DATA indices66,38,2,61; events5 and7–16 have complete native bodies/effects; event4 has complete91-command body/branch graph; event6's seven-command type1/deferred body, all command bytes and state/WinInfo/message effects are now recorded.
+
+**Inferred only:** high/low count result pairs may represent paired notifications; event6's four numeric team values may encode faction groupings. Neither narrative/presentation interpretation is established.
+
+**Open:** runtime type2 caller reachability, actual BASE_DATA+0x1C values and incoming flags/team values; which event6 expression commands call BetrayFunc; actual BetrayFunc Branch A/B and Sally path in a live match; actual RunStartScript transition; WinInfo/message dictionary and localized text; visible/audio output and displayed Map ID.
+
+## 18. Next bounded native task
+
+Decode section25 event0 (type4/selector4; SetGameEnd state0 caller) from its seven original wire/native commands. Map every opcode and branch target with paired ARMv6/ARMv7 handlers, then continue with the state2/state1/state3 selector4 records in descriptor order. Preserve the existing source bytes and do not infer a player-facing map identity.

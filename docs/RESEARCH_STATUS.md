@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 event16 matches BASE_DATA[61]/aux3 and executes `EventFlag(0,1,0)`, clearing group0 bit1. Descriptor section/file `0x23FB/0x33750`; body `0x241B/0x33770`; wire `04 04 00 00 01 00`; native `04 00 00 01 00`; native SHA `b01cca9e…b2655792`. Event13 performs the same clear at aux1; event9 sets bit1 at aux0.
+- **Latest verified native RE evidence checkpoint:** section25 event6 is fully traced in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §16. Type1/EventDataInit stores index6 to Script+0x118; RunStartScript later reserves it and clears the slot. Its body `[0x21C8,0x2206)` contains7 commands,62 wire bytes/55 native bytes, SHA `d002b51e…b1746361ff5d400e6`. Four opcode3/action3 commands target STATE_DATA rows0,2,3,1 with values0,1,1,2 and conditionally call `BetrayFunc`; opcode14 selects WinInfo0x68, opcode28 waits20 update calls, and final messageScript tuple is `(2,223,0,0).
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Decode section25 event6, the type1 descriptor stored by EventDataInit in Script+0x118, from its seven original nested commands. Trace RunStartScript's deferred release and every opcode through paired ARMv6/ARMv7 handlers; preserve exact source bytes/bounds/hash and keep runtime generalId/text fields Open. Section25 type2/selector4 caller, descriptor and body audit is closed in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§4–15. Do not infer labels. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Decode section25 event0 (type4/selector4, SetGameEnd state0 caller) from its seven original wire/native commands. Trace all opcodes, condition arguments and branch targets with paired ARMv6/ARMv7 handlers. Section25 event6's seven-command deferred type1 body, Script+0x118/RunStartScript release path and BetrayFunc/WinInfo/message effects are now documented in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §16. Do not infer player-facing labels or map identity. Section9 static allocation remains closed; only live heap bytes are runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -173,3 +173,14 @@ Decode section25 event6, the type1 descriptor stored by EventDataInit in Script+
 - **Complete type2/selector4 set:** event5 wildcard at BASE_DATA[66]; events7/12/15 at BASE_DATA[38] with aux0 set bit2, aux1/2 clear bit2; events8/10/11/14 at BASE_DATA[2] with aux0 set bit3, aux1/2/3 clear bit3; events9/13/16 at BASE_DATA[61] with aux0 set bit1, aux1/3 clear bit1. BASE_DATA[38]/aux3 and BASE_DATA[61]/aux2 have no section25 descriptors.
 - **Unique caller:** DamageCalculate, with owner==active-state and IsSallyBase gates, passes `EventCheck(2,4,baseIndex,BASE_DATA[baseIndex]+0x1C)`; hasWinner must be false. No actual runtime eligibility is claimed.
 - **Next:** trace type1 event6 through Script+0x118 and RunStartScript. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section25 event6 — type1 deferred startup body (2026-12-19)
+
+- **Source:** original archive SHA `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`; extracted `freemap.dat` SHA `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+- **Descriptor:** section `0x21A8`, file `0x334FD`, type1, appearance+6=0, selector+18=0, rest zero; exact30-byte content and body are in the section25 native note §16.
+- **Scheduling:** EventDataInit V7/V6 `0x73EC4/0x75708`; conditional store to Script+0x118 `0x73F44/0x75788`. RunStartScript V7/V6 `0x70CD0/0x724FC` reads pending index, calls ReserveScript, clears +0x118 and sets +0xB48=1; it does not dispatch nested commands inline. Later EventCtrl executes the reserved body. This differs from section26 type0 immediate-active startup.
+- **Body:** section `[0x21C8,0x2206)`, file `[0x3351D,0x3355B)`,7 records,62 wire bytes,55 native bytes; native SHA `d002b51e4f8c8873725030d91426901a4559064e349ac38b1746361ff5d400e6`; wire SHA `f2714f99aa7d2553a6df5c5194265e5006f742679fbf77bf631c6d025d933298`.
+- **State/team operations:** opcode3/action3 commands set STATE_DATA+0 for state indices0,2,3,1 to values0,1,1,2, in that exact sequence. For each value RHS must be0..3; if old value differs, `BetrayFunc(stateIndex,RHS)` executes before the common final store; equal values skip the call but still execute the store. Paired BetrayFunc V7/V6 entries `0x2B4C8/0x2C3F4`; its branch details are in `BETRAY_FUNC_NOTES.md`. No initial team values or actual Branch A/B/Sally path is inferred from this DAT body.
+- **Presentation commands:** opcode14 sets Game+A7F4 to WinInfo selector0x68; paired handler V7/V6 `0x6F0F0/0x708F4`; WarInfo::setWinRequirementsNo V7/V6 `0x8CC80/0x8E5EC`. Opcode28 wait10 is20 Script/EventCtrl update calls. Opcode0 queues EventData tuple `(2,223,0,0)`; paired handler V7/V6 `0x6F6E0/0x70F0C`. Localized WinInfo/message content and display remain Open.
+- **Next:** decode section25 event0, type4/selector4, seven commands. Research Stage0–3 remains65.4% (17/26).
