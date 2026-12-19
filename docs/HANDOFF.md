@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** `8b29a8f1ff8af659c0ef86d44053938a24cadcee`; section10 event10's seven-command type2 body is parsed to event11's descriptor boundary with a directory-matching native SHA and confirmed base71/base90 mutations. Status/handoff commits below are navigation synchronization only.
+- **Most recent verified native RE checkpoint:** `94ddc2e1b7b3d3bdded0035161a5b07fb562218a`; section10 event11's seven-command type2 body is parsed to event12's descriptor with a directory-matching SHA and confirmed base45/base20/base10 mutations. Status/handoff commits below are navigation synchronization only.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -269,7 +269,7 @@ Technical evidence: `docs/MAPDAT_SECTION6_MODE3_STALL_TRACE_NOTES.md` §§1–7;
 - Full linked ARMv6/ARMv7 direct-call census: each slice has one `MapData::readPackData` caller, one `Script::LoadMapEvent` caller, and five `ReadBuffPackData` callsites all inside `readPackData`; `MapData::LoadMapData` has one `Scene::Game::LoadMapData` caller. `StoryStageData::load` is separate and does not call the map/event loader. No in-image direct bypass or alternate control-buffer supplier found.
 - Therefore no valid in-bounds event directory is established for sections6–9; do not infer event counts, descriptors or nested bodies. The evidence does not establish a deterministic runtime exception/crash after out-of-range `std::string` access.
 
-### map.dat section 10 — Story final-stage, trigger routes and event2–10 body traces (2026-12-19)
+### map.dat section 10 — Story final-stage, trigger routes and event2–11 body traces (2026-12-19)
 
 Technical evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, original archive/map.dat and paired ARMv6/ARMv7 disassembly.
 
@@ -281,11 +281,12 @@ Technical evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, original archi
 - Event8: four commands; wait20, EventText `(2,78,0,0)`, BGM gate0 no-op, gameEndScript selector1 stores Game+0xA850=1 and clears ScriptStack. Caller SetGameEnd/state0.
 - Event9: type2 descriptor selects BASE_DATA64 at rectangle(13,19,1,1); appearance requires group0/bit3 clear. Its 12 commands set type0 on bases71/96; create directed links71→51,71→82,96→76 with passability0 and conditional ArmyCarry/ArmyArrival; request five soldiers on each base; create scenario9 OverrideMapChip pairs(1,7)/(6,9); set EventFlag group0/bit3; wait20 and EventText `(2,90,0,0)`.
 - Event10: type2 descriptor at section offset`0x36EF` selects BASE_DATA71 at rectangle(4,22,1,1); appearance requires group0/bit4 clear. Seven commands, SHA `8ac205b08ecbf6b87fbf8de97fa046e831ed521f6053a9e260c1d61c7623f4b8`, exact stream `[0x370F,0x373E)` ending at event11 descriptor. It writes base_type_index6 to base90, adds directed link base90 dir0↔base71 dir2 with passability0 and possible ArmyArrival, requests soldier value10 on base90, mapWrites pair(0,9) to the scenario9 second OverrideMapChip vector, sets group0/bit4, waits20 and emits EventText `(2,91,0,0)`.
-- **Open:** event0/type0 and event1/type1 bodies; event11–14 bodies; runtime ownership/Sally/link/army/flags/winner/queue states; residual Script+0x75C; localization, visual meaning, actual execution and section9 reachability.
+- Event11: type2 descriptor at section offset`0x373E` selects BASE_DATA45 at rectangle(16,13,1,1); appearance requires group0/bit5 clear. Seven commands, SHA `a9dd163930b090bd4b0be915417366ea26a577aaf9786823c0837517bc5127d6`, exact stream `[0x375E,0x378D)` ending at event12 descriptor. It writes base_type_index6 to base20, adds directed link base10 dir1↔base20 dir0 with passability0 and possible ArmyArrival, requests soldier value10 on base20, mapWrites pair(0,2) to scenario9's second OverrideMapChip vector, sets group0/bit5, waits20 and emits EventText `(2,91,0,0)`.
+- **Open:** event0/type0 and event1/type1 bodies; event12–14 bodies; runtime ownership/Sally/link/army/flags/winner/queue states; residual Script+0x75C; localization, visual meaning, actual execution and section9 reachability.
 
 ### Next bounded native action
 
-Continue with section10 event11 from its descriptor at section offset `0x373E`. Its directory row says type2 / 7 commands; independently re-derive its signed-BE16 count, full wire stream to event12 and native SHA from the original `map.dat`. Then map its own BASE_DATA rectangle/appearance bit and native command mutations. Do not inherit event10's base90/type6/link/soldier/mapWrite operations. Section9 stock reachability remains Open.
+Continue with section10 event12 from descriptor section offset`0x378D`. The directory row says type2 / 7 commands; independently re-derive the BE16 count, complete wire stream to event13 and native marker+payload SHA from original `map.dat`. Map its own target BASE_DATA rectangle and one-shot appearance bit, then decode its mutations and map-write pair. Do not transfer event11's base10/base20 link or target-base behavior. Section9 stock reachability remains Open.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
