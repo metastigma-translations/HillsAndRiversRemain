@@ -1455,3 +1455,39 @@ The supported side calls use `removeExisting=false`: if the keyed record is alre
 **Inferred only:** G1 is a second conditional setup group selected by group0 bit1; the five directed pairs are encoded as a bundle. No named terrain/direction or player-facing meaning is assigned.
 
 **Open:** whether G0 bit1 is set when event0 reaches cmd25; live old-neighbor and ARMY_DATA contents; actual BASE_DATA coordinates and existing overlay keys; whether any of the five candidate chips is inserted or whether old chips are removed on this run.
+
+
+## Section24 event0 commands47–66 — G2 flag gate and five baseChain operations (2026-12-19)
+
+### G2 admission
+
+- Cmd45 (section0x1B36/file0x30536) wire `25 06 01 00 2F 00 02 80`, native `25 01 00 2F 00 02 80`: ifScript condition family1 checks `EventFlag(group0,bit2,flopCheck)==1`. Its target is command47.
+- Cmd46 (section0x1B3E/file0x3053E) wire `26 02 00 40`, native `26 00 40`: gotoScript target64 when bit2 is not set.
+- Thus G2 executes only when group0 bit2 is set.
+
+### G2 five links and exact ID23 overlay sides
+
+All five use passability0 and ArmyCarry mode-1. Old reciprocal detach/ArmyArrival behavior is conditional on the old BASE_DATA slots, GetChain reverse-link proof and matching active ARMY_DATA row. On the non-unchanged new-link path, both reciprocal neighbor slots are written, and both matching +0x44 directional passability fields receive0.
+
+| Cmd | Section / file | Native bytes | New pair | Accepted new overlay side |
+|---:|---|---|---|---|
+| 47 | 0x1B42 / 0x30542 | `0C 20 01 20 00 2A 00 FF` | BASE_DATA[32]/dir1 → BASE_DATA[42]/dir0 | Source32, mapKind1 vertical |
+| 50 | 0x1B5D / 0x3055D | `0C 01 03 01 00 02 02 FF` | BASE_DATA[1]/dir3 → BASE_DATA[2]/dir2 | Source1, mapKind3 horizontal |
+| 53 | 0x1B78 / 0x30578 | `0C 2C 02 2C 00 2B 03 FF` | BASE_DATA[44]/dir2 → BASE_DATA[43]/dir3 | Target43, mapKind3 horizontal |
+| 56 | 0x1B93 / 0x30593 | `0C 0F 01 0F 00 19 00 FF` | BASE_DATA[15]/dir1 → BASE_DATA[25]/dir0 | Source15, mapKind1 vertical |
+| 59 | 0x1BAE / 0x305AE | `0C 1E 00 1E 00 14 01 FF` | BASE_DATA[30]/dir0 → BASE_DATA[20]/dir1 | Target20, mapKind1 vertical |
+
+For each row, let source index S/direction dS and target index T/direction dT. New reciprocal writes are `BASE_DATA[T]+0x34+4*dT=S` and `BASE_DATA[S]+0x34+4*dS=T`; the two corresponding `+0x44+4*direction` passability values are0. The accepted map overlay call uses `removeExisting=false` and the selected base's +0x7C/+0x80 coordinates. If that keyed static chip exists, no duplicate is appended; otherwise it is added to the relevant vector (vertical +0xA3EC, horizontal +0xA3E0). The opposite side's mapKind0 or2 is unsupported by the ID23 overload and makes no vector mutation.
+
+- Interleaved mapWrite pairs are cmd48/49 (7,11)/(7,12), cmd51/52 (5,1)/(6,1), cmd54/55 (11,13)/(12,13), cmd57/58 (16,5)/(16,6), and cmd60/61 (1,8)/(1,9). All ten are default no-ops on actual FreeMap ID23.
+- Cmd62 (section0x1BC9/file0x305C9, wire `04 04 00 00 02 00`, native `04 00 00 02 00`) clears `EventFlag(group0,bit2)`.
+- Cmd63/64 are shared opcode0x29 advances.
+- Cmd65 tests group0 bit3, true target67; cmd66 is gotoScript target84 when bit3 is clear. The next group is therefore separately flag-gated.
+
+### Confirmed / inferred / open
+
+**Confirmed:** commands45–66 original bytes/offsets and gate targets; G2 five directed link operands; reciprocal +0x34 and passability +0x44 writes; five possible overlay insertions (three vertical, two horizontal); all ten mapWrite no-op pairs for ID23; G2 bit2 clear and next bit3 gate.
+
+**Inferred only:** G2 is another bundle of five conditional link changes admitted by group0 bit2. Numeric base/direction operands remain unnamed.
+
+**Open:** live bit2 state; old neighbor links/reverse directions and army rows; coordinate keys and existing chips; whether the five link/overlay operations are reached in a live execution.
