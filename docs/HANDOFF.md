@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** a6f0a08cf32e4323227d7fdab28cf1e4aade2421; paired slices show one direct GameStart→Game::LoadMapData→MapData::LoadMapData→Script::LoadMapEvent chain, with no second direct MapData or Script event-loader caller. LoadMapEvent is reached only after prefix exit and 256 BE16 reads. Mode3 bounds7/11 stall at counter3; the 7/11-entry prefix reconstruction is diagnostic intended-format evidence only.
+- **Most recent verified native RE checkpoint:** d7e592f7f943b0bb540368a1261f6353d9577aa5; diagnostic section6 map.dat recovery contains7 CP932 prefix entries,256 BE16 deltas,10 descriptors and nested records/hashes, exact end0x249D and trailing0. Native mode3 remains non-terminating at bound7; this data inventory is counterfactual only.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -295,7 +295,7 @@ Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_N
 
 ### Next bounded native action
 
-Recover the diagnostic intended event bodies for map.dat sections6–8 one section at a time. Use exactly the control byte's 7 CP932 name-prefix entries, then 256 chained signed-BE16 deltas, the event-count byte, 30-byte descriptors and signed nested-command records. Preserve raw CP932 bytes, decoded strings, source section SHA, all cursor offsets, descriptor bytes, per-event command counts/hashes, and exact consumption to section end. Label all output **Diagnostic / counterfactual**, not stock runtime: native mode3 progress still stalls at3 vs bound7 and the unique direct loader path has no bypass around MapData::LoadMapData. map.dat is the only scenario filename directly present in both executable slices; trial/tgs remain comparison packs. Section9 diagnostic command24 is already mapped. No live event execution or stock section6–9 reachability is claimed.
+Continue diagnostic/counterfactual intended event-body recovery with map.dat section7. Use exactly7 CP932 length-prefixed name entries, then256 chained signed-BE16 cursor deltas, event-count byte, 30-byte descriptors and signed nested-command records. Save raw name bytes/decoded text, section SHA and file bounds, cursor table/event offsets, all descriptor bytes/types/appearance/counts, each nested native marker+payload SHA, and exact section end/trailing bytes. Do not label reconstructed bodies native-reachable: the stock mode3 progress counter remains3 against bound7 and the unique direct loader path has no bypass. Section6 is now diagnostically closed; section9 command24 is separately traced. Section9 stock Story reachability/live execution remain Open.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
