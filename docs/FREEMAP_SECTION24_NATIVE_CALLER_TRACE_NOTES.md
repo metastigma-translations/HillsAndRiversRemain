@@ -900,3 +900,93 @@ The audited function contains no store to `Script+0x10C` or `Script+0x114`; do n
 **Inferred only:** the event body produces two timed pauses, two EventText additions, then ends the active script with numeric result selector0. The selector's authored meaning is not established by the numeric write.
 
 **Open:** runtime generalId; localized EventText payload and presentation; whether the selector7 anchor0 predicate succeeds in any live match; which per-state caller first reserves event6; whether any repeated selector7 caller reaches a duplicate-reservation path; live screen/map identity and player-facing meaning of result0.
+
+
+## Section24 event7 — deferred type1 start and automatic script end (2026-12-19)
+
+### Original descriptor/body replay
+
+- Original Library archive SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`; original `freemap.dat` SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+- Section24 file bounds `[0x2EA00,0x31355)`, size `0x2955`; section SHA-256 `5a9d1533ac24e5f3e6d7fc6ff7f1d93e9c9ef3c01fbf0e3adef266cf9c91dc6c`.
+- Event7 descriptor section/file offset `0x2927/0x3127`; exact30 bytes:
+  `06 01 05 02 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00`.
+- Descriptor type byte+1=1; appearance byte+6=0; index7 in LoadMapEvent's descriptor loop; following signed BE16 nested-command count=3.
+- Body section interval `[0x2947,0x2955)`, absolute file interval `[0x31347,0x31355)`; 3 records,14 wire bytes/11 native bytes.
+- Wire SHA-256 `26d04e0872d39359e4ad0e80a1cbb772719d7ae381525f89a06514f12aec4a4b`; native SHA-256 `88d57596876c45c245494a4f47d7d01225b36b9ca712954c1c285cc69c38f711`. Cursor replay ends exactly at the section end/file offset `0x31355`.
+
+| Cmd | Section offset | File offset | Wire record | Native command |
+|---:|---:|---:|---|---|
+| 0 | 0x2947 | 0x31347 | 1C 01 0A | 1C 0A |
+| 1 | 0x294A | 0x3134A | 00 06 DE 5B 02 00 01 00 | 00 DE 5B 02 00 01 00 |
+| 2 | 0x2952 | 0x31352 | 1C 01 0A | 1C 0A |
+
+### Deferred scheduling: LoadMapEvent → EventDataInit → Script+0x118
+
+The original ARMv7 and ARMv6 executable slices were independently disassembled.
+
+| Routine / operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Script::LoadMapEvent(std::string const&,int)` entry | 0x74010 | 0x75854 |
+| EventDataInit call from the descriptor loop | 0x74324 | 0x75B68 |
+| `Script::EventDataInit(int)` entry | 0x73EC4 | 0x75708 |
+| type1 branch | 0x73F34 | 0x75778 |
+| `Script::IsEventAppear(int)` call for type1 | 0x73F3C | 0x75780 |
+| conditional store of descriptor index to Script+0x118 | 0x73F44 | 0x75788 |
+
+- LoadMapEvent copies the current 30-byte descriptor to the Script event table, then calls EventDataInit with the current loop index. The index is held in the loop counter (V7 stack slot `sp+0x2C`; paired V6 loop has the same role). Event7 therefore passes integer7.
+- EventDataInit reads the signed type byte at descriptor+1. Type0 calls IsEventAppear and immediately calls ReserveScript on success. **Type1 is different:** it calls IsEventAppear, and if true stores the event index directly into the single deferred slot `Script+0x118`; the type1 branch contains no ReserveScript call.
+- IsEventAppear V7 entry `0x73C90` / V6 `0x754D4` reads signed descriptor byte+6. If it equals zero, it returns true immediately (V7 `0x73CC0`, V6 `0x75504`) without reaching ConditionCheck. Section24 event7 has +6=0, so its appearance gate takes this unconditional-success fast path.
+- Section24 has one type1 descriptor, event7. Thus the single deferred slot is written with7 during LoadMapEvent; no second type1 descriptor in this section overwrites it during the same parse. This is the map-load scheduling step, not body execution.
+
+### Deferred consumer: RunStartScript
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Script::RunStartScript()` entry | 0x70CD0 | 0x724FC |
+| load Script+0x118 | 0x70CD8 | 0x72504 |
+| test against -1 | 0x70CE0 | 0x7250C |
+| `ReserveScript(index)` call if slot != -1 | 0x70CE8 | 0x72514 |
+| clear Script+0x118 to -1 | 0x70CF0 | 0x7251C |
+| write byte1 to Script+0xB48 | 0x70CF8 | 0x72524 |
+
+Exact behavior in both slices:
+1. Read the pending index from +0x118.
+2. If it is -1, skip ReserveScript and leave the slot untouched.
+3. Otherwise call ReserveScript(index), then write -1 to +0x118.
+4. In either branch, write byte1 to +0xB48 and return.
+
+RunStartScript does not itself execute the event's commands inline. ReserveScript starts the event immediately only if Script+0x108==-1; otherwise it writes the index into the first free one of the16 queue slots (+0xC8..+0x104). This is separate from EventCheck type4 reservation.
+
+### RunStartScript call sites and caller-side gates
+
+RunStartScript has multiple Game transition callers; the slot-consumer has no single hard-wired “after map load” call.
+
+- `Scene::Game::toStartAnimation()`: V7 call PC `0x151C4`, V6 `0x15C9C`. It calls RunStartScript only when `Game+0xA7E4 == 1`.
+- `Scene::Game::updateStageAnimation()`: V7 `0x17178`, V6 `0x17D20`. After the stage animation countdown expires and the animation is closed/disposed, it calls unless `Game+0xA7E4 == 5`.
+- `Scene::Game::updateMapView()`: V7 `0x17288`, V6 `0x17E38`. Its branch is reached for process `Game+0xA7E4` equal1 or5; it then requires `Game+0xA7E0-29` in0..7 and the corresponding bit in mask `0xBF` to be set before calling.
+- `Scene::Game::updateFadeIn()`: V7 call `0x173A0` when `Game+0xA7E4==3`, V6 `0x17F5C`; another call V7 `0x173E4` / V6 `0x17FA0` occurs when it equals2.
+- Additional direct calls are in the suspend-load path: V7 `0x392BC,0x394AC,0x39534,0x39630`; V6 `0x3A48C,0x3A67C,0x3A704,0x3A838`. These are recovery/resume call sites, not evidence that the section24 event7 body necessarily executes on every one of them.
+
+For the directly disassembled toStartAnimation path, Script+0x118 is consumed only after the caller sees Game+0xA7E4==1. The other Game transition paths above provide separate opportunities to consume a pending type1 slot. No claim is made about which caller is reached first in a live section24 match.
+
+### Three-command body and implicit ScriptFuncEnd
+
+| Cmd | Opcode | Native handler / exact effect |
+|---:|---|---|
+| 0 | 28 (`waitScript`), argument10 | Stores20 at Script+0x114 (`10 << 1`), sets Script+0x110=28 and advances Script+0x10C. |
+| 1 | 0 (`messageScript`) | Handler arguments resolve to `Scene::Game::addEventText(2,222,0,0)`. Native cmd[1]=0xDE supplies222; cmd[3]=2; signed cmd[6]=0; cmd[4]=0. cmd[2]=0x5B is not read by messageScript and is not assigned a meaning here. |
+| 2 | 28 (`waitScript`), argument10 | A second independent20-countdown wait, again storing20 at +0x114 and state28 at +0x110. |
+
+- Paired handler addresses were already confirmed from the same original slices: `Script::waitScript` V7 `0x6DA08` / V6 `0x6F204`; `Script::wait()` V7 `0x6D85C` / V6 `0x6F054`; `Script::messageScript` V7 `0x6F6E0` / V6 `0x70F0C`; `Scene::Game::addEventText` V7 `0x146C4` / V6 `0x15164`.
+- Each wait stores `10 << 1 = 20`; while Script+0x110==28, Script::wait decrements +0x114 once per EventCtrl/ScriptFunc pass, and on zero sets +0x110=-1. These are countdown passes, not seconds.
+- There is **no explicit opcode42/ScriptFuncEnd, no opcode40/gameEndScript, and no Game+0xA850 result write** in this body.
+- Reaching the end of the three-command vector invokes ScriptFuncEnd automatically. ScriptFunc V7 `0x73840` / V6 `0x75088` compares the incremented Script+0x10C command index with the event command count; when index is not less than count, it branches to ScriptFuncEnd (V7 tail `0x73BD8..0x73BE0`; V6 `0x7541C..0x75424`). Event7 has count3; after the second wait advances the pointer to3, vector exhaustion takes this path. This is a native interpreter end-of-stream transition, not a fourth DAT command.
+- ScriptFuncEnd V7 `0x70D00` / V6 `0x7252C` sets Script+0x198=0, +0x108=-1 and +0x110=-1. If queue slot0 is populated, it calls ReserveScript on that entry, shifts the remaining15 entries left and clears slot15 to -1; it then calls `Scene::Game::endEventScene()`. It does not call ScriptStackClear, and it does not explicitly write +0x118, +0x10C or +0x114.
+
+### Confirmed / inferred / open
+
+**Confirmed:** original archive/DAT/section identity; exact event7 descriptor, type1 and appearance bytes; descriptor loop index7; exact three wire/native records, bounds, cursor boundary and hashes; paired LoadMapEvent/EventDataInit type1 path; IsEventAppear byte+6==0 fast path; deferred index write to Script+0x118; paired RunStartScript conditional ReserveScript and slot clear; +0xB48=1 write; direct Game caller sites and the listed gates; ReserveScript immediate-vs-queue path; two wait20 countdowns; message tuple (2,222,0,0); automatic end-of-vector ScriptFuncEnd and its paired writes/queue-drain/endEventScene behavior.
+
+**Inferred only:** the data defines a delayed two-pause event-text sequence that is staged at map load and offered to the script scheduler later. No authored meaning is assigned to message value222, cmd byte0x5B, the section identity as a player-visible map, or any result/ending.
+
+**Open:** which RunStartScript caller actually consumes event7 first in a live match; runtime pending-slot value if other subsystems write it; whether it is reserved immediately or queued at that time; queue contention and game-state-dependent caller reachability; localized EventText payload and presentation; any player-facing meaning of message ID222.
