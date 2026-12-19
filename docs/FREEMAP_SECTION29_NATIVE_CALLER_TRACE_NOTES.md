@@ -136,3 +136,140 @@ The opcode1 dynamic formula and numeric fields are native-confirmed; actual gene
 ## 5. Next bounded native task
 
 Decode all99 commands of section29 event5/type4/selector5. Preserve every wire/native record, section/file offset, branch target and exact ARMv6/ARMv7 handler. Resolve ownership-change gate inputs, loops, EventText tuples, flags, waits, effects and terminal behavior without inventing user-facing labels.
+
+
+## 6. Event5 / type4 / selector5 — 99-command census and first branch
+
+Descriptor:
+- section offset `0x2413`; file offset `0x3BB56`;
+- `06 04 1D 02 01 01 00 00 01 00 00 05 00 00 00 00 00 06 05 04 00 00 00 00 00 00 00 00 00 00`;
+- signed type byte+1=4; selector byte+18=5; signed wildcard byte+19=4; nested count99.
+
+The 99 raw records are listed below. The wire record retains marker, signed-length byte, and payload. The native string is the marker+payload consumed by Script::ScriptFunc after the length byte is removed. File offsets are absolute in the original `freemap.dat`.
+
+| Cmd | Section offset | File offset | Wire record | Native string |
+|---:|---:|---:|---|---|
+| 0 | `0x2433` | `0x3BC76` | `29 00` | `29` |
+| 1 | `0x2435` | `0x3BC78` | `25 0D 00 00 62 01 00 00 00 04 00 00 00 00 0F` | `25 00 00 62 01 00 00 00 04 00 00 00 00 0F` |
+| 2 | `0x2444` | `0x3BC87` | `29 00` | `29` |
+| 3 | `0x2446` | `0x3BC89` | `25 06 05 00 0E 00 00 00` | `25 05 00 0E 00 00 00` |
+| 4 | `0x244E` | `0x3BC91` | `25 06 01 00 0E 00 07 80` | `25 01 00 0E 00 07 80` |
+| 5 | `0x2456` | `0x3BC99` | `25 06 01 00 0E 00 0E 80` | `25 01 00 0E 00 0E 80` |
+| 6 | `0x245E` | `0x3BCA1` | `25 13 00 00 08 01 00 01 04 00 00 00 00 19` | `25 00 00 08 01 00 01 04 00 00 00 00 19` |
+| 7 | `0x246D` | `0x3BCB0` | `26 02 00 0E` | `26 00 0E` |
+| 8 | `0x2471` | `0x3BCB4` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
+| 9 | `0x247A` | `0x3BCBD` | `01 0C 3D A9 00 00 01 01 01 01 00 01 01 01` | `01 3D A9 00 00 01 01 01 01 00 01 01 01` |
+| 10 | `0x2488` | `0x3BCCB` | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` |
+| 11 | `0x2491` | `0x3BCD4` | `04 04 00 00 0E 01` | `04 00 00 0E 01` |
+| 12 | `0x2497` | `0x3BCDA` | `04 04 00 00 15 00` | `04 00 00 15 00` |
+| 13 | `0x249D` | `0x3BCE0` | `26 02 00 61` | `26 00 61` |
+| 14 | `0x24A1` | `0x3BCE4` | `29 00` | `29` |
+| 15 | `0x24A3` | `0x3BCE6` | `25 06 05 00 1A 03 00 00` | `25 05 00 1A 03 00 00` |
+| 16 | `0x24AB` | `0x3BCEE` | `25 06 01 00 1A 00 08 80` | `25 01 00 1A 00 08 80` |
+| 17 | `0x24B3` | `0x3BCF6` | `25 06 01 00 1A 00 0F 80` | `25 01 00 1A 00 0F 80` |
+| 18 | `0x24BB` | `0x3BCFE` | `25 13 00 00 14 01 00 04 04 00 00 00 00 19` | `25 00 00 14 01 00 04 04 00 00 00 00 19` |
+| 19 | `0x24CA` | `0x3BD0D` | `26 02 00 1A` | `26 00 1A` |
+| 20 | `0x24CE` | `0x3BD11` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
+| 21 | `0x24D7` | `0x3BD1A` | `01 0C 3D A9 00 03 01 01 01 01 00 01 01 01` | `01 3D A9 00 03 01 01 01 01 00 01 01 01` |
+| 22 | `0x24E5` | `0x3BD28` | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` |
+| 23 | `0x24EE` | `0x3BD31` | `04 04 00 00 0F 01` | `04 00 00 0F 01` |
+| 24 | `0x24F4` | `0x3BD37` | `04 04 00 00 16 00` | `04 00 00 16 00` |
+| 25 | `0x24FA` | `0x3BD3D` | `26 02 00 61` | `26 00 61` |
+| 26 | `0x24FE` | `0x3BD41` | `29 00` | `29` |
+| 27 | `0x2500` | `0x3BD43` | `25 06 05 00 26 03 00 00` | `25 05 00 26 03 00 00` |
+| 28 | `0x2508` | `0x3BD4B` | `25 06 01 00 26 00 09 80` | `25 01 00 26 00 09 80` |
+| 29 | `0x2510` | `0x3BD53` | `25 06 01 00 26 00 10 80` | `25 01 00 26 00 10 80` |
+| 30 | `0x2518` | `0x3BD5B` | `25 13 00 00 20 01 00 03 04 00 00 00 00 19` | `25 00 00 20 01 00 03 04 00 00 00 00 19` |
+| 31 | `0x2527` | `0x3BD6A` | `26 02 00 26` | `26 00 26` |
+| 32 | `0x252B` | `0x3BD6E` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
+| 33 | `0x2534` | `0x3BD77` | `01 0C 3D A9 00 02 01 01 01 01 00 01 01 01` | `01 3D A9 00 02 01 01 01 01 00 01 01 01` |
+| 34 | `0x2542` | `0x3BD85` | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` |
+| 35 | `0x254B` | `0x3BD8E` | `04 04 00 00 10 01` | `04 00 00 10 01` |
+| 36 | `0x2551` | `0x3BD94` | `04 04 00 00 17 00` | `04 00 00 17 00` |
+| 37 | `0x2557` | `0x3BD9A` | `26 02 00 61` | `26 00 61` |
+| 38 | `0x255B` | `0x3BD9E` | `29 00` | `29` |
+| 39 | `0x255D` | `0x3BDA0` | `25 06 05 00 32 03 00 00` | `25 05 00 32 03 00 00` |
+| 40 | `0x2565` | `0x3BDA8` | `25 06 01 00 32 00 0A 80` | `25 01 00 32 00 0A 80` |
+| 41 | `0x256D` | `0x3BDB0` | `25 06 01 00 32 00 11 80` | `25 01 00 32 00 11 80` |
+| 42 | `0x2575` | `0x3BDB8` | `25 13 00 00 2C 01 00 02 05 00 00 00 00 19` | `25 00 00 2C 01 00 02 05 00 00 00 00 19` |
+| 43 | `0x2584` | `0x3BDC7` | `26 02 00 32` | `26 00 32` |
+| 44 | `0x2588` | `0x3BDCB` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
+| 45 | `0x2591` | `0x3BDD4` | `01 0C 3D A9 00 01 01 01 01 01 00 01 01 01` | `01 3D A9 00 01 01 01 01 01 00 01 01 01` |
+| 46 | `0x259F` | `0x3BDE2` | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` |
+| 47 | `0x25A8` | `0x3BDEB` | `04 04 00 00 11 01` | `04 00 00 11 01` |
+| 48 | `0x25AE` | `0x3BDF1` | `04 04 00 00 18 00` | `04 00 00 18 00` |
+| 49 | `0x25B4` | `0x3BDF7` | `26 02 00 61` | `26 00 61` |
+| 50 | `0x25B8` | `0x3BDFB` | `29 00` | `29` |
+| 51 | `0x25BA` | `0x3BDFD` | `25 06 05 00 3E 03 00 00` | `25 05 00 3E 03 00 00` |
+| 52 | `0x25C2` | `0x3BE05` | `25 06 01 00 3E 00 07 80` | `25 01 00 3E 00 07 80` |
+| 53 | `0x25CA` | `0x3BE0D` | `25 06 01 00 3E 00 15 80` | `25 01 00 3E 00 15 80` |
+| 54 | `0x25D2` | `0x3BE15` | `25 13 00 00 38 01 00 01 05 00 00 00 00 04` | `25 00 00 38 01 00 01 05 00 00 00 00 04` |
+| 55 | `0x25E1` | `0x3BE24` | `26 02 00 3E` | `26 00 3E` |
+| 56 | `0x25E5` | `0x3BE28` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
+| 57 | `0x25EE` | `0x3BE31` | `01 0C 4B A9 00 00 01 00 00 01 00 01 01 01` | `01 4B A9 00 00 01 00 00 01 00 01 01 01` |
+| 58 | `0x25FC` | `0x3BE3F` | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` |
+| 59 | `0x2605` | `0x3BE48` | `04 04 00 00 0E 00` | `04 00 00 0E 00` |
+| 60 | `0x260B` | `0x3BE4E` | `04 04 00 00 15 01` | `04 00 00 15 01` |
+| 61 | `0x2611` | `0x3BE54` | `26 02 00 61` | `26 00 61` |
+| 62 | `0x2615` | `0x3BE58` | `29 00` | `29` |
+| 63 | `0x2617` | `0x3BE5A` | `25 06 05 00 4A 03 00 00` | `25 05 00 4A 03 00 00` |
+| 64 | `0x261F` | `0x3BE62` | `25 06 01 00 4A 00 08 80` | `25 01 00 4A 00 08 80` |
+| 65 | `0x2627` | `0x3BE6A` | `25 06 01 00 4A 00 16 80` | `25 01 00 4A 00 16 80` |
+| 66 | `0x262F` | `0x3BE72` | `25 13 00 00 44 01 00 04 05 00 00 00 00 04` | `25 00 00 44 01 00 04 05 00 00 00 00 04` |
+| 67 | `0x263E` | `0x3BE81` | `26 02 00 4A` | `26 00 4A` |
+| 68 | `0x2642` | `0x3BE85` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
+| 69 | `0x264B` | `0x3BE8E` | `01 0C 4B A9 00 03 01 00 00 01 00 01 01 01` | `01 4B A9 00 03 01 00 00 01 00 01 01 01` |
+| 70 | `0x2659` | `0x3BE9C` | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` |
+| 71 | `0x2662` | `0x3BEA5` | `04 04 00 00 0F 00` | `04 00 00 0F 00` |
+| 72 | `0x2668` | `0x3BEAB` | `04 04 00 00 16 01` | `04 00 00 16 01` |
+| 73 | `0x266E` | `0x3BEB1` | `26 02 00 61` | `26 00 61` |
+| 74 | `0x2672` | `0x3BEB5` | `29 00` | `29` |
+| 75 | `0x2674` | `0x3BEB7` | `25 06 05 00 56 03 00 00` | `25 05 00 56 03 00 00` |
+| 76 | `0x267C` | `0x3BEBF` | `25 06 01 00 56 00 09 80` | `25 01 00 56 00 09 80` |
+| 77 | `0x2684` | `0x3BEC7` | `25 06 01 00 56 00 17 80` | `25 01 00 56 00 17 80` |
+| 78 | `0x268C` | `0x3BECF` | `25 13 00 00 50 01 00 03 05 00 00 00 00 04` | `25 00 00 50 01 00 03 05 00 00 00 00 04` |
+| 79 | `0x269B` | `0x3BEDE` | `26 02 00 56` | `26 00 56` |
+| 80 | `0x269F` | `0x3BEE2` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
+| 81 | `0x26A8` | `0x3BEEB` | `01 0C 4B A9 00 01 01 00 00 01 00 01 01 01` | `01 4B A9 00 01 01 00 00 01 00 01 01 01` |
+| 82 | `0x26B6` | `0x3BEF9` | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` |
+| 83 | `0x26BF` | `0x3BF02` | `04 04 00 00 10 00` | `04 00 00 10 00` |
+| 84 | `0x26C5` | `0x3BF08` | `04 04 00 00 17 01` | `04 00 00 17 01` |
+| 85 | `0x26CB` | `0x3BF0E` | `26 02 00 61` | `26 00 61` |
+| 86 | `0x26CF` | `0x3BF12` | `29 00` | `29` |
+| 87 | `0x26D1` | `0x3BF14` | `25 06 05 00 62 03 00 00` | `25 05 00 62 03 00 00` |
+| 88 | `0x26D9` | `0x3BF1C` | `25 06 01 00 62 00 0A 80` | `25 01 00 62 00 0A 80` |
+| 89 | `0x26E1` | `0x3BF24` | `25 06 01 00 62 00 18 80` | `25 01 00 62 00 18 80` |
+| 90 | `0x26E9` | `0x3BF2C` | `25 13 00 00 5C 01 00 02 05 00 00 00 00 04` | `25 00 00 5C 01 00 02 05 00 00 00 00 04` |
+| 91 | `0x26F8` | `0x3BF3B` | `26 02 00 62` | `26 00 62` |
+| 92 | `0x26FC` | `0x3BF3F` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
+| 93 | `0x2705` | `0x3BF48` | `01 0C 4B A9 00 04 01 00 00 01 00 01 01 01` | `01 4B A9 00 04 01 00 00 01 00 01 01 01` |
+| 94 | `0x2713` | `0x3BF56` | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` |
+| 95 | `0x271C` | `0x3BF5F` | `04 04 00 00 11 00` | `04 00 00 11 00` |
+| 96 | `0x2722` | `0x3BF65` | `04 04 00 00 18 01` | `04 00 00 18 01` |
+| 97 | `0x2728` | `0x3BF6B` | `26 02 00 61` | `26 00 61` |
+| 98 | `0x272C` | `0x3BF6F` | `2A 00` | `2A` |
+
+### Command-class census
+
+| Opcode | Handler / path | Count |
+|---:|---|---:|
+| 1 | generalMessageScript | 8 |
+| 4 | flagScript | 16 |
+| 22 | toneScript | 16 |
+| 37 | ifScript | 33 |
+| 38 | gotoScript | 15 |
+| 41 | shared command-cursor advance | 10 |
+| 42 | ScriptFuncEnd | 1 |
+| **Total** | | **99** |
+
+### Confirmed top-level branch
+
+- Command1 (section offset `0x2435`) is opcode37 category0, encoded target98. Condition operands are command bytes+4..+12: first expression is `GetExpressionVariable(type=1, argument=0)` = `Game::getNeutralBaseCount()`; comparison operator4; second operand is literal15. Native category0 comparison evaluates the second resolved value `B` against first resolved value `A`, so operator4 is `B <= A`. The branch is therefore true when `15 <= neutralBaseCount`, i.e. neutral base count is at least15. A true result jumps directly to command98 ScriptFuncEnd; values below15 continue. This interpretation is based on the paired ConditionCheck implementation and the GetExpressionVariable selector map, not the ifScript name.
+- Command3 (category5) tests entry-state bit0 against expected0 and branches to command14 when the predicate is true. Therefore the command block beginning at command8 is bypassed when state0 is not an entry state.
+- Commands4 and5 (category1) check group0 bit7 and group0 bit14 respectively, each expecting the bit set; either true predicate branches to command14. The command block beginning at8 is therefore reached only when both bits are clear and state0 is an entry state.
+- Command6 (category0) compares `GetBaseCount(state0)` with literal25 using operator4; true means `25 <= baseCount(state0)`, branching to command8. If false, command7 gotoScript routes to command14.
+- First-segment outcome: only when neutralBaseCount<15, state0 is entered, group0 bits7 and14 are clear, and state0's base count is at least25 does the first tone/message/flag segment execute. No game-facing name is assigned to these flags or this segment.
+
+### Structural next step
+
+Continue the remaining repeated blocks and establish the exact state index, flag gates, threshold direction, EventText inputs, and reciprocal set/clear writes for each block. This checkpoint does not yet assign an overall player-facing or narrative purpose to event5.

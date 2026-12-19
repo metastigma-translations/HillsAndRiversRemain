@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** freemap.dat section29 native caller routing and short event0–4/event6 bodies are decoded in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md`. SetGameEnd supplies type4 selectors4/7 per qualifying zero-soldier state; SetBaseUser supplies selector5 on owner changes. Event0–3 match states0/2/1/3 and set group0 bits7/9/10/8; event4 is deferred type1; event6 selector7 evaluates descriptor anchor state0's entry/union/ruin predicate and stores result0. The 99-command type4 event5 (selector5 wildcard) is the remaining payload. Structural details and all129 commands remain in `FREEMAP_SECTION29_STRUCTURAL_NOTES.md`.
+- **Latest verified native RE evidence checkpoint:** the 99-command freemap.dat section29 event5 wire/native table and opcode census are saved in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md`. Its first category0 branch resolves to `neutralBaseCount >= 15` and terminates at command98 when true. The remaining repeated state/flag/base-count blocks are being decoded from the exact records. All other section29 descriptor caller routes and short event bodies remain documented in the same note.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,7 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-Decode the 99 nested commands of original freemap.dat section29 event5/type4/selector5. Its caller is confirmed as Scene::Game::SetBaseUser(int,int,int), which calls EventCheck(4,5,newOwner,0) only when BASE_DATA's previous owner differs from the proposed owner. Section29 descriptor+19 is4, the native selector5 wildcard. Preserve exact wire/native records, section/file offsets, command targets, paired ARMv6/ARMv7 handlers, dynamic general-message reads and EventFlag mutations. The other six section29 event bodies and all descriptor caller routes are saved in docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md. Section9 static allocation/COW/malloc-class analysis is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Finish semantic decoding of original freemap.dat section29 event5's 99 nested commands. The exact wire/native records and opcode census are saved in docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md. Confirmed first gate: GetNeutralBaseCount() >=15 branches to command98 ScriptFuncEnd; otherwise it proceeds to state0 entry/flag gates and the first GetBaseCount(state0)>=25 test. Continue commands14–97, preserving branch targets, selected state indices, group0 flag pairs, dynamic generalMessage arguments and waits. The confirmed SetBaseUser/selector5 wildcard caller and all six other section29 event bodies are already recorded. Section9 static allocation/COW/malloc-class analysis is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ### Section9 static allocation audit and remaining live-evidence boundary — 2026-12-19
 
@@ -477,3 +477,14 @@ Decode the 99 nested commands of original freemap.dat section29 event5/type4/sel
 - **Dynamic fields:** opcode1 obtains generalId from selected STATE_DATA +0x14; EventData fields are (cmd[+3], cmd[+1]+generalId, generalId+1, cmd[6+generalId]+generalOffset[generalId]). Runtime generalIds remain Open. Opcode22 tone durations are eight ToneFunc passes and use wait state22; opcode28 wait10 is twenty Script/EventCtrl passes. No time conversion to seconds is made.
 - **Evidence:** full 30 command records, offsets, handlers and branch evidence in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md`; descriptor and full stream boundary in `docs/FREEMAP_SECTION29_STRUCTURAL_NOTES.md`.
 - **Next:** decode all99 commands of event5 under the confirmed SetBaseUser/selector5 wildcard. Research Stage0–3 remains65.4% (17/26); no percentage change from documentation.
+
+
+## freemap.dat section29 event5 — 99-command wire census and opening branch (2026-12-19)
+
+- **Exact source:** original freemap.dat SHA `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; section29 SHA `a4b2f57db41646b184124e48ba35aef454f668de7c8b8bc1371996436bac93b6`; descriptor at section offset `0x2413`, type4, selector5, descriptor+19 wildcard4, count99.
+- **Preserved records:** all99 commands now have section/file offsets and exact wire/native bytes in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md` §6.
+- **Opcode census:** opcode1=8, opcode4=16, opcode22=16, opcode37=33, opcode38=15, opcode41=10, opcode42=1; total99.
+- **Opening predicate:** cmd1 category0 resolves first operand as GetExpressionVariable(type1,arg0)=GetNeutralBaseCount, second operand literal15, operator4 (= B<=A). Thus true when neutral base count>=15, branches to cmd98 ScriptFuncEnd; below15 continues.
+- **First state0 block gates:** cmd3 category5 branches to cmd14 when entry-state0 predicate equals0; cmd4/5 category1 check group0 bits7/14 expected set and branch to14 if set; cmd6 category0 evaluates GetBaseCount(state0)>=25 and branches to8; cmd7 otherwise goto14.
+- **Open within event5:** repeated blocks after command14, their exact selected STATE_DATA indices, group0 flag relationships, thresholds and general-message inputs. No player-facing semantics assigned yet.
+- Research Stage0–3 remains65.4% (17/26); the raw command census and partial command analysis do not increase the weighted score.
