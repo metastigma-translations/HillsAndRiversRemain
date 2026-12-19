@@ -776,3 +776,54 @@ The five-command body mirrors the compact event2/state2 shape but selects STATE_
 **Inferred only:** the event may be a state3 result notification. No authored faction, display label or narrative identity is assigned.
 
 **Open:** live entry/ruin/soldier gates; runtime STATE_DATA[3]+0x14 generalId; localized message and rendered tone/text; later result transition; displayed Map ID.
+
+
+## Section24 event6 — selector7 anchor0 caller and native predicate (2026-12-19)
+
+### Source descriptor
+
+- Original archive SHA-256 a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62; original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Descriptor section offset 0x28E8, absolute file offset 0x312E8; exact 30 bytes:
+  05 04 09 03 01 01 00 00 00 00 00 00 00 00 00 00 00 00 07 00 00 00 00 00 00 00 00 00 00 00.
+- Type4; selector byte+18=7; signed anchor byte+19=0; byte+20=0; nested command count5. Appearance byte+6=0.
+
+### Paired SetGameEnd callers and exact argument correction
+
+Both original slices were freshly disassembled from the archive executable.
+
+- Scene::Game::SetGameEnd(): ARMv7 entry 0x15CA4; ARMv6 entry 0x167B8.
+- Per-state gate for each i=0..3: Game+0xA7EC bit i must be set; Game+0xA810[i] must still be zero; GetSoldier(i) must return zero. The function then sets Game+0xA810[i]=1, calls EventCheck(4,4,i,0), and calls selector7.
+- Selector7 call PCs:
+  | State gate i | ARMv7 | ARMv6 |
+  |---:|---:|---:|
+  | 0 | 0x15D34 | 0x16848 |
+  | 1 | 0x15DB8 | 0x168CC |
+  | 2 | 0x15E40 | 0x16954 |
+  | 3 | 0x15EC8 | 0x169DC |
+
+**Correction to prior notes:** the selector7 call is EventCheck(4,7,0,0) for every eligible state gate, not EventCheck(4,7,i,0). The source instructions move the checked GetSoldier(i) result in r6 into both r3 and the stack argument; because the gate requires that result to equal zero, both arguments are zero. The state index i appears in the preceding selector4 call only: EventCheck(4,4,i,0).
+
+The Game adapter forwards all four arguments unchanged (apart from converting Game* to Script*): ARMv7 0x14758..0x14774; ARMv6 0x15200..0x1521C.
+
+### Selector7 predicate in CheckExtraEvent, paired slices
+
+- Script::CheckExtraEvent(std::string const&,int,int,int) const: ARMv7 entry 0x6F86C, selector7 branch 0x6F9A4; ARMv6 entry 0x7109C, selector7 branch 0x711D4.
+- Both dispatch on the supplied selector7, then load the signed anchor from descriptor byte+19. The selector7 branch does not use either external predicate/auxiliary integer argument and does not read descriptor byte+20.
+- For section24 event6 anchor0, the Boolean condition from both slices is:
+  1. isEntryState(0) must be true.
+  2. isRuinState(0) must be false.
+  3. For each other index j=1,2,3: if isEntryState(j) is false, that index imposes no further condition; if true, then either IsUnion(0,j) must be true or isRuinState(j) must be true. If neither union nor ruin holds, selector7 returns false.
+- The anchor itself (j=0) is excluded from the union/ruin loop. This is a state-entry / union / ruin predicate, not a player-facing result label.
+
+### EventCheck reservation boundary
+
+- Script::EventCheck(int,int,int,int): ARMv7 0x73DAC, ARMv6 0x755F0. Type4 dispatch reaches CheckExtraEvent at V7 0x73E5C, V6 0x756A0.
+- When the selector predicate returns true, both slices call Game::hasWinner() (V7 0x73E94, V6 0x756D8). A true winner blocks reservation; otherwise the matching event index is passed to ReserveScript (tail branch V7 0x73EB4, V6 0x756F8). This schedules/reserves the event; it does not execute the five-command body inline at SetGameEnd.
+
+### Confirmed / inferred / open
+
+**Confirmed:** exact original descriptor, selector7/anchor0, appearance byte, per-state SetGameEnd gates, all eight paired call PCs/argument forms, selector7 anchor extraction and full entry/union/ruin condition in both slices, unused external predicate/auxiliary args, Game adapter forwarding, type4 CheckExtraEvent route, hasWinner gate and ReserveScript tail.
+
+**Inferred:** the anchor0 event appears designed to recognize an entry state0 condition in which every other entered state is either united with state0 or ruined. No authored faction/result interpretation is assigned.
+
+**Open:** whether any of the gates/predicate hold in a live match; which SetGameEnd per-state call first reserves event6; duplicate reservation behavior for repeated eligible state gates in this specific execution; later text/visual/audio presentation and numeric result-selector meaning. The exact five-command source body is the next bounded action.
