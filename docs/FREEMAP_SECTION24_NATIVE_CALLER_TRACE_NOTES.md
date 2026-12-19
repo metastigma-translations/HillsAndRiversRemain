@@ -1743,3 +1743,52 @@ Confirmed: G9 gate bit13 and false target204; five exact mode11 link records; re
 Inferred only: G8/G9 are ArmyVanish-mode variants among ten conditional setup bundles, and command203 chooses one of ten cleanup blocks after G9 executes. No semantic names are assigned to those options.
 
 Open: whether bit13 is set; whether any old links contain an active army and produce ArmyVanish/splash; live coordinates/duplicate overlay keys; actual random seed/state and selected cleanup target in a particular run; which cleanup block later executes.
+## Section24 event0 commands204–343 — ten cleanup alternatives and terminal path (2026-12-19)
+
+### Shared 14-command cleanup-block shape
+
+Every block begins at its listed entry with one shared opcode0x29 advance, followed by five repetitions of:
+1. opcode0x0C baseChainScript with a source BASE_DATA index/direction, target=-1, passability0 and mode11;
+2. opcode0x19 mapFillScript with a numeric two-byte key pair.
+
+After the five pairs, opcode0x04 flagScript sets one group0 bit (operation1); the next opcode0x03 expressionScript action6/operation0 writes immediate0 to Script+0x78[4]. The first nine alternatives then goto command343; the tenth falls through directly to command343, the explicit opcode0x2A ScriptFuncEnd.
+
+### Ten branch targets and exact terminal commands
+
+| Alternative | Entry target | Five cleanup baseChain commands | Five mapFill commands | Set group0 bit | Reset Script+0x78[4] | Exit |
+|---:|---:|---|---|---:|---:|---|
+| G0 | 204 | 205,207,209,211,213 | 206,208,210,212,214 | 0 at215 | 216 | goto343 at217 |
+| G1 | 218 | 219,221,223,225,227 | 220,222,224,226,228 | 1 at229 | 230 | goto343 at231 |
+| G2 | 232 | 233,235,237,239,241 | 234,236,238,240,242 | 2 at243 | 244 | goto343 at245 |
+| G3 | 246 | 247,249,251,253,255 | 248,250,252,254,256 | 3 at257 | 258 | goto343 at259 |
+| G4 | 260 | 261,263,265,267,269 | 262,264,266,268,270 | 4 at271 | 272 | goto343 at273 |
+| G5 | 274 | 275,277,279,281,283 | 276,278,280,282,284 | 5 at285 | 286 | goto343 at287 |
+| G6 | 288 | 289,291,293,295,297 | 290,292,294,296,298 | 6 at299 | 300 | goto343 at301 |
+| G7 | 302 | 303,305,307,309,311 | 304,306,308,310,312 | 11 at313 | 314 | goto343 at315 |
+| G8 | 316 | 317,319,321,323,325 | 318,320,322,324,326 | 12 at327 | 328 | goto343 at329 |
+| G9 | 330 | 331,333,335,337,339 | 332,334,336,338,340 | 13 at341 | 342 | fall through to343 |
+
+The cleanup chain operands, including all 50 source indices/directions, are in the full event0 numeric tuple inventory above. Each cleanup record uses target=-1, passability0 and mode11; each corresponding group uses exactly the five source/direction slots from its setup group.
+
+### Native effects of the cleanup chain and mapFill commands
+
+- baseChainScript target=-1 requests removal of the selected source neighbor slot. It clears the source BASE_DATA neighbor field at +0x34+4*sourceDirection and writes command byte+4 (zero) to its +0x44 passability-rule field. If GetChain finds a reciprocal link, ArmyCarry is called using mode11; a matching active army follows ArmyVanish(armyIndex,11), while no matching active row causes no army-record change. The reciprocal neighbor slot is cleared as part of the confirmed detach path.
+- When the reciprocal reverse direction is1 or3, the ID23 mapReWrite overload can remove the corresponding keyed vertical/horizontal overlay with removeExisting=true. Reverse directions0/2 do not select either supported overlay vector. This removal depends on actual GetChain output, not merely the cleanup command's source-direction byte.
+- All 50 interleaved mapFillScript commands are no-ops on actual FreeMap ID23 because the ordinary two-argument mapFill dispatcher has active branches only for map IDs20,29,35,39. Their numeric key pairs are preserved in the full tuple inventory, but no fill mutation occurs for ID23.
+- Each flagScript terminal command uses group0, its listed bit, operation1; it therefore sets that bit after the selected cleanup group's five chain/mapFill pairs.
+- Every selected alternative resets Script+0x78[4] to immediate0. This reset is the same action6/operation0 assignment proven for commands216 and342 earlier; it does not read or increment the previous slot value.
+
+### Entry into cleanup and random/fallback distinction
+
+- Cmd186 is gotoScript target204 when the final setup flag bit13 is not set. This path enters cleanup alternative G0 directly and bypasses cmd203 randomGotoScript.
+- When bit13 is set, G9 executes, cmd202 clears bit13, then cmd203 performs one Script-local MT draw and chooses one of the ten target indices [204,218,232,246,260,274,288,302,316,330].
+- The first nine targets terminate with gotoScript343. Target330 is the final alternative and its reset command342 is followed immediately by cmd343 ScriptFuncEnd.
+- Each cleanup block sets its corresponding group0 bit after removing links, so the selected group bit is re-armed; this is a native bit mutation, not evidence by itself of a visible phase or map name.
+
+### Confirmed / inferred / open
+
+Confirmed: all ten target block starts, exact 14-command layout, each block's five cleanup baseChain and five mapFill command indices, group0 flag set index, action6 reset index and exit; all cleanup records' target=-1/passability0/mode11; conditional ArmyVanish and overlay-removal rules; mapFill no-op on ID23; cmd186 fallback to204 and cmd203 random target list.
+
+Inferred only: cleanup alternatives correspond structurally to the ten setup groups and re-arm the selected group's bit after link removal. No authored purpose is assigned to these variants.
+
+Open: which alternative is selected from a given Script-local MT state; whether the reciprocal links/armies/overlay keys exist at runtime; initial group0 bits and Script+0x78[4] value; whether a later event pass consumes the re-armed group bit.
