@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event7 is a type1 deferred-start descriptor (index7; byte+6=0) at section/file 0x2927/0x3127. LoadMapEvent→EventDataInit stores7 at Script+0x118 after IsEventAppear's zero-byte fast path; RunStartScript later conditionally calls ReserveScript(7), clears +0x118 to -1 and sets +0xB48=1. Its three-command body is two wait20 countdowns around addEventText(2,222,0,0), then automatic ScriptFuncEnd on vector exhaustion. Paired ARMv6/ARMv7 details and caller gates are saved in FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md.
+- **Latest verified native RE evidence checkpoint:** section24 event0 is confirmed to load as FreeMap map ID23: paired `startFreeGame` writes resource selector1 to Game+0xA7E4 and `FreeModeData[0]` to Game+0xA7E0; one-based section24 is zero-based ID23. On this ID, all100 ordinary `mapWriteScript` and50 `mapFillScript` commands are default no-ops, but `baseChainScript` has four paired calls into the distinct `mapReWrite(x,y,mapKind,removeExisting)` overload under selector1/ID23 gates. `mapKind=1` controls the vertical override vector; `3` the horizontal. Exact call PCs, command7/8/9/10 bytes, tuple inventory, and hashes are saved in `FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -209,3 +209,13 @@ Paired ScriptFunc jump tables confirm native byte0x25=37→ifScript, 0x26=38→g
 ### Section24 event5 ConditionCheck operand-order correction (2026-12-19)
 
 The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, equivalent to expression LHS>=literal RHS; selector5 means RHS>=LHS, equivalent to LHS<=RHS. Correct event5 thresholds: cmd1 jumps to ScriptFuncEnd when neutralBaseCount>=14; commands6,18,30,42 branch into their bodies when their indexed getBaseCount>=22; commands54,66,78,90 branch into their bodies when getBaseCount<=3. Therefore the script proceeds past its global gate only when neutralBaseCount<14. The detailed technical note explicitly documents this register order; this supersedes any shorthand that presents selectors as LHS op RHS.
+
+
+## freemap.dat section24 event0 — map ID23 routing (2026-12-19)
+
+- Original archive SHA-256 a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62; original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Paired startup code: `startFreeGame` V7 0x3A0D8 / V6 0x3B300; Game+0xA7E4=1 (FreeMap pack selector), Game+0xA7E0=FreeModeData[0] (actual map ID). Section24 selects actual ID23 from the 40 indexed sections.
+- Ordinary event0 mapWrite IDs accepted by the two-argument mapReWrite switch exclude23 (accepted5,7,9,18,19,20,21,26,30,33,36,39); mapFill accepted IDs20,29,35,39. Therefore the100 mapWrite and50 mapFill opcodes are no-op for ID23.
+- Special `baseChainScript` remains active: paired handlers V7 0x71FB4 / V6 0x737D4 call the 4-argument mapReWrite overload at V7 0x72120/0x7226C/0x7235C/0x7244C and V6 0x73940/0x73A8C/0x73B7C/0x73C6C. Overload V7 0x2A23C / V6 0x2B124 maps kind1 to vertical vector +0xA3EC and kind3 to horizontal +0xA3E0; bool true removes existing key, false adds on a miss.
+- Open: runtime BASE_DATA coordinates and prior reciprocal links; actual overlay mutations in a live run; random branch selection and initial state; user-visible identity of numeric ID23.
+- No Stage0–3 percentage change; documentation-only evidence is not progress-score completion.
