@@ -230,7 +230,7 @@ On the normal non-skipped completion path, command14 sets the same group2/bit36 
 
 **Combined with the descriptor route:** event2 is type4 / selector3 and is admitted by `SetBattle` only on the unequal-owner pair whose EventCheck +1 arguments are {1,2} (zero-based owner states {0,1}), when `isBattled` reports that pair not yet battled, no winner is active, and queue reservation succeeds. Its descriptor appearance byte +6 is zero, so there is no separate EventFlag appearance condition for this type4 event. The group2/bit36 check above belongs to the event's own first nested command, not to the descriptor admission gate.
 
-### Event3 — 12-command body and branch graph (paired native handler semantics)
+## Event3 — 12-command body and branch graph (paired native handler semantics)
 
 ### Exact parse boundary
 
@@ -270,7 +270,7 @@ As for event2, wait values are multiplied by2 and decremented by Script::wait on
 
 **Combined with the descriptor route:** event3 is type4 selector3 with descriptor +18..+20=`03 01 03`. It matches `SetBattle`'s unequal-owner EventCheck arguments {1,3}, corresponding to zero-based owner states {0,2}; `isBattled` must not report the pair already battled, no winner may be active, and queue reservation must succeed. The descriptor has +6=0, so its appearance is immediate; group2/bit37 is an internal nested-command condition, not the descriptor appearance gate.
 
-### Event4 — 12-command body and branch graph (paired native handler semantics)
+## Event4 — 12-command body and branch graph (paired native handler semantics)
 
 ### Exact parse boundary
 
@@ -308,19 +308,168 @@ On the ordinary path the body runs wait14, an eight-update black tone fade-in to
 
 **Combined with the descriptor route:** event4 has type4 selector3, raw +18..+20=`03 01 04`. It matches `SetBattle`'s unequal-owner argument pair {1,4}, corresponding to zero-based owner states {0,3}. The pair must not already be marked battled; no winner may be active and ordinary queue reservation must succeed. Descriptor +6=0 is immediate appearance. The nested group2/bit38 test is separate from EventDataInit/IsEventAppear.
 
+### Event5 — 89-command body, branch graph and terminal control (paired native handler semantics)
+
+### Exact parse boundary
+
+Event index5 is type4, descriptor section offset `0x3024` / file offset `0x1578B`. Its complete 30-byte descriptor is:
+
+```
+08 04 00 0E 01 01 00 00 01 FF FF 00 00 01 00 00
+00 00 04 01 00 00 00 00 00 00 00 00 00 00
+```
+
+The signed BE16 nested-command count after the descriptor is `00 59` = 89. The nested wire stream is section-relative `[0x3044,0x322F)` (file `[0x157AB,0x15996)`), exactly ending at the event6 descriptor. It contains 402 native marker+payload bytes. SHA-256 `6999dc4a9176597e8d38dc1be73b732d8260ec332f737f3c1ea2f5990eab5d4a`, matching the event directory.
+
+### Complete command index and native decode table
+
+Wire bytes include the marker, signed-length wire byte and payload. Native strings omit only that signed-length byte, as performed by Script::LoadMapEvent.
+
+| Index | Section offset | Wire record | Native string | Native decode |
+|---:|---:|---|---|---|
+| 0 | `0x3044` | `29 00` | `29` | opcode41 — shared cursor advance |
+| 1 | `0x3046` | `1C 01 0A` | `1C 0A` | opcode28 — wait 10 = 20 EventCtrl wait-update passes |
+| 2 | `0x3049` | `25 06 01 00 04 00 00 80` | `25 01 00 04 00 00 80` | opcode37 — if category1 target4; group0/bit0 expected1 |
+| 3 | `0x3051` | `26 02 00 05` | `26 00 05` | opcode38 — goto target5 |
+| 4 | `0x3055` | `25 06 01 00 08 00 01 80` | `25 01 00 08 00 01 80` | opcode37 — if category1 target8; group0/bit1 expected1 |
+| 5 | `0x305D` | `00 06 59 A0 00 24 01 03` | `00 59 A0 00 24 01 03` | opcode0 — EventText [0,89,3,36] |
+| 6 | `0x3065` | `04 04 00 00 02 01` | `04 00 00 02 01` | opcode4 — EventFlag group0/bit2/op1 |
+| 7 | `0x306B` | `2A 00` | `2A` | opcode42 — ScriptFuncEnd |
+| 8 | `0x306D` | `29 00` | `29` | opcode41 — shared cursor advance |
+| 9 | `0x306F` | `25 06 01 00 0B 00 27 02` | `25 01 00 0B 00 27 02` | opcode37 — if category1 target11; group2/bit39 expected0 |
+| 10 | `0x3077` | `23 03 01 00 57` | `23 01 00 57` | opcode35 — skip permission1, target87 |
+| 11 | `0x307C` | `1E 04 00 01 00 1E` | `1E 00 01 00 1E` | opcode30 — bgmFade gate0, no-op |
+| 12 | `0x3082` | `00 06 35 A9 00 04 01 01` | `00 35 A9 00 04 01 01` | opcode0 — EventText [0,53,1,4] |
+| 13 | `0x308A` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 14 | `0x308D` | `20 01 1B` | `20 1B` | opcode32 — SE selector27 → Manager.playSe(20) |
+| 15 | `0x3090` | `15 05 FF FF FF 02 80` | `15 FF FF FF 02 80` | opcode21 — flash RGB 127,127,127 alpha128 / 8 EventCtrl passes |
+| 16 | `0x3097` | `1C 01 0A` | `1C 0A` | opcode28 — wait 10 = 20 EventCtrl wait-update passes |
+| 17 | `0x309A` | `20 01 0E` | `20 0E` | opcode32 — SE selector14 → Manager.playSe(10) |
+| 18 | `0x309D` | `15 05 CB 00 00 02 80` | `15 CB 00 00 02 80` | opcode21 — flash RGB 101,0,0 alpha128 / 8 EventCtrl passes |
+| 19 | `0x30A4` | `14 06 00 00 CB 00 00 01` | `14 00 00 CB 00 00 01` | opcode20 — fade direction0 style0 RGB203,0,0 / 2 FadeFunc passes |
+| 20 | `0x30AC` | `14 06 01 00 CB 00 00 06` | `14 01 00 CB 00 00 06` | opcode20 — fade direction1 style0 RGB203,0,0 / 12 FadeFunc passes |
+| 21 | `0x30B4` | `1C 01 0A` | `1C 0A` | opcode28 — wait 10 = 20 EventCtrl wait-update passes |
+| 22 | `0x30B7` | `00 06 36 1F 01 24 01 03` | `00 36 1F 01 24 01 03` | opcode0 — EventText [1,54,3,36] |
+| 23 | `0x30BF` | `1C 01 0A` | `1C 0A` | opcode28 — wait 10 = 20 EventCtrl wait-update passes |
+| 24 | `0x30C2` | `14 06 00 00 00 00 00 1E` | `14 00 00 00 00 00 1E` | opcode20 — fade direction0 style0 RGB0,0,0 / 60 FadeFunc passes |
+| 25 | `0x30CA` | `1C 01 0F` | `1C 0F` | opcode28 — wait 15 = 30 EventCtrl wait-update passes |
+| 26 | `0x30CD` | `14 06 01 00 00 00 00 0F` | `14 01 00 00 00 00 0F` | opcode20 — fade direction1 style0 RGB0,0,0 / 30 FadeFunc passes |
+| 27 | `0x30D5` | `1C 01 14` | `1C 14` | opcode28 — wait 20 = 40 EventCtrl wait-update passes |
+| 28 | `0x30D8` | `00 06 37 1F 01 24 01 03` | `00 37 1F 01 24 01 03` | opcode0 — EventText [1,55,3,36] |
+| 29 | `0x30E0` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 30 | `0x30E3` | `00 06 38 A9 00 04 01 01` | `00 38 A9 00 04 01 01` | opcode0 — EventText [0,56,1,4] |
+| 31 | `0x30EB` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 32 | `0x30EE` | `00 06 39 1F 01 24 01 03` | `00 39 1F 01 24 01 03` | opcode0 — EventText [1,57,3,36] |
+| 33 | `0x30F6` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 34 | `0x30F9` | `00 06 3A A9 00 04 01 01` | `00 3A A9 00 04 01 01` | opcode0 — EventText [0,58,1,4] |
+| 35 | `0x3101` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 36 | `0x3104` | `00 06 3B 1F 01 24 01 03` | `00 3B 1F 01 24 01 03` | opcode0 — EventText [1,59,3,36] |
+| 37 | `0x310C` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 38 | `0x310F` | `00 06 3C A9 00 04 01 01` | `00 3C A9 00 04 01 01` | opcode0 — EventText [0,60,1,4] |
+| 39 | `0x3117` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 40 | `0x311A` | `00 06 3D 1F 01 24 01 03` | `00 3D 1F 01 24 01 03` | opcode0 — EventText [1,61,3,36] |
+| 41 | `0x3122` | `1C 01 0A` | `1C 0A` | opcode28 — wait 10 = 20 EventCtrl wait-update passes |
+| 42 | `0x3125` | `20 01 09` | `20 09` | opcode32 — SE selector9 → Manager.playSe(7) |
+| 43 | `0x3128` | `15 05 00 FF FF 02 80` | `15 00 FF FF 02 80` | opcode21 — flash RGB 0,127,127 alpha128 / 8 EventCtrl passes |
+| 44 | `0x312F` | `1C 01 0F` | `1C 0F` | opcode28 — wait 15 = 30 EventCtrl wait-update passes |
+| 45 | `0x3132` | `14 06 00 00 FF FF FF 1E` | `14 00 00 FF FF FF 1E` | opcode20 — fade direction0 style0 RGB255,255,255 / 60 FadeFunc passes |
+| 46 | `0x313A` | `1C 01 0F` | `1C 0F` | opcode28 — wait 15 = 30 EventCtrl wait-update passes |
+| 47 | `0x313D` | `14 06 01 00 FF FF FF 1E` | `14 01 00 FF FF FF 1E` | opcode20 — fade direction1 style0 RGB255,255,255 / 60 FadeFunc passes |
+| 48 | `0x3145` | `1C 01 14` | `1C 14` | opcode28 — wait 20 = 40 EventCtrl wait-update passes |
+| 49 | `0x3148` | `00 06 3E 1F 01 24 01 03` | `00 3E 1F 01 24 01 03` | opcode0 — EventText [1,62,3,36] |
+| 50 | `0x3150` | `1C 01 0F` | `1C 0F` | opcode28 — wait 15 = 30 EventCtrl wait-update passes |
+| 51 | `0x3153` | `00 06 3F A9 00 00 01 01` | `00 3F A9 00 00 01 01` | opcode0 — EventText [0,63,1,0] |
+| 52 | `0x315B` | `1C 01 14` | `1C 14` | opcode28 — wait 20 = 40 EventCtrl wait-update passes |
+| 53 | `0x315E` | `00 06 40 1F 01 11 01 0C` | `00 40 1F 01 11 01 0C` | opcode0 — EventText [1,64,12,17] |
+| 54 | `0x3166` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 55 | `0x3169` | `00 06 41 A9 00 03 01 01` | `00 41 A9 00 03 01 01` | opcode0 — EventText [0,65,1,3] |
+| 56 | `0x3171` | `1C 01 0A` | `1C 0A` | opcode28 — wait 10 = 20 EventCtrl wait-update passes |
+| 57 | `0x3174` | `1E 04 01 00 09 1E` | `1E 01 00 09 1E` | opcode30 — bgmFade gate1 → Manager.playBgm(9) |
+| 58 | `0x317A` | `00 06 42 1F 01 11 01 0C` | `00 42 1F 01 11 01 0C` | opcode0 — EventText [1,66,12,17] |
+| 59 | `0x3182` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 60 | `0x3185` | `00 06 43 A9 00 00 01 01` | `00 43 A9 00 00 01 01` | opcode0 — EventText [0,67,1,0] |
+| 61 | `0x318D` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 62 | `0x3190` | `00 06 44 1F 01 12 01 0C` | `00 44 1F 01 12 01 0C` | opcode0 — EventText [1,68,12,18] |
+| 63 | `0x3198` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 64 | `0x319B` | `00 06 45 A9 00 02 01 01` | `00 45 A9 00 02 01 01` | opcode0 — EventText [0,69,1,2] |
+| 65 | `0x31A3` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 66 | `0x31A6` | `00 06 46 1F 01 11 01 0C` | `00 46 1F 01 11 01 0C` | opcode0 — EventText [1,70,12,17] |
+| 67 | `0x31AE` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 68 | `0x31B1` | `00 06 47 A9 00 02 01 01` | `00 47 A9 00 02 01 01` | opcode0 — EventText [0,71,1,2] |
+| 69 | `0x31B9` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 70 | `0x31BC` | `00 06 48 1F 01 11 01 0C` | `00 48 1F 01 11 01 0C` | opcode0 — EventText [1,72,12,17] |
+| 71 | `0x31C4` | `1C 01 0A` | `1C 0A` | opcode28 — wait 10 = 20 EventCtrl wait-update passes |
+| 72 | `0x31C7` | `00 06 49 A9 00 01 01 01` | `00 49 A9 00 01 01 01` | opcode0 — EventText [0,73,1,1] |
+| 73 | `0x31CF` | `1C 01 0F` | `1C 0F` | opcode28 — wait 15 = 30 EventCtrl wait-update passes |
+| 74 | `0x31D2` | `00 06 4A 1F 01 0F 01 0C` | `00 4A 1F 01 0F 01 0C` | opcode0 — EventText [1,74,12,15] |
+| 75 | `0x31DA` | `1C 01 05` | `1C 05` | opcode28 — wait 5 = 10 EventCtrl wait-update passes |
+| 76 | `0x31DD` | `00 06 4B A9 00 00 01 01` | `00 4B A9 00 00 01 01` | opcode0 — EventText [0,75,1,0] |
+| 77 | `0x31E5` | `1C 01 0A` | `1C 0A` | opcode28 — wait 10 = 20 EventCtrl wait-update passes |
+| 78 | `0x31E8` | `16 07 01 1E 00 00 00 FF 01` | `16 01 1E 00 00 00 FF 01` | opcode22 — tone direction1 duration30 alpha255 wait1 |
+| 79 | `0x31F1` | `1C 01 0F` | `1C 0F` | opcode28 — wait 15 = 30 EventCtrl wait-update passes |
+| 80 | `0x31F4` | `02 12 00 4C C8 01 01 00 00 00 F0 F0 01 FF FF FF 00 00 00 00` | `02 00 4C C8 01 01 00 00 00 F0 F0 01 FF FF FF 00 00 00 00` | opcode2 — sentenceScript; ignores payload, final-Story/sole-survivor gate, double cursor increment |
+| 81 | `0x3208` | `1C 01 0F` | `1C 0F` | opcode28 — wait 15 = 30 EventCtrl wait-update passes |
+| 82 | `0x320B` | `12 0B 00 0D 02 00 00 00 00 00 00 01 00` | `12 00 0D 02 00 00 00 00 00 00 01 00` | opcode18 — effect selector13 mode0 +5/+6=0,0 wait1 |
+| 83 | `0x3218` | `1D 00` | `1D` | opcode29 — increment nested index, yield |
+| 84 | `0x321A` | `14 06 00 00 00 00 00 0A` | `14 00 00 00 00 00 0A` | opcode20 — fade direction0 style0 RGB0,0,0 / 20 FadeFunc passes |
+| 85 | `0x3222` | `29 00` | `29` | opcode41 — shared cursor advance |
+| 86 | `0x3224` | `04 04 02 00 27 01` | `04 02 00 27 01` | opcode4 — EventFlag group2/bit39/op1 |
+| 87 | `0x322A` | `28 01 00` | `28 00` | opcode40 — gameEndScript numeric result0 |
+| 88 | `0x322D` | `2A 00` | `2A` | opcode42 — ScriptFuncEnd |
+
+### Branch graph and command families
+
+**Initial branch block (indices0–10):**
+
+- Index0 is opcode41, the shared advance. Index1 waits for20 EventCtrl wait-update passes.
+- Index2 tests category1 EventFlag group0/bit0 for expected state1; on true it branches to index4. On false it falls through to index3, whose goto target5 bypasses index4.
+- Index4 tests category1 EventFlag group0/bit1 for expected state1; on true it branches to index8. On false it falls through to index5.
+- Therefore index5/index6/index7 run unless **both** group0 bits0 and1 are already set. Index5 submits EventText tuple `(0,89,3,36)`; index6 sets group0/bit2; index7 is opcode42 ScriptFuncEnd (which may resume a saved parent script when one exists). Index8 is opcode41/shared advance.
+- Index9 tests group2/bit39 for expected clear and branches to index11 when clear. If bit39 is already set, it falls through to index10, which configures skip destination87. The separate `Script::skip()` consumes that target only when skip is requested; opcode35 itself is not a jump. Index11 is opcode30 bgmFadeScript with gate byte0, so that invocation is a no-op.
+
+**EventText and timed visual/audio block (indices12–79):**
+
+- The opcode0 EventText tuples (exact `addEventText` arguments/EventData fields0..3) are: index12 `(0,53,1,4)`; 22 `(1,54,3,36)`; 28 `(1,55,3,36)`; 30 `(0,56,1,4)`; 32 `(1,57,3,36)`; 34 `(0,58,1,4)`; 36 `(1,59,3,36)`; 38 `(0,60,1,4)`; 40 `(1,61,3,36)`; 49 `(1,62,3,36)`; 51 `(0,63,1,0)`; 53 `(1,64,12,17)`; 55 `(0,65,1,3)`; 58 `(1,66,12,17)`; 60 `(0,67,1,0)`; 62 `(1,68,12,18)`; 64 `(0,69,1,2)`; 66 `(1,70,12,17)`; 68 `(0,71,1,2)`; 70 `(1,72,12,17)`; 72 `(0,73,1,1)`; 74 `(1,74,12,15)`; and 76 `(0,75,1,0)`. Together with index5, this is24 opcode0 records. The numeric tuples do not by themselves identify localized strings, voices or characters.
+- Opcode28 waits are twice their byte values in EventCtrl update passes. There are33 wait commands; command index81's wait value15 is present in the stream but skipped by the double cursor increment of the following opcode2 sentenceScript at index80. Do not equate these counts with milliseconds or rendered frames.
+- Opcode21 flash records: index15 stores RGB(127,127,127), index18 RGB(101,0,0), and index43 RGB(0,127,127); each has eight EventCtrl countdown passes and alpha0x80. RGB input channels are shifted right by1 and countdown is byte+4 ×4.
+- Opcode20 style0 full-screen fades: index19 red forward for2 FadeFunc updates; index20 red outgoing for12; index24 black forward for60; index26 black outgoing for30; index45 white forward for60; index47 white outgoing for60; index84 black forward for20. Their wait-state duration is parameter×2 update passes. These are native direction/style/count fields, not player-facing names for transitions.
+- Opcode32 sound selectors at indices14,17,42 map through the native 35-entry selector table to Manager::playSe indices20,10,7 respectively. The selector byte is not a direct sound-array index.
+- Index57 is opcode30 with gate1 and signed track ID9; despite the handler name bgmFadeScript, it calls Manager::playBgm(9), stops/replaces the current stream if the Manager guard permits and starts the selected BGM in repeat mode. It does not apply a fade envelope. Index11 has gate0 and does nothing.
+- Index78 is opcode22: direction1, duration30 EventCtrl updates, black RGB, max alpha0xFF, wait flag1. It fades the full-screen black tone overlay in and leaves it enabled when the wait is released.
+
+**Final-stage check and trailing effect/termination (indices80–88):**
+
+- Index80 is opcode2 sentenceScript. The native handler ignores all payload bytes, increments the nested cursor internally and returns0; the shared dispatcher increments it a second time. Thus the command advances from index80 to index82 and skips index81 (the encoded wait15).
+- For Story selector0, sentenceScript checks that Game+0xA7E0 equals final index9, calls isOwnOnlyAlive(), and calls toEndingProcess() only when exactly one state has a non-ruin flag and that state equals Game+0xA7E8. This is a runtime predicate, not a meaning inferred from the command payload. If the Story selector/stage gate does not match, the handler still has the same double-increment cursor behavior.
+- Index82 is opcode18 effectScript with signed selector13, mode0, position bytes0, and wait flag1. The audited mode0 effect branches recognize selectors10,11,16 and18–23; selector13 has no identified effect-setup branch. The command still requests state18. EffectFunc processes state18 only when Script+0x75C is0 (base-point/YAS animation) or1 (cursor-marker animation); other values do not release through either branch. LoadMapEvent's preceding ScriptInit sets +0x75C to -1, but earlier type0/type1 scripts on this map may change it before event5 executes. Therefore the selector13 wait has an unresolved dependency on the residual +0x75C value and prior event bodies; if the value is still -1 it does not take either documented release path. Do not relabel selector13 as a known effect or assert a live hang without resolving the prior Script state.
+- Index83 is opcode29: increments the nested-command index and yields. Index84 is a forward style0 black fade of20 FadeFunc update passes; index85 is opcode41/shared advance.
+- Index86 sets EventFlag group2/bit39 (operation1). Like the group2 writes in events2–4, it takes the native save tail: copies all16 Script words at +0x38 to SaveData::Skip +0x28 and calls SaveData::Skip::save().
+- Index87 is opcode40 gameEndScript with numeric result selector0. It stores0 at Game+0xA850, calls ScriptStackClear() and returns1 from ScriptFunc. hasWinner() is true whenever Game+0xA850 is not -1. This is a terminal result-present transition with numeric value0; the player-facing meaning of result0 is not assigned here.
+- Index88 is opcode42 in the serialized stream. The ordinary sequential path at index87 does not continue into it: opcode40 returns1 immediately and ScriptStackClear invalidates the active script/queue before another command dispatch. Preserve index88 as a parsed trailing record; do not claim it executes after index87.
+
+### Descriptor/caller relationship
+
+Event5 is type4 / selector4, raw descriptor +18..+20=`04 01 00`; it matches SetGameEnd state1 call `EventCheck(4,4,1,0)` (ARMv7 `0x15DA0`, ARMv6 `0x168B4`). Descriptor +6=0 takes the immediate appearance branch. Nested group0/group2 bits are separate Script EventFlags, not descriptor appearance conditions. The SetGameEnd caller still requires the corresponding entered-state bit, clear Game+0xA810[state1] value, GetSoldier(1)==0, no existing winner and successful queue reservation.
+
+### Evidence boundary for event5
+
+**Confirmed static semantics:** all89 wire/native records, exact stream boundaries/hash, branch graph, all24 EventText tuples, wait/fade/flash/tone/audio operands, opcode2 final-Story/sole-survivor check and double advance, group2 bit39 set/save, numeric game-end selector0.
+
+**Open:** final localized text/name resources and actual visual/audio assets, runtime group0/group2 flags, state1 soldier/ruin/entered gates, winner/queue availability, previous event0/type0 and event1/type1 effects on Script+0x75C before command82, live execution of the selector13 state18 path, actual player skip input, and player-facing meaning of Game+0xA850 value0. Stock section9 reachability remains blocked.
+
 ### Evidence boundary for event4
 
 **Confirmed static semantics:** all12 wire records and exact stream/hash, category1 group2-bit38 branch, skip target11, wait/tone behavior, EventText tuples, group2 bit set/save and ScriptFuncEnd.
 
-**Open:** final localized text/name resolution, actual SetBattle owner/isBattled values, winner/queue availability, whether skip is requested, live execution and all later event bodies.
+**Open:** final localized text/name resolution, actual SetBattle owner/isBattled values, winner/queue availability, whether skip is requested, live execution; event5 has its separate 89-command trace, while event6 and later remain undecoded.
 
-## Evidence boundary for event3
+### Evidence boundary for event3
 
 **Confirmed static semantics:** all12 wire records, exact stream bounds/hash, opcode mapping, category1 EventFlag condition, branch target2, skip target11, waits/tone behavior, EventText tuples, group2 bit37 set/save, and ScriptFuncEnd.
 
-**Open:** final localized text/name resolution, actual owner pair and isBattled result, queue/winner values, whether skip is requested in a live session, actual runtime execution, and any player-facing meaning. Event4 and later bodies remain independent.
+**Open:** final localized text/name resolution, actual owner pair and isBattled result, queue/winner values, whether skip is requested in a live session, actual runtime execution, and any player-facing meaning. Event4 and event5 have separate independent body traces; event6 and later remain undecoded.
 
-## Evidence boundary for event2
+### Evidence boundary for event2
 
 **Confirmed static semantics:** all16 wire records and exact stream bounds/hash; opcode dispatch to ifScript, skipGoto, wait, tone, message, flag and ScriptFuncEnd; condition/group/bit/targets; wait and tone update-count behavior; EventText argument tuples; same-bit set/save effect; relationship between the SetBattle descriptor route and the nested condition.
 
@@ -335,8 +484,8 @@ On the ordinary path the body runs wait14, an eight-update black tone fade-in to
 **Open**
 - **Open:** whether the supplied stock section9 can reach its Result/next-stage caller; actual runtime gate values and a live transition into section10.
 - **Open:** actual runtime values/gates for the now-matched section10 callers (owner pairs, isBattled, entered/ruin flags, GetSoldier, group0 event flags, hasWinner and queue availability) and a live transition through the blocked section9.
-- **Open:** command-level control flow, runtime predicates, state mutations, presentation, localization and player-facing meaning for all15 section10 bodies.
+- **Open:** event0/event1 nested bodies, event6–14 nested bodies, live execution and actual localized presentation/meaning for all15 events. Static trace coverage of event2–5 does not imply live section10 reachability.
 
 ## Next bounded native action
 
-Events2–4 each have independently parsed and decoded nested command graphs, including their separate group2 completion bits and SetBattle owner-pair routes. Continue with event5 (89 nested commands) as a distinct body, first verifying its signed-BE16 count, wire bounds and native SHA. Its selector4 caller is SetGameEnd/state1; do not assume its long command stream repeats the event2–4 pattern.
+Event5's 89-command body is parsed with an exact stream hash and bounded control graph; its unusual selector13/mode0 opcode18 wait depends on residual Script+0x75C state that may be changed by event0/type0 or event1/type1. Continue with event6 (89 nested commands), verify its BE16 count, wire stream to the next descriptor and native SHA, then decode its state2 SetGameEnd body. Preserve unknown selectors and keep event6 independent from event5. Section9 stock reachability remains Open.
