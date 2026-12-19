@@ -309,7 +309,7 @@ Thus after a selected alternative finishes, Script+0x78[4] is zero, regardless o
 
 **Inferred only:** the ten alternatives encode ten candidate map-layout variants. They are distinct numeric data/branch alternatives; no human-readable map-region or displayed Map ID is assigned.
 
-**Open:** Script-local MT seed and current engine state in any specific run; which target is selected at runtime; initial Script+0x78[4] value and group0 flags; live BASE_DATA/ARMY_DATA conditions; visual meaning of mapFill/mapWrite pairs and player-visible result.
+**Open:** Script-local MT seed and current engine state in any specific run; which of the ten random targets is selected; initial Script+0x78[4] value and group0 flags; live BASE_DATA/ARMY_DATA conditions and the concrete overlay chips reached by the section24 FreeMap ID23 baseChain calls; the player-visible identity of numeric map ID23 and localized presentation. Ordinary mapWriteScript/mapFillScript dispatch is not Open for this mode: both are default no-ops on FreeMap ID23.
 
 
 
@@ -1211,3 +1211,61 @@ All these writes use category0 and indices7–24; operation values above are dir
 **Inferred only:** the data has two threshold bands and appears to move paired group0 flags in opposing directions after an EventText/tone sequence. These patterns do not establish authored names for the statuses, factions, messages, or map.
 
 **Open:** whether the selector5 wildcard candidate is reserved in a live SetBaseUser owner change; actual neutral/base counts and group0 flags; which candidate is first to qualify; STATE_DATA generalId values; whether Game+0xA7E4==3 reaches ToneFunc's epilogue path; localized EventText and visual presentation; player-facing meaning.
+
+
+## Section24 event0 — FreeMap pack selector, actual map ID and split map-overlay routes (2026-12-19)
+
+### Distinguish the two Game fields
+
+The paired original `Scene::Game::startFreeGame(FreeModeData const&)` functions set two different values:
+
+| Field / meaning | ARMv7 | ARMv6 | Source |
+|---|---:|---:|---|
+| `Game+0xA7E4 = 1` — select FreeMap resource pack | store at 0x3A0F8 | store at 0x3B324 | constant1 |
+| `Game+0xA7E0 = FreeModeData[0]` — actual FreeMap map ID | store at 0x3A10C | store at 0x3B334 | first field of FreeModeData |
+| validate map ID `<=39` | compare at 0x3A118 | compare at 0x3B340 | original assert path |
+
+- ARMv7 `startFreeGame` entry: 0x3A0D8. ARMv6 entry: 0x3B300.
+- The FreeMap loader has40 indexed DAT sections corresponding to actual map IDs0..39. Thus one-based section24 resolves to zero-based actual map ID23.
+- `Game+0xA7E4` is the resource selector, not the selected map ID. `Game+0xA7E0` is the ID.
+- `LoadMapData(bool)` copies these into `MapData+0x00` (pack selector) and `MapData+0x04` (section/map ID). Selector1 dispatches to `freemap.dat`, and the +4 value selects its indexed section. The event0 data in this note is therefore loaded from FreeMap ID23.
+
+### Ordinary mapWrite/mapFill opcodes are no-ops for ID23
+
+- Event0 command8 native bytes: `1A 01 04 05 01 01 01 8F`; it is `mapWriteScript(4,5)`. The neighboring command9 is `mapWriteScript(4,6)`. These numeric arguments are passed unchanged to the two-argument Game map-rewrite switch.
+- `Scene::Game::mapReWrite(int,int)` recognizes only map IDs `5,7,9,18,19,20,21,26,30,33,36,39`; ID23 goes to the default no-mutation return in both architecture paths. Consequently **all100 ordinary opcode26/mapWriteScript commands in section24 event0 are no-ops on this selected map ID**, irrespective of their key pairs.
+- `Scene::Game::mapFill(int,int)` has active scenario branches only for IDs `20,29,35,39`; ID23 takes its default no-mutation path. Consequently **all50 ordinary opcode25/mapFillScript commands in event0 are no-ops** on ID23.
+- These conclusions concern only the ordinary two-argument presentation commands. They do not mean the event0 script or its base-chain operations are inert.
+
+### The active ID23 path is inside baseChainScript
+
+Paired `Script::baseChainScript(std::string const&)` handlers:
+- ARMv7 entry0x71FB4; ARMv6 entry0x737D4.
+- They update reciprocal `BASE_DATA` neighbor links and passability fields as described in `docs/MAP_EVENT_NOTES.md`. Selected detach/add operations also call the distinct overload `Scene::Game::mapReWrite(int x,int y,int mapKind,bool removeExisting)`.
+- The overload itself requires `Game+0xA7E4==1` and `Game+0xA7E0==23`. Its paired entry addresses are ARMv7 0x2A23C and ARMv6 0x2B124.
+- Four callsites, each paired by the matching command path:
+
+| baseChain operation | ARMv7 call PC | ARMv6 call PC | bool argument | mapKind source |
+|---|---:|---:|---:|---|
+| Remove an existing reciprocal link from the source-side detach | 0x720D4? | 0x738? | true (1) | GetChain(oldNeighbor,sourceBase) reverse direction |
+| Remove an existing reciprocal link from target-side detach | 0x7226C | 0x73A8C | true (1) | GetChain(oldTargetNeighbor,targetBase) reverse direction |
+| Add the new target-side overlay | 0x7235C | 0x73B7C | false (0) | command byte+6, target direction |
+| Add the new source-side overlay | 0x7244C | 0x73C6C | false (0) | command byte+2, source direction |
+
+- Exact verified call PCs in the four paired paths are V7 `0x72120,0x7226C,0x7235C,0x7244C` and V6 `0x73940,0x73A8C,0x73B7C,0x73C6C`. The first row in the table above is the first of these pairs; its disassembly begins at V7 0x720D4/V6 0x738B0 and branches on the old link and mode gates.
+- For each call, x/y are copied from the relevant `BASE_DATA+0x7C/+0x80` map-coordinate fields, with the original direction-dependent -1 adjustment preserved in the caller. The third argument is a numeric direction/mapKind; the fourth is the removeExisting flag.
+- The overload's paired dispatcher accepts only mapKind1 or3:
+  - mapKind1 selects the vertical static rewrite map and second live `OverrideMapChip` vector at Game+0xA3EC.
+  - mapKind3 selects the horizontal static rewrite map and first live vector at Game+0xA3E0.
+  - mapKind0 or2 falls outside both branches and changes neither vector.
+- `removeExisting=true` removes the keyed chip only if it exists. `false` appends the static record only if the key is absent. This is separate from the ordinary two-byte `mapWriteScript` handler and its scenario whitelist.
+- For setup command7 (`BASE_DATA[21]/dir0 -> BASE_DATA[11]/dir1)), the new target-side add requests mapKind1 (vertical); the source-side mapKind0 is outside the overload's two supported orientations. For setup command10 (`BASE_DATA[34]/dir2 -> BASE_DATA[33]/dir3)), the target-side add requests mapKind3 (horizontal); the source-side mapKind2 is outside the supported orientations. Old reciprocal links, if present, can independently request removals using the reverse direction returned by GetChain.
+- The event0 numeric inventory already lists every baseChain/mapWrite/mapFill tuple and category hash. No duplicated tuple inventory is added here.
+
+### Confirmed / inferred / open
+
+**Confirmed:** paired FreeMap startup writes and ID bound; one-based section24 to actual FreeMap ID23 mapping; LoadMapData pack-selector/section-index separation; ordinary mapWrite/mapFill no-op whitelists for ID23; paired baseChain handler entries and four mapReWrite overload callsites; selector1 vertical/selector3 horizontal vector mapping; removeExisting behavior; exact setup command7/command10 direction operands.
+
+**Inferred only:** the event0 data combines core BASE_DATA link changes with a separate optional overlay-chip presentation update. Numeric direction slots remain unnamed; no displayed map name is assigned to ID23.
+
+**Open:** exact live values in BASE_DATA coordinate fields +0x7C/+0x80; which old reciprocal links exist when each command runs; which overlay records are actually inserted/removed in a run; random branch selection and initial event state; any human-facing identity for map ID23.
