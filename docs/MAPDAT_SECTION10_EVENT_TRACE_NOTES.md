@@ -834,6 +834,41 @@ Command3 begins with native marker `0x1A`, opcode26 in the paired Script::Script
 
 Command4 sets EventFlag group0/bit7, the same group/bit required clear by event13's descriptor appearance condition. On the normal full body path this sets the event's one-shot appearance bit. Command5 waits20 EventCtrl wait-update passes; command6 submits EventText tuple `(2,91,0,0)`. This is a numeric addEventText tuple/EventData fields0..3, not decoded dialogue or speaker identity.
 
+## Event14 — final 89-command type4 body structural checkpoint
+
+### Exact parse boundary and caller descriptor
+
+Event index14 is type4, descriptor section offset `0x382B` / file offset `0x15F92`. Its complete 30-byte descriptor is:
+
+```
+02 04 00 11 01 01 00 00 01 00 00 05 00 00 00 00
+00 06 05 04 00 00 00 00 00 00 00 00 00 00
+```
+
+Descriptor +18..+20 is `05 04 00`: type4 selector5, with signed +19 value4 as the documented wildcard; +20 is not read by selector5. Event14 is therefore the previously mapped SetBaseUser owner-change candidate: the core `SetBaseUser(x,y,newOwner)` caller issues `EventCheck(4,5,newOwner,0)` only after a valid non-empty BASE_DATA row is found and its current owner differs from newOwner (paired ARMv7 call `0x2CF38`, ARMv6 `0x2DEB0`). The selector5 reader compares only signed descriptor byte +19 to the third EventCheck argument, with value4 accepting any newOwner. Descriptor +6=0 takes the immediate-success appearance branch. This is the static trigger gate; it does not assert a live ownership change.
+
+The signed BE16 nested-command count after the descriptor is `00 59` = 89. The nested wire stream is section-relative `[0x384B,0x3AC4)` (file `[0x15FB2,0x1622B)`), exactly consuming the remainder of section10. It contains 544 native marker+payload bytes across 89 wire records (633 wire bytes). SHA-256 `442113fe858def4783c4f85470ea60ae9956f3d6f38e0e4df4f4d52c32dd04ec`, matching the event directory row. The parser ends at the exclusive section boundary; trailing bytes0.
+
+### Native opcode census (structure only)
+
+| Native marker/opcode | Count |
+|---:|---:|
+| 0 — messageScript | 8 |
+| 4 — flagScript | 16 |
+| 22 — toneScript | 16 |
+| 37 — ifScript | 23 |
+| 38 — gotoScript | 15 |
+| 41 — shared cursor advance | 10 |
+| 42 — ScriptFuncEnd | 1 |
+
+This census does not yet assign the 23 category-0 predicates, the 15 goto targets, the eight EventText tuples or the sixteen EventFlag operations to player-facing story labels. Their command-index graph and operand meanings are the next bounded native body pass.
+
+### Evidence boundary for event14
+
+**Confirmed structural/native dispatch facts:** descriptor bytes and selector5 wildcard; paired SetBaseUser owner-change gate; count89; exact start/end and section-end consumption; 544 native bytes / 633 wire bytes; directory-matching SHA; opcode census above.
+
+**Open:** all nested command operand semantics, condition-expression variables and comparisons, branch reachability, EventFlag bit/operation meanings, EventText resource resolution, tone timing/presentation, actual owner-change/newOwner values, queue/winner admission and live execution.
+
 ### Evidence boundary for event13
 
 **Confirmed static semantics:** all seven wire/native records, exact stream bounds/hash and event14 boundary; type2 rectangle/index96 mapping; group0/bit7-clear appearance gate and later bit7 set; base_type_index6 write to base97; directed neighbor link base97 direction2 ↔ base96 direction3 with passability0; conditional ArmyCarry/ArmyArrival side effect; direct soldier-value10 command; marker0x1A/opcode26 scenario9 mapWrite pair(7,9) and its OverrideMapChip geometry; wait20 and EventText tuple.
@@ -915,8 +950,8 @@ Command4 sets EventFlag group0/bit7, the same group/bit required clear by event1
 **Open**
 - **Open:** whether the supplied stock section9 can reach its Result/next-stage caller; actual runtime gate values and a live transition into section10.
 - **Open:** actual runtime values/gates for the now-matched section10 callers (owner pairs, isBattled, entered/ruin flags, GetSoldier, group0 event flags, hasWinner and queue availability) and a live transition through the blocked section9.
-- **Open:** event0/event1 nested bodies, event14 nested body, live execution and actual localized presentation/meaning for all15 events. Events5–7 retain their distinct state preambles and shared suffix; event8 is a separate four-command state0 terminal body; events9–13 are separate type2 capture records for BASE_DATA64/71/45/36/96. Static trace coverage of event2–13 does not imply live section10 reachability.
+- **Open:** event0/event1 nested bodies; event14's 89-command operands/branch semantics and live execution; actual localized presentation/meaning for all15 events. Events5–7 retain their distinct state preambles and shared suffix; event8 is a separate four-command state0 terminal body; events9–13 are separate type2 capture records for BASE_DATA64/71/45/36/96. Event14's type4 selector5 static caller is SetBaseUser on valid owner change; its final body parse consumes the rest of section10 exactly.
 
 ## Next bounded native action
 
-Event13's seven-command type2 body is independently bounded/hashed: it targets BASE_DATA96, writes base_type_index6 to base97, links base97 direction2 to base96 direction3 with passability0 and possible ArmyArrival, requests soldier10 on base97, adds scenario9 map-chip pair(7,9), sets group0/bit7, waits20 and submits EventText(2,91,0,0). Continue with event14 from section offset0x382B. It is type4/selector5 rather than another type2 capture; verify its own 89-command stream, native SHA and descriptor boundary before decoding the SetBaseUser owner-change path. Section9 stock reachability remains Open.
+Decode event14's 89-command type4/selector5 body. Start by mapping the category-0 opcode37 expression fields to the native GetExpressionVariable and ConditionCheck operand readers, then build the exact command-index branch graph from all 23 ifScript records and 15 gotoScript targets. Keep the SetBaseUser external newOwner gate separate from nested category-0 predicates; only after those are resolved map the eight EventText tuples and 16 EventFlag operations. Section9 stock reachability remains Open.
