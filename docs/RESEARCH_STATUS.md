@@ -185,11 +185,22 @@ Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression acti
 - Original section SHA 5a9d1533ac24e5f3e6d7fc6ff7f1d93e9c9ef3c01fbf0e3adef266cf9c91dc6c. Body section [0x25EF,0x28E8), file [0x30FEF,0x312E8), 761 wire/662 native bytes; wire SHA b5512fb7d96c2e0e2e8bc158196fb3bddb64758130f64fef2cc29f952d0b1db7; native SHA 4f4cc7eafd8b7ecfdc2f78413fdd997ce6f01817790400fb9880bb27bb9116e8. Cursor ends exactly at event6 descriptor.
 - SetBaseUser paired entry V7 0x2CE2C / V6 0x2DDA4. It calls EventCheck(4,5,newOwner,0) at V7 0x2CF38 / V6 0x2DEB0 only if BASE_DATA type-index != -1 and current owner at +0x04 differs from newOwner. EventCheck precedes the later owner write at V7 0x2D120 / V6 0x2E098.
 - CheckExtraEvent selector5 branch V7 0x6F984 / V6 0x711B4: signed descriptor+19==4 is wildcard true; otherwise compare signed descriptor byte with newOwner. Byte+20 is not read. Shared EventCheck hasWinner/reservation gates apply.
-- Opcode census: 0x25×33, 0x16×16, 0x04×16, 0x26×15, 0x29×10, 0x01×8, 0x2A×1. Handler semantics are still Open.
-- **Next:** verify handlers for opcodes0x25,0x26,0x29 (and the already-known 0x01/0x04/0x16/0x2A), reconstruct 99-command branch structure, state/base writes and exact conditional thresholds on ARMv6/ARMv7. No player-facing labels inferred.
+- Opcode census: 0x25×33, 0x16×16, 0x04×16, 0x26×15, 0x29×10, 0x01×8, 0x2A×1. Paired dispatch correction: 0x25=ifScript, 0x26=gotoScript, 0x29=pass-through.
+- **Next:** map all eight event5 branch blocks and their exact guard/side-effect conditions; trace tone and generalMessage fields and flag transitions on both slices. Runtime count/flag values and player-facing labels remain Open.
 - Stage0–3 remains65.4% (17/26); no percentage change from documentation.
 
 
 ### Section24 event5 opcode-index correction (2026-12-19)
 
 Paired ScriptFunc jump tables confirm native byte0x25=37→ifScript, 0x26=38→gotoScript, 0x27=39→randomGotoScript, 0x28=40→gameEndScript, 0x29=41→command-index-only pass-through, and 0x2A=42→ScriptFuncEnd. Event5 contains 33 ifScript,15 gotoScript,10 pass-through and one explicit ScriptFuncEnd. This corrects the earlier one-position-lower shorthand; paired PC evidence is in FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md. ConditionCheck and every event5 branch operand remain active work.
+
+
+### Section24 event5 ConditionCheck — paired ARMv6/ARMv7 (2026-12-19)
+
+- ConditionCheck V7 0x73408 / V6 0x74C50; used branches: family0 V7 0x73444 / V6 0x74C8C; family1 V7 0x7353C / V6 0x74D84; family5 V7 0x7370C / V6 0x74F54.
+- Family0: `GetExpressionVariable(cmd[4], BE16(cmd+5))` compared with a literal BE32 at cmd+10 (event5 RHS mode cmd[8]=0). Operator selectors0..5 map ==, !=, <, >, <=, >=.
+- Family1 expression mapping: family byte1 / argument0 -> getNeutralBaseCount; arguments1..4 -> getBaseCount(argument-1); other family1 args return0.
+- Family1 flag guard: EventFlag(category=cmd[6]&0x7F,index=BE16(cmd+4),op=3 flopCheck), compare with cmd[6]>>7. Event5 uses0x80 on every guard, therefore tests whether category0/index is set.
+- Family5: compare isEntryState(cmd[4]) with expected cmd[5]; all event5 records expect0, so true means state is not entered and branches to the next block.
+- The paired GetExpressionVariable entries are V7 0x70240 / V6 0x71A78; EventFlag V7 0x700C4 / V6 0x718FC.
+- Exact instruction-level evidence and operands are saved in FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md. Next step is to finish the eight block guard + mutation graph with tone/generalMessage fields.
