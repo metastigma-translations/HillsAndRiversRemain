@@ -24,7 +24,7 @@ The resource-index relationship observed in neighboring entries maps section30 t
 
 ### Selector4 — SetGameEnd
 
-The per-state SetGameEnd loop reaches EventCheck only when the corresponding Game+0xA7EC entry bit is set, Game+0xA810[i] is not already processed, and GetSoldier(i)==0. It sets the processed byte and calls EventCheck(4,4,i,i), then EventCheck(4,7,i,i).
+The per-state SetGameEnd loop reaches EventCheck only when the corresponding Game+0xA7EC entry bit is set, Game+0xA810[i] is not already processed, and GetSoldier(i)==0. It sets the processed byte and calls EventCheck(4,4,i,0), then EventCheck(4,7,i,0).
 
 Section28 events0–3 have descriptor+18=4 and descriptor+19 values0,2,1,3, respectively; they match the four state-indexed selector4 calls:
 - V7 selector4 call PCs: 0x15D1C, 0x15DA0, 0x15E28, 0x15EB0.
@@ -55,7 +55,7 @@ Section28 event7 is type4 / selector7 with descriptor+19 anchor0. As in section2
 2. isRuinState(0) false;
 3. for every other entered state, either IsUnion(0,index) true or isRuinState(index) true.
 
-SetGameEnd supplies EventCheck(4,7,i,i) for each eligible state index. The selector7 implementation uses the descriptor's anchor0, not those external index arguments.
+SetGameEnd supplies EventCheck(4,7,i,0) for each eligible state index; the fourth argument is the `GetSoldier(i)` return, which is zero at the call gate. The selector7 implementation uses the descriptor's anchor0, not those external index arguments.
 
 ### Deferred type1 event index6
 

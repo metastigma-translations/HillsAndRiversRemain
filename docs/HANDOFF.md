@@ -31,6 +31,10 @@ The completed static census and paired native input/skip path are saved in `docs
 
 The original DAT confirms command97 is `29 00` (opcode41 shared advance), not the earlier table's `26 02 00 61` messageScript record. Command98 therefore starts at section offset `0x272A` / file `0x3BF6D`, ends at `0x272C`, and does not overlap the next descriptor. Full 99-record cursor replay is recorded in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md`; semantic graph/hash are unchanged.
 
+### SetGameEnd EventCheck fourth-argument correction — 2026-12-19
+
+Paired ARMv6/ARMv7 inspection corrects the older selector4/selector7 tuple text in the section28/29 notes: `SetGameEnd` calls `EventCheck(4,4,state,0)` and `EventCheck(4,7,state,0)`. Argument3 is the state index; argument4 is `GetSoldier(state)` and is zero at the passed gate. Section27's matching descriptors are decoded using this corrected tuple.
+
 ### Section27 structural checkpoint — freemap.dat — 2026-12-19
 
 `docs/FREEMAP_SECTION27_STRUCTURAL_NOTES.md` records bounds `[0x35A22,0x379F3)`, section SHA, dimensions21×21, mode0/control0x0C, 12 CP932 prefix entries, all256 signed-BE16 cursor reads, six type4 descriptors and118 nested commands. It ends exactly at the section boundary. No previous section27 or Map ID26 native trace was found in the current HANDOFF/RESEARCH_STATUS or map-trace document inventory.

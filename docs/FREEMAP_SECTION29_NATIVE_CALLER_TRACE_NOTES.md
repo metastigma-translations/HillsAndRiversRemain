@@ -28,7 +28,7 @@ All seven section29 descriptors have byte+6=0, so IsEventAppear succeeds via its
 
 `Scene::Game::SetGameEnd()` checks each state `i=0..3`. It reaches the EventCheck pair only when Game+`0xA7EC` bit `i` is set, Game+`0xA810[i]` is still zero, and `GetSoldier(i)==0`. It sets the processed byte before making:
 
-| State | `EventCheck(4,4,i,i)` V7 | `EventCheck(4,7,i,i)` V7 | V6 pair |
+| State | `EventCheck(4,4,i,0)` V7 | `EventCheck(4,7,i,0)` V7 | V6 pair |
 |---:|---:|---:|---|
 | 0 | `0x15D1C` | `0x15D34` | `0x16830`, `0x16848` |
 | 1 | `0x15DA0` | `0x15DB8` | `0x168B4`, `0x168CC` |
@@ -47,7 +47,7 @@ CheckExtraEvent selector5 accepts signed descriptor byte+19 equal to4 as wildcar
 
 ### Selector7 — SetGameEnd entry/union/ruin predicate
 
-SetGameEnd's second call pair uses `EventCheck(4,7,i,i)` for each qualifying state. In CheckExtraEvent selector7, the external state arguments are not used; the signed anchor state is read from descriptor byte+19.
+SetGameEnd's second call pair uses `EventCheck(4,7,i,0)` for each qualifying state; the fourth argument is the zero `GetSoldier(i)` result required by the caller gate. In CheckExtraEvent selector7, the external state arguments are not used; the signed anchor state is read from descriptor byte+19.
 
 Section29 event6 has anchor0. The paired native code requires:
 1. `isEntryState(0)` is true;
@@ -347,3 +347,7 @@ where generalId is read dynamically from selected STATE_DATA+0x14 and generalOff
 ### Final two command-record correction — 2026-12-19
 
 The first table transcription incorrectly showed command97 as `26 02 00 61` (opcode0 messageScript, four wire bytes). The original source bytes are `29 00` (opcode41 shared cursor advance, two wire bytes). Consequently, command98 was also displayed two bytes late at `0x272C` / `0x3BF6F`. The corrected command98 start is `0x272A` / `0x3BF6D`; its `2A 00` record ends exactly at `0x272C`, the next event descriptor boundary. Replaying all99 original wire records from `0x2433` gives command97 at `0x2728`, command98 at `0x272A`, and final cursor `0x272C`. All preceding97 row offsets, native command strings and source stream SHA remain unchanged. The command graph already described the shared command97 advance followed by command98 ScriptFuncEnd; this correction makes the byte table agree with that control-flow analysis.
+
+### SetGameEnd EventCheck fourth-argument correction — 2026-12-19
+
+The earlier prose/table duplicated the state index into EventCheck argument4. Paired ARMv6/ARMv7 disassembly shows the caller preserves the `GetSoldier(i)` return as argument4 and enters the EventCheck pair only when that return is zero. Argument3 is explicitly the state index `i` (it is the value compared to descriptor byte+19 by CheckExtraEvent selector4); argument4 is `0`. The exact tuples are therefore `EventCheck(4,4,i,0)` and `EventCheck(4,7,i,0)`. This does not change the selector4 match or selector7 anchor logic; selector7 obtains its reference state from descriptor byte+19 and does not use either external state argument in its predicate. V7/V6 caller PCs remain as listed above.
