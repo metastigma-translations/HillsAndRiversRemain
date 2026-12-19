@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 paired caller routes are decoded in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md`. Events0–3 selector4 map to SetGameEnd states0/2/1/3; event4 selector5/+19=4 wildcard maps to SetBaseUser real owner changes. Event4 is91 commands, body `[0x1E9B,0x2154)`, native SHA `b97e3e5c…30994fbc`; 82 strings match section27 event1 and nine differ only at count threshold operands (neutral11, high21×4, low3×4).
+- **Latest verified native RE evidence checkpoint:** section25 event4's complete91-command type4/selector5 source trace and branch graph are saved in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §4. The stream `[0x1E9B,0x2154)` has697 wire bytes/606 native bytes, SHA `b97e3e5c…30994fbc`. Global neutral threshold>=11; high per-state thresholds>=21; low thresholds<=3. All25 ifScript predicates,15 gotos,10 cursor advances,8 message/tone presentations,16 group0 flag writes and low-D bit16-clear anomaly are documented. Caller matrix is in §1.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -46,6 +46,10 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 Decode all91 original section25 event4 wire/native command records directly from freemap.dat, replay wire lengths to exact body end0x2154, and map ConditionCheck predicates and ifScript targets with paired ARMv6/ARMv7 handler semantics. Compare all82 common records to section27 event1 and preserve the nine section25-specific thresholds (neutral>=11, high>=21, low<=3) plus any further source anomalies. Caller routes/argument tuples are saved in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md. Do not infer a displayed Map ID from section index. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
+## Active native reverse-engineering task
+
+Audit section25's type2 CheckBaseEvent callers in paired ARMv6/ARMv7. Determine which native routines supply the four EventCheck arguments, how descriptor selectors and signed +19/+20 operands are evaluated, and which of events5 and7–16 can actually match each caller. Preserve exact call PCs/argument sources and negative results; do not infer triggers from nearby event data. Section25 type4 caller routes and event4's complete91-command selector5 graph are closed in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
 - **Source:** original `freemap.dat` SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; one-based section25 / zero-based index24; bounds `[0x31355,0x33776)`, size `0x2421`; section SHA-256 `a7781a9ca0f6767aca56699ae5e6799718d9bfde851be4a3143539554a8dadb7`.
@@ -62,3 +66,14 @@ Decode all91 original section25 event4 wire/native command records directly from
 - **Event4 source:** descriptor at section `0x1E7B` / file `0x331D0`, type4/selector5/+19=4/+20=0, appearance0, count91. Body `[0x1E9B,0x2154)` / file `[0x331F0,0x334A9)`, wire697/native606, SHA `b97e3e5c6b69c5437b924992eba92f6c2e2bba6c4fee85b2a391bc2730994fbc`.
 - **Comparison:** 82/91 command strings are byte-identical to section27 event1. Differing indexes `[1,5,16,27,38,49,60,71,82]` encode neutral threshold11, four high thresholds21 and four low thresholds3. This is a byte comparison; full branch graph remains active.
 - **Research:** Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase the score.
+
+
+## freemap.dat section25 event4 — complete selector5 body (2026-12-19)
+
+- **Source:** section event4 body `[0x1E9B,0x2154)` / absolute file `[0x331F0,0x334A9)`,91 original wire/native records,697 wire bytes,606 native bytes; concatenated native SHA-256 `b97e3e5c6b69c5437b924992eba92f6c2e2bba6c4fee85b2a391bc2730994fbc`.
+- **Thresholds:** command1 neutral>=11; commands5,16,27,38 high per-state counts>=21 for states0,3,2,1; commands49,60,71,82 low per-state counts<=3 for states0,3,2,1.
+- **Branch shape:** global true→cmd90; otherwise high candidates and low candidates in state priority0,3,2,1. Two group0 conditions per candidate branch past it if a gate bit is set. Count-passing blocks run tone/generalMessage/tone/flag updates and merge through cmd89/cmd90. The event has25 ifScript,15 goto,10 shared-advance,8 generalMessage,16 tone and16 flag commands.
+- **Source asymmetry:** Low D command87 clears group0 bit16 rather than bit17; preserve.
+- **Comparison:** only command indexes1,5,16,27,38,49,60,71,82 differ from section27 event1;82/91 native strings are identical.
+- **Evidence:** full byte table, offsets, conditions and branch targets are in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §4. No live branch, base count, group0 state, localized output or displayed Map ID is claimed.
+- **Research:** Stage0–3 remains65.4% (17/26); documentation does not increase the score.
