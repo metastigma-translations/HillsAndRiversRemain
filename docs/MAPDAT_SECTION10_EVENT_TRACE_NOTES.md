@@ -316,11 +316,83 @@ It returns0 synchronously, after which the common ScriptFunc postamble advances 
 
 **Open:** later command handlers or ScriptInit/skip paths that may overwrite +0x75C after command132; actual command execution and resource presentation; section9 live reachability.
 
+## Event1 — all 49 messageScript / EventText argument tuples
+
+### Native argument reorder
+
+Opcode0 dispatches to `Script::messageScript(std::string const&)` and calls `Scene::Game::addEventText(int,int,int,int)` with arguments in this exact order:
+
+`(unsigned command[+3], unsigned command[+1], signed(command[+6]), unsigned command[+4])`.
+
+These values are copied unchanged into the four-word EventText/EventData record by the native add path. Keep the four values in this order; they are not the byte order of the command record. The downstream EventText owner uses field0 for the rendering path, field1 for message lookup/secondary name lookup, field2 for name-ID selection, and field3 for the face-atlas subrectangle calculation for name IDs <=6. These effects do not decode a localized line or speaker name by themselves.
+
+### Exact message command inventory
+
+All49 opcode0 records have been mapped to their native four-argument tuple. The command index and section offset point back to the event1 stream; command bytes shown here are marker+payload with the wire signed-length byte excluded.
+
+| Command | Section offset | Native command bytes | addEventText tuple |
+|---:|---:|---|---|
+| 13 | `0x2C1C` | `00 01 A9 00 00 01 01` | `(0,1,1,0)` |
+| 15 | `0x2C27` | `00 02 A9 00 05 01 02` | `(0,2,2,5)` |
+| 17 | `0x2C32` | `00 03 1F 01 22 01 03` | `(1,3,3,34)` |
+| 19 | `0x2C3D` | `00 04 A9 00 03 01 01` | `(0,4,1,3)` |
+| 21 | `0x2C48` | `00 05 A9 00 05 01 02` | `(0,5,2,5)` |
+| 23 | `0x2C53` | `00 06 A9 00 00 01 01` | `(0,6,1,0)` |
+| 25 | `0x2C5E` | `00 07 1F 01 23 01 03` | `(1,7,3,35)` |
+| 27 | `0x2C69` | `00 08 A9 00 04 01 01` | `(0,8,1,4)` |
+| 29 | `0x2C74` | `00 09 1F 01 22 01 03` | `(1,9,3,34)` |
+| 31 | `0x2C7F` | `00 6D A9 00 04 01 01` | `(0,109,1,4)` |
+| 33 | `0x2C8A` | `00 6E A9 00 05 01 02` | `(0,110,2,5)` |
+| 35 | `0x2C95` | `00 6F A9 00 04 01 01` | `(0,111,1,4)` |
+| 37 | `0x2CA0` | `00 70 1F 01 23 01 03` | `(1,112,3,35)` |
+| 39 | `0x2CAB` | `00 71 A9 00 04 01 01` | `(0,113,1,4)` |
+| 41 | `0x2CB6` | `00 72 1F 01 23 01 03` | `(1,114,3,35)` |
+| 43 | `0x2CC1` | `00 0A A9 00 05 01 02` | `(0,10,2,5)` |
+| 45 | `0x2CCC` | `00 0B A9 00 00 01 01` | `(0,11,1,0)` |
+| 47 | `0x2CD7` | `00 0C 1F 01 19 01 04` | `(1,12,4,25)` |
+| 49 | `0x2CE2` | `00 0D 1F 01 1E 01 05` | `(1,13,5,30)` |
+| 51 | `0x2CED` | `00 0E 1F 01 18 01 04` | `(1,14,4,24)` |
+| 53 | `0x2CF8` | `00 0F 1F 01 22 01 03` | `(1,15,3,34)` |
+| 55 | `0x2D03` | `00 10 A9 00 05 01 02` | `(0,16,2,5)` |
+| 57 | `0x2D0E` | `00 11 A9 00 04 01 01` | `(0,17,1,4)` |
+| 59 | `0x2D1C` | `00 12 1F 01 05 01 02` | `(1,18,2,5)` |
+| 61 | `0x2D27` | `00 13 A9 00 03 01 01` | `(0,19,1,3)` |
+| 63 | `0x2D32` | `00 14 1F 01 05 01 02` | `(1,20,2,5)` |
+| 65 | `0x2D3D` | `00 15 1F 01 18 01 04` | `(1,21,4,24)` |
+| 67 | `0x2D48` | `00 16 1F 01 08 01 02` | `(1,22,2,8)` |
+| 69 | `0x2D53` | `00 17 A9 00 03 01 01` | `(0,23,1,3)` |
+| 72 | `0x2D61` | `00 18 A9 00 09 01 02` | `(0,24,2,9)` |
+| 74 | `0x2D6C` | `00 19 1F 01 22 01 03` | `(1,25,3,34)` |
+| 79 | `0x2D84` | `00 1A 1F 01 24 01 03` | `(1,26,3,36)` |
+| 81 | `0x2D8F` | `00 1B 1F 01 1D 01 05` | `(1,27,5,29)` |
+| 83 | `0x2D9A` | `00 1C 1F 01 22 01 03` | `(1,28,3,34)` |
+| 93 | `0x2DCF` | `00 1D A9 00 07 01 02` | `(0,29,2,7)` |
+| 95 | `0x2DDA` | `00 1E A9 00 03 01 01` | `(0,30,1,3)` |
+| 98 | `0x2DE7` | `00 1F A9 00 14 01 06` | `(0,31,6,20)` |
+| 100 | `0x2DF2` | `00 20 1F 01 17 01 07` | `(1,32,7,23)` |
+| 105 | `0x2E0B` | `00 21 A9 00 02 01 01` | `(0,33,1,2)` |
+| 107 | `0x2E16` | `00 22 1F 01 07 01 02` | `(1,34,2,7)` |
+| 109 | `0x2E21` | `00 23 A9 00 02 01 01` | `(0,35,1,2)` |
+| 111 | `0x2E2C` | `00 24 1F 01 07 01 02` | `(1,36,2,7)` |
+| 117 | `0x2E50` | `00 25 A9 00 02 01 01` | `(0,37,1,2)` |
+| 120 | `0x2E5E` | `00 26 A9 00 04 01 01` | `(0,38,1,4)` |
+| 122 | `0x2E69` | `00 27 1F 01 14 01 06` | `(1,39,6,20)` |
+| 124 | `0x2E74` | `00 28 1F 01 17 01 07` | `(1,40,7,23)` |
+| 126 | `0x2E7F` | `00 29 1F 01 15 01 08` | `(1,41,8,21)` |
+| 133 | `0x2EAA` | `00 2A 5B 02 00 00 00` | `(2,42,0,0)` |
+| 137 | `0x2EBA` | `00 50 5B 02 00 01 00` | `(2,80,0,0)` |
+
+The inventory contains49 tuples: field0=0 in29 records, field0=1 in18 records, and field0=2 in2 records. The signed field2 values range from0 to8 in this event. These are native EventData arguments, not decoded text strings, speaker labels, portrait names or dialogue translations.
+
+**Confirmed:** all49 opcode0 command positions, exact bytes and native addEventText argument order/results.
+
+**Open:** final resource/name override resolution and actual localized text/speaker/portrait presentation; live event execution and section9 reachability.
+
 ### Evidence boundary for event1 structure
 
 **Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
 
-**Open:** remaining opcode/operand/branch semantics; numeric EventText resources; runtime flag/base/state inputs; later ScriptInit/skip resets after command10; actual YAS animation completion and deferred execution; section9 live reachability.
+**Open:** remaining non-message opcode/operand/branch semantics; runtime flag/base/state inputs; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; final localized name/text/portrait resource resolution; section9 live reachability.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
