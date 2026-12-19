@@ -49,10 +49,10 @@ All six event descriptors have appearance byte +6 equal to zero; the common `IsE
 
 **Confirmed from original bytes and independent bounded parser replay:** outer pack section bounds, source and section SHA values, 21×21 dimension factors, mode0/control0x0C prefix, 12 CP932 entry boundaries, all 256 chained signed-BE16 cursor advances, event-count byte, six 30-byte descriptors, all six nested counts and exact stream endings with zero trailing bytes.
 
-**Not yet established:** native caller routes for the four selector4 records, selector5 event1, or selector7 event5; whether the descriptors are ever selected during play; event reservation/order; nested command semantics; runtime owner/count/flag values; visible/audio/localized behavior.
+**Native caller routes and event1 semantics** are now documented in docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md. The directory and source-byte inventory remain here. Runtime reservation/execution, actual branch selection and player-facing presentation remain unobserved.
 
-The section number is not used as a player-facing Map ID in this note. Although nearby later sections have a documented zero-based Map ID relation, section27 itself still requires a loader-selection/caller proof before assigning a displayed ID.
+The section number is not used as a player-facing Map ID in this note; section27 still requires loader-selection/runtime proof before assigning a displayed ID.
 
 ## Next bounded native task
 
-Trace the section27 type4 caller routes against ARMv6/ARMv7 and decode event1's 91-command selector5/SetBaseUser owner-change body. Then decode the four short selector4 records and short selector7 record only where each is matched to its actual caller. Preserve the section-specific offsets, operands, branch anomalies and negative callsite results.
+Decode the five short event bodies (events0,2,3,4,5) against their confirmed SetGameEnd selector4/7 caller routes. Preserve raw wire/native bytes and paired architecture evidence.

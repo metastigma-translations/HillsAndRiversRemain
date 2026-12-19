@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** original `freemap.dat` section27 is structurally validated in `docs/FREEMAP_SECTION27_STRUCTURAL_NOTES.md`: bounds `[0x35A22,0x379F3)`, size `0x1FD1`, SHA `e2fb9e3d…e5c8cbdea`, 21×21 mode0/control0x0C, 12 prefix entries, 256 chained signed-BE16 reads, six type4 descriptors, 118 nested commands and zero trailing bytes. Event1 is selector5/wildcard4 with91 commands; its caller/body are the active analysis.
+- **Latest verified native RE evidence checkpoint:** original freemap.dat section27 caller routes and event1's complete91-command selector5 body are decoded in docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md. Selector4 events0/2/3/4 map to SetGameEnd states0/2/3/1 with exact arguments (4,4,state,0); selector5 event1 maps to SetBaseUser (4,5,newOwner,0) on real owner change; selector7 event5 uses anchor0. Event1 threshold logic: neutral count>=12 short-circuit; high base counts>=23; low<=4; no isEntryState gates; Low D clears group0 bit16. Five short bodies remain active.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,7 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-Trace original freemap.dat section27's six type4 descriptors against actual ARMv6/ARMv7 caller arguments, then decode event1's 91-command selector5/SetBaseUser body. Preserve section27-specific raw descriptors, command wire/native bytes, file/section offsets, branch targets, caller gates and negative callsite results. The structural directory and all118 nested commands are saved in docs/FREEMAP_SECTION27_STRUCTURAL_NOTES.md. Section27 is not assigned a displayed Map ID until loader/runtime evidence establishes it. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Decode the five short original freemap.dat section27 event bodies (events0,2,3,4,5) against their now-confirmed SetGameEnd selector4/7 caller paths. Preserve exact raw/wire/native bytes, section/file offsets, opcode operands, paired ARMv6/ARMv7 handler behavior, flag effects and terminal semantics. All six descriptor routes and event1's complete91-command selector5/SetBaseUser body are in docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md. Section27 is not assigned a displayed Map ID without loader/runtime evidence. Section9 remains runtime-only heap evidence; do not repeat its closed static analysis. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ### Section9 static allocation audit and remaining live-evidence boundary — 2026-12-19
 
@@ -581,3 +581,14 @@ Trace original freemap.dat section27's six type4 descriptors against actual ARMv
 ## SetGameEnd EventCheck fourth-argument correction — 2026-12-19
 
 Paired ARMv6/ARMv7 `Scene::Game::SetGameEnd()` call setup proves the exact selector4/selector7 tuples are `EventCheck(4,4,state,0)` / `EventCheck(4,7,state,0)`: argument3 is the state index compared with descriptor byte+19 for selector4; argument4 is the `GetSoldier(state)` return, which must be zero to pass the caller gate. The earlier duplicate-state argument text in this status file and the two Free Map long-event notes has been corrected. `CheckExtraEvent` selector7 takes its anchor from descriptor+19 and ignores the external state args.
+
+## freemap.dat section27 — native caller and event1 trace (2026-12-19)
+
+- **Caller routes:** selector4 events0/2/3/4 match SetGameEnd states0/2/3/1. SetGameEnd enters only when Game+A7EC entry bit is set, Game+A810 ruin byte is zero, and GetSoldier(i)==0; it sets A810[i]=1, then calls EventCheck(4,4,i,0) and EventCheck(4,7,i,0).
+- **Selector5 event1:** SetBaseUser calls EventCheck(4,5,newOwner,0) only for a valid base whose owner really changes; EventCheck precedes BASE_DATA+4 new-owner store. Descriptor+19=4 is selector5 wildcard.
+- **Selector7 event5:** descriptor+19=0 is the anchor state. It must be entered and non-ruined; all other entered states must be union members of anchor0 or be ruined. Because SetGameEnd sets the current A810 ruin byte before selector7 EventCheck, state0's own call cannot satisfy anchor0 non-ruined.
+- **Event1 stream:** section `[0x35A22,0x379F3)`, event1 descriptor `0x1BE1`, body `[0x1C01,0x1EBA)`, file `[0x37623,0x378DC)`,91 commands, wire697/native606, SHA `0e1876636e54cd25b1b83dc7e9223345b0b83e0af96fa80212ad71704e7d0112`.
+- **Command census:** opcode1=8, opcode4=16, opcode22=16, opcode37=25, opcode38=15, opcode41=10, opcode42=1 (91 total). All wire lengths and offset chaining validated against original DAT bytes.
+- **Branch behavior:** neutral count>=12 terminates at cmd90. Otherwise high candidates state0,3,2,1 require two group0 bits clear and base count>=23; low candidates same order require two group0 bits clear and base count<=4. First successful candidate executes tone-in/generalMessage/tone-out, applies its two group0 writes and transfers to common cmd89/90. There are no category5/isEntryState gates in this event body.
+- **Anomaly:** Low D clears bit16 rather than17 while setting bit24; source byte retained.
+- **Next:** decode short event bodies0,2,3,4,5. Stage0–3 remains65.4% (17/26); no percentage change from documentation.

@@ -17,7 +17,7 @@ The completed static census and paired native input/skip path are saved in `docs
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
 - **Static section9 allocation audit: CLOSED.** In both ARMv6/ARMv7, MapData::LoadMapData clones the leaked ReadBuffPackData temporary into the working string at sp+0x1C0, dropping the temporary's spare capacity. Working _Rep: length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; default iPhoneOS 4.3 scalable-zone class 0x3000, clear=0. First invalid logical index 0x2EEB maps to allocation-base +0x2EF7, inside that physical class, with 0x109 bytes remaining. The static request/class/COW arithmetic is complete in sections12–14 of docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md.
-- **Next active task:** trace original `freemap.dat` section27's six type4 descriptors against actual ARMv6/ARMv7 caller arguments, then decode event1's 91-command selector5/SetBaseUser body. Preserve the section27-specific descriptor bytes, command offsets, branch targets and source anomalies; do not infer a displayed Map ID from section index alone. The 21×21 mode0 directory, exact hashes/bounds and all118 nested commands are in `docs/FREEMAP_SECTION27_STRUCTURAL_NOTES.md`.
+- **Next active task:** decode the five short original `freemap.dat` section27 event bodies (events0,2,3,4,5) against their mapped SetGameEnd selector4/7 caller paths. Preserve exact wire/native bytes, offsets, paired ARMv6/ARMv7 handler behavior, flag effects and terminal operations. Section27 event1's91-command selector5 body and all six descriptor routes are fully recorded in `docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md`; do not infer a displayed Map ID from section index alone.
 
 ### Section28 native caller and short-event trace — 2026-12-19
 
@@ -38,6 +38,10 @@ Paired ARMv6/ARMv7 inspection corrects the older selector4/selector7 tuple text 
 ### Related SetGameEnd selector4 tuple correction — 2026-12-19
 
 The same `EventCheck(4,4,state,state)` wording in Map32/33/34 trigger notes was corrected to `EventCheck(4,4,state,0)`. SetGameEnd passes the state index as argument3 (selector4 compares it to descriptor+19); argument4 is `GetSoldier(state)` and must be zero to pass the call gate.
+
+### Section27 caller and event1 trace — freemap.dat — 2026-12-19
+
+`docs/FREEMAP_SECTION27_NATIVE_CALLER_TRACE_NOTES.md` maps all six type4 descriptors to paired ARMv6/ARMv7 routes and decodes the complete91-command selector5 owner-change event1. Exact SetGameEnd tuples are (4,4,state,0) / (4,7,state,0); selector5 is (4,5,newOwner,0). Event1 has global neutral-count threshold12, four high candidates at>=23, four low candidates at<=4, no entry-state predicates, and one preserved Low D bit16-clear anomaly.
 
 ### Section27 structural checkpoint — freemap.dat — 2026-12-19
 
