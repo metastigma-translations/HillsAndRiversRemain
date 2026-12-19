@@ -39,7 +39,7 @@ Nested stream starts at section offset `0x2526` / file offset `0x11DB7`; ends at
 ### Event0 semantics
 
 - Command0 opcode13 `forbiddenScript`: byte+1 is1 (set), byte+2 is BASE_DATA index12. It sets bit0x02 in `BASE_DATA[12]+0x2C`. The confirmed consumer is `Scene::Game::ComputerInroad()`, which skips a neighboring-base candidate when this bit is set. This does not remove a road/link or alter `IsPassable`.
-- Command1 opcode37 `ifScript`: category1, true target6, EventFlag group2/bit29 expected clear. If bit29 is clear, the handler branches directly to command6 and bypasses command2. If set, it falls through.
+- Command1 opcode37 `ifScript`: category1, true target3, EventFlag group2/bit29 expected clear. If bit29 is clear, the handler branches directly to command3 (BGM2) and bypasses command2. If set, it falls through.
 - Command2 opcode35 `skipGotoScript`: on the bit-set path configures skip target6. It records a target; it does not itself execute a skip.
 - Command3 opcode31 requests BGM track2.
 - Command4 opcode2 `sentenceScript` ignores its payload, increments Script+0x10C itself, then the common dispatcher increments it a second time. From command4 it resumes at command6, bypassing command5's wait15 and executing ScriptFuncEnd.
@@ -49,7 +49,7 @@ Nested stream starts at section offset `0x2526` / file offset `0x11DB7`; ends at
 
 ### Event0 branch
 
-- group2/bit29 clear → branch to command6, so skip target is not configured.
+- group2/bit29 clear → branch to command3 (BGM2), so skip target is not configured.
 - group2/bit29 set → command2 configures target6, then command3 requests BGM2; sentenceScript still advances to command6.
 
 ## 2. Event1 / type1 — 101 commands
