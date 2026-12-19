@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event1's complete seven-command type4/selector4 state0 body is source-decoded. SetGameEnd state0 guard and paired EventCheck call V7/V6 0x15D1C/0x16830; selector4 +19=0 matches state0. Body `[0x24C3,0x24F7)`,52 wire/45 native bytes, native SHA `c4c10c6b…ceb678b9f`. Commands: tone-in, generalMessage(STATE_DATA0,base26), tone-out, set group0 bit7, wait10, EventData `(2,1,0,0)`, gameEndScript(1) writes Game+A850 and clears ScriptStack.
+- **Latest verified native RE evidence checkpoint:** section24 event2 is confirmed as SetGameEnd state2 (descriptor +19=2 and caller EventCheck(4,4,2,0), V7/V6 0x15E28/0x1693C). Its five-command body `[0x2517,0x253F)` has40 wire/35 native bytes, SHA `8bb9611f…71dfeb91`; it runs tone-in, generalMessage for STATE_DATA[2]/base26, tone-out, set group0 bit9, then ScriptFuncEnd. Corrected the prior handoff mislabelling of event2 as state1; event3 is state1.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -118,3 +118,12 @@ Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression acti
 - **Body:** section `[0x24C3,0x24F7)`, file `[0x30EC3,0x30EF7)`,7 commands,52 wire/45 native bytes; native SHA `c4c10c6bab6c45c251ff385fdebfba9000b98e77ad660cb7a32e860ceb678b9f`; wire SHA `d30ef9eaa85124f9292012b20dad69938ab0bcc4bb251fb81df66f32983bacf3`.
 - **Effects:** tone-in/tone-out duration8; generalMessage STATE_DATA[0]/base26 with dynamic EventData field3; set group0 bit7; wait10 (=20 Script/EventCtrl update calls); EventData `(2,1,0,0)`; gameEndScript(1) writes Game+A850=1 and clears ScriptStack.
 - **Evidence boundary:** runtime entry/ruin/soldier gates, generalId, localized output and result1 label remain Open. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section24 event2 — selector4/state2 five-command body (2026-12-19)
+
+- **Caller:** SetGameEnd state2 requires entry bit2 set, Game+A810[2]==0 and GetSoldier(2)==0; it sets A810[2]=1 before EventCheck(4,4,2,0). Paired call PCs V7 `0x15E28`, V6 `0x1693C`.
+- **Descriptor:** section/file `0x24F7/0x30EF7`; type4/selector4; signed +19=2, +20=0, appearance+6=0. Selector4 compares signed +19 with the state index, so this is state2.
+- **Body:** section `[0x2517,0x253F)`, file `[0x30F17,0x30F3F)`,5 commands,40 wire/35 native bytes; native SHA `8bb9611f3c21f7e4fcd57f08401a54f4b58e8ad4f83128ef7c276cce71dfeb91`; wire SHA `6042be57d16e99eb23faa9d0c266fe1b73e3269401541414c2add98872e38d87`.
+- **Effects:** tone-in/tone-out duration8; generalMessage STATE_DATA[2]/base26 with dynamic EventData field3; set group0 bit9; ScriptFuncEnd. No Game+A850 result write or ScriptStackClear.
+- **Correction:** previous handoff labelled event2 state1; +19=2 and paired caller prove state2. Event3 +19=1 is state1. Stage0–3 remains65.4% (17/26).
