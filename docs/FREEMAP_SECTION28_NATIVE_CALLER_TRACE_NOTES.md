@@ -461,3 +461,8 @@ The first-pass gate bits7–10 are not written by this event. All flags remain n
 ## 8. Next bounded native task
 
 Audit the original `freemap.dat` section/event coverage against the existing completed notes, structural inventories and valid event-directory parser results. Identify one next structurally terminating section whose native caller/event payload has not already been traced. Do not infer Map ID from section number without supporting runtime or loader evidence.
+
+
+### Selector7 caller-argument correction — 2026-12-19
+
+A fresh paired disassembly check against the original executable corrects the earlier shorthand above: each eligible SetGameEnd state gate calls selector7 as EventCheck(4,7,0,0), not EventCheck(4,7,i,0). The state index i is used by the preceding selector4 call EventCheck(4,4,i,0); the subsequent selector7 call copies the already-checked GetSoldier(i)==0 result into both r3 and the stack argument. CheckExtraEvent selector7 ignores those external integer arguments and reads its signed anchor from descriptor byte+19. For section28 event7 (anchor0), the full predicate remains: entryState(0) and not ruinState(0), plus every other entered state must be unioned with0 or ruined. See the paired instruction-by-instruction correction in docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md.
