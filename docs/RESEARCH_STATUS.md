@@ -177,3 +177,14 @@ Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression acti
 - Body: wait20 → addEventText(2,222,0,0) → wait20. No explicit end opcode. ScriptFunc compares command index to count and branches to ScriptFuncEnd at V7 0x73BD8 / V6 0x7541C when all3 commands have been consumed. ScriptFuncEnd V7 0x70D00 / V6 0x7252C resets active state, drains one queued entry if present, then calls endEventScene.
 - **Next:** section24 event5, type4/selector5/anchor4, 99-command body. Trace its SetBaseUser/owner-change caller and selector5 predicate in both slices, then decode the exact original nested command stream. No player-facing identity/result label inferred.
 - Stage0–3 remains65.4% (17/26); no percentage change from documentation.
+
+
+## freemap.dat section24 event5 — selector5 source and caller (2026-12-19)
+
+- Descriptor section/file 0x25CF/0x30FCF; type4, selector5, signed +19=4 wildcard, appearance +6=0. 99 nested commands.
+- Original section SHA 5a9d1533ac24e5f3e6d7fc6ff7f1d93e9c9ef3c01fbf0e3adef266cf9c91dc6c. Body section [0x25EF,0x28E8), file [0x30FEF,0x312E8), 761 wire/662 native bytes; wire SHA b5512fb7d96c2e0e2e8bc158196fb3bddb64758130f64fef2cc29f952d0b1db7; native SHA 4f4cc7eafd8b7ecfdc2f78413fdd997ce6f01817790400fb9880bb27bb9116e8. Cursor ends exactly at event6 descriptor.
+- SetBaseUser paired entry V7 0x2CE2C / V6 0x2DDA4. It calls EventCheck(4,5,newOwner,0) at V7 0x2CF38 / V6 0x2DEB0 only if BASE_DATA type-index != -1 and current owner at +0x04 differs from newOwner. EventCheck precedes the later owner write at V7 0x2D120 / V6 0x2E098.
+- CheckExtraEvent selector5 branch V7 0x6F984 / V6 0x711B4: signed descriptor+19==4 is wildcard true; otherwise compare signed descriptor byte with newOwner. Byte+20 is not read. Shared EventCheck hasWinner/reservation gates apply.
+- Opcode census: 0x25×33, 0x16×16, 0x04×16, 0x26×15, 0x29×10, 0x01×8, 0x2A×1. Handler semantics are still Open.
+- **Next:** verify handlers for opcodes0x25,0x26,0x29 (and the already-known 0x01/0x04/0x16/0x2A), reconstruct 99-command branch structure, state/base writes and exact conditional thresholds on ARMv6/ARMv7. No player-facing labels inferred.
+- Stage0–3 remains65.4% (17/26); no percentage change from documentation.
