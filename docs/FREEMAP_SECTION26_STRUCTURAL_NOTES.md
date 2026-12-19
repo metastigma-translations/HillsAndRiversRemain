@@ -66,10 +66,10 @@ All seven descriptors have appearance byte +6 equal to zero; if examined by Even
 
 **Confirmed from original bytes and independent bounded parser replay:** outer pack section bounds and hashes, 27×27 extent, mode0/control0x0C prefix, 12 CP932 entry boundaries, all256 chained signed-BE16 reads, event-count byte, seven 30-byte descriptors, all seven nested counts and exact stream endings with zero trailing bytes.
 
-**Not yet established:** actual caller routes for section26's selector1 event0, selector4 events2–4 and selector5 event6; whether the descriptors are reached in live play; immediate/deferred/turn-end/owner-change reservation order; nested command semantics; runtime turn/base counts/flags/generalIds; visible/audio/localized behavior.
+Native caller routes, the concrete type0/type1 scheduling behavior, and the initial BASE_DATA → event0 → event6 path are now documented in FREEMAP_SECTION26_NATIVE_CALLER_TRACE_NOTES.md. Runtime queue occupancy, actual event execution/reachability, selected event6 branch, type1 presentation and player-facing map identity remain open.
 
 The section number is not assigned a player-facing Map ID. Loader-selection/runtime evidence is required before naming it.
 
 ## Next bounded native task
 
-Trace the selector1 turnEnd caller, selector4 SetGameEnd callers, selector5 SetBaseUser caller and type0/type1 startup scheduling. Then decode the 99-command selector5/event6 body and the shorter records only as needed to establish their actual trigger/order semantics.
+Complete section26 event6's 99-command wire/native source table and map its branch targets and shared handler behavior against paired ARMv6/ARMv7 code.
