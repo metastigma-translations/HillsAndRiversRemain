@@ -1792,3 +1792,15 @@ Confirmed: all ten target block starts, exact 14-command layout, each block's fi
 Inferred only: cleanup alternatives correspond structurally to the ten setup groups and re-arm the selected group's bit after link removal. No authored purpose is assigned to these variants.
 
 Open: which alternative is selected from a given Script-local MT state; whether the reciprocal links/armies/overlay keys exist at runtime; initial group0 bits and Script+0x78[4] value; whether a later event pass consumes the re-armed group bit.
+### Independent all-100 BASE_DATA pair replay — setup/cleanup identity (2026-12-19)
+
+The original event0 body was reparsed by wire-length cursor from the archive and all100 opcode0x0C records were split by target field:
+
+- 50 setup records have target byte not equal to0xFF; 50 cleanup records have target byte0xFF.
+- Each ten-command group pair (setup group G0..G9, cleanup block G0..G9) was compared in source order. All five `(source BASE_DATA index, source direction)` pairs match exactly between its setup and cleanup records for every one of the ten groups. There are zero mismatches.
+- Every cleanup record also has passability0 and mode11. Therefore cleanup removes the same five directed source slots selected by the corresponding setup bundle, but uses the ArmyVanish path on any matching old active army.
+- Setup mode distribution across all50: 39 records use signed mode-1; 11 use mode11 (the single G4 command90 plus all five G8 and all five G9 records). Cleanup mode distribution: 50/50 mode11.
+- Independent source census: 100 baseChain,50 mapFill,100 mapWrite. All 250 original offsets/operands are represented in the existing full tuple inventory.
+- Supported setup overlay attempts are exactly24 mapKind1/vertical and26 mapKind3/horizontal; exactly28 are from the source side and22 from the target side. This count follows the unique supported direction (one of source/target in {1,3}) for each of the50 setup tuples.
+
+**Confirmed:** all50 setup source/direction tuples have an exact corresponding cleanup tuple in the same group; setup/cleanup counts and mode distributions above; full opcode census. This is a source-data invariant and does not assert that a random cleanup block necessarily matches the group most recently applied in a live run.
