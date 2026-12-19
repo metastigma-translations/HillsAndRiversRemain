@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** 63177b69b280a919cae2eff6d6a57f535ec2465d; event1 commands129/142 use STATE_DATA[0] head-base and AddSoldier +15 with owner/per-base/aggregate caps. Command142 is skip-only and group0/bit15 guarded, preventing duplicate addition on a completed event.
+- **Most recent verified native RE checkpoint:** c82685d315a80225c10602816176e9ab5133e4cb; event1 command141 is opcode37 category6/target143, and both ARM slices' ConditionCheck default for categories >5 returns1. The branch is always true, so command142 is unreachable from both the ordinary path and a user-requested skip to140. The earlier group0/bit15 guard and duplicate AddSoldier/catch-up interpretation are explicitly corrected.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -292,7 +292,7 @@ Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_N
 
 ### Next bounded native action
 
-Decode event1 flagScript commands130 and143 and category1 ifScript command141 on both ARM slices. Preserve raw bytes, decode the EventFlag group selector/BE16 bit/operation, and prove that command130 sets group0/bit15, command143 sets group2/bit35, and command141 branches to143 only when group0/bit15 is set. Then reconstruct the complete command graph around command4's group2/bit35 check, command5's skipGoto target140, command139's goto target143 and the user-requested Script::skip action. Command142 is already established as skip-only AddSoldier +15 guarded by bit15. Section9 stock reachability remains Open.
+Finish the event1 terminal flag/branch trace. Decode opcode4 commands130/143 and category/target bytes at command4/command141. Command130 sets EventFlag group0/bit15; command143 sets group2/bit35. Command4 tests group2/bit35 clear and may fall through to skipGoto target140; command5 only configures the destination, and a separate Script::skip request is needed to jump. Command139 goto143 handles ordinary completion. If a skip request consumes target140, command140 advances to command141; command141 is opcode37 category6/target143 and native ConditionCheck's unsupported-category default returns1, so command142 remains unreachable. Preserve the correction: command141 does not test bit15, and command142 cannot add a second +15. Section9 stock reachability remains Open.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
