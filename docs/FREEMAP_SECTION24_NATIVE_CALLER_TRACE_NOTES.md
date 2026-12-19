@@ -827,3 +827,76 @@ The Game adapter forwards all four arguments unchanged (apart from converting Ga
 **Inferred:** the anchor0 event appears designed to recognize an entry state0 condition in which every other entered state is either united with state0 or ruined. No authored faction/result interpretation is assigned.
 
 **Open:** whether any of the gates/predicate hold in a live match; which SetGameEnd per-state call first reserves event6; duplicate reservation behavior for repeated eligible state gates in this specific execution; later text/visual/audio presentation and numeric result-selector meaning. The exact five-command source body is the next bounded action.
+
+
+## Section24 event6 — selector7 anchor0, five-command native body (2026-12-19)
+
+### Original descriptor and body replay
+
+- Original Library archive SHA-256: `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+- Original `freemap.dat` SHA-256: `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+- Section24 file bounds: `[0x2EA00,0x31355)`, size `0x2955`; section SHA-256 `5a9d1533ac24e5f3e6d7fc6ff7f1d93e9c9ef3c01fbf0e3adef266cf9c91dc6c`.
+- Event6 descriptor section/file offset `0x28E8/0x312E8`; exact 30 bytes:
+  `05 04 09 03 01 01 00 00 00 00 00 00 00 00 00 00 00 00 07 00 00 00 00 00 00 00 00 00 00 00`.
+- Descriptor type4, selector byte+18=7, signed anchor byte+19=0, byte+20=0, appearance byte+6=0. Nested command count5.
+- Body section interval `[0x2908,0x2927)`, absolute file interval `[0x31308,0x31327)`. Five records total31 wire bytes /26 native bytes.
+- Wire SHA-256 `cec4f12a834317ea641fee765474d17389629e319869120ea2464fe5f20b122e`; native SHA-256 `35908f87d233218065127179951ba97416109edaf802369fa7e98441c6f744d9`.
+- Independent source cursor replay ends at section offset `0x2927`, exactly the following event7 descriptor boundary.
+
+| Cmd | Section offset | File offset | Wire record | Native command |
+|---:|---:|---:|---|---|
+| 0 | 0x2908 | 0x31308 | 1C 01 0A | 1C 0A |
+| 1 | 0x290B | 0x3130B | 00 06 00 5B 02 00 01 00 | 00 00 5B 02 00 01 00 |
+| 2 | 0x2913 | 0x31313 | 1C 01 0A | 1C 0A |
+| 3 | 0x2916 | 0x31316 | 01 0C 0B A9 00 00 01 00 00 01 00 01 01 01 | 01 0B A9 00 00 01 00 00 01 00 01 01 01 |
+| 4 | 0x2924 | 0x31324 | 28 01 00 | 28 00 |
+
+The concatenated wire/native streams are byte-for-byte identical to section28 event7 and section29 event6 (both independently documented selector7/anchor0 records). Their source contexts and file offsets are different; this identity is used only to corroborate handler semantics, not to substitute section24's source bounds or hashes.
+
+### Opcode dispatch and paired native handlers
+
+The original universal Mach-O was disassembled independently for both architectures. `Script::EventCtrl` calls `Script::ScriptFunc` and `MessageFunc` once per event-control pass:
+
+| Routine / dispatch | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Script::EventCtrl` | 0x73BF8 | 0x7543C |
+| `Script::ScriptFunc` | 0x73840 | 0x75088 |
+| opcode0 `messageScript` dispatch call | 0x73974 | 0x751B8 |
+| opcode1 `generalMessageScript` dispatch call | 0x73984 | 0x751C8 |
+| opcode28 `waitScript` dispatch call | 0x73AE4 | 0x75328 |
+| opcode40 `gameEndScript` dispatch call | 0x73B90 | 0x753D4 |
+| `Script::waitScript` | 0x6DA08 | 0x6F204 |
+| `Script::messageScript` | 0x6F6E0 | 0x70F0C |
+| `Script::generalMessageScript` | 0x6F654 | 0x70E80 |
+| `Script::gameEndScript` | 0x6E7B0 | 0x6FFA8 |
+| `Script::ScriptStackClear` | 0x6E68C | 0x6FE84 |
+| `Scene::Game::addEventText` | 0x146C4 | 0x15164 |
+
+The dispatcher is the same opcode mapping in both slices. The four body opcodes route to the handlers shown above; no opcode42/ScriptFuncEnd is present.
+
+### Exact execution effects in source order
+
+1. **Cmd0 — wait:** opcode28, argument10. `waitScript` stores `10 << 1 = 20` at Script+0x114, sets Script+0x110=28 and advances Script+0x10C. While state28 is active, `Script::wait()` decrements +0x114 once per EventCtrl/ScriptFunc pass; at zero it sets +0x110=-1. This is20 update passes, not ten seconds. Paired wait routine PCs: V7 0x6D85C, V6 0x6F054.
+2. **Cmd1 — messageScript:** command fields read by the handler produce `Scene::Game::addEventText(2,0,0,0)`: argument1 is cmd[3]=2; argument2 cmd[1]=0; argument3 signed cmd[6]=0; argument4 cmd[4]=0. Native cmd[2]=0x5B is not read by this handler and is not assigned a meaning here. Handler clears Script+0x110 to0 and advances +0x10C.
+3. **Cmd2 — wait:** a second independent wait10, therefore another20 EventCtrl/ScriptFunc countdown passes.
+4. **Cmd3 — generalMessageScript:** cmd[4]=0 selects `STATE_DATA[0]`; cmd[1]=11 is the message base; cmd[3]=0 is the first `addEventText` argument. The runtime generalId `g` is read from `STATE_DATA[0]+0x14`, not stored in this DAT record. The handler emits:
+   `addEventText(0, 11+g, g+1, cmd[6+g] + generalOffset[g])`.
+   Dynamic bytes cmd[6..12] are `[0,1,0,1,1,1,1]`. The previously paired/audited generalOffset table is `[0,5,10,15,24,29,34]`; for g=0..6 the computed fourth arguments are `[0,6,10,16,25,30,35]`. The actual runtime g and localized/rendered text are not recovered by this DAT body.
+5. **Cmd4 — gameEndScript:** opcode40 (0x28), signed cmd[1]=0. Both handlers store numeric0 to `Game+0xA850`, then call `ScriptStackClear`.
+
+### Exact ScriptStackClear writes and negative findings
+
+Both slices reset all16 integer queue slots at `Script+0xC8..+0x104` to -1, then write -1 to:
+- `Script+0x108` (active script index/state owner);
+- `Script+0x110` (script wait/state);
+- `Script+0x118` (deferred start-script slot).
+
+The audited function contains no store to `Script+0x10C` or `Script+0x114`; do not describe the command pointer or wait countdown as explicitly cleared by this function. Event6 ends via gameEndScript/ScriptStackClear, not opcode42. This body has no tone command, no flagScript and no direct ScriptFuncEnd.
+
+### Confirmed / inferred / open
+
+**Confirmed:** original archive/DAT/section identity; exact event6 descriptor and five wire/native records; body boundaries, counts and both hashes; exact cursor boundary; identity with section28 event7 and section29 event6 command streams; paired ARMv6/ARMv7 opcode dispatch; two wait20 countdowns; message tuple (2,0,0,0); generalMessage STATE_DATA[0]/base11 formula and dynamic bytes; numeric Game+0xA850=0; precise ScriptStackClear queue and state writes; absence of writes to +0x10C/+0x114 and absence of opcode42.
+
+**Inferred only:** the event body produces two timed pauses, two EventText additions, then ends the active script with numeric result selector0. The selector's authored meaning is not established by the numeric write.
+
+**Open:** runtime generalId; localized EventText payload and presentation; whether the selector7 anchor0 predicate succeeds in any live match; which per-state caller first reserves event6; whether any repeated selector7 caller reaches a duplicate-reservation path; live screen/map identity and player-facing meaning of result0.
