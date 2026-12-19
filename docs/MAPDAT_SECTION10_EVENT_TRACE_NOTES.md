@@ -678,6 +678,24 @@ The paired native evidence for category1 is already documented in `docs/MAP_EVEN
 - ARMv6 call at `0x74DCC`;
 - both pass operation3, group selector `byte & 0x7F`, signed BE16 bit index and then compare the result to the descriptor/command high bit.
 
+### Raw terminal command records — wire versus native command string
+
+These rows were re-sliced from the original archive's `map.dat`, section10, with the current parser's exact record rule: each wire record is `marker, signed_length, payload...`; the native `std::string` is `marker + payload`, with the signed-length byte removed.
+
+| Command | Section offset | File offset | Wire record (includes length) | Native string (length removed) | Native decode |
+|---:|---:|---:|---|---|---|
+| 4 | `0x2BF3` | `0x1535A` | `25 06 01 00 06 00 23 02` | `25 01 00 06 00 23 02` | ifScript category1; target6; EventFlag group2/bit35 expected clear |
+| 5 | `0x2BFB` | `0x15362` | `23 03 01 00 8C` | `23 01 00 8C` | skipGoto enabled; absolute skip target140 |
+| 130 | `0x2E94` | `0x155FB` | `04 04 00 00 0F 01` | `04 00 00 0F 01` | EventFlag group0/bit15 set |
+| 139 | `0x2EC8` | `0x1562F` | `26 02 00 8F` | `26 00 8F` | goto target143 |
+| 140 | `0x2ECC` | `0x15633` | `29 00` | `29` | shared command advance |
+| 141 | `0x2ECE` | `0x15635` | `25 06 01 00 8F 00 0F 80` | `25 01 00 8F 00 0F 80` | ifScript category1; target143; EventFlag group0/bit15 expected set |
+| 142 | `0x2ED6` | `0x1563D` | `0A 05 00 00 00 0F 01` | `0A 00 00 00 0F 01` | setBaseSoldier: STATE_DATA[0] head base, AddSoldier +15 |
+| 143 | `0x2EDD` | `0x15644` | `04 04 02 00 23 01` | `04 02 00 23 01` | EventFlag group2/bit35 set |
+| 144 | `0x2EE3` | `0x1564A` | `2A 00` | `2A` | ScriptFuncEnd |
+
+This explicit table is the authoritative interpretation layer. In particular, wire byte `06` on commands4 and141 is the record payload length, not ConditionCheck category6. The native category byte at command +1 is `01` in both records. The native parser source and original-byte SHA are identified in the source-identity section above.
+
 The full terminal graph is therefore:
 
 1. Command4 tests EventFlag(group2, bit35) for **clear**, with true target6. If bit35 is clear it branches to command6 and bypasses skipGoto. If bit35 is set it falls through to command5.
@@ -690,7 +708,7 @@ The full terminal graph is therefore:
 6. Command130 earlier sets EventFlag(group0, bit15, operation1/set) after ordinary command129. Therefore a skip requested **after** command130 has completed sees bit15 set and bypasses command142; a skip requested before command130 may reach command142 if bit15 was initially clear. This is the native duplicate-add guard; it is not proof that the skip path is actually invoked during live play.
 7. Command143 (opcode4) sets EventFlag(group2, bit35, operation1), and command144 ends the Script function. Group2 non-check EventFlag operations take the native SaveData::Skip persistence tail.
 
-The previous category6/default-true interpretation and the claim that command142 was unreachable are explicitly withdrawn. The wire length byte is not passed to the native opcode handler; all opcode and operand interpretation must be applied to the native string after that byte is stripped.
+The previous category6/default-true interpretation and the claim that command142 was unreachable are explicitly withdrawn. Wire-length byte `06` must not be interpreted as the opcode37 category; both commands4 and141 have native category1 after the length byte is stripped. The wire length byte is not passed to the native opcode handler; all opcode and operand interpretation must be applied to the native string after that byte is stripped.
 
 **Confirmed:** command130's group0/bit15 set; command141's native category1/target143/bit15/expected-set fields; both category1 ConditionCheck call paths; command5 configured skip versus actual Script::skip; command142's conditional AddSoldier +15 path; command143's group2/bit35 set; command144 terminal end.
 
