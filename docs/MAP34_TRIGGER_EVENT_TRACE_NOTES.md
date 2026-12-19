@@ -33,7 +33,7 @@ Command stream checksums:
 
 ## 2. Trigger routing for type-4 records
 
-Events2/3 are selector4 records. `SetGameEnd()` calls `EventCheck(4,4,state,state)` across state slots0..3. Selector4 compares signed descriptor byte +19 exactly against EventCheck argument3, so event2 (+19=0) is selected for state0 and event3 (+19=1) for state1.
+Events2/3 are selector4 records. `SetGameEnd()` calls `EventCheck(4,4,state,0)` across state slots0..3. Selector4 compares signed descriptor byte +19 exactly against EventCheck argument3, so event2 (+19=0) is selected for state0 and event3 (+19=1) for state1. EventCheck argument4 is the `GetSoldier(state)` return and is zero under SetGameEnd's caller gate.
 
 Event4 is selector5. Selector5 reads signed byte +19 only; value4 is wildcard and +20 is not read. The confirmed SetBaseUser owner-change path calls `EventCheck(4,5,newOwner,0)`. Paired call PCs reused from the native caller audit: ARMv7 SetBaseUser entry/old-owner compare/EventCheck call `0x2CE2C/0x2CF10/0x2CF38`; ARMv6 `0x2DDA4/0x2DE88/0x2DEB0`. Event4 is therefore the Map34 type-4 candidate for a real ownership transfer, subject to EventCheck queue/winner handling.
 

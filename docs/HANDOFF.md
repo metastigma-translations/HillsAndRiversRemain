@@ -35,6 +35,10 @@ The original DAT confirms command97 is `29 00` (opcode41 shared advance), not th
 
 Paired ARMv6/ARMv7 inspection corrects the older selector4/selector7 tuple text in the section28/29 notes: `SetGameEnd` calls `EventCheck(4,4,state,0)` and `EventCheck(4,7,state,0)`. Argument3 is the state index; argument4 is `GetSoldier(state)` and is zero at the passed gate. Section27's matching descriptors are decoded using this corrected tuple.
 
+### Related SetGameEnd selector4 tuple correction — 2026-12-19
+
+The same `EventCheck(4,4,state,state)` wording in Map32/33/34 trigger notes was corrected to `EventCheck(4,4,state,0)`. SetGameEnd passes the state index as argument3 (selector4 compares it to descriptor+19); argument4 is `GetSoldier(state)` and must be zero to pass the call gate.
+
 ### Section27 structural checkpoint — freemap.dat — 2026-12-19
 
 `docs/FREEMAP_SECTION27_STRUCTURAL_NOTES.md` records bounds `[0x35A22,0x379F3)`, section SHA, dimensions21×21, mode0/control0x0C, 12 CP932 prefix entries, all256 signed-BE16 cursor reads, six type4 descriptors and118 nested commands. It ends exactly at the section boundary. No previous section27 or Map ID26 native trace was found in the current HANDOFF/RESEARCH_STATUS or map-trace document inventory.

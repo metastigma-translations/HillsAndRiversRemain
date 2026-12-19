@@ -117,7 +117,7 @@ The selector-1 row's +19/+20 pair is BE16 `0x270F` (9999), the wildcard describe
 
 ### 2.3 Selector-4 caller: SetGameEnd
 
-**Confirmed caller:** `Scene::Game::SetGameEnd()`, ARMv7 entry `0x15CA4`, issues `EventCheck(4,4,state,state)` for state indices 0 through 3 at:
+**Confirmed caller:** `Scene::Game::SetGameEnd()`, ARMv7 entry `0x15CA4`, issues `EventCheck(4,4,state,0)` for state indices 0 through 3 at:
 - state0: ARMv7 `0x15D1C`; ARMv6 `0x16830`;
 - state1: ARMv7 `0x15DA0`; ARMv6 `0x168B4`;
 - state2: ARMv7 `0x15E28`; ARMv6 `0x1693C`;
@@ -126,6 +126,9 @@ The selector-1 row's +19/+20 pair is BE16 `0x270F` (9999), the wildcard describe
 The routine scans state entries subject to the Game+0xA7EC bit mask and its per-state completion guard; a state with zero total soldiers can reach its EventCheck. Keep these native gates separate from the event descriptor's selector filter.
 
 Selector4 uses exact signed-byte equality against argument three. Therefore event2 (+19=0) can match state0 and event3 (+19=1) can match state1. Neither matches states2 or3. **Event4 is not considered on this route at all:** its descriptor +18 is 5, not 4. The earlier conclusion that event2 shadows event4 on selector4 was based on a misread descriptor and is withdrawn.
+
+
+**Fourth-argument clarification:** the third argument is the state index used by selector4's signed descriptor+19 equality test. The fourth argument is the `GetSoldier(state)` return retained by SetGameEnd; the caller enters this branch only when it is zero. Therefore the exact call tuple is `(4,4,state,0)`, not `(4,4,state,state)`.
 
 ### 2.4 Event2 — sixteen-command state-end script
 
