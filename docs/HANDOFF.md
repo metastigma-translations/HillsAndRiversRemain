@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** 55eeebc3e919e8683f6ef725471dbca3c53086f5; section10 event14's final 89-command type4 body is structurally parsed to section end with a directory-matching SHA; SetBaseUser selector5 owner-change caller is confirmed. Category0 predicate and branch semantics remain Open. Status/handoff commits below are navigation synchronization only.
+- **Most recent verified native RE checkpoint:** 14185679223b901fbe9ca057b9881c45d177ae38; event14 category0 thresholds, category1 EventFlag gates, eight branch blocks, 15 goto targets, tone/message and all16 group0 flag writes are documented. The earlier opcode26 mapWriteScript documentation off-by-one is corrected. Status/handoff commits below are navigation synchronization only.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -271,7 +271,7 @@ Technical evidence: `docs/MAPDAT_SECTION6_MODE3_STALL_TRACE_NOTES.md` §§1–7;
 
 ### map.dat section 10 — Story final-stage, trigger routes and event2–14 body coverage (2026-12-19)
 
-Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, original archive/map.dat and paired ARMv6/ARMv7 disassembly.
+Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_NOTES.md, original archive/map.dat and paired ARMv6/ARMv7 disassembly.
 
 - Section10 is zero-based index9 / one-based section10, bounds [0x12767,0x1622B), size 0x3AC4, SHA 1cc6d90fae60f3dc63c4c93c8baa8bbd36c3f4c0481e808558a41d77bb155e15; 15 descriptors, exact section consumption.
 - Static Story route cursor8→9 selects section10; StorySlot saves/restores9; cursor9 is final and routes to Congraturation. Stock section9 mode3/control0x0B remains a reachability blocker. Event0/type0 immediate; event1/type1 deferred in Script+0x118 and released by Story stage-animation completion.
@@ -279,13 +279,13 @@ Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, original archive
 - Events2/3/4 have independent 16/12/12-command bodies and set group2 bits36/37/38 on the ordinary path.
 - Events5/6/7 have 89 commands each; distinct group0 preambles, mostly identical suffix, shared group2/bit39 test/set. Common opcode18 selector13/mode0/wait1 still depends on residual Script+0x75C.
 - Event8: four commands; wait20, EventText (2,78,0,0), BGM gate0 no-op, gameEnd selector1 stores Game+0xA850=1 and clears ScriptStack.
-- Events9–13 are type2 base-capture setup bodies. Targets64/71/45/36/96; group0 bits3/4/5/6/7 clear appearance gates and matching bit set in their bodies. Seven-command bodies for events10–13 each have exact SHA/descriptor boundaries; their base type/link/soldier/mapWrite mutations are recorded in the technical trace. Event9 is the distinct 12-command setup.
-- Event14: type4 selector5, descriptor +19=4 wildcard. SetBaseUser calls EventCheck(4,5,newOwner,0) only for a valid non-empty base row where oldOwner differs. Its 89-command body stream [0x384B,0x3AC4), 544 native bytes, SHA 442113fe858def4783c4f85470ea60ae9956f3d6f38e0e4df4f4d52c32dd04ec, consumes the section exactly. Opcode census: 23 ifScript, 15 gotoScript, 16 tone, 16 flag, 8 message, 10 shared advance, 1 ScriptFuncEnd. Category0 predicate and branch semantics are not decoded yet.
-- Open: event0/type0 and event1/type1 nested bodies; event14 nested predicate/branch semantics and presentation; runtime owner/state/army/queue values; residual Script+0x75C; localized resources, live execution and section9 reachability.
+- Events9–13: type2 base-capture setup bodies targeting BASE_DATA64/71/45/36/96; group0 bits3–7 are their appearance gates and matching bits set by their bodies. Exact base type/link/soldier/mapWrite mutations are in the trace.
+- Event14: type4 selector5 and descriptor +19=4 wildcard; SetBaseUser reaches EventCheck(4,5,newOwner,0) only for a valid non-empty base with changed owner. Its 89-command body [0x384B,0x3AC4), 544 native bytes, SHA 442113fe858def4783c4f85470ea60ae9956f3d6f38e0e4df4f4d52c32dd04ec consumes section10 exactly. All nine category0 predicates, 14 category1 EventFlag gates, 15 goto targets and eight candidate message blocks are mapped. Thresholds: neutral-base count>=20 ends early; per-index high branches getBaseCount(2/1/3)>=35 and getBaseCount(0)>=20; low branches getBaseCount(2/1/3/0)<=4. The native comparison is B op A, not A op B. All16 group0 flag writes,16 black tone fades and eight numeric EventText tuples are recorded; no story labels assigned.
+- **Open:** event0/type0 and event1/type1 nested bodies; live event14 owner/count/flag/queue gates; residual Script+0x75C; localized text/assets, actual execution and section9 reachability.
 
 ### Next bounded native action
 
-Decode event14's 89-command type4/selector5 body. Trace category-0 opcode37 condition operands to GetExpressionVariable on both ARMv6/ARMv7, then resolve the 23 ifScript predicates, 15 goto targets and exact branch graph. Do not assign player-facing meaning to numeric condition variables or message IDs. Keep the external SetBaseUser changed-owner/non-empty-base guard separate. Section9 stock reachability remains Open.
+Continue with event0/type0 (12 nested commands). Independently parse its signed-BE16 count, complete wire stream and native marker+payload SHA to event1 descriptor. Decode the startup body against paired ARMv6/ARMv7 handlers, specifically identify every writer of Script+0x75C and any Script state18 wait/release. The event5–7 opcode18 selector13/mode0/wait1 path may depend on these earlier scripts; preserve unresolved fields instead of claiming a hang. Keep event1/type1 (145 commands) separate until event0 is bounded and documented. Section9 live reachability remains Open.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
