@@ -64,7 +64,7 @@ Descriptor offsets are section-relative; file offsets add section base `0x12767`
 | 13 | 2 | `0x37DC` | `0x15F43` | 7 | `04 04 00` | `cfd9a1005ecd515aadec8402d85f6cb3ba6a5a17861860578da58a8d795ae1d4` |
 | 14 | 4 | `0x382B` | `0x15F92` | 89 | `05 04 00` | `442113fe858def4783c4f85470ea60ae9956f3d6f38e0e4df4f4d52c32dd04ec` |
 
-Numeric type inventory: type0 event0; type1 event1; type4 events2–8 and14; type2 events9–13. Raw descriptor +18..+20 values are retained as bytes, not selector/caller claims. In particular, type2 records and event2–4 selector candidate bytes `03 01 02 / 03 01 03 / 03 01 04` remain unresolved until native `EventCheck` arguments and readers are matched.
+Numeric event-type inventory: type0 event0; type1 event1; type4 events2–8 and14; type2 events9–13. Paired ARMv6/ARMv7 callers now confirm type4 selectors: events2–4 use selector3 / SetBattle, events5–8 selector4 / SetGameEnd, and event14 selector5 / SetBaseUser. Type2 events9–13 use selector4 / CheckBaseEvent on the ordinary DamageCalculate capture path. The raw +18..+20 bytes remain shown in the directory table as evidence, but the selector/caller mapping is independently documented below.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
@@ -638,7 +638,7 @@ The native type2 caller remains `DamageCalculate`'s ordinary capture path: `Even
 
 ### Scenario-9 map-chip rewrites and one-shot flag
 
-The ScriptFunc jump table at ARMv7 `0x73840` is a 43-entry dispatch for marker values0..42. Marker `0x1A` is numeric opcode26 and dispatches to `Script::mapWriteScript`; opcode27 is the shared cursor-advance path. The earlier prose sentence in `MAP_EVENT_NOTES.md` that calls this the opcode27 handler is a documentation off-by-one and is corrected separately. The handler reads command string +2/+3 and forwards them unchanged to `Game::mapReWrite(int,int)`.
+The ScriptFunc jump table at ARMv7 `0x73840` is a 43-entry dispatch for marker values0..42. Marker `0x1A` is numeric opcode26 and dispatches to `Script::mapWriteScript`; opcode27 is the shared cursor-advance path. The corrected `MAP_EVENT_NOTES.md` now agrees with the paired Script::ScriptFunc jump table: marker `0x1A` is opcode26/mapWriteScript, while opcode27 is the shared cursor-advance path. The handler reads command string +2/+3 and forwards them unchanged to `Game::mapReWrite(int,int)`.
 
 This map's Story cursor is `Game+0xA7E0=9`, so both command pairs use the scenario9 rewrite path:
 - Command4 pair `(1,7)` creates an OverrideMapChip record in the second vector `Game+0xA3EC`; source CGRect `(32,32,224,448)`, destination CGRect `(416,960,224,448)`.
