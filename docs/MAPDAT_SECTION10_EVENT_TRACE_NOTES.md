@@ -563,11 +563,68 @@ Thus the state21 marker is a same-update completion notification for the flash o
 
 **Open:** actual render cadence and visible compositing with wait/fade overlays; whether every flash command is reached on a live path; actual display output and section9 stock reachability.
 
+## Event1 BGM and SE commands — exact selectors and Manager dispatch
+
+### BGM opcode30 — gate is exactly1, only command104 plays a track
+
+Opcode30 `bgmFadeScript` is a misleading native name: the already-audited handler does not create a fade envelope. It reads signed command byte +1 and proceeds only when its byte value is exactly1; on that branch it passes signed byte +3 unchanged to `Manager::playBgm(int)`. Byte +2 and trailing bytes are not consumed by this handler. It returns0 synchronously and does not set a Script wait state.
+
+| Command | Section offset | Native marker+payload | Gate +1 | Track byte +3 | Native result |
+|---:|---:|---|---:|---:|---|
+| 58 | `0x2D16` | `1E 00 01 00 14` | 0 | 0 | no-op; gate is not exactly1 |
+| 101 | `0x2DFA` | `1E 00 01 00 14` | 0 | 0 | no-op; gate is not exactly1 |
+| 104 | `0x2E05` | `1E 01 00 06 1E` | 1 | 6 | calls `Manager::playBgm(6)` |
+| 114 | `0x2E3F` | `1E 00 01 06 1E` | 0 | 6 | no-op; track byte is not used |
+| 138 | `0x2EC2` | `1E 00 01 00 14` | 0 | 0 | no-op; gate is not exactly1 |
+
+The actual BGM request sequence from opcode30 therefore contains one call only: track6 at command104. Commands58,101,114 and138 do not call Manager::playBgm even when their +3 byte is6/0 because the gate is zero. No gradual volume change or fade-in/out is performed by these opcode30 records.
+
+### BGM opcode31 — direct track argument
+
+Opcode31 `bgmPlayScript` always passes signed command byte +1 directly to `Manager::playBgm(int)` and returns0 synchronously.
+
+| Command | Section offset | Native bytes | Track request |
+|---:|---:|---|---:|
+| 71 | `0x2D5E` | `1F 05` | `Manager::playBgm(5)` |
+| 119 | `0x2E5B` | `1F 01` | `Manager::playBgm(1)` |
+
+For each call, Manager's common path ignores a request for the already-selected current track; rejects a negative track ID or nonzero Manager +0x40 guard; otherwise stops the existing stream, stores the new ID at Manager +0x3C, loads its indexed BGM resource, applies configured volume and starts repeat playback. The BGM table has ten entries (numeric indexes0..9); no player-facing track names are assigned here. Runtime availability/current track and audio playback are not observed.
+
+### SE opcode32 — command selector maps through the 35-entry table
+
+Opcode32 `sePlayScript` maps its signed command byte +1 through the native 35-entry jump table, then calls `Manager::playSe(mappedIndex)`. It returns0 synchronously; it does not set a Script wait state. The command selector must not be used as if it were the Manager sound-effect index.
+
+| Command | Section offset | Native bytes | Command selector +1 | Manager::playSe index |
+|---:|---:|---|---:|---:|
+| 76 | `0x2D77` | `20 1B` | 27 | 20 |
+| 85 | `0x2DA5` | `20 18` | 24 | 17 |
+| 88 | `0x2DB2` | `20 0E` | 14 | 10 |
+| 128 | `0x2E8A` | `20 19` | 25 | 18 |
+
+The shared `Manager::playSe(int)` loads the selected SoundEffect from the manager-owned collection, applies configured effect volume and calls `SoundEffect::play(false)`; the false flag does not request looping. These are native numeric resource indexes; the sound names/assets and live playback remain Open.
+
+### Event1 audio command summary
+
+The body makes these synchronous audio requests in command order:
+1. command71 → BGM track5;
+2. command76 → SE manager index20;
+3. command85 → SE manager index17;
+4. command88 → SE manager index10;
+5. command104 → gated BGM track6;
+6. command119 → BGM track1;
+7. command128 → SE manager index18.
+
+The gated opcode30 records at58/101/114/138 contribute no request. The command table records request order in the nested list; actual audible overlap, interruption, resource availability and playback completion have not been captured.
+
+**Confirmed:** all11 raw records and command offsets; opcode30 exact gate; BGM track requests5/6/1; SE command→Manager index mapping27→20,24→17,14→10,25→18; synchronous return and Manager repeat/non-loop flags.
+
+**Open:** current Manager track/guard and sound-resource availability, actual BGM/SE playback/mixing, localized/resource names and live event execution.
+
 ### Evidence boundary for event1 structure
 
 **Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
 
-**Open:** remaining opcode/operand/branch semantics; runtime flag/base/state inputs; live render cadence and visible compositing of flash/fade/wait; branch reachability of each wait; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; final localized name/text/portrait resource resolution; section9 live reachability.
+**Open:** remaining opcode/operand/branch semantics; runtime flag/base/state inputs; live render/audio cadence and visible compositing of flash/fade/wait; branch reachability of each wait; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; sound playback and resource availability; final localized name/text/portrait resource resolution; section9 live reachability.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
