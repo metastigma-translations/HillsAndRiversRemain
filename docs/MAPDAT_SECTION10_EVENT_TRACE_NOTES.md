@@ -134,6 +134,27 @@ The new-map loader path calls ScriptStackClear, sets the skip target to -1 and t
 
 **Open:** actual BASE_DATA/STATE_DATA contents and whether any cleanup branch changes Game +0xA624; group2/bit35 value; actual skip action; Manager BGM guard/current track and audible playback; sole-survivor/ending gate; event0 live execution; the remaining Script+0x75C writer/release dependency in later scripts; section9 live reachability.
 
+## Event1 — 145-command deferred type1 startup body structural checkpoint
+
+### Exact parse boundary
+
+Event index1 is type1, descriptor section offset `0x2BAD` / file offset `0x15314`. Its complete 30-byte descriptor is:
+
+```
+01 01 01 0C 01 01 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00
+```
+
+Descriptor +6=0 qualifies for the type1 appearance-success branch. The signed BE16 nested-command count immediately after the descriptor is `00 91` = 145. The nested wire stream is section-relative `[0x2BCD,0x2EE5)` (file `[0x15334,0x1564C)`), exactly ending at the event2/type4 descriptor. Across 145 wire records it contains 792 wire bytes and 647 native marker+payload bytes. The native SHA-256 is `0212a670be8c099e0a2a4b0ae2fe2985e05686ac71646a4071b1e025a24eb2ac`, matching the event directory row. The next descriptor is event2 at section offset `0x2EE5`; the parse has no gap or trailing bytes before that descriptor.
+
+The section10 loader's already-confirmed scheduling contract applies: type1 event1 is not reserved in the immediate LoadMapEvent pass. Its index is stored in Script +0x118, then Game::RunStartScript later transfers it to the 16-slot Script queue. This is a deferred-start reservation fact, not a claim that the 145-command body executes inline with the stage-animation transition.
+
+### Evidence boundary for event1 structure
+
+**Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
+
+**Open:** opcode/operand semantics across all145 commands; branch graph; numeric EventText resources; runtime flag/base/state inputs; all direct and indirect writes that could set Script +0x75C or Script wait/control state18; actual deferred reservation/execution; section9 live reachability.
+
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
 **Confirmed caller contract**
@@ -175,7 +196,7 @@ The new-map loader path calls ScriptStackClear, sets the skip target to -1 and t
 - During `Script::LoadMapEvent`, the loader initializes the Script/event state and visits descriptors in directory order. `EventDataInit` immediately reserves an eligible type0 event; an eligible type1 event is instead stored in the single pending slot `Script +0x118`. Therefore section10 event0 is reserved during the initial pass, and event1 is deferred rather than executed inline.
 - For Story selector0, completion of the stage-animation handler sets process1 and calls `Script::RunStartScript()`, which releases the pending type1 event. Paired sites: ARMv7 `updateStageAnimation()` entry `0x170C0`, process1 write `0x1715C`, RunStartScript call `0x17178`; ARMv6 entry `0x17C68`, process1 write `0x17D08`, RunStartScript call `0x17D20`.
 - The RunStartScript call reserves the pending event; it does not dispatch its nested commands inline. The first type1 command dispatch is on the next eligible GameScene update. The active type0 queue is ahead of this deferred type1 entry.
-- This closes the **static startup scheduling/order** for event0 and event1. It does not decode their 12/145 command bodies or establish a live run through the section9 loader blocker.
+- This closes the **static startup scheduling/order** for event0 and event1. Event0's 12-command body is decoded in `Event0 — 12-command immediate type0 startup body`; event1's 145-command body is now independently bounded/hashed above but its opcode semantics remain Open. Neither static trace proves a live run through the section9 loader blocker.
 ## Section10 type-4 and type-2 trigger routing (paired ARMv6 / ARMv7)
 
 Source identity was rechecked against the original archive (SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`), its `map.dat` (SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`) and universal Mach-O (SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`). The descriptor bytes listed here were sliced directly from section10 at the offsets in the directory table above; the native callsites were checked in both executable slices.
@@ -1165,4 +1186,4 @@ The outer event is type4 / selector5. SetBaseUser reaches EventCheck(4,5,newOwne
 
 ## Next bounded native action
 
-Continue with event1/type1 (145 nested commands), independently verify its signed-BE16 count, wire stream, native SHA and exact boundary. Decode its native command handlers and trace every direct/indirect writer of Script +0x75C and wait state18. Event0 has no direct +0x75C writer and ScriptInit/consumed Script::skip reset the field to -1; event1 is a candidate dependency only until its own bytes/callsites prove otherwise. Keep all string/resource values numeric and keep section9 stock reachability Open.
+Decode event1/type1's 145-command body, starting with a full opcode/operand census and exact raw command table, then map handlers and reconstruct its branch graph. For every opcode18/effectScript, preserve signed selector/mode/coordinates/wait byte and trace the native writes to Script +0x75C and Script +0x110; inspect other commands/callees for indirect writes as well. Keep EventText and effect/resource values numeric, and do not conclude that event1 releases or hangs the later selector13/mode0/wait1 path until the resulting Script state is proven. Section9 stock reachability remains Open.
