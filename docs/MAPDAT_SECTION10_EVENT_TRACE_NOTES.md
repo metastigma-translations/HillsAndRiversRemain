@@ -180,6 +180,62 @@ The owner/attacker argument is not constrained by these five descriptors because
 
 **Still open:** live values for owner pairs, `isBattled`, state entry/ruin flags, GetSoldier counts, group0 event flags, winner state and queue availability; actual execution of any trigger; all nested command bodies and their presentation/localization/meaning. Static matching does not remove the section9 mode3 loader blocker and does not establish a live transition into section10.
 
+## Event2 — 16-command body and branch graph (paired native handler semantics)
+
+### Exact parse boundary
+
+The descriptor is event index2 (type4), section-relative offset `0x2EE5` / file offset `0x1564C`. Its complete 30-byte descriptor is:
+
+```
+03 04 00 0D 01 01 00 00 00 00 00 00 00 00 00 00
+00 00 03 01 02 00 00 00 00 00 00 00 00 00
+```
+
+The signed BE16 nested-command count immediately after the descriptor at `+30..+31` is `00 10` = 16. The command wire stream begins at section offset `0x2F05` (file `0x1566C`) and ends exclusively at `0x2F5E` (file `0x156C5`), exactly the next event3 descriptor boundary. Native strings are marker+payload, excluding the signed-length wire byte. Their aggregate is 73 bytes and SHA-256 is `b71a0549a612c07acd69d1f950f4b3cbc548c0bb261aef527e2a7d06c341caed`, matching the event directory.
+
+### Native command records
+
+| Index | Section offset | Wire record | Native string (marker+payload) | Native decode |
+|---:|---:|---|---|---|
+| 0 | `0x2F05` | `25 06 01 00 02 00 24 02` | `25 01 00 02 00 24 02` | opcode37 `ifScript`: ConditionCheck category1; branch target2; test group2 / bit36 expected clear |
+| 1 | `0x2F0D` | `23 03 01 00 0F` | `23 01 00 0F` | opcode35 `skipGotoScript`: configure skip target15 |
+| 2 | `0x2F12` | `1C 01 07` | `1C 07` | opcode28 `waitScript`: wait value7 → 14 EventCtrl wait-update passes |
+| 3 | `0x2F15` | `16 07 01 08 00 00 00 80 01` | `16 01 08 00 00 00 80 01` | opcode22 tone fade-in; duration8 updates, black RGB, max alpha0x80, wait flag1 |
+| 4 | `0x2F1E` | `1C 01 0A` | `1C 0A` | opcode28: wait value10 → 20 update passes |
+| 5 | `0x2F21` | `00 06 2B A9 00 04 01 01` | `00 2B A9 00 04 01 01` | opcode0 messageScript → EventText arguments `(0,43,1,4)` |
+| 6 | `0x2F29` | `1C 01 05` | `1C 05` | opcode28: wait value5 → 10 update passes |
+| 7 | `0x2F2C` | `00 06 2C 1F 01 14 01 06` | `00 2C 1F 01 14 01 06` | opcode0 messageScript → EventText arguments `(1,44,6,20)` |
+| 8 | `0x2F34` | `1C 01 05` | `1C 05` | opcode28: wait value5 → 10 update passes |
+| 9 | `0x2F37` | `00 06 2D 1F 01 17 01 07` | `00 2D 1F 01 17 01 07` | opcode0 messageScript → EventText arguments `(1,45,7,23)` |
+| 10 | `0x2F3F` | `1C 01 05` | `1C 05` | opcode28: wait value5 → 10 update passes |
+| 11 | `0x2F42` | `00 06 2E 1F 01 15 01 08` | `00 2E 1F 01 15 01 08` | opcode0 messageScript → EventText arguments `(1,46,8,21)` |
+| 12 | `0x2F4A` | `1C 01 0A` | `1C 0A` | opcode28: wait value10 → 20 update passes |
+| 13 | `0x2F4D` | `16 07 00 08 00 00 00 80 01` | `16 00 08 00 00 00 80 01` | opcode22 tone fade-out; duration8 updates, black RGB, max alpha0x80, wait flag1 |
+| 14 | `0x2F56` | `04 04 02 00 24 01` | `04 02 00 24 01` | opcode4 flagScript: EventFlag group2 / bit36 / operation1 (set) |
+| 15 | `0x2F5C` | `2A 00` | `2A` | opcode42 ScriptFuncEnd; finish this Script function |
+
+### Conditional graph and state effect
+
+Command0 is `ifScript(category=1,target=2,operands=00 24 02)`. Category1 calls `EventFlag(group,bit,3)`; group is byte+10 low7 bits (2), bit is signed BE16 +8..+9 (36), and operation3 is read-only `flopCheck`. The top bit of byte+10 is zero, so the condition passes exactly when group2/bit36 is clear. On true, ifScript stores target-1 and the common command-cursor increment lands at command index2; command1 is bypassed. On false, it leaves the cursor for the normal advance to command1.
+
+Command1 configures a skip destination only on that false/flag-already-set path. Its permission byte is1 and its BE16 destination is15, stored in Script +0x11C. This is not an immediate jump: the separate `Script::skip()` operation consumes that destination only when skip is requested. If consumed, it sets the nested cursor to15, clears the wait/control and skip-target fields, restores the saved map-view position, and calls ScriptInit; command15 then dispatches ScriptFuncEnd. No claim is made here about the UI gesture that may request skip.
+
+The ordinary path from command2 continues through the waits, tone transitions and four EventText submissions. Opcode0 `messageScript` passes `(cmd[+3],cmd[+1],signed(cmd[+6]),cmd[+4])` to `addEventText`; these become EventData fields0..3. The known downstream roles are: field0 selects left/right/message rendering, field1 participates in message-text selection, field2 is the primary name selector, and field3 feeds the face-atlas sub-rectangle for name IDs≤6. The four exact tuples are retained above; their final localized strings and player-facing labels are **not decoded here**.
+
+Opcode28 stores `wait_value × 2` at Script +0x114; Script::wait decrements it once per EventCtrl wait-update pass until it reaches zero. The six waits therefore encode 14, 20, 10, 10, 10 and 20 update passes respectively. They are not milliseconds or assumed rendered-frame counts.
+
+For both tone commands, byte+7=1 enables state22 waiting. ToneFunc advances once per EventCtrl update pass over eight steps. Command3 uses direction1, so it fades the black full-screen (320×480 logical surface) overlay in to alpha0x80 and leaves it enabled at completion while releasing the wait. Command13 uses direction0, fades that overlay out over eight updates, then disables it and releases the wait.
+
+On the normal non-skipped completion path, command14 sets the same group2/bit36 tested by command0. EventFlag operation1 is `flopSet`; the group2 mutation also takes the native EventFlag save tail that copies the 16 words at Script +0x38 to `SaveData::Skip +0x28` and calls `SaveData::Skip::save()`. This makes the bit a real saved Script flag. The command1 skip branch is therefore enabled only when the bit was already set before this event; a skip to index15 bypasses the later tone fade-out and the command14 set, while preserving the already-set bit.
+
+**Combined with the descriptor route:** event2 is type4 / selector3 and is admitted by `SetBattle` only on the unequal-owner pair whose EventCheck +1 arguments are {1,2} (zero-based owner states {0,1}), when `isBattled` reports that pair not yet battled, no winner is active, and queue reservation succeeds. Its descriptor appearance byte +6 is zero, so there is no separate EventFlag appearance condition for this type4 event. The group2/bit36 check above belongs to the event's own first nested command, not to the descriptor admission gate.
+
+### Evidence boundary for event2
+
+**Confirmed static semantics:** all16 wire records and exact stream bounds/hash; opcode dispatch to ifScript, skipGoto, wait, tone, message, flag and ScriptFuncEnd; condition/group/bit/targets; wait and tone update-count behavior; EventText argument tuples; same-bit set/save effect; relationship between the SetBattle descriptor route and the nested condition.
+
+**Open:** final localized text, resource/name-ID resolution for the four EventText tuples, visible timing on a live GameScene, actual owner/isBattled/winner/queue values, whether skip is requested by a player in a real session, and live execution. Events3/4 and the other event bodies remain independent and undecoded.
+
 ## Evidence boundary
 
 **Confirmed**
@@ -193,4 +249,4 @@ The owner/attacker argument is not constrained by these five descriptors because
 
 ## Next bounded native action
 
-The native trigger routes for events2–14 are now mapped. Begin the next bounded body pass with event2 (16 nested commands): preserve each original wire record, marker+payload native string, command index and branch target; decode predicates and state mutations only where the opcode implementation and caller context support them. Keep event3/4 and the remaining bodies separate. Do not infer presentation/localization from numeric resource IDs alone.
+Event2's 16-command graph is now parsed and tied to native if/skip/wait/tone/message/flag/ScriptFuncEnd handlers. Continue with event3 (12 nested commands) as its own body; preserve its original wire boundary/hash and compare only after independently decoding its command stream. Keep event4 and all later bodies separate. Do not infer presentation/localization from numeric resource IDs alone.
