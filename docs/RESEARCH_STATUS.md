@@ -35,3 +35,8 @@
 - **Branch behavior:** neutral>=17 jumps to cmd98; otherwise high candidates states0,3,2,1 then low candidates same order. Candidate gates require the matching entry-state and two group0 bits clear. Count-pass candidates run tone/generalMessage/tone/flag updates then jump to common cmd97/cmd98. Counts5..31 meet neither high nor low threshold.
 - **Original asymmetries:** High D cmd39 entry-state index2 vs count/message state1; Low D cmd95 clears group0 bit16 rather than17 and sets bit24. Do not normalize these.
 - **Research:** Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+
+
+## Section26 nested-command count correction (2026-12-19)
+
+The structural note previously displayed147 as the sum of all section26 event commands. Re-adding the seven descriptor counts (9+2+7+16+16+3+99) gives **152**. The1,151 wire-byte total,999 native-byte total, all individual per-event counts, command-stream hashes, exact event end offsets and zero trailing bytes remain correct. Only the arithmetic total row and cross-references were corrected.

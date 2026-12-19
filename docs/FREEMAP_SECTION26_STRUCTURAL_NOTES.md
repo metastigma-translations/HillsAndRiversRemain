@@ -56,7 +56,7 @@ The 12 prefix entries are length-prefixed CP932 values:
 | 4 | `0x1EC7` | `0x3563D` | 4 | 4 | 1 | 0 | 0 | 16 | `[0x1EE7,0x1F65)` | 126 | 110 | `b8fc3e8a99f85c46677bbea1613cdb12c872c5f8f33bb48533430aaf0eb180c1` |
 | 5 | `0x1F65` | `0x356DB` | 1 | 0 | 0 | 0 | 0 | 3 | `[0x1F85,0x1F93)` | 14 | 11 | `34358024259a3bbda592eeff3a909faaac88ade7b18ec5bb4edff23abe1b28a7` |
 | 6 | `0x1F93` | `0x35709` | 4 | 5 | 4 | 0 | 0 | 99 | `[0x1FB3,0x22AC)` | 761 | 662 | `c576de47300159042b1831b8f967ca7e4cc582e3ce9ba311cfb5238188ae62c8` |
-| **Total** | | | | | | | | **147** | | **1,151** | **999** | |
+| **Total** | | | | | | | | **152** | | **1,151** | **999** | |
 
 Descriptor event0 selector1 has a signed BE16 operand at +19..+20 of `0x001D` (29). Event6 is selector5 with descriptor+19=4, the selector5 wildcard. Event1 has type0 and is a distinct immediate-reservation record; event5 is type1 and is a deferred-start record.
 
@@ -73,3 +73,8 @@ The section number is not assigned a player-facing Map ID. Loader-selection/runt
 ## Next bounded native task
 
 Complete section26 event6's 99-command wire/native source table and map its branch targets and shared handler behavior against paired ARMv6/ARMv7 code.
+
+
+## Event command-count sum correction — 2026-12-19
+
+The prior total row showed147 nested commands, but the seven per-event descriptor counts are 9,2,7,16,16,3,99. Their arithmetic sum is **152**, not147. The wire-byte sum remains1,151 and the native-byte sum remains999; all seven streams still end at their recorded next descriptor/body boundary and the final cursor remains exactly0x22AC. This is an arithmetic-only correction; no offsets, bytes, descriptor counts, per-event counts, hashes or semantics change.

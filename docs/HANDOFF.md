@@ -47,9 +47,13 @@ The same `EventCheck(4,4,state,state)` wording in Map32/33/34 trigger notes was 
 
 `docs/FREEMAP_SECTION26_NATIVE_CALLER_TRACE_NOTES.md` maps event0 type4/selector1 to turnEnd at pre-increment count29; events2/3/4 selector4 to SetGameEnd states0/2/1; event6 selector5 wildcard4 to valid-base owner changes; type0 event1 to direct activation after ScriptStackClear; and type1 event5 to Script+0x118. It records that BASE_DATA[8]/[80] begin type0/owner-1/soldier5. Type0 event1 removes both; event0 restores both, changes owner to0 and calls mapReWrite(0,8) / mapReWrite(8,0). Each owner transition calls selector5 EventCheck. ReserveScript directly activates when no script is active and does not deduplicate indices in its normal queued path.
 
+### Section26 nested-command count correction — 2026-12-19
+
+The section26 structural note's total row was corrected from147 to152 nested commands. The seven source counts sum as9+2+7+16+16+3+99=152. The 1,151 wire-byte sum,999 native-byte sum, all exact stream boundaries and zero trailing bytes remain unchanged.
+
 ### Section26 structural checkpoint — freemap.dat — 2026-12-19
 
-`docs/FREEMAP_SECTION26_STRUCTURAL_NOTES.md` records bounds `[0x33776,0x35A22)`, section SHA, dimensions27×27, mode0/control0x0C,12 CP932 prefixes, all256 chained signed-BE16 cursor reads, seven descriptors/147 commands and exact-end parse. Event0 is type4/selector1 with signed BE16 operand0x001D; event6 is selector5/wildcard4; event1 is type0 immediate; event5 is type1 deferred.
+`docs/FREEMAP_SECTION26_STRUCTURAL_NOTES.md` records bounds `[0x33776,0x35A22)`, section SHA, dimensions27×27, mode0/control0x0C,12 CP932 prefixes, all256 chained signed-BE16 cursor reads, seven descriptors/152 commands and exact-end parse. Event0 is type4/selector1 with signed BE16 operand0x001D; event6 is selector5/wildcard4; event1 is type0 immediate; event5 is type1 deferred.
 
 ### Section27 short event bodies — freemap.dat — 2026-12-19
 
