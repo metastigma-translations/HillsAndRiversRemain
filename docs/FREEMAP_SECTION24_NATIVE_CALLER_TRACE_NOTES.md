@@ -109,3 +109,103 @@ A preliminary reading misclassified commands3 and6 as opcode26 mapWriteScript. T
 - if bit0 is set, cmd5 enters the first base-chain group at cmd7;
 - if bit0 is clear, cmd5 falls through to cmd6 and skips that group to cmd24.
 No mapReWrite(1,87) or mapReWrite(0,24) occurs in this initial prefix. This correction supersedes the earlier prose and both wire/native table rows above; offsets and record lengths are unchanged.
+
+
+ 
+## Event0 full 344-command structure and branch layout
+
+### Independent source identity / cursor replay
+
+- Original freemap.dat SHA-256: 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Section24 event0 body: section interval `[0x19D9,0x24A3)`; absolute file interval `[0x303D9,0x30EA3)`.
+- 344 nested command strings; 2,762 wire bytes; 2,418 native command-string bytes; native concatenation SHA-256 `94ca254fa7c85bca6097d5c5d3896a32d16dd71217c927edd339637dce64aeaf`.
+- Record replay from each marker/length/payload ends exactly at section offset `0x24A3), the next event descriptor boundary.
+
+### Opcode census — exact counts
+
+| Native opcode | Handler | Count |
+|---:|---|---:|
+| 3 | expressionScript | 11 |
+| 4 | flagScript | 20 |
+| 12 | baseChainScript | 100 |
+| 25 | mapFillScript | 50 |
+| 26 | mapWriteScript | 100 |
+| 37 | ifScript | 11 |
+| 38 | gotoScript | 20 |
+| 39 | ten-target dispatch (randomGotoScript family) | 1 |
+| 41 | shared command advance | 30 |
+| 42 | ScriptFuncEnd | 1 |
+| **Total** | | **344** |
+
+All 344 record marker/length fields were replayed from the original source. Opcode census sums exactly344 and the final command ends at0x24A3.
+
+### Prefix conditions
+
+The first eight commands are in the preceding prefix proof; the control graph is:
+
+- cmd1 increments Script+0x78[4] by1.
+- cmd2 tests Script+0x78[4] == 2. True jumps to cmd4 and continues. False falls to cmd3 goto343, ending the event.
+- cmd5 tests group0 bit0 for expected-set. True jumps to cmd7. False falls to cmd6 goto24, skipping the whole group0 setup block.
+- The previous prefix reading that called cmd3/cmd6 mapWrite is explicitly corrected above; both are opcode38 gotos.
+
+### Phase A — ten flag-gated base-chain setup groups
+
+The ten 16-command core groups begin at command indices:
+`[7,27,47,67,87,107,127,147,167,187]`.
+
+Their group0 flag bits, in corresponding order, are:
+`[0,1,2,3,4,5,6,11,12,13]`.
+
+For each group starting at `S`:
+- five opcode12 baseChainScript commands occur at `S,S+3,S+6,S+9,S+12`;
+- ten opcode26 mapWriteScript commands occur at `S+1,S+2,S+4,S+5,S+7,S+8,S+10,S+11,S+13,S+14`;
+- command `S+15` is opcode4 flagScript `EventFlag(group0, groupBit, 0)`, clearing that group's flag.
+
+The nine inter-group gate tails are:
+- after group0: cmds23/24 shared advances; cmd25 checks group0 bit1 set (true→27), cmd26 goto44 if false;
+- after group1: cmds43/44 advances; cmd45 checks bit2 set (true→47), cmd46 goto64 if false;
+- after group2: cmds63/64 advances; cmd65 checks bit3 set (true→67), cmd66 goto84 if false;
+- after group3: cmds83/84 advances; cmd85 checks bit4 set (true→87), cmd86 goto104 if false;
+- after group4: cmds103/104 advances; cmd105 checks bit5 set (true→107), cmd106 goto124 if false;
+- after group5: cmds123/124 advances; cmd125 checks bit6 set (true→127), cmd126 goto144 if false;
+- after group6: cmds143/144 advances; cmd145 checks bit11 set (true→147), cmd146 goto164 if false;
+- after group7: cmds163/164 advances; cmd165 checks bit12 set (true→167), cmd166 goto184 if false;
+- after group8: cmds183/184 advances; cmd185 checks bit13 set (true→187), cmd186 goto204 if false.
+Group9 (start187) ends at cmd202; cmd203 is the ten-target selector.
+
+Thus group0's inclusion is controlled by the special prefix test at cmd5, and groups1–9 are each admitted only when their next corresponding group0 flag is set. Each included group clears its flag after the five chain/ten map-write operations. This is the literal source control flow; it does not prove which flags were set in a live map.
+
+### Phase B — ten alternative branch bodies
+
+Command203 is opcode39 with count10 and ten signed-BE16 inclusive command-index targets:
+`[204,218,232,246,260,274,288,302,316,330]`.
+
+Each target begins a 14-command alternative block. For a block beginning at `T`:
+- `T` is opcode41 shared advance;
+- five opcode12 baseChainScript records alternate with five opcode25 mapFillScript records at `T+1..T+10`;
+- `T+11` is opcode4 EventFlag(group0,bit,1), setting the corresponding flag bit from the same ten-bit sequence `[0,1,2,3,4,5,6,11,12,13]`;
+- `T+12` is opcode3 expressionScript action6, index4, operation0 with literal0 (exact raw operation/value; semantic effect on slot4 remains subject to the expression action-6 operation table);
+- for blocks0–8, `T+13` is opcode38 gotoScript target343; the tenth block at target330 reaches cmd343 directly, where opcode42 ScriptFuncEnd ends the event.
+
+The exact command target and flag map is:
+
+| Variant | Target command | Flag bit set | Exit |
+|---:|---:|---:|---|
+| 0 | 204 | 0 | cmd217 goto343 |
+| 1 | 218 | 1 | cmd231 goto343 |
+| 2 | 232 | 2 | cmd245 goto343 |
+| 3 | 246 | 3 | cmd259 goto343 |
+| 4 | 260 | 4 | cmd273 goto343 |
+| 5 | 274 | 5 | cmd287 goto343 |
+| 6 | 288 | 6 | cmd301 goto343 |
+| 7 | 302 | 11 | cmd315 goto343 |
+| 8 | 316 | 12 | cmd329 goto343 |
+| 9 | 330 | 13 | cmd343 ScriptFuncEnd |
+
+This gives a 50-record baseChain / 50-record mapFill pool across the ten alternatives, with a matching group0 flag set and common slot4-expression record in every alternative. The command carries ten distinct targets; exact random source, distribution and selection state must come from the opcode39 native handler before any probabilistic claim.
+
+### Confirmed / inferred / open
+
+**Confirmed:** all344 record lengths and body boundaries; exact opcode counts; cmd1/cmd2 prefix expression and target; cmd3/cmd6 are gotos to343/24; group start indices, 5 baseChain +10 mapWrite per group, group0 flag clear at each group end, nine category1 group0 flag gates and their exact targets; cmd203 target count/indices; ten 14-command branch intervals and per-variant opcode layout; matching flag bits and goto/end exits.
+
+**Open:** exact per-command numeric BASE_DATA/mapWrite/mapFill tuple inventory for all100 baseChain,100 mapWrite and50 mapFill records; opcode39 RNG algorithm/source and selection distribution; expression action6 operation0 precise effect; live Script+0x78[4]/group0 flag values; actual selected branch; runtime base/army availability; rendered effects and displayed Map ID.

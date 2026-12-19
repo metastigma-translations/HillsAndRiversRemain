@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event0 initial branch is corrected from the original DAT bytes: commands3 and6 are opcode38 gotoScript, not mapWriteScript. The slot4!=2 path jumps to command343/ScriptFuncEnd; slot4==2 proceeds to the group0 flag test; group0 bit0 set enters command7's five-base setup; bit0 clear jumps to command24. No mapWrite calls occur in this prefix.
+- **Latest verified native RE evidence checkpoint:** section24 event0's344-command structure is mapped in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`: opcode census11/20/100/50/100/11/20/1/30/1 for expression/flag/baseChain/mapFill/mapWrite/if/goto/random-dispatch/advance/end. Ten setup groups at7..187 each use five baseChain, ten mapWrite and a flag-clear; nine flag gates and cmd203's ten branch targets are mapped. Exact random selection and remaining per-command numeric tuple semantics remain the next native tasks.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Continue decoding all344 original section24 event0 wire/native commands directly from freemap.dat, replay cursor to0x24A3, and map every ifScript/goto branch and opcode handler in ARMv6/ARMv7. Preserve exact offsets/bytes/hashes. First8 records are decoded: Script+0x78[4] increments; equality-to-2 controls mapWrite(1,87); group0 bit0 controls mapWrite(0,24); cmd7 configures BASE_DATA[21] direction0 to BASE_DATA[11] direction1 with passability0 and ArmyArrival mode for a matching army. Keep live Script/flag/base/army state Open. The selector1 caller and section24 directory are saved in their technical notes. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression action6 operation0 semantics, and audit all numeric BASE_DATA/baseChain/mapWrite/mapFill command tuples in section24 event0. Its complete344-command branch/group map is in docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md. Preserve exact addresses and branch behavior; do not infer RNG distribution, live flags, map semantics or displayed Map ID. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section24 — structural checkpoint (2026-12-19)
 
@@ -71,3 +71,13 @@ Continue decoding all344 original section24 event0 wire/native commands directly
 - **Cmd5:** opcode37/category1/target7; group0 bit0 expected-set; if set, skip cmd6; if clear, Game::mapReWrite(0,24).
 - **Cmd7:** opcode12 configures directed BASE_DATA link21/dir0 to base11/dir1 with passability0; byte+7=-1 selects ArmyArrival if ArmyCarry finds a matching active ARMY_DATA record. No live array state is inferred.
 - **Correction:** cmd0 is opcode41, not ifScript. The earlier preliminary category13 description was wrong; byte0x25 is opcode37 and cmd2's category byte is0. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section24 event0 — full344-command structure (2026-12-19)
+
+- **Body:** `[0x19D9,0x24A3)`,344 commands,2,762 wire/2,418 native bytes, native SHA `94ca254fa7c85bca6097d5c5d3896a32d16dd71217c927edd339637dce64aeaf`.
+- **Opcode census:** opcode3=11; opcode4=20; opcode12=100; opcode25=50; opcode26=100; opcode37=11; opcode38=20; opcode39=1; opcode41=30; opcode42=1.
+- **Phase A:** core groups begin `[7,27,47,67,87,107,127,147,167,187]`; group0 bits `[0,1,2,3,4,5,6,11,12,13]`; each group5 baseChain +10 mapWrite +flag clear; groups0–8 have two shared advances plus if/set-bit + goto-skip; group9 goes to the opcode39 dispatcher.
+- **Phase B:** cmd203 carries10 target command indices `[204,218,232,246,260,274,288,302,316,330]`; each alternative has14 commands,5 baseChain,5 mapFill, one flag set and one action6 operation0 expression command. First9 exit via goto343; final block ends at cmd343 ScriptFuncEnd.
+- **Correction:** cmd3/cmd6 in the opening prefix are opcode38 gotoScript to343/24, not opcode26 mapWrite. `Event0 command-prefix proof` in the native note has the corrected raw table and behavior.
+- **Next:** resolve opcode39 and expression action6 op0; preserve numeric geometry tuples and RNG implementation as Open until native handlers are mapped. Stage0–3 remains65.4% (17/26).

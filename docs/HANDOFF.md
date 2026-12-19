@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** section24 event0 prefix has a source-byte correction in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`: cmd3 and cmd6 are opcode38 gotoScript, not opcode26 mapWriteScript. Cmd3 jumps to command343 when the Script+0x78[4]==2 test fails; cmd5 enters the first five-base setup group only when group0 bit0 is set, otherwise cmd6 skips to command24. No mapReWrite calls occur in this prefix. Cmd7 starts the first BASE_DATA[21]/dir0 to BASE_DATA[11]/dir1 chain.
+- **Most recent verified native RE checkpoint:** section24 event0's complete344-command structural branch map is saved in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`. Census:11 expression,20 flag,100 baseChain,50 mapFill,100 mapWrite,11 ifScript,20 goto,one opcode39 ten-target dispatcher,30 shared advances,one ScriptFuncEnd. Ten setup groups start `[7,27,47,67,87,107,127,147,167,187]` with group0 bits `[0,1,2,3,4,5,6,11,12,13]`; every group has5 chain/10 mapWrite/flag-clear. Cmd203 targets10 alternative 14-command blocks at `[204,218,232,246,260,274,288,302,316,330]`.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -17,7 +17,7 @@ The completed static census and paired native input/skip path are saved in `docs
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
 - **Static section9 allocation audit: CLOSED.** In both ARMv6/ARMv7, MapData::LoadMapData clones the leaked ReadBuffPackData temporary into the working string at sp+0x1C0, dropping the temporary's spare capacity. Working _Rep: length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; default iPhoneOS 4.3 scalable-zone class 0x3000, clear=0. First invalid logical index 0x2EEB maps to allocation-base +0x2EF7, inside that physical class, with 0x109 bytes remaining. The static request/class/COW arithmetic is complete in sections12–14 of docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md.
-- **Next active task:** decode all344 original section24 event0 wire/native command records directly from freemap.dat, replay the cursor to0x24A3, map every ifScript/goto branch and opcode handler in paired ARMv6/ARMv7. Preserve every source asymmetry and exact byte/offset/hash. The paired selector1 turnEnd caller, 0x270F wildcard and ReserveScript boundary are documented in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`; first8 nested command effects are in its “Event0 command-prefix proof”. Section24 structure is in `docs/FREEMAP_SECTION24_STRUCTURAL_NOTES.md`; do not infer displayed Map ID.
+- **Next active task:** resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression action6 operation0 semantics, and then audit the remaining per-command numeric BASE_DATA/mapWrite/mapFill tuples in section24 event0. Its complete344-command structural branch map and opcode census are recorded in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md` under “Event0 full 344-command structure”. Preserve RNG source, map geometry and runtime state as Open until confirmed.
 
 ### Section28 native caller and short-event trace — 2026-12-19
 
@@ -38,6 +38,10 @@ Paired ARMv6/ARMv7 inspection corrects the older selector4/selector7 tuple text 
 ### Related SetGameEnd selector4 tuple correction — 2026-12-19
 
 The same `EventCheck(4,4,state,state)` wording in Map32/33/34 trigger notes was corrected to `EventCheck(4,4,state,0)`. SetGameEnd passes the state index as argument3 (selector4 compares it to descriptor+19); argument4 is `GetSoldier(state)` and must be zero to pass the call gate.
+
+### Section24 event0 full 344-command structural branch map — 2026-12-19
+
+`docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md` records all344 command indices and branch groups. Census:11 expression,20 flag,100 baseChain,50 mapFill,100 mapWrite,11 ifScript,20 goto,one ten-target opcode39,30 advances and one ScriptFuncEnd. Phase A has ten 16-command groups at7,27,47,67,87,107,127,147,167,187; each uses five baseChain, ten mapWrite and clears its group0 bit (bits0,1,2,3,4,5,6,11,12,13). Phase B uses ten 14-command alternatives selected by cmd203 targets204 through330; each has five baseChain/five mapFill, sets the matching group0 flag, carries an action6 operation0 record and exits to343/ScriptFuncEnd. Exact RNG/slot4 operation and detailed per-command tuples remain Open.
 
 ### Section24 event0 selector1 caller trace — 2026-12-19
 
