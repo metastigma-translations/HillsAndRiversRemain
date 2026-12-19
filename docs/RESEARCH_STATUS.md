@@ -204,3 +204,8 @@ Paired ScriptFunc jump tables confirm native byte0x25=37→ifScript, 0x26=38→g
 - Family5: compare isEntryState(cmd[4]) with expected cmd[5]; all event5 records expect0, so true means state is not entered and branches to the next block.
 - The paired GetExpressionVariable entries are V7 0x70240 / V6 0x71A78; EventFlag V7 0x700C4 / V6 0x718FC.
 - Exact instruction-level evidence and operands are saved in FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md. Next step is to finish the eight block guard + mutation graph with tone/generalMessage fields.
+
+
+### Section24 event5 ConditionCheck operand-order correction (2026-12-19)
+
+The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, equivalent to expression LHS>=literal RHS; selector5 means RHS>=LHS, equivalent to LHS<=RHS. Correct event5 thresholds: cmd1 jumps to ScriptFuncEnd when neutralBaseCount>=14; commands6,18,30,42 branch into their bodies when their indexed getBaseCount>=22; commands54,66,78,90 branch into their bodies when getBaseCount<=3. Therefore the script proceeds past its global gate only when neutralBaseCount<14. The detailed technical note explicitly documents this register order; this supersedes any shorthand that presents selectors as LHS op RHS.
