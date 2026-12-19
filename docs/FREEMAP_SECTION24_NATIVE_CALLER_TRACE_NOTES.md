@@ -1544,7 +1544,7 @@ The accepted overlay side calls the four-argument ID23 mapReWrite overload with 
 
 | Cmd | Section / file | Native bytes | New directed pair | ArmyCarry mode | Accepted new overlay |
 |---:|---|---|---|---:|---|
-| 87 | 0x1C7C / 0x3067C | `0C 1F 03 1F 00 20 02 FF` | BASE_DATA[31]/dir3 → BASE_DATA[32]/dir2 | -1 | Source31, vertical? no: kind3 = horizontal |
+| 87 | 0x1C7C / 0x3067C | `0C 1F 03 1F 00 20 02 FF` | BASE_DATA[31]/dir3 → BASE_DATA[32]/dir2 | -1 | Source31, mapKind3 horizontal |
 | 90 | 0x1C97 / 0x30697 | `0C 05 02 05 00 04 03 0B` | BASE_DATA[5]/dir2 → BASE_DATA[4]/dir3 | 11 | Target4, kind3 = horizontal |
 | 93 | 0x1CB2 / 0x306B2 | `0C 23 00 23 00 19 01 FF` | BASE_DATA[35]/dir0 → BASE_DATA[25]/dir1 | -1 | Target25, vertical |
 | 96 | 0x1CCD / 0x306CD | `0C 00 03 00 00 01 02 FF` | BASE_DATA[0]/dir3 → BASE_DATA[1]/dir2 | -1 | Source0, horizontal |
