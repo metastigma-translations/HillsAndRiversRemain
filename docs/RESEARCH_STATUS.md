@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event6 is type4/selector7, anchor0 (descriptor +18=7, +19=0 at section/file 0x28E8/0x312E8). Paired SetGameEnd callers issue selector7 as EventCheck(4,7,0,0) at V7 0x15D34/0x15DB8/0x15E40/0x15EC8 and V6 0x16848/0x168CC/0x16954/0x169DC after each eligible state gate; the selector predicate ignores these zero arguments and evaluates anchor0 entry/union/ruin conditions in both slices. Corrected the earlier EventCheck(4,7,i,0) shorthand in section28/29 notes. Section24 event6's five-command body is decoded and paired with its ARMv6/ARMv7 handlers.
+- **Latest verified native RE evidence checkpoint:** section24 event7 is a type1 deferred-start descriptor (index7; byte+6=0) at section/file 0x2927/0x3127. LoadMapEvent→EventDataInit stores7 at Script+0x118 after IsEventAppear's zero-byte fast path; RunStartScript later conditionally calls ReserveScript(7), clears +0x118 to -1 and sets +0xB48=1. Its three-command body is two wait20 countdowns around addEventText(2,222,0,0), then automatic ScriptFuncEnd on vector exhaustion. Paired ARMv6/ARMv7 details and caller gates are saved in FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -165,4 +165,15 @@ Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression acti
 - Both wait handlers store 2×10=20 countdown units. Both ScriptStackClear versions set all16 queue slots and Script+0x108/+0x110/+0x118 to -1; they do not explicitly write +0x10C or +0x114. There is no opcode42/ScriptFuncEnd.
 - The complete paired handler table, exact command bytes, EventData formula and Confirmed/Inferred/Open boundaries are in docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md.
 - **Next:** trace section24 event7's type1 deferred-start scheduling and RunStartScript consumer in ARMv6/ARMv7, then decode its three original nested commands. Preserve exact type1 scheduling boundary and source bytes/hash; do not infer localized text or result labels.
+- Stage0–3 remains65.4% (17/26); no percentage change from documentation.
+
+
+## freemap.dat section24 event7 — type1 deferred-start lifecycle (2026-12-19)
+
+- Original archive SHA-256 a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62; original freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Descriptor section/file 0x2927/0x3127; type1; appearance byte+6=0; index7; three commands. Body section [0x2947,0x2955), file [0x31347,0x31355), 14 wire/11 native bytes; wire SHA 26d04e0872d39359e4ad0e80a1cbb772719d7ae381525f89a06514f12aec4a4b; native SHA 88d57596876c45c245494a4f47d7d01225b36b9ca712954c1c285cc69c38f711.
+- Paired EventDataInit type1 routes V7 0x73F34/0x73F3C/0x73F44 and V6 0x75778/0x75780/0x75788: after IsEventAppear, store descriptor index7 into Script+0x118, not ReserveScript.
+- Paired RunStartScript V7 0x70CD0 and V6 0x724FC: if +0x118!=-1, ReserveScript(index), clear +0x118 to -1; always set byte +0xB48=1. It is called by several Game transition paths; toStartAnimation gate is Game+0xA7E4==1; updateStageAnimation, updateMapView and updateFadeIn have separate caller-side gates; suspend-load has additional calls.
+- Body: wait20 → addEventText(2,222,0,0) → wait20. No explicit end opcode. ScriptFunc compares command index to count and branches to ScriptFuncEnd at V7 0x73BD8 / V6 0x7541C when all3 commands have been consumed. ScriptFuncEnd V7 0x70D00 / V6 0x7252C resets active state, drains one queued entry if present, then calls endEventScene.
+- **Next:** section24 event5, type4/selector5/anchor4, 99-command body. Trace its SetBaseUser/owner-change caller and selector5 predicate in both slices, then decode the exact original nested command stream. No player-facing identity/result label inferred.
 - Stage0–3 remains65.4% (17/26); no percentage change from documentation.
