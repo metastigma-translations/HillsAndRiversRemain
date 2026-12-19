@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** diagnostic/counterfactual map.dat section9 event0/type0 (7 commands) and event1/type1 (101 commands) are fully recorded in `docs/MAPDAT_SECTION9_STARTUP_TRACE_NOTES.md`, with 108 wire/native records, exact offsets, group2/bit29 gates, BASE_DATA[12] forbidden bit, 19 EventText tuples, five YAS state targets, generic selector22 effect, eight map-scroll commands, 620 opcode28 wait-update passes, flash/fade and SE/BGM handler map. Stock control0x0B still stalls at progress3; actual out-of-range memory outcome is unknown. No stock event execution is claimed. Section7/8/10 evidence remains saved separately.
+- **Latest verified native RE evidence checkpoint:** original `freemap.dat` section29 is structurally validated in `docs/FREEMAP_SECTION29_STRUCTURAL_NOTES.md`: bounds `[0x39843,0x3BFAE)`, size `0x276B`, SHA `a4b2f57d…93b6`, 30×30 mode0/control0x0C, 12 CP932 prefix entries, 256 chained signed-BE16 cursor reads, seven exact-end event descriptors and 129 nested commands; event types are six type4 and one type1. Trigger/caller/order semantics remain the next analysis, and no execution is inferred. Story sections7/8/9/10 remain separately documented.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,9 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-The static section9 working-string and allocator audit is CLOSED in docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md, sections12–14. Paired ARMv6/ARMv7 evidence confirms: parser string object at sp+0x1C0; source temporary at sp+0x1AC is leaked then cloned; working _Rep length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; iPhoneOS4.3 scalable-zone class 0x3000, clear=0; first invalid string index 0x2EEB maps to allocation-base +0x2EF7, inside the physical class with 0x109 bytes left. If the first arbitrary length byte is 0..255, the second candidate remains inside the class (0x2EEC..0x2FEB); the next candidate depends on another arbitrary byte and may leave the class.
-
-The LLDB capture helper tools/lldb_capture_section9_heap.py and four synthetic-memory tests are already committed. Validate workflow #3279 for current pre-update main beae13537a34e81d7dbe92408c7eeb436c614db5 completed successfully. Only live evidence remains: attach to the original iOS4.3 process (matching Mach-O SHA), capture the 0x3000-byte class immediately before the first LDRB, and replay using the captured bytes. No such process/device is attached in this session. The actual first byte, later cursor path and whether a later physical read faults remain Open. No loader bypass or compatibility fix is in scope. Section6/7/8/9 diagnostic event traces and 6–9 directory inventories are saved. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Analyze original freemap.dat section29 event descriptors and native callers, then decode each nested event stream against the paired ARMv6/ARMv7 handlers. Begin with the four short type4 records and three-command type1 startup record, establish EventCheck selectors/arguments and immediate/deferred ordering, then decode the 99-command type4 event5. Preserve descriptor bytes, wire/native command records, section/file offsets, SHA values, branch/cursor effects and all numeric IDs. Do not assign player-facing meanings or execution order without caller evidence. The 30×30 section29 directory and 129 command records are already structurally validated in docs/FREEMAP_SECTION29_STRUCTURAL_NOTES.md. Section9 static allocation/COW/malloc-class analysis is closed; its only remaining question is runtime-only heap bytes before the first invalid LDRB, with capture helper/tests committed and no live iOS process attached. Stage0–3 remains65.4% (17/26 weighted points); this structural checkpoint does not change it.
 
 ### Section9 static allocation audit and remaining live-evidence boundary — 2026-12-19
 
@@ -456,3 +454,13 @@ The LLDB capture helper tools/lldb_capture_section9_heap.py and four synthetic-m
 - **Three-pack difference:** event0 body is byte-identical across map/tgs/trial. event1 differs in command90's +2/+3 bytes: map.dat (8,6) maps to BASE_DATA[68]/world(1520,1024); tgs/trial (25,19) has no 10×10 matrix match and opcode24 falls back to (0,0). Runtime pack choice is not established by this comparison.
 - **Reachability:** first invalid length-byte index is0x2EEB, 21 bytes beyond logical string length0x2ED6, iteration193/entry3. The SDK mutable operator[] has no logical-length check; the following physical LDRB result/fault is unknown. No valid EventDataInit/ReserveScript/RunStartScript/EventCtrl path is established.
 - **Evidence:** `docs/MAPDAT_SECTION9_STARTUP_TRACE_NOTES.md`; `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`; `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md`.
+
+
+## freemap.dat section29 — structural checkpoint (2026-12-19)
+
+- **Source:** original `freemap.dat`, SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+- **Section:** one-based section29 / zero-based index28; file bounds `[0x39843,0x3BFAE)`, size `0x276B`, section SHA-256 `a4b2f57db41646b184124e48ba35aef454f668de7c8b8bc1371996436bac93b6`.
+- **Native format:** dataEnd/control offset `0x13AB`, raw control `0x0C` (mode0, 12-entry prefix); grid area product900 = 30×30; 12 CP932 prefix strings; cursor table at `0x1424`, first signed-BE16 delta+26, then256 chained reads; event-count byte at `0x22B8` is7.
+- **Event records:** descriptor offsets `0x22B9,0x230D,0x2355,0x239D,0x23E5,0x2413,0x272C`; event types `[4,4,4,4,1,4,4]`; nested counts `[7,5,5,5,3,99,5]`, total129. All descriptors/nested records consume exactly through `0x276B`, trailing0.
+- **Boundary:** directory structure is Confirmed. Caller/selector mapping, immediate/deferred/trigger scheduling, command semantics, execution order, runtime state and presentation remain Open.
+- **Next:** map each event descriptor to its real native caller/selector and trace all seven command bodies. Research Stage0–3 stays65.4% (17/26); the structural checkpoint does not change the score.
