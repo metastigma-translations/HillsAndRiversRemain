@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 is statically source-replay closed. Independent replay of the original freemap.dat validated all17 descriptor/body boundaries, all command lengths and every native SHA-256; total197 commands,1,460 wire bytes,1,263 native bytes; final cursor0x2421 exactly matches section size, with zero unconsumed bytes. Detailed checksums are in `docs/FREEMAP_SECTION25_STRUCTURAL_NOTES.md`; full paired caller/handler/event semantics are in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md`. Runtime reachability and localized presentation remain Open.
+- **Latest verified native RE evidence checkpoint:** section24's structural directory is independently parsed from original freemap.dat: bounds `[0x2EA00,0x31355)`, size0x2955, SHA `5a9d1533…cf9c91dc6`, dimension factors18×18, mode0/control0x0C,12 CP932 entries,256 signed-BE16 cursor reads, event-count offset0x19B8/count8, and eight exact-end descriptors/zero trailing bytes. Event0 is selector1 wildcard0x270F with344 commands. Section25's17 event streams have been independently source-replay closed.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Begin structural reverse-engineering of original freemap.dat section24. Derive exact outer start/end and section SHA from the native directory/preceding cursor, then decode the dimension/mode prefix and first chained cursor advances in both source parser and paired ARMv6/ARMv7 loader code. Section25 is now statically closed: all17 descriptors and nested bodies independently replayed,197 commands,1,460 wire bytes,1,263 native bytes, final cursor0x2421 with no section trailing bytes. Runtime-only gates and presentation remain Open. Do not infer a displayed Map ID. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Trace section24 event0's type4/selector1 caller in paired ARMv6/ARMv7, then decode its344-command body directly from original freemap.dat. Preserve its signed BE16 +19..+20=0x270F wildcard semantics and every branch target. Section24 structure/bounds/eight descriptors are in docs/FREEMAP_SECTION24_STRUCTURAL_NOTES.md. Section25 is statically source-replay closed. Do not infer labels or displayed Map ID. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -236,3 +236,11 @@ Begin structural reverse-engineering of original freemap.dat section24. Derive e
 - **Totals:**197 nested commands,1,460 wire bytes,1,263 native command-string bytes; last cursor0x2421 equals section size; zero unconsumed section bytes. All17 appearance bytes +6 are0.
 - **Scope:** type4 selectors0–3 state-end bodies0–3, type4/selector5 event4, type2/selector4 bodies event5 and7–16, type1 deferred body event6 are all statically documented. Event3's true path sets group0 bit8 after messageScript, unlike event1/2; retained.
 - **Next:** begin section24 outer-boundary/directory structural trace. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section24 — structural checkpoint (2026-12-19)
+
+- **Source:** original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; one-based section24 / zero-based index23; file bounds `[0x2EA00,0x31355)`, size0x2955; section SHA `5a9d1533ac24e5f3e6d7fc6ff7f1d93e9c9ef3c01fbf0e3adef266cf9c91dc6c`.
+- **Directory:** dimension factors18×18; trailing-span factors18,18; control offset0x0AAB, raw0x0C (mode0);12 CP932 prefix values across groups[4,4,4]; cursor table starts0x0B24, first signed-BE16 delta+26;256 reads end at0x19B8 (file0x303B8), event count8.
+- **Events:** event0 type4/selector1/+19..+20=0x270F wildcard,344 commands; events1–4 type4/selector4 states0/2/1/3,7/5/5/5 commands; event5 type4/selector5/+19=4,99 commands; event6 type4/selector7,5 commands; event7 type1 deferred,3 commands. Total473 nested commands,3,740 wire bytes,3,267 native bytes; final cursor exactly0x2955, zero section trailing bytes.
+- **Next:** trace event0's paired native caller and 344-command body. No event reachability, player-facing meaning or Map ID is inferred. Stage0–3 remains65.4% (17/26).
