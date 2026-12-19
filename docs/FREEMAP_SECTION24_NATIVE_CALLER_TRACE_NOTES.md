@@ -1046,3 +1046,23 @@ Fresh disassembly from the original universal Mach-O confirms the same path in b
 **Inferred only:** the event is eligible on a valid base-owner change regardless of the new owner value because the descriptor uses wildcard4. The eventual 99-command sequence may encode a broad transition/owner notification, but its data values have no assigned authored names.
 
 **Open:** opcode0x25/0x26/0x29 semantics and exact runtime mutations; branch conditions/thresholds, dynamic STATE_DATA/generalId inputs, actual reserved/queued event state, exact visible/audio/localized output, and any player-facing meaning.
+
+
+### Section24 event5 — paired ScriptFunc opcode dispatch correction (2026-12-19)
+
+The byte dispatcher was traced directly in both original architecture slices. It indexes the jump table with the command's first native byte (no +1 adjustment):
+
+| Native opcode byte | Decimal | ARMv7 dispatch target / handler | ARMv6 dispatch target / handler |
+|---|---:|---|---|
+| 0x25 | 37 | table slot 0x73954 → 0x73B58 → ifScript call 0x73B60 (handler 0x737AC) | slot 0x75198 → 0x7539C → ifScript call 0x753A4 (handler 0x74FF4) |
+| 0x26 | 38 | slot 0x73958 → 0x73B68 → gotoScript call 0x73B70 (handler 0x6E138) | slot 0x7519C → 0x753AC → gotoScript call 0x753B4 (handler 0x6F934) |
+| 0x27 | 39 | slot 0x7395C → 0x73B78 → randomGotoScript call 0x73B80 (handler 0x6E0F0) | slot 0x751A0 → 0x753BC → randomGotoScript call 0x753C4 (handler 0x6F8EC) |
+| 0x28 | 40 | slot 0x73960 → 0x73B88 → gameEndScript call 0x73B90 | slot 0x751A4 → 0x753CC → gameEndScript call 0x753D4 |
+| 0x29 | 41 | slot 0x73964 → common command-index advance at 0x73BB8; no opcode-specific handler | slot 0x751A8 → common command-index advance at 0x753FC; no opcode-specific handler |
+| 0x2A | 42 | slot 0x73968 → ScriptFuncEnd tail at 0x73BD8..0x73BE0 | slot 0x751AC → ScriptFuncEnd tail at 0x7541C..0x75424 |
+
+This corrects the earlier offset-shift shorthand in which the control-flow handlers were labelled one opcode too low. In this binary, section24 event5's 0x25 commands are **ifScript**, its 0x26 commands are **gotoScript**, its 0x29 records are command-index-only pass-throughs, and final 0x2A is ScriptFuncEnd.
+
+- ifScript reads the signed condition type from native command byte+1. If ConditionCheck returns true it reads the 16-bit target at command offset2, stores target-1 into Script+0x10C, then the dispatcher increments the command index once. On false it leaves the pointer unchanged and the common dispatcher step advances to the following command.
+- gotoScript reads the 16-bit target at command offset1, stores target-1 into Script+0x10C and returns false; the common dispatcher step advances to that target.
+- Both ARM slices use this same dispatch mapping. Event5 has33 × ifScript (0x25),15 × gotoScript (0x26),10 × pass-through (0x29), and one explicit ScriptFuncEnd (0x2A). Do not reinterpret its 0x26 records as randomGotoScript; randomGoto is 0x27 and does not occur in this body.
