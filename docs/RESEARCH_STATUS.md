@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 event7's complete ten-command type2/selector4 script is in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §6. It matches BASE_DATA[38], aux0, SHA `093e7666…9abf53fc`; it sets group0 bit2 and checks bits1 and3 as already-set gates. Failure at either gate ends without message/result. Success submits `(2,137,0,0)`, then generalMessage(STATE_DATA0,base11), and `gameEndScript(0)` writes Game+0xA850=0 and clears ScriptStack. Runtime branch state and result label remain Open.
+- **Latest verified native RE evidence checkpoint:** section25 event8's complete ten-command type2/selector4 body is in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §7. It maps to BASE_DATA[2], aux0, SHA `a683c8f0…11cbe2f26`; it sets group0 bit3 and requires bits1 and2 set. Failure ends via ScriptFuncEnd; success submits `(2,137,0,0)`, generalMessage(STATE_DATA0,base11), then gameEndScript(0) clears ScriptStack. Event7 uses the counterpart bit2 with gates1/3.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Decode section25 event8 (type2/selector4, rectangle matching BASE_DATA[2], descriptor +19=0) from its ten original wire/native commands. Trace each opcode, category1 flag check, goto target and terminal operation against paired ARMv6/ARMv7 handlers. Section25 type2 caller mapping plus complete event5 and event7 bodies are saved in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§4–6. Do not infer runtime flags, narrative meaning or player-facing map identity. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Decode section25 event9 (type2/selector4, rectangle matching BASE_DATA[61], descriptor +19=0) from its ten original wire/native commands. Trace all handlers, condition operands, branch targets and terminal operations against paired ARMv6/ARMv7 behavior. Section25 type2 caller mapping plus event5/event7/event8 bodies are in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§4–7. Preserve source-specific bytes and do not infer player-facing labels. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -98,3 +98,12 @@ Decode section25 event8 (type2/selector4, rectangle matching BASE_DATA[2], descr
 - **Flow:** wait10; set group0 bit2; if bit1 is set, continue, otherwise goto ScriptFuncEnd; then if bit3 is set, continue, otherwise ScriptFuncEnd. Thus bit2 is set before the two gates and remains set on either failure path.
 - **Success path:** messageScript tuple `(2,137,0,0)`; wait10; generalMessage STATE_DATA[0], base11; gameEndScript(0) writes Game+A850=0 and ScriptStackClear.
 - **Evidence:** full byte table, offsets and native condition targets are in the section25 native note §6. Runtime flags/branch, IsSallyBase gate, localized text and result0 label remain Open. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section25 event8 — complete type2/selector4 body (2026-12-19)
+
+- **Source:** descriptor section offset `0x2261` / file `0x335B6`; type2/selector4, rectangle `(7,1,1,1)` → BASE_DATA[2], +19=0, +20=0, appearance+6=0. Body `[0x2281,0x22BC)` / file `[0x335D6,0x33611)`, ten commands,59 wire bytes,49 native bytes; concatenated native SHA `a683c8f0dfe9fe20c6dbc378c14898c548fbfcfa11712d23094908a11cbe2f26`.
+- **Flow:** wait10; set group0 bit3; if bit1 is set, continue, otherwise goto ScriptFuncEnd; then if bit2 is set continue, otherwise ScriptFuncEnd. Bit3 is set before both gates and remains set on either failure.
+- **Success path:** messageScript tuple `(2,137,0,0)`; wait10; generalMessage STATE_DATA[0], base11, dynamic bytes cmd[6..12]=`[0,0,1,0,1,1,1]`; gameEndScript(0) stores Game+A850=0 and clears ScriptStack.
+- **Relationship to event7:** event7 sets bit2 and gates bits1/3; event8 sets bit3 and gates bits1/2. Their successful message/result tail is the same; preserve their differing flag operands.
+- **Evidence:** full ten-command table and branch graph in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §7. Runtime flags, Sally eligibility, generalId, localized output and result0 label remain Open. Stage0–3 remains65.4% (17/26).
