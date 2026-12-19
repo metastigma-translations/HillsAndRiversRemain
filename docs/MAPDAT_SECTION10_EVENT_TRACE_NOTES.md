@@ -863,11 +863,154 @@ The signed BE16 nested-command count after the descriptor is `00 59` = 89. The n
 
 This census does not yet assign the 23 category-0 predicates, the 15 goto targets, the eight EventText tuples or the sixteen EventFlag operations to player-facing story labels. Their command-index graph and operand meanings are the next bounded native body pass.
 
-### Evidence boundary for event14
+### Structural evidence boundary for event14
 
 **Confirmed structural/native dispatch facts:** descriptor bytes and selector5 wildcard; paired SetBaseUser owner-change gate; count89; exact start/end and section-end consumption; 544 native bytes / 633 wire bytes; directory-matching SHA; opcode census above.
 
 **Open:** all nested command operand semantics, condition-expression variables and comparisons, branch reachability, EventFlag bit/operation meanings, EventText resource resolution, tone timing/presentation, actual owner-change/newOwner values, queue/winner admission and live execution.
+
+## Event14 — category-0 predicates and complete command graph
+
+### Expression-variable decoding (paired native handler semantics)
+
+The 23 opcode37 records divide into two native condition categories. Category0 uses the exact ConditionCheck expression layout:
+
+- command-string +1 selects category0;
+- +2..+3 is the absolute nested-command target;
+- +4 is the first GetExpressionVariable type;
+- +5..+6 is its signed BE16 argument;
+- +7 is the comparison operator;
+- +8 enables a second resolver only when exactly 1;
+- +9 is the second resolver type and +10..+13 its signed BE32 argument when enabled; otherwise +10..+13 is an immediate signed BE32 operand.
+
+All nine category0 records in event14 have +8=0, so they use the literal second operand; no second GetExpressionVariable lookup occurs.
+
+The first resolver is GetExpressionVariable(type=1). Its native argument map is:
+- argument0 → Game::getNeutralBaseCount();
+- arguments1..4 → Game::getBaseCount(argument - 1), i.e. indices0..3.
+
+The paired GetExpressionVariable entry points are ARMv7 0x70240 and ARMv6 0x71A78. The category0 comparison body was matched in both slices (ARMv7 0x734B8–0x73538; ARMv6 0x74CFC–0x74D80). It evaluates B op A, where A is the first resolved variable and B is the BE32 literal. Thus operator4 means literal <= variable (variable >= literal); operator5 means literal >= variable (variable <= literal). This operand order is significant.
+
+| Command | Section offset | Native condition bytes after opcode | First resolver | Operator / literal | Equivalent predicate | True target |
+|---:|---:|---|---|---|---|---:|
+| 1 | 0x384D | 00 00 58 01 00 00 04 00 00 00 00 00 14 | neutral-base count | 4 / 20 | neutral-base count >= 20 | 88 |
+| 5 | 0x386E | 00 00 07 01 00 03 04 00 00 00 00 00 23 | getBaseCount(2) | 4 / 35 | getBaseCount(2) >= 35 | 7 |
+| 16 | 0x38BD | 00 00 12 01 00 02 04 00 00 00 00 00 23 | getBaseCount(1) | 4 / 35 | getBaseCount(1) >= 35 | 18 |
+| 27 | 0x390C | 00 00 1D 01 00 04 04 00 00 00 00 00 23 | getBaseCount(3) | 4 / 35 | getBaseCount(3) >= 35 | 29 |
+| 37 | 0x3953 | 00 00 27 01 00 01 04 00 00 00 00 00 14 | getBaseCount(0) | 4 / 20 | getBaseCount(0) >= 20 | 39 |
+| 48 | 0x39A2 | 00 00 32 01 00 03 05 00 00 00 00 00 04 | getBaseCount(2) | 5 / 4 | getBaseCount(2) <= 4 | 50 |
+| 59 | 0x39F1 | 00 00 3D 01 00 02 05 00 00 00 00 00 04 | getBaseCount(1) | 5 / 4 | getBaseCount(1) <= 4 | 61 |
+| 70 | 0x3A40 | 00 00 48 01 00 04 05 00 00 00 00 00 04 | getBaseCount(3) | 5 / 4 | getBaseCount(3) <= 4 | 72 |
+| 80 | 0x3A87 | 00 00 52 01 00 01 05 00 00 00 00 00 04 | getBaseCount(0) | 5 / 4 | getBaseCount(0) <= 4 | 82 |
+
+At command1, neutral-base count >=20 branches directly to ScriptFuncEnd at command88. Otherwise the script continues to the per-index blocks. No player-facing meaning is assigned to the numeric counts.
+
+### Category1 group0 gates
+
+The other 14 opcode37 records are category1 and use the native EventFlag-backed ConditionCheck. Every one tests whether a selected group0 bit is set (expected state1); if true, it skips the corresponding candidate block.
+
+| Command | Group / bit | True target | Candidate block protected |
+|---:|---|---:|---|
+| 3 | group0 / bit1 | 13 | high-count getBaseCount(2) block |
+| 4 | group0 / bit8 | 13 | high-count getBaseCount(2) block |
+| 14 | group0 / bit2 | 24 | high-count getBaseCount(1) block |
+| 15 | group0 / bit9 | 24 | high-count getBaseCount(1) block |
+| 25 | group0 / bit0 | 35 | high-count getBaseCount(3) block |
+| 26 | group0 / bit10 | 35 | high-count getBaseCount(3) block |
+| 36 | group0 / bit11 | 45 | high-count getBaseCount(0) block |
+| 46 | group0 / bit1 | 56 | low-count getBaseCount(2) block |
+| 47 | group0 / bit12 | 56 | low-count getBaseCount(2) block |
+| 57 | group0 / bit2 | 67 | low-count getBaseCount(1) block |
+| 58 | group0 / bit13 | 67 | low-count getBaseCount(1) block |
+| 68 | group0 / bit0 | 78 | low-count getBaseCount(3) block |
+| 69 | group0 / bit14 | 78 | low-count getBaseCount(3) block |
+| 79 | group0 / bit15 | 87 | low-count getBaseCount(0) block |
+
+### Eight candidate blocks and exact branch graph
+
+The body is an ordered set of eight alternative message blocks following the initial neutral-base-count exit. A category1 flag being set skips that candidate. If the category0 threshold is false, the immediately following opcode38 goes to the next candidate. If the threshold is true, the block runs its tone/message/flag sequence and then jumps to command87.
+
+| Block order | Entry | Flag bits that must be clear | Threshold | Success body | Failure / skip target |
+|---|---:|---|---|---|---:|
+| 1 | 3 | bits1 and8 | getBaseCount(2) >= 35 | 7–12 | 13 |
+| 2 | 14 | bits2 and9 | getBaseCount(1) >= 35 | 18–23 | 24 |
+| 3 | 25 | bits0 and10 | getBaseCount(3) >= 35 | 29–34 | 35 |
+| 4 | 36 | bit11 | getBaseCount(0) >= 20 | 39–44 | 45 |
+| 5 | 46 | bits1 and12 | getBaseCount(2) <= 4 | 50–55 | 56 |
+| 6 | 57 | bits2 and13 | getBaseCount(1) <= 4 | 61–66 | 67 |
+| 7 | 68 | bits0 and14 | getBaseCount(3) <= 4 | 72–77 | 78 |
+| 8 | 79 | bit15 | getBaseCount(0) <= 4 | 82–86 | 87 |
+
+The 15 opcode38 targets are exact:
+- command6 → 13
+- 12 → 87
+- 17 → 24
+- 23 → 87
+- 28 → 35
+- 34 → 87
+- 38 → 45
+- 44 → 87
+- 49 → 56
+- 55 → 87
+- 60 → 67
+- 66 → 87
+- 71 → 78
+- 77 → 87
+- 81 → 87
+
+The successful high/low message bodies set one group0 marker bit and clear its counterpart:
+- getBaseCount(2) high: set bit8, clear bit12; low: clear bit8, set bit12;
+- getBaseCount(1) high: set bit9, clear bit13; low: clear bit9, set bit13;
+- getBaseCount(3) high: set bit10, clear bit14; low: clear bit10, set bit14;
+- getBaseCount(0) high: set bit11, clear bit15; low: clear bit11, set bit15.
+
+These bits remain numeric Script EventFlags. This audit does not name their story meaning, profile persistence or faction semantics. All 16 opcode4 operations here are group0 mutations. The EventFlag-specific SaveData::Skip common tail applies to group2 non-check operations, not to these group0 writes.
+
+Every successful candidate's final goto targets command87, which is opcode41/shared advance; command88 is opcode42/ScriptFuncEnd. If no candidate succeeds, the sequential path also reaches the final ScriptFuncEnd. Thus at most one of the eight EventText blocks executes in one Script-function run. This is static branch reachability, not a claim about live base counts or flag states.
+
+### Tone and EventText payloads
+
+All 16 opcode22 records alternate direction1 tone fade-in and direction0 tone fade-out. Every command uses duration6, RGB(0,0,0), alpha0x80 and wait flag1. The native ToneFunc advances the six-step operation on EventCtrl update passes; do not convert this to milliseconds or rendered frames.
+
+The eight opcode0 EventText/addEventText tuples (native EventData fields0..3) are:
+
+| Command | Tuple |
+|---:|---|
+| 8 | (0,125,4,25) |
+| 19 | (0,135,3,35) |
+| 30 | (0,130,5,30) |
+| 40 | (0,105,1,0) |
+| 51 | (0,126,4,24) |
+| 62 | (0,136,3,34) |
+| 73 | (0,131,5,29) |
+| 83 | (0,107,1,2) |
+
+The tuples are numeric resource arguments. They do not identify localized strings, speakers, portraits or player-facing labels.
+
+### Complete command-index inventory
+
+All 89 native commands have been accounted for by the following disjoint groups:
+
+| Native kind | Command indices | Count |
+|---|---|---:|
+| Category0 opcode37 | 1, 5, 16, 27, 37, 48, 59, 70, 80 | 9 |
+| Category1 opcode37 | 3, 4, 14, 15, 25, 26, 36, 46, 47, 57, 58, 68, 69, 79 | 14 |
+| opcode38 gotoScript | 6, 12, 17, 23, 28, 34, 38, 44, 49, 55, 60, 66, 71, 77, 81 | 15 |
+| opcode22 toneScript | 7, 9, 18, 20, 29, 31, 39, 41, 50, 52, 61, 63, 72, 74, 82, 84 | 16 |
+| opcode0 messageScript | 8, 19, 30, 40, 51, 62, 73, 83 | 8 |
+| opcode4 flagScript | 10, 11, 21, 22, 32, 33, 42, 43, 53, 54, 64, 65, 75, 76, 85, 86 | 16 |
+| opcode41 shared advance | 0, 2, 13, 24, 35, 45, 56, 67, 78, 87 | 10 |
+| opcode42 ScriptFuncEnd | 88 | 1 |
+
+### Descriptor/caller remains separate from the body
+
+The outer event is type4 / selector5. SetBaseUser reaches EventCheck(4,5,newOwner,0) only for a valid non-empty BASE_DATA row whose current owner differs from newOwner (ARMv7 call 0x2CF38, ARMv6 0x2DEB0). Selector5 reads signed descriptor +19 and treats4 as wildcard. The nested category0/category1 checks above are a separate Script body decision tree; they do not replace or relax the external owner-change guard. EventCheck still requires no existing winner and successful Script reservation/queue admission.
+
+### Evidence boundary for event14 semantics
+
+**Confirmed static semantics:** all nine category0 predicates and their GetExpressionVariable sources; the B op A comparison order and thresholds; all14 category1 EventFlag gates; 15 goto targets; eight ordered candidate blocks and their skip/success edges; all16 group0 flag writes; all16 tone commands; eight EventText tuples; exact terminal command path.
+
+**Open:** live neutral/per-state base counts and group0 flag values; which candidate block, if any, runs; actual owner-change/newOwner values; hasWinner and queue admission; final localized strings and visual assets; live event execution and section9 reachability.
 
 ### Evidence boundary for event13
 
@@ -950,8 +1093,8 @@ This census does not yet assign the 23 category-0 predicates, the 15 goto target
 **Open**
 - **Open:** whether the supplied stock section9 can reach its Result/next-stage caller; actual runtime gate values and a live transition into section10.
 - **Open:** actual runtime values/gates for the now-matched section10 callers (owner pairs, isBattled, entered/ruin flags, GetSoldier, group0 event flags, hasWinner and queue availability) and a live transition through the blocked section9.
-- **Open:** event0/event1 nested bodies; event14's 89-command operands/branch semantics and live execution; actual localized presentation/meaning for all15 events. Events5–7 retain their distinct state preambles and shared suffix; event8 is a separate four-command state0 terminal body; events9–13 are separate type2 capture records for BASE_DATA64/71/45/36/96. Event14's type4 selector5 static caller is SetBaseUser on valid owner change; its final body parse consumes the rest of section10 exactly.
+- **Open:** event0/event1 nested bodies; event14 live count/flag/owner gates and live execution; actual localized presentation/meaning for all15 events. Events5–7 retain their distinct state preambles and shared suffix; event8 is a separate four-command state0 terminal body; events9–13 are separate type2 capture records for BASE_DATA64/71/45/36/96. Event14's type4 selector5 static caller is SetBaseUser on valid owner change; its final body parse consumes the rest of section10 exactly.
 
 ## Next bounded native action
 
-Decode event14's 89-command type4/selector5 body. Start by mapping the category-0 opcode37 expression fields to the native GetExpressionVariable and ConditionCheck operand readers, then build the exact command-index branch graph from all 23 ifScript records and 15 gotoScript targets. Keep the SetBaseUser external newOwner gate separate from nested category-0 predicates; only after those are resolved map the eight EventText tuples and 16 EventFlag operations. Section9 stock reachability remains Open.
+Continue with event0/type0 (12 nested commands). Independently re-derive its BE16 count, wire stream, native SHA and exact boundary before decoding the startup body. Trace writers/readers of Script+0x75C and Script wait state18, because event5–7 opcode18 selector13/mode0/wait1 release depends on residual state that earlier type0/type1 startup scripts may change. Keep event1/type1 (145 commands) separate until event0 is independently decoded; preserve unknown commands and numeric EventText resources. Section9 stock reachability remains Open.
