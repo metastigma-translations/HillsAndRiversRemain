@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event3 is confirmed as SetGameEnd state1 (descriptor +19=1 and caller EventCheck(4,4,1,0), V7/V6 0x15DA0/0x168B4). Its five-command body `[0x255F,0x2587)` has40 wire/35 native bytes, SHA `8d9b31cc…016083fe64`; tone-in, generalMessage STATE_DATA[1]/base26, tone-out, set group0 bit10, ScriptFuncEnd. Events1/2/3 are now mapped to state0/2/1 respectively; event4 is the remaining state3 record.
+- **Latest verified native RE evidence checkpoint:** section24 event4 is confirmed as SetGameEnd state3 (descriptor +19=3 and caller EventCheck(4,4,3,0), V7/V6 0x15EB0/0x169C4). Its five-command body `[0x25A7,0x25CF)` has40 wire/35 native bytes, SHA `36dc5b6b…6a268bfb70d07`; tone-in, generalMessage STATE_DATA[3]/base26, tone-out, set group0 bit8, ScriptFuncEnd. The four selector4 records now map states0,2,1,3. Next is event6 selector7.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -135,4 +135,13 @@ Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression acti
 - **Descriptor:** section/file `0x253F/0x30F3F`; type4/selector4; signed +19=1, +20=0, appearance+6=0. Selector4 compares signed +19 with the state index, so this is state1.
 - **Body:** section `[0x255F,0x2587)`, file `[0x30F5F,0x30F87)`,5 commands,40 wire/35 native bytes; native SHA `8d9b31cc6df2f59ebdc84a112a933ebc641110641d8745a52c6407016083fe64`; wire SHA `318a345dc6453a008e207712b782589e7da47a4cd3b666ef5f19f86495df21b0`.
 - **Effects:** tone-in/tone-out duration8; generalMessage STATE_DATA[1]/base26 with dynamic EventData field3; set group0 bit10; ScriptFuncEnd. No Game+A850 result write or ScriptStackClear.
+- **Evidence boundary:** entry/ruin/soldier gates, generalId, localized output and player-facing meaning remain Open. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section24 event4 — selector4/state3 five-command body (2026-12-19)
+
+- **Caller:** SetGameEnd state3 requires entry bit3 set, Game+A810[3]==0 and GetSoldier(3)==0; it sets A810[3]=1 before EventCheck(4,4,3,0). Paired call PCs V7 `0x15EB0`, V6 `0x169C4`.
+- **Descriptor:** section/file `0x2587/0x30F87`; type4/selector4; signed +19=3, +20=0, appearance+6=0. Selector4 compares signed +19 with the state index, so this is state3.
+- **Body:** section `[0x25A7,0x25CF)`, file `[0x30FA7,0x30FCF)`,5 commands,40 wire/35 native bytes; native SHA `36dc5b6bdef462995b8be52e8bfe6436e9b3b98e010e54cd26e3a268bfb70d07`; wire SHA `54d50d496168255793b8ca0c4d75ee2946156a58653c3d65c4fd6323617e9fe4`.
+- **Effects:** tone-in/tone-out duration8; generalMessage STATE_DATA[3]/base26 with dynamic EventData field3; set group0 bit8; ScriptFuncEnd. No Game+A850 result write or ScriptStackClear.
 - **Evidence boundary:** entry/ruin/soldier gates, generalId, localized output and player-facing meaning remain Open. Stage0–3 remains65.4% (17/26).

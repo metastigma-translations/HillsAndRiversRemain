@@ -726,3 +726,53 @@ This is a distinct state1 five-command outcome: it shares the tone/generalMessag
 **Inferred only:** the event may be a state1 result notification. No authored faction, display label or narrative identity is assigned.
 
 **Open:** live entry/ruin/soldier gates; runtime STATE_DATA[1]+0x14 generalId; localized message and rendered tone/text; later result transition; displayed Map ID.
+
+
+
+## Section24 event4 — selector4 SetGameEnd state3, five-command body
+
+### Descriptor and paired caller route
+
+- Original freemap.dat SHA-256: 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Descriptor section offset 0x2587; absolute file offset 0x30F87.
+- Exact 30 descriptor bytes:
+  04 04 03 03 01 01 00 00 00 00 00 00 00 00 00 00 00 00 04 03 00 00 00 00 00 00 00 00 00 00
+- Descriptor type4, selector4, signed byte+19=3, byte+20=0, appearance+6=0. Selector4 compares signed descriptor byte+19 with the third EventCheck argument, the SetGameEnd state index; therefore this descriptor selects state3.
+- The paired SetGameEnd state3 caller requires entry bit3 set, Game+0xA810[3]==0 and GetSoldier(3)==0; it sets Game+0xA810[3]=1 before EventCheck(4,4,3,0).
+- Caller call sites: ARMv7 0x15EB0; ARMv6 0x169C4.
+- CheckExtraEvent selector4 branch: ARMv7 0x6F978; ARMv6 0x711A8. It compares signed descriptor byte+19 with the supplied state-index argument; byte+20 is not read.
+- The common Script::EventCheck hasWinner gate still applies before ReserveScript(eventIndex4).
+
+### Exact body and cursor replay
+
+- Body section interval [0x25A7,0x25CF); absolute file interval [0x30FA7,0x30FCF).
+- 5 records,40 wire bytes,35 native command-string bytes.
+- Native SHA-256 36dc5b6bdef462995b8be52e8bfe6436e9b3b98e010e54cd26e3a268bfb70d07.
+- Wire SHA-256 54d50d496168255793b8ca0c4d75ee2946156a58653c3d65c4fd6323617e9fe4.
+- Independent cursor replay ends exactly at file0x30FCF, the next descriptor boundary.
+
+| Cmd | Section offset | File offset | Wire record | Native command |
+|---:|---:|---:|---|---|
+| 0 | 0x25A7 | 0x30FA7 | 16 07 01 08 00 00 00 80 01 | 16 01 08 00 00 00 80 01 |
+| 1 | 0x25B0 | 0x30FB0 | 01 0C 1A 1F 01 03 01 02 02 03 02 02 02 02 | 01 1A 1F 01 03 01 02 02 03 02 02 02 02 |
+| 2 | 0x25BE | 0x30FBE | 16 07 00 08 00 00 00 80 01 | 16 00 08 00 00 00 80 01 |
+| 3 | 0x25C7 | 0x30FC7 | 04 04 00 00 08 01 | 04 00 00 08 01 |
+| 4 | 0x25CD | 0x30FCD | 2A 00 | 2A |
+
+### Command effects in exact order
+
+1. **Cmd0 — tone-in:** opcode22, selector1, duration8 ToneFunc update passes, RGB=(0,0,0), maximum alpha128, wait flag1.
+2. **Cmd1 — generalMessageScript:** opcode1, selected state is byte+4=3 (STATE_DATA[3]); message base byte+1=26; first EventData argument byte+3=1. Runtime generalId comes from STATE_DATA[3]+0x14. Dynamic command bytes cmd[6..12]=[2,2,3,2,2,2,2], with generalOffset[0..6]=[0,5,10,15,24,29,34], produce EventData field3 values [2,7,13,17,26,31,36] for generalId0..6. The addEventText tuple is (1,26+generalId,generalId+1,dynamicByte+generalOffset).
+3. **Cmd2 — tone-out:** opcode22, selector0, duration8 ToneFunc update passes, RGB black, maximum alpha128, wait flag1; completion clears the active overlay.
+4. **Cmd3 — flag set:** opcode4 calls EventFlag(0,8,1), setting Script group0 bit8.
+5. **Cmd4 — ScriptFuncEnd:** opcode42 ends the current script function. It does not write Game+0xA850 and does not call ScriptStackClear. Group0 bit8 remains set.
+
+The five-command body mirrors the compact event2/state2 shape but selects STATE_DATA[3] and group0 bit8. No event result-selector value is written here.
+
+### Confirmed / inferred / open
+
+**Confirmed:** exact descriptor and type4/selector4 state3 caller match; paired caller PCs; selector4 byte+19 comparison; all five source wire/native records, exact offsets and hashes; tone parameters; state3 dynamic generalMessage formula; group0 bit8 set; terminal ScriptFuncEnd.
+
+**Inferred only:** the event may be a state3 result notification. No authored faction, display label or narrative identity is assigned.
+
+**Open:** live entry/ruin/soldier gates; runtime STATE_DATA[3]+0x14 generalId; localized message and rendered tone/text; later result transition; displayed Map ID.
