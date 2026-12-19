@@ -155,7 +155,7 @@ The 99 raw records are listed below. The wire record retains marker, signed-leng
 | 3 | `0x2446` | `0x3BC89` | `25 06 05 00 0E 00 00 00` | `25 05 00 0E 00 00 00` |
 | 4 | `0x244E` | `0x3BC91` | `25 06 01 00 0E 00 07 80` | `25 01 00 0E 00 07 80` |
 | 5 | `0x2456` | `0x3BC99` | `25 06 01 00 0E 00 0E 80` | `25 01 00 0E 00 0E 80` |
-| 6 | `0x245E` | `0x3BCA1` | `25 13 00 00 08 01 00 01 04 00 00 00 00 19` | `25 00 00 08 01 00 01 04 00 00 00 00 19` |
+| 6 | `0x245E` | `0x3BCA1` | `25 0D 00 00 08 01 00 01 04 00 00 00 00 00 19` | `25 00 00 08 01 00 01 04 00 00 00 00 00 19` |
 | 7 | `0x246D` | `0x3BCB0` | `26 02 00 0E` | `26 00 0E` |
 | 8 | `0x2471` | `0x3BCB4` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
 | 9 | `0x247A` | `0x3BCBD` | `01 0C 3D A9 00 00 01 01 01 01 00 01 01 01` | `01 3D A9 00 00 01 01 01 01 00 01 01 01` |
@@ -167,7 +167,7 @@ The 99 raw records are listed below. The wire record retains marker, signed-leng
 | 15 | `0x24A3` | `0x3BCE6` | `25 06 05 00 1A 03 00 00` | `25 05 00 1A 03 00 00` |
 | 16 | `0x24AB` | `0x3BCEE` | `25 06 01 00 1A 00 08 80` | `25 01 00 1A 00 08 80` |
 | 17 | `0x24B3` | `0x3BCF6` | `25 06 01 00 1A 00 0F 80` | `25 01 00 1A 00 0F 80` |
-| 18 | `0x24BB` | `0x3BCFE` | `25 13 00 00 14 01 00 04 04 00 00 00 00 19` | `25 00 00 14 01 00 04 04 00 00 00 00 19` |
+| 18 | `0x24BB` | `0x3BCFE` | `25 0D 00 00 14 01 00 04 04 00 00 00 00 00 19` | `25 00 00 14 01 00 04 04 00 00 00 00 00 19` |
 | 19 | `0x24CA` | `0x3BD0D` | `26 02 00 1A` | `26 00 1A` |
 | 20 | `0x24CE` | `0x3BD11` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
 | 21 | `0x24D7` | `0x3BD1A` | `01 0C 3D A9 00 03 01 01 01 01 00 01 01 01` | `01 3D A9 00 03 01 01 01 01 00 01 01 01` |
@@ -179,7 +179,7 @@ The 99 raw records are listed below. The wire record retains marker, signed-leng
 | 27 | `0x2500` | `0x3BD43` | `25 06 05 00 26 03 00 00` | `25 05 00 26 03 00 00` |
 | 28 | `0x2508` | `0x3BD4B` | `25 06 01 00 26 00 09 80` | `25 01 00 26 00 09 80` |
 | 29 | `0x2510` | `0x3BD53` | `25 06 01 00 26 00 10 80` | `25 01 00 26 00 10 80` |
-| 30 | `0x2518` | `0x3BD5B` | `25 13 00 00 20 01 00 03 04 00 00 00 00 19` | `25 00 00 20 01 00 03 04 00 00 00 00 19` |
+| 30 | `0x2518` | `0x3BD5B` | `25 0D 00 00 20 01 00 03 04 00 00 00 00 00 19` | `25 00 00 20 01 00 03 04 00 00 00 00 00 19` |
 | 31 | `0x2527` | `0x3BD6A` | `26 02 00 26` | `26 00 26` |
 | 32 | `0x252B` | `0x3BD6E` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
 | 33 | `0x2534` | `0x3BD77` | `01 0C 3D A9 00 02 01 01 01 01 00 01 01 01` | `01 3D A9 00 02 01 01 01 01 00 01 01 01` |
@@ -191,7 +191,7 @@ The 99 raw records are listed below. The wire record retains marker, signed-leng
 | 39 | `0x255D` | `0x3BDA0` | `25 06 05 00 32 03 00 00` | `25 05 00 32 03 00 00` |
 | 40 | `0x2565` | `0x3BDA8` | `25 06 01 00 32 00 0A 80` | `25 01 00 32 00 0A 80` |
 | 41 | `0x256D` | `0x3BDB0` | `25 06 01 00 32 00 11 80` | `25 01 00 32 00 11 80` |
-| 42 | `0x2575` | `0x3BDB8` | `25 13 00 00 2C 01 00 02 05 00 00 00 00 19` | `25 00 00 2C 01 00 02 05 00 00 00 00 19` |
+| 42 | `0x2575` | `0x3BDB8` | `25 0D 00 00 2C 01 00 02 04 00 00 00 00 00 19` | `25 00 00 2C 01 00 02 04 00 00 00 00 00 19` |
 | 43 | `0x2584` | `0x3BDC7` | `26 02 00 32` | `26 00 32` |
 | 44 | `0x2588` | `0x3BDCB` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
 | 45 | `0x2591` | `0x3BDD4` | `01 0C 3D A9 00 01 01 01 01 01 00 01 01 01` | `01 3D A9 00 01 01 01 01 01 00 01 01 01` |
@@ -203,7 +203,7 @@ The 99 raw records are listed below. The wire record retains marker, signed-leng
 | 51 | `0x25BA` | `0x3BDFD` | `25 06 05 00 3E 03 00 00` | `25 05 00 3E 03 00 00` |
 | 52 | `0x25C2` | `0x3BE05` | `25 06 01 00 3E 00 07 80` | `25 01 00 3E 00 07 80` |
 | 53 | `0x25CA` | `0x3BE0D` | `25 06 01 00 3E 00 15 80` | `25 01 00 3E 00 15 80` |
-| 54 | `0x25D2` | `0x3BE15` | `25 13 00 00 38 01 00 01 05 00 00 00 00 04` | `25 00 00 38 01 00 01 05 00 00 00 00 04` |
+| 54 | `0x25D2` | `0x3BE15` | `25 0D 00 00 38 01 00 01 05 00 00 00 00 00 04` | `25 00 00 38 01 00 01 05 00 00 00 00 00 04` |
 | 55 | `0x25E1` | `0x3BE24` | `26 02 00 3E` | `26 00 3E` |
 | 56 | `0x25E5` | `0x3BE28` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
 | 57 | `0x25EE` | `0x3BE31` | `01 0C 4B A9 00 00 01 00 00 01 00 01 01 01` | `01 4B A9 00 00 01 00 00 01 00 01 01 01` |
@@ -215,7 +215,7 @@ The 99 raw records are listed below. The wire record retains marker, signed-leng
 | 63 | `0x2617` | `0x3BE5A` | `25 06 05 00 4A 03 00 00` | `25 05 00 4A 03 00 00` |
 | 64 | `0x261F` | `0x3BE62` | `25 06 01 00 4A 00 08 80` | `25 01 00 4A 00 08 80` |
 | 65 | `0x2627` | `0x3BE6A` | `25 06 01 00 4A 00 16 80` | `25 01 00 4A 00 16 80` |
-| 66 | `0x262F` | `0x3BE72` | `25 13 00 00 44 01 00 04 05 00 00 00 00 04` | `25 00 00 44 01 00 04 05 00 00 00 00 04` |
+| 66 | `0x262F` | `0x3BE72` | `25 0D 00 00 44 01 00 04 05 00 00 00 00 00 04` | `25 00 00 44 01 00 04 05 00 00 00 00 00 04` |
 | 67 | `0x263E` | `0x3BE81` | `26 02 00 4A` | `26 00 4A` |
 | 68 | `0x2642` | `0x3BE85` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
 | 69 | `0x264B` | `0x3BE8E` | `01 0C 4B A9 00 03 01 00 00 01 00 01 01 01` | `01 4B A9 00 03 01 00 00 01 00 01 01 01` |
@@ -227,7 +227,7 @@ The 99 raw records are listed below. The wire record retains marker, signed-leng
 | 75 | `0x2674` | `0x3BEB7` | `25 06 05 00 56 03 00 00` | `25 05 00 56 03 00 00` |
 | 76 | `0x267C` | `0x3BEBF` | `25 06 01 00 56 00 09 80` | `25 01 00 56 00 09 80` |
 | 77 | `0x2684` | `0x3BEC7` | `25 06 01 00 56 00 17 80` | `25 01 00 56 00 17 80` |
-| 78 | `0x268C` | `0x3BECF` | `25 13 00 00 50 01 00 03 05 00 00 00 00 04` | `25 00 00 50 01 00 03 05 00 00 00 00 04` |
+| 78 | `0x268C` | `0x3BECF` | `25 0D 00 00 50 01 00 03 05 00 00 00 00 00 04` | `25 00 00 50 01 00 03 05 00 00 00 00 00 04` |
 | 79 | `0x269B` | `0x3BEDE` | `26 02 00 56` | `26 00 56` |
 | 80 | `0x269F` | `0x3BEE2` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
 | 81 | `0x26A8` | `0x3BEEB` | `01 0C 4B A9 00 01 01 00 00 01 00 01 01 01` | `01 4B A9 00 01 01 00 00 01 00 01 01 01` |
@@ -239,7 +239,7 @@ The 99 raw records are listed below. The wire record retains marker, signed-leng
 | 87 | `0x26D1` | `0x3BF14` | `25 06 05 00 62 03 00 00` | `25 05 00 62 03 00 00` |
 | 88 | `0x26D9` | `0x3BF1C` | `25 06 01 00 62 00 0A 80` | `25 01 00 62 00 0A 80` |
 | 89 | `0x26E1` | `0x3BF24` | `25 06 01 00 62 00 18 80` | `25 01 00 62 00 18 80` |
-| 90 | `0x26E9` | `0x3BF2C` | `25 13 00 00 5C 01 00 02 05 00 00 00 00 04` | `25 00 00 5C 01 00 02 05 00 00 00 00 04` |
+| 90 | `0x26E9` | `0x3BF2C` | `25 0D 00 00 5C 01 00 02 05 00 00 00 00 00 04` | `25 00 00 5C 01 00 02 05 00 00 00 00 00 04` |
 | 91 | `0x26F8` | `0x3BF3B` | `26 02 00 62` | `26 00 62` |
 | 92 | `0x26FC` | `0x3BF3F` | `16 07 01 06 00 00 00 80 01` | `16 01 06 00 00 00 80 01` |
 | 93 | `0x2705` | `0x3BF48` | `01 0C 4B A9 00 04 01 00 00 01 00 01 01 01` | `01 4B A9 00 04 01 00 00 01 00 01 01 01` |
@@ -273,3 +273,10 @@ The 99 raw records are listed below. The wire record retains marker, signed-leng
 ### Structural next step
 
 Continue the remaining repeated blocks and establish the exact state index, flag gates, threshold direction, EventText inputs, and reciprocal set/clear writes for each block. This checkpoint does not yet assign an overall player-facing or narrative purpose to event5.
+
+
+### Wire-record correction — 2026-12-19
+
+The first event5 table draft had eight opcode37 category-0 wire rows with an erroneous `0x13` length byte and one omitted payload byte. The original source records at section offsets `0x245E`, `0x24BB`, `0x2518`, `0x2575`, `0x25D2`, `0x262F`, `0x268C`, and `0x26E9` each carry length `0x0D` and a complete 13-byte payload. Command42's operator byte is also corrected from the first transcription's `0x05` to source byte `0x04`. The table above now reflects the source bytes exactly.
+
+Independent full-table validation succeeds for all99 rows: wire byte1 equals payload length; native string is exactly marker+payload after removing the wire-length byte; and file offset equals `0x39843 + section_offset`. SHA-256 of concatenated native command strings: `c157c0a1429872e8853dfcbd31594e1651db2c0cc17f011a500ff0b4d1cfd687`.

@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** the 99-command freemap.dat section29 event5 wire/native table and opcode census are saved in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md`. Its first category0 branch resolves to `neutralBaseCount >= 15` and terminates at command98 when true. The remaining repeated state/flag/base-count blocks are being decoded from the exact records. All other section29 descriptor caller routes and short event bodies remain documented in the same note.
+- **Latest verified native RE evidence checkpoint:** section29 event5 now has99/99 wire/native rows independently revalidated against original `freemap.dat`: wire lengths/payloads, native strings and file offsets all match. Eight category0 ifScript records have complete source-correct length0x0D payloads; command42's comparison operator is corrected to0x04. Concatenated native-stream SHA-256 `c157c0a1429872e8853dfcbd31594e1651db2c0cc17f011a500ff0b4d1cfd687` is recorded in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md`. Remaining state/flag/base-count semantics are active. All other section29 descriptor caller routes and short event bodies remain documented in the same note.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,7 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-Finish semantic decoding of original freemap.dat section29 event5's 99 nested commands. The exact wire/native records and opcode census are saved in docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md. Confirmed first gate: GetNeutralBaseCount() >=15 branches to command98 ScriptFuncEnd; otherwise it proceeds to state0 entry/flag gates and the first GetBaseCount(state0)>=25 test. Continue commands14–97, preserving branch targets, selected state indices, group0 flag pairs, dynamic generalMessage arguments and waits. The confirmed SetBaseUser/selector5 wildcard caller and all six other section29 event bodies are already recorded. Section9 static allocation/COW/malloc-class analysis is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Finish semantic decoding of original freemap.dat section29 event5 commands14–97. All99 wire/native rows are now source-validated: each wire length equals payload size, each native string equals marker+payload, and all file offsets match the original section base. Eight category0 ifScript rows were corrected to source length0x0D/full payloads; command42 operator corrected to0x04; concatenated native-stream SHA-256 is c157c0a1429872e8853dfcbd31594e1651db2c0cc17f011a500ff0b4d1cfd687. Confirmed: first condition branches to command98 when GetNeutralBaseCount()>=15; first block's state/flag/base-count gate also decoded. Continue remaining condition/state/flag/base-count/message/tone/jump flow with numeric labels. Section9 static allocator analysis is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26); docs do not increase it.
 
 ### Section9 static allocation audit and remaining live-evidence boundary — 2026-12-19
 
@@ -488,3 +488,10 @@ Finish semantic decoding of original freemap.dat section29 event5's 99 nested co
 - **First state0 block gates:** cmd3 category5 branches to cmd14 when entry-state0 predicate equals0; cmd4/5 category1 check group0 bits7/14 expected set and branch to14 if set; cmd6 category0 evaluates GetBaseCount(state0)>=25 and branches to8; cmd7 otherwise goto14.
 - **Open within event5:** repeated blocks after command14, their exact selected STATE_DATA indices, group0 flag relationships, thresholds and general-message inputs. No player-facing semantics assigned yet.
 - Research Stage0–3 remains65.4% (17/26); the raw command census and partial command analysis do not increase the weighted score.
+
+
+## Section29 event5 — source-record correction and full-table validation (2026-12-19)
+
+- **Correction:** eight opcode37 category0 rows at section offsets `0x245E`, `0x24BB`, `0x2518`, `0x2575`, `0x25D2`, `0x262F`, `0x268C`, and `0x26E9` were first transcribed with length byte `0x13` and one missing payload byte. The original records each have wire length `0x0D` and 13 payload bytes. Command42's operator byte was also corrected from `0x05` to `0x04`.
+- **Validation:** all99 command rows pass wire-length, native-string and file-offset checks against the source parse. Concatenated native-command SHA-256 is `c157c0a1429872e8853dfcbd31594e1651db2c0cc17f011a500ff0b4d1cfd687`.
+- **Next:** finish commands14–97 semantics. Research score remains65.4% (17/26); no percentage change from the correction.
