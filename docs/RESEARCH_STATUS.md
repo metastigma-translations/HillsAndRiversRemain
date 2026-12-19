@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25's complete type2 caller audit is saved in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §5. The only eventType2/selector4 caller in either executable is DamageCalculate V7 `0x2EB90` / V6 `0x2FB3C`, with arguments `(2,4,baseIndex,BASE_DATA[baseIndex]+0x1C)` after owner==active-state and IsSallyBase gates and before +0x1C is cleared. The other ten type2 callers use selectors1,2,3,5 or6. All eleven selector4 rectangles map to base indices66 (wildcard),38,2,61 and exact auxiliary values as tabled.
+- **Latest verified native RE evidence checkpoint:** section25 event5's complete seven-command type2/selector4 wildcard body is saved in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §5. It matches BASE_DATA[66], contains52 wire/45 native bytes, SHA `a165eb73…21e91`; it performs tone-in/generalMessage(STATE_DATA0)/tone-out, sets group0 bit0, waits10, queues EventData tuple `(2,136,0,0)`, then opcode40 stores Game+0xA850=1 and clears all ScriptStack entries. Runtime reachability/text/result meaning remain Open.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Decode section25 event5, the first type2/selector4 wildcard record matching BASE_DATA index66, from its seven original wire/native commands. Trace each opcode through paired ARMv6/ARMv7 handlers and preserve exact bytes, file/section offsets, state changes and conditional unknowns. Section25's complete type2 caller census and rectangle/auxiliary match map are now in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §5. Do not infer a player-facing Map ID or narrative label. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Decode section25 event7 (type2/selector4, rectangle for BASE_DATA[38], descriptor +19=0) from its ten original wire/native commands. Trace every command through paired ARMv6/ARMv7 handlers and preserve exact bytes, file/section offsets, state changes and conditional unknowns. Section25's type2 caller census, event5 wildcard body and rectangle/auxiliary matching are in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§4–5. Do not infer a player-facing map/event label. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -82,3 +82,11 @@ Decode section25 event5, the first type2/selector4 wildcard record matching BASE
 - **CheckBaseEvent:** V7 `0x6FCE4`, V6 `0x7151C`; converts base index to grid center `(3*(i%10)+1,3*trunc(i/10)+1)`, tests descriptor rectangle +2..+5, then selector4 reads signed +19. Value4 is wildcard; otherwise it must equal aux; +20 is ignored.
 - **Section25 descriptor match map:** base66→event5 wildcard; base38→events7/12/15 for aux0/1/2; base2→events8/14/10/11 for aux0/1/2/3; base61→events9/13/16 for aux0/1/3. No section25 records match base38 aux3 or base61 aux2. All appearances are unconditional (+6=0).
 - **Next:** decode the first wildcard body, event5, seven commands. Research Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section25 event5 — complete type2/selector4 body (2026-12-19)
+
+- **Source:** event5 descriptor section offset `0x2154` / file `0x334A9`, type2/selector4/+19=4 wildcard; rectangle `(19,19,1,1)` maps BASE_DATA[66]; appearance+6=0. Body `[0x2174,0x21A8)` / file `[0x334C9,0x334FD)`, seven commands,52 wire bytes,45 native bytes; concatenated native SHA `a165eb73fae7ea6843d970939b264ae0a1c91e0eee7bb709454085d9215c4d46`.
+- **Operations:** tone-in selector1/duration8/wait; generalMessage STATE_DATA[0] with dynamic generalId and base26; tone-out selector0/duration8/wait; set group0 bit0; wait10 (=20 Script/EventCtrl update calls); submit messageScript EventData `(2,136,0,0)`; gameEndScript signed value1 writes Game+A850 and clears the ScriptStack.
+- **Evidence boundary:** command bytes, offsets, handlers and ScriptStack clearing are Confirmed. Runtime IsSallyBase gate for base66, +0x1C, generalId/localized message, result1 label and actual live execution remain Open.
+- **Next:** decode event7, the rectangle/aux0 type2 script for BASE_DATA[38]. Stage0–3 remains65.4% (17/26).
