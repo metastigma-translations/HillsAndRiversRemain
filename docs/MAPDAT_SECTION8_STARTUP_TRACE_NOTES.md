@@ -149,4 +149,4 @@ ARMv6/ARMv7 use the same 0..42 nested-command dispatch table: Script::ScriptFunc
 
 Open: stock loader reachability / actual reservation and execution of section8 mode3 records; current on-device group2/bit25; real BASE_DATA[74]/[85] and STATE_DATA values; actual user skip input; localized EventText text/portrait resources; YAS resource contents/presentation; live BGM availability and map-scroll path.
 
-Next bounded task: diagnostic/counterfactual `map.dat` section9 event0/type0 and event1/type1 traces, retaining the exact-end parser warning. Native section9 control `0x0B` also stalls; no event execution or out-of-range runtime outcome is claimed.
+Section9 event0/type0 and event1/type1 command records are decoded in `docs/MAPDAT_SECTION9_STARTUP_TRACE_NOTES.md`. The next bounded task is the section9 working-string allocation / malloc request-size audit; the physical heap neighbor and LDRB result remain unknown without live runtime evidence.

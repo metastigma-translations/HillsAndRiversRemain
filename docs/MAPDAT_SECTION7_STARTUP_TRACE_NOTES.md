@@ -168,4 +168,4 @@ The dispatch tables are identical across the slices: Script::ScriptFunc is ARMv6
 
 Open: stock loader reachability / actual reservation and execution of mode3 section7; live group2/bit22 value; real STATE_DATA and BASE_DATA records; actual user skip input; localized EventText text/portrait resources; YAS resource contents/presentation; live BGM availability and map-scroll path.
 
-Section8 has now been decoded in `docs/MAPDAT_SECTION8_STARTUP_TRACE_NOTES.md` (diagnostic/counterfactual only). The next bounded task is section9 event0/type0 and event1/type1; native control0x0B still does not reach a proven event directory, and no out-of-range runtime outcome is claimed.
+Section9 event0/type0 and event1/type1 are now decoded in `docs/MAPDAT_SECTION9_STARTUP_TRACE_NOTES.md` (diagnostic/counterfactual only). The native parser still stalls; next work audits the section9 working-string allocation and malloc request geometry, with physical heap bytes remaining Open.

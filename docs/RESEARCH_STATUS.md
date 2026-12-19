@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** diagnostic/counterfactual map.dat section8 event0/type0 (8 commands) and event7/type1 (32 commands) are decoded in `docs/MAPDAT_SECTION8_STARTUP_TRACE_NOTES.md`, with all 40 exact wire/native records, offsets, the group2/bit25 branch/skip gate, two BASE_DATA removals, five EventText tuples, two YAS effects, two map-scroll targets and paired ARMv6/ARMv7 handlers. The same section bytes occur in map.dat/tgs2009_map.dat/trial_map.dat. Native mode3 control07 still stalls at progress3; no stock event execution is claimed. Section7 and section10 traces remain saved separately.
+- **Latest verified native RE evidence checkpoint:** diagnostic/counterfactual map.dat section9 event0/type0 (7 commands) and event1/type1 (101 commands) are fully recorded in `docs/MAPDAT_SECTION9_STARTUP_TRACE_NOTES.md`, with 108 wire/native records, exact offsets, group2/bit29 gates, BASE_DATA[12] forbidden bit, 19 EventText tuples, five YAS state targets, generic selector22 effect, eight map-scroll commands, 620 opcode28 wait-update passes, flash/fade and SE/BGM handler map. Stock control0x0B still stalls at progress3; actual out-of-range memory outcome is unknown. No stock event execution is claimed. Section7/8/10 evidence remains saved separately.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,7 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-Decode the diagnostic/counterfactual nested commands in map.dat section9 event0/type0 and event1/type1. Preserve exact wire/native records, command indices, section/file offsets, SHA-256 and descriptor bytes; map every opcode to paired ARMv6/ARMv7 handlers; resolve operands, EventFlag predicates, skip targets, EventText tuples, effects, waits and cursor behavior. Do not infer native execution: section9 control0x0B has no valid in-bounds termination and the parser reaches no proven event directory. Keep exact out-of-range string/memory outcome unknown; the physical heap and any live process remain unobserved. Section6/7/8 diagnostic traces and section6–9 structural inventories are saved. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Audit the section9 MapData working-string allocation and paired allocator call path. The current static evidence places the first invalid logical index at 0x2EEB, 21 bytes beyond string length0x2ED6, after the temporary section is assigned into the parser's working std::string. Re-derive object identity, data pointer changes, requested allocation size, copy-on-write/leak behavior and all size arithmetic in both ARMv6 and ARMv7. Keep malloc zone rounding, physical neighboring allocation bytes, and whether the LDRB faults Open without a live device heap capture. No loader bypass or compatibility fix is in scope. Section6/7/8/9 diagnostic event traces and 6–9 directory inventories are saved. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 
 
@@ -432,3 +432,16 @@ Decode the diagnostic/counterfactual nested commands in map.dat section9 event0/
 - **Waits:** nine opcode28 records; configured values total90, doubled to **180 Script/EventCtrl wait-update passes**. Effect completion and map-scroll distance waits are additional and separate.
 - **Inference only:** group2/bit25 may be a persistent completion/skip-enable marker; its player-facing meaning remains unknown.
 - **Evidence:** `docs/MAPDAT_SECTION8_STARTUP_TRACE_NOTES.md`.
+
+
+## Map.dat section9 — diagnostic event0/event1 command trace (2026-12-19)
+
+- **Scope:** diagnostic/counterfactual only. Native mode3 control `0x0B` has bound11 but every three-entry pass leaves progress counter3. The byte cursor continues until its first invalid logical-string access; the native code does not perform a valid in-bounds exit into the reconstructed event directory.
+- **Identity:** map.dat section9 `[0xF891,0x12767)`, size `0x2ED6`, SHA `8dee6e11cdfa21e32f93bb91c75916d32fa75bff53390cafdafddf719a93907f`. tgs/trial have matching size and section bytes, except event1 map-scroll command90 coordinate bytes.
+- **Directory:** 11 CP932 prefix names; cursor table starts `0x1409`; after256 chained signed-BE16 deltas the diagnostic event-count byte at `0x2505` is11. Eleven descriptors and nested streams parse exact-end. event0/type0 has7 commands; event1/type1 has101. This intended-format parse does not override the stock reachability failure.
+- **Event0:** opcode13 sets BASE_DATA[12]+0x2C bit0x02; command1 checks group2/bit29 expected clear, true target6; command2 configures skip target6 only on bit-set path; command3 requests BGM2; sentenceScript at command4 double-advances to ScriptFuncEnd, bypassing wait15 at command5.
+- **Event1:** 19 EventText tuples; five YAS selector11/mode2 STATE_DATA targets [3,1,0,3,1]; one selector22/mode0 coordinate effect at(8,6); eight map-scroll commands; 33 opcode28 waits totaling620 Script/EventCtrl passes; one flash; two sequential fades; one SE selector24→SoundEffect index17; BGM track7; terminal opcode4 sets group2/bit29; ScriptFuncEnd follows.
+- **Shared flag inference only:** both events test group2/bit29 and event1 sets it at the end. It may be a persistent completion/skip-enable marker, but its game-facing name is unknown.
+- **Three-pack difference:** event0 body is byte-identical across map/tgs/trial. event1 differs in command90's +2/+3 bytes: map.dat (8,6) maps to BASE_DATA[68]/world(1520,1024); tgs/trial (25,19) has no 10×10 matrix match and opcode24 falls back to (0,0). Runtime pack choice is not established by this comparison.
+- **Reachability:** first invalid length-byte index is0x2EEB, 21 bytes beyond logical string length0x2ED6, iteration193/entry3. The SDK mutable operator[] has no logical-length check; the following physical LDRB result/fault is unknown. No valid EventDataInit/ReserveScript/RunStartScript/EventCtrl path is established.
+- **Evidence:** `docs/MAPDAT_SECTION9_STARTUP_TRACE_NOTES.md`; `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`; `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md`.

@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** diagnostic/counterfactual map.dat section8 event0/type0 (8 commands) and event7/type1 (32 commands) are decoded in `docs/MAPDAT_SECTION8_STARTUP_TRACE_NOTES.md`, with exact wire/native records, offsets, shared group2/bit25 gates, BASE_DATA[74]/[85] removals, five EventText tuples, two YAS effects, two map-scroll operations and paired ARMv6/ARMv7 handlers. The same bytes occur in all three Story DAT variants. Stock control07 still stalls at progress3; no event reservation/execution is claimed. Section7 and section10 traces remain saved in their dedicated notes.
+- **Most recent verified native RE checkpoint:** diagnostic/counterfactual map.dat section9 event0/type0 (7 commands) and event1/type1 (101 commands) are fully recorded in `docs/MAPDAT_SECTION9_STARTUP_TRACE_NOTES.md`, including the 108 wire/native records, two group2/bit29 gates, BASE_DATA[12] forbidden bit, 19 EventText tuples, five YAS base-point effects, one generic selector22 effect, eight map-scroll commands, 620 opcode28 wait-update passes, flash/fade and SE/BGM calls. Stock control0x0B still stalls at progress3; the physical out-of-range byte/fault remains unknown; no event reservation or execution is claimed. Sections7/8 and section10 evidence remain in dedicated notes.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -16,7 +16,18 @@ The completed static census and paired native input/skip path are saved in `docs
 - The original archive scan consumed 66 valid DAT sections: 548 events and 12,955 commands. It found one unique group2/bit35 setter (section10 event1 command143) and two unique clear-bit checks (event0 command6 / event1 command4), repeated as identical duplicate assets in `map.dat`, `tgs2009_map.dat` and `trial_map.dat`.
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
-- **Next active task:** diagnostic/counterfactual section9 event0/type0 and event1/type1 traces. Preserve the native control0x0B stall and do not claim event execution or a particular out-of-range runtime outcome.
+- **Next active task:** static section9 working-string allocation / allocator-size audit. Distinguish the requested allocation size and buffer offsets from malloc zone rounding; the physical neighboring byte and whether the LDRB faults remain Open until a real device/LLDB heap capture.
+
+### Section9 diagnostic event0/event1 command trace — 2026-12-19
+
+`docs/MAPDAT_SECTION9_STARTUP_TRACE_NOTES.md` preserves all 108 wire/native records and paired handler semantics.
+
+- map.dat section9 bounds `[0xF891,0x12767)`, length `0x2ED6`, SHA `8dee6e11cdfa21e32f93bb91c75916d32fa75bff53390cafdafddf719a93907f`; tgs/trial share section bytes except event1 command90's two coordinate bytes.
+- Diagnostic event0/type0 has7 commands; event1/type1 has101. The directory begins at section-relative `0x2505` and parses exactly to section end, but stock mode3 control0x0B stalls at progress3 and does not reach that directory.
+- event0 sets BASE_DATA[12]+0x2C bit0x02, checks group2/bit29, conditionally sets skip target6, requests BGM2, then sentenceScript double-advances over wait15 and reaches ScriptFuncEnd.
+- event1 checks the same group2/bit29 and conditionally configures skip target100; its ordinary body has19 EventText tuples, five selector11/mode2 YAS effects for STATE_DATA[3,1,0,3,1], one generic selector22/mode0 coordinate effect, eight map-scroll commands, 33 waits (620 update passes), one flash, two fades, one SE selector24→Manager index17, BGM track7, then sets group2/bit29.
+- At iteration193/entry3, the stock mode3 byte cursor first requests index0x2EEB from a string of length0x2ED6. SDK operator[] does not bounds-check; the physical result of the following LDRB remains unknown.
+- Research Stage0–3 stays65.4% (17/26 weighted points); documentation alone does not change it.
 
 ### Section8 diagnostic startup event decode — 2026-12-19
 
