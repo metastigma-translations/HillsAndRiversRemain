@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** `freemap.dat` section28 is structurally validated in `docs/FREEMAP_SECTION28_STRUCTURAL_NOTES.md`: bounds `[0x379F3,0x39843)`, size `0x1E50`, SHA `741e77d6…23b10341`, 24×18 mode0/control0x0C, 12 CP932 names, 256 signed-BE16 cursor reads, eight exact-end descriptors and 162 commands. Seven descriptors are type4 (selectors4,5,1,7), plus one type1. Section29 event5 is complete in its dedicated native note.
+- **Latest verified native RE evidence checkpoint:** freemap.dat section28 type4 caller routing and all30 commands of short events0–3,6,7 are mapped in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md`. Selectors4/5/7 correspond to SetGameEnd/SetBaseUser/SetGameEnd; selector1 event5 is an unconditional turnEnd candidate using descriptor word0x270F. Event6 is deferred type1. Section28 event4 is a 99-command selector5 body differing from section29 only at five thresholds (neutral14/high21 vs15/25); event5 is a 33-command selector1 turnEnd body, both awaiting full semantic decode.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -314,7 +314,7 @@ Evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, `docs/MAP_EVENT_NOTES.md
 
 ## Active native reverse-engineering task
 
-Trace original freemap.dat section28's paired ARMv6/ARMv7 native caller routes for type4 selectors4,5,1,7, then decode its event0/type4 selector4/state0 short body and event6/type1 deferred record. Exact source structure (bounds/hash, mode0 prefix, 256 cursor reads, eight descriptors, 162 commands) is preserved in docs/FREEMAP_SECTION28_STRUCTURAL_NOTES.md. Section28 includes a 99-command type4/selector5 event4 and a 33-command type4/selector1 event5; after callers and short bodies, trace those two long bodies. Section29 event5 is complete. Section9 static allocator analysis is closed; only its optional live heap capture is open. Stage0–3 remains65.4% (17/26); documentation does not change it.
+Decode freemap.dat section28 event5/type4/selector1's 33 nested commands against the confirmed Scene::Game::turnEnd EventCheck(4,1,0,0) caller and paired native handlers. The descriptor's signed BE16 word at +19..+20 is wildcard sentinel0x270F. Exact descriptor routes and short-event wire/native commands are in docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md. Then complete section28's 99-command selector5 event4, whose threshold literals differ from section29 (neutral-base14/high21 rather than15/25). Section29 and section28 structural traces are preserved. Section9 static allocation analysis is closed; only its optional live heap capture is open. Stage0–3 remains65.4% (17/26); docs do not increase it.
 
 ### Section9 static allocation audit and remaining live-evidence boundary — 2026-12-19
 
@@ -519,3 +519,16 @@ Trace original freemap.dat section28's paired ARMv6/ARMv7 native caller routes f
 - **Descriptors:** event types `[4,4,4,4,4,4,1,4]`; type4 selectors at descriptor+18 are `[4,4,4,4,5,1,—,7]`; descriptor+19 values `[0,2,1,3,4,39,—,0]`; nested counts `[7,5,5,5,99,33,3,5]`, total162. All nested records consume exactly through section offset0x1E50; trailing0.
 - **Boundary:** directory structure is Confirmed. Caller routes, event scheduling/order, command semantics, runtime gates and presentation remain Open.
 - **Next:** trace type4 selector4/5/1/7 callers and decode short bodies before the two long event bodies. Stage0–3 remains65.4% (17/26); structural docs do not change score.
+
+
+## freemap.dat section28 — native caller and short-event trace (2026-12-19)
+
+- **Selector4:** SetGameEnd per-state EventCheck(4,4,i,i); section28 events0–3 match states0,2,1,3. Per-state gate includes Game+A7EC entry bit, unprocessed Game+A810 byte and GetSoldier(i)==0.
+- **Selector5:** section28 event4 is SetBaseUser(4,5,newOwner,0), wildcard descriptor+19=4; caller only on a valid base owner change before the BASE_DATA+4 new-owner store.
+- **Selector1:** section28 event5 descriptor+19..+20 is BE16 0x270F. Scene::Game::turnEnd calls EventCheck(4,1,0,0) before incrementing Game+A7F8 (V7 setup0x1D540–0x1D550; V6 0x1E1DC–0x1E1F0). CheckExtraEvent selector1 accepts sentinel0x270F unconditionally; the common hasWinner gate/reservation still applies.
+- **Selector7:** section28 event7 anchor0 uses isEntryState(0), not isRuinState(0), and every other entered state must be allied with0 or ruined.
+- **Type1:** event6 stores deferred index in Script+0x118, with body wait10 / EventData tuple(2,224,0,0) / wait10.
+- **Short bodies:** event0–3 are tone/generalMessage/tone/group0 flag sequences for states0,2,1,3 and flags7,9,10,8. Event0 ends by writing Game+A850 result selector1; events1–3 ScriptFuncEnd. Event7 waits, emits tuple(2,0,0,0), waits, displays a state0 general message and writes result selector0 to Game+A850.
+- **Comparison:** section28 event4 99-command native stream SHA `5bb6bef1a42dd2a17c7d2c230e7abe916f9ba8600131a9407ba134c3b4d432a8` differs from section29 event5 only at five thresholds: neutral14 vs15 (cmd1), high21 vs25 (cmd6,18,30,42). Preserve section-specific constants.
+- **Evidence:** full short records, caller PCs and boundary notes in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md`; structure in `docs/FREEMAP_SECTION28_STRUCTURAL_NOTES.md`.
+- Research Stage0–3 remains65.4% (17/26); documentation does not increase score.
