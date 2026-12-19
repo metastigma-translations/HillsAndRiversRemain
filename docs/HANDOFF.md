@@ -143,7 +143,6 @@ Technical evidence: docs/MAP37_TRIGGER_EVENT_TRACE_NOTES.md; generic semantics: 
 - 99-command event5 fully decoded. 33 conditionals,15 gotos,10 cursor advances,16 tone commands,8 generalMessage commands,16 flag writes, one ScriptFuncEnd. All48 branch edges are forward. Global neutral count >=18 exits; high phase uses state base counts >=30, low phase <=4; eight mutually exclusive presentation paths. Raw anomalies preserved: command39 tests isEntryState(2) in state1's first-phase group, and final low state1 action clears group0 bit16.
 - Open only runtime state/count/gates, selector7 repeated reservation frequency, dynamic generalId and audio/text/flag presentation meaning. Stage0–3 remains65.4% (17/26).
 
-### 
 ### Map ID 38 / section 39 — all type4 caller routes and bodies closed (2026-12-18)
 
 Technical evidence: docs/MAP38_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: docs/MAP_EVENT_NOTES.md.
@@ -152,9 +151,8 @@ Technical evidence: docs/MAP38_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: d
 - All five type4 caller routes proven in paired ARMv6/ARMv7: event0 selector4 SetGameEnd state0; event1 selector4 state2; event2 selector4 state1; event3 selector5 guarded SetBaseUser owner change; event4 selector7 relation predicate reference state0.
 - Four short command streams are byte-identical to independently traced Map37 bodies; Map38 routes were separately matched. The 99-command event3 graph has 48 forward-only edges, neutral-count short circuit>=20, high state-count>=36, low state-count<=4 and eight mutually exclusive tone/generalMessage/flag branches.
 - Preserve event3 anomalies: command39 checks isEntryState(2)==0 in state1's first phase; final low state1 action clears group0 bit16, not bit17.
-- Open only runtime flags/counts, entry/ruin/union relations, dynamic generalIds, audio/text outcomes and authored
-#
-### Map ID 39
+- Open only runtime flags/counts, entry/ruin/union relations, dynamic generalIds, audio/text outcomes, and authored/player-facing meaning.
+
 ### Map ID 39 / section 40 — all nine event streams traced (2026-12-18)
 
 Technical evidence: docs/MAP39_TRIGGER_EVENT_TRACE_NOTES.md; shared semantics: docs/MAP_EVENT_NOTES.md.
@@ -223,7 +221,8 @@ Technical evidence: `docs/MAPDAT_SECTION3_EVENT_TRACE_NOTES.md` §§1–11; shar
 - Progression/startup proven: nonfinal Story updateResult increments Game+0xA7E0 1→2 and selects `map.dat` zero-based section2. Event0/type0 immediately reserves; event1/type1 defers to Script+0x118 and stage2 YAS-completion RunStartScript queues it behind event0.
 - All four type4 caller routes paired-architecture confirmed: event2 selector3→SetBattle owner pair `{1,2}` (either orientation) and not-battled predicate; event3 selector4→SetGameEnd state1 `(4,4,1,0)`; event4 selector4→state0 `(4,4,0,0)`; event5 selector5→guarded SetBaseUser `(4,5,newOwner,0)`.
 - All six bodies closed: startup event0/1; selector3 event2; selector4 events3/4; selector5 event5. Exact native bytes/hash and handler addresses reside in §§6–11. Event5 has neutral-count>=6 short-circuit, state0 count>=15 and <=3 alternate presentation branches, and group0 bits0/1 exchange.
-- Open only live runtime gates, state/flag/count values, branch o
+- **Open:** only live branch/gate values, owner pair, state/flag/count values, branch occurrence, media/localization, and player-facing meanings.
+
 ### map.dat section 4 — Story stage3 fully traced (2026-12-19)
 
 Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–14; shared native semantics: `docs/MAP_EVENT_NOTES.md`.
@@ -241,14 +240,8 @@ Technical evidence: `docs/MAPDAT_SECTION4_EVENT_TRACE_NOTES.md` §§1–14; shar
 - Event5/type4 selector4/state0 (4): wait20; EventText(2,31,0,0); inactive bgmFade gate0; gameEnd result2 writes Game+0xA850=2 and clears ScriptStack/returns1.
 - Event7/type4 selector4/state1 (41): short branch tests group0 bit7; clear→EventText(1,44,5,17), set group0 bit6 and ScriptFuncEnd; set→commands6–40 byte-identical to event3/state2's long branch.
 - **Event6/type4 selector5 (65): closed in main commit `4dd69818`.** All65 native strings are decoded; concatenated length394 and SHA-256 `80964938d8ec6e02bf972d09d223c5f392174f113975bda7d1b267fdd7906a5f` match the event directory. Neutral-base count>=10 ends early. Otherwise six ordered state/count predicates (state2/1/0 high>=23, then state2/1/0 low<=5) select at most one tone/EventText/tone action; each action exchanges a group0 high/low marker pair. Graph has26 strictly forward branch edges, no cycles, and no wait/SE/BGM/flash/effect commands. Preserve cross-state guard: second high branch checks `isEntryState(2)` for state1; final low branch clears group0 bit16 rather than bit17.
-- Open only live runtime owner/state/flag/count values, branch occurrence, actual audio/text output, localization and authored meanings.
+- **Open:** only live runtime owner/state/flag/count values, branch occurrence, actual audio/text output, localization, and authored meanings.
 
-### Next bounded nati
-###
-### 
-### m
-#
-### m
 ### map.dat section 5 — Story section fully traced (2026-12-19)
 
 Technical evidence: `docs/MAPDAT_SECTION5_EVENT_TRACE_NOTES.md` §§1–14; shared semantics: `docs/MAP_EVENT_NOTES.md`.
@@ -265,8 +258,8 @@ Technical evidence: `docs/MAPDAT_SECTION5_EVENT_TRACE_NOTES.md` §§1–14; shar
 - Event5/type4 selector4/state0: wait20; EventText(2,31,0,0); inactive bgmFade; gameEnd result2 writes Game+0xA850=2 and clears ScriptStack.
 - Event6/type4 selector4/state1: wait30; EventText(1,44,2,17); set group0 bit6; no explicit terminator, command-limit invokes ScriptFuncEnd.
 - Event7/type4 selector5: hash `4c028236e3e00e0784d2beb2d1a5f00c8fb72c29fa70dbe01ddf55888141fb94`, 394 native bytes, 26 forward branch edges, no cycles. NeutralBaseCount>=10 exits. High state2/1/0 gates>=20; low state2/1/0 gates<=4. Six mutually exclusive tone-in/EventText/tone-out/paired group0 flag bodies; pairs (0,3)/(1,4)/(2,5). No waitScript, SE/BGM, flash, effect or map-scroll commands.
-- Open only live runtime caller/owner/state/count/flag values and actual route occurrence, map scale/head-base positions, audio/visual output, localized EventText text and auth
-##
+- **Open:** only live runtime caller/owner/state/count/flag values, actual route occurrence, map scale/head-base positions, audio/visual output, localized EventText text, and authored story meaning.
+
 ### map.dat sections 6–9 — mode3 prefix-loop blocker; no direct in-image bypass (2026-12-19)
 
 Technical evidence: `docs/MAPDAT_SECTION6_MODE3_STALL_TRACE_NOTES.md` §§1–7; broader paired native trace: `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md`.
