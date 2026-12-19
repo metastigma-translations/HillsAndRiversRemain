@@ -1209,7 +1209,21 @@ The false branch still sets bit8 before ScriptFuncEnd. Preserve the true-branch 
 
 **Open:** runtime entry/ruin flags and selected branch; state3/state0 general IDs and localized text; group0 bit8 meaning; numeric result0 label; displayed Map ID.
 
-## 23. Confirmed / inferred / open
+
+## 24. Section25 — independent full-source replay and static closure
+
+The original archive and extracted freemap.dat were reverified: archive SHA a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62; freemap SHA 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089. An independent record-length replay of all17 descriptors found no mismatches against the individual structural and event notes:
+- all17 body cursors terminate exactly at the next descriptor;
+- all per-event command counts, wire/native byte totals and native SHA-256 values match the structural table;
+- aggregate total is197 commands,1,460 wire bytes,1,263 native bytes;
+- final cursor is0x2421, exactly section25 size, with zero unconsumed bytes inside the section;
+- every descriptor appearance +6=0.
+
+The full17-row descriptor/body replay table is in FREEMAP_SECTION25_STRUCTURAL_NOTES.md under “Final independent source replay”. The event semantics are now covered for all records: events0–3 type4/selector4, event4 type4/selector5, event5 and events7–16 type2/selector4, event6 type1/deferred. Event1 and event2 use the same GetAliveStateCount()==1 gate but differ in selected STATE_DATA row and flag bit; event3 moves its true-branch set-bit operation after the message tuple. That source order is preserved.
+
+**Static closure only:** live entry/ruin bytes, Sally-base caller eligibility and BASE_DATA+0x1C, deferred start transition, runtime general IDs and localized presentation, visible/audio output and numeric result labels remain Open. No live playthrough/runtime capture is claimed.
+
+## 25. Confirmed / inferred / open
 
 **Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 callsites and their selectors; only DamageCalculate supplies selector4; all type2/selector4 descriptors map to BASE_DATA indices66,38,2,61; events5 and7–16 have complete native bodies/effects; event4 has complete91-command body/branch graph; event6's seven-command type1/deferred body; event0's seven-command selector4/state0 body, tone/generalMessage/flag/wait/message/result effects.
 
@@ -1217,6 +1231,6 @@ The false branch still sets bit8 before ScriptFuncEnd. Preserve the true-branch 
 
 **Open:** runtime type2 caller reachability, actual BASE_DATA+0x1C values and incoming flags/team values; which event6 expression commands call BetrayFunc and actual Branch A/B/Sally path; actual RunStartScript transition; event0 runtime gates, generalId and localized dialogue; WinInfo/message dictionary and visible/audio output; displayed Map ID.
 
-## 24. Next bounded native task
+## 26. Next bounded native task
 
-Perform an independent original-source integrity replay of all section25 descriptors and nested event bodies0–16. Verify each descriptor/body boundary, wire length, native string, SHA and total counts against the structural note; compare all event-specific branch/flag/message variants and record any correction before closing section25. Do not infer a player-facing map identity.
+Begin the structural reverse-engineering of freemap.dat section24: independently derive its exact outer bounds and SHA from the original directory/preceding cursor, then decode its dimension/mode prefix and first chained cursor advances with the existing native parser. Record exact bytes and keep displayed Map ID unknown until separately verified.

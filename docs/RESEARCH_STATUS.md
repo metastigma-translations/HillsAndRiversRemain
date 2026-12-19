@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 event3's complete16-command type4/selector4 body is in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §22. It matches SetGameEnd state3; body `[0x1DFD,0x1E7B)`,126 wire/110 native bytes, SHA `2a506e37…c1510d2dd6be89`. It tests GetAliveStateCount()==1; false executes the state3 tone/generalMessage/bit8/ScriptFuncEnd branch, true performs tone/message, wait10, EventData `(2,0,0,0)`, then sets bit8, waits10, generalMessage(state0), and gameEndScript(0). The wait→message→flag order is source-specific.
+- **Latest verified native RE evidence checkpoint:** section25 is statically source-replay closed. Independent replay of the original freemap.dat validated all17 descriptor/body boundaries, all command lengths and every native SHA-256; total197 commands,1,460 wire bytes,1,263 native bytes; final cursor0x2421 exactly matches section size, with zero unconsumed bytes. Detailed checksums are in `docs/FREEMAP_SECTION25_STRUCTURAL_NOTES.md`; full paired caller/handler/event semantics are in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md`. Runtime reachability and localized presentation remain Open.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Perform a final independent original-source replay of all section25 descriptors and nested event bodies0–16. Verify every descriptor/body boundary, wire length, native string, SHA and total command/byte count against the structural note; compare source-specific branch, flag, wait and message order. Correct any mismatch before marking section25 closed. Events0–3 selector4 bodies and the distinct event3 true-path ordering are in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§17–22. Do not infer labels or map identity. Section9 static allocation remains closed; only live heap bytes are runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Begin structural reverse-engineering of original freemap.dat section24. Derive exact outer start/end and section SHA from the native directory/preceding cursor, then decode the dimension/mode prefix and first chained cursor advances in both source parser and paired ARMv6/ARMv7 loader code. Section25 is now statically closed: all17 descriptors and nested bodies independently replayed,197 commands,1,460 wire bytes,1,263 native bytes, final cursor0x2421 with no section trailing bytes. Runtime-only gates and presentation remain Open. Do not infer a displayed Map ID. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -227,3 +227,12 @@ Perform a final independent original-source replay of all section25 descriptors 
 - **True branch:** shared advance at cmd6; tone-in, generalMessage(state3/base26), tone-out, wait10, EventData `(2,0,0,0)`, set group0 bit8, wait10, generalMessage(state0/base11), gameEndScript(0) writes Game+A850=0 and clears ScriptStack.
 - **Source-specific ordering:** unlike events1/2, event3 sets bit8 after the messageScript tuple on the true branch, not before wait/message. Preserve.
 - **Evidence boundary:** source/handler mechanics Confirmed. Live entry/ruin state, branch, general IDs, localized text, bit8 meaning and result0 label remain Open. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section25 — final independent source replay (2026-12-19)
+
+- **Source:** original archive SHA `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`; extracted freemap.dat SHA `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+- **Replay:** all17 descriptor/body streams reparsed from descriptor+0x20, using each wire marker/length/payload. Every body reaches the next descriptor exactly; every per-event count, wire/native size and native SHA matches the structural inventory.
+- **Totals:**197 nested commands,1,460 wire bytes,1,263 native command-string bytes; last cursor0x2421 equals section size; zero unconsumed section bytes. All17 appearance bytes +6 are0.
+- **Scope:** type4 selectors0–3 state-end bodies0–3, type4/selector5 event4, type2/selector4 bodies event5 and7–16, type1 deferred body event6 are all statically documented. Event3's true path sets group0 bit8 after messageScript, unlike event1/2; retained.
+- **Next:** begin section24 outer-boundary/directory structural trace. Stage0–3 remains65.4% (17/26).

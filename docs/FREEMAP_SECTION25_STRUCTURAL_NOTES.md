@@ -91,3 +91,46 @@ Section25 event4 and section27 event1 each contain91 nested commands. An indepen
 ## Next bounded native task
 
 Trace the section25 type4 caller routes in ARMv6/ARMv7, then decode event4's91-command selector5 owner-change body directly from original bytes. Compare its nine differing strings with section27 event1 and the other 82 common strings; preserve every threshold, branch target and source asymmetry. Do not infer a displayed Map ID from section index alone.
+
+
+
+## Final independent source replay — all17 event bodies (2026-12-19)
+
+### Source identity and replay method
+
+- Original archive SHA-256: a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62.
+- Extracted freemap.dat SHA-256: 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Section25 bounds [0x31355,0x33776); size0x2421; section SHA-256 a7781a9ca0f6767aca56699ae5e6799718d9bfde851be4a3143539554a8dadb7.
+- Independently replayed the 17 descriptor indices in file order. For each event, started at descriptor+0x20, read each nested wire record as marker + length byte + payload, formed the native command string as marker + payload, and continued until the next descriptor offset. Every body cursor terminated exactly at its next descriptor start.
+- Compared per-event command count, body bounds, wire/native lengths and native SHA-256 against the individual source rows in this structural note. No mismatch was found.
+
+### Complete replay result
+
+| Event | Descriptor section/file | Type | Selector | Signed +19 | +20 | Appearance +6 | Commands | Body section interval | Body file interval | Wire | Native | Native SHA-256 |
+|---:|---|---:|---:|---:|---:|---:|---:|---|---|---:|---:|---|
+| 0 | 0x1C4D / 0x32FA2 | 4 | 4 | 0 | 0 | 0 | 7 | [0x1C6D,0x1CA1) | [0x32FC2,0x32FF6) | 52 | 45 | c4c10c6bab6c45c251ff385fdebfba9000b98e77ad660cb7a32e860ceb678b9f |
+| 1 | 0x1CA1 / 0x32FF6 | 4 | 4 | 2 | 0 | 0 | 16 | [0x1CC1,0x1D3F) | [0x33016,0x33094) | 126 | 110 | b23c8e3b4dcd92d204ea72cc957f1da23e210bf359d4d5161500098bcfc5af02 |
+| 2 | 0x1D3F / 0x33094 | 4 | 4 | 1 | 0 | 0 | 16 | [0x1D5F,0x1DDD) | [0x330B4,0x33132) | 126 | 110 | b8fc3e8a99f85c46677bbea1613cdb12c872c5f8f33bb48533430aaf0eb180c1 |
+| 3 | 0x1DDD / 0x33132 | 4 | 4 | 3 | 0 | 0 | 16 | [0x1DFD,0x1E7B) | [0x33152,0x331D0) | 126 | 110 | 2a506e37ece92d1c7405ae04f124b609138680c7f976c2be41c1510d2dd6be89 |
+| 4 | 0x1E7B / 0x331D0 | 4 | 5 | 4 | 0 | 0 | 91 | [0x1E9B,0x2154) | [0x331F0,0x334A9) | 697 | 606 | b97e3e5c6b69c5437b924992eba92f6c2e2bba6c4fee85b2a391bc2730994fbc |
+| 5 | 0x2154 / 0x334A9 | 2 | 4 | 4 | 0 | 0 | 7 | [0x2174,0x21A8) | [0x334C9,0x334FD) | 52 | 45 | a165eb73fae7ea6843d970939b264ae0a1c91e0eee7bb709454085d9215c4d46 |
+| 6 | 0x21A8 / 0x334FD | 1 | 0 | 0 | 0 | 0 | 7 | [0x21C8,0x2206) | [0x3351D,0x3355B) | 62 | 55 | d002b51e4f8c8873725030d91426901a4559064e349ac38b1746361ff5d400e6 |
+| 7 | 0x2206 / 0x3355B | 2 | 4 | 0 | 0 | 0 | 10 | [0x2226,0x2261) | [0x3357B,0x335B6) | 59 | 49 | 093e766653cf70a6a5cadf7e67099de01b2e1db64fc925851269a54b9af53fc1 |
+| 8 | 0x2261 / 0x335B6 | 2 | 4 | 0 | 0 | 0 | 10 | [0x2281,0x22BC) | [0x335D6,0x33611) | 59 | 49 | a683c8f0dfe9fe20c6dbc378c14898c548fbfcfa11712d23094908a11cbe2f26 |
+| 9 | 0x22BC / 0x33611 | 2 | 4 | 0 | 0 | 0 | 10 | [0x22DC,0x2317) | [0x33631,0x3366C) | 59 | 49 | 66480e6795bd99bae7c63e1d8821136025fd1f47a612f7af5eacbdc302870828 |
+| 10 | 0x2317 / 0x3366C | 2 | 4 | 2 | 0 | 0 | 1 | [0x2337,0x233D) | [0x3368C,0x33692) | 6 | 5 | d0afec12a37dc429402314a8b81ea7ac000d2d10783428961c6cabc7cf588d3b |
+| 11 | 0x233D / 0x33692 | 2 | 4 | 3 | 0 | 0 | 1 | [0x235D,0x2363) | [0x336B2,0x336B8) | 6 | 5 | d0afec12a37dc429402314a8b81ea7ac000d2d10783428961c6cabc7cf588d3b |
+| 12 | 0x2363 / 0x336B8 | 2 | 4 | 1 | 0 | 0 | 1 | [0x2383,0x2389) | [0x336D8,0x336DE) | 6 | 5 | 1a1dd4d3eb8c45da4a0b93b2e6e6d1fd23f684d29f239702c3959b97c41fad89 |
+| 13 | 0x2389 / 0x336DE | 2 | 4 | 1 | 0 | 0 | 1 | [0x23A9,0x23AF) | [0x336FE,0x33704) | 6 | 5 | b01cca9e4bf7d0350b3e73f385df1656a5afc36afc58bf0d3e2fde55b2655792 |
+| 14 | 0x23AF / 0x33704 | 2 | 4 | 1 | 0 | 0 | 1 | [0x23CF,0x23D5) | [0x33724,0x3372A) | 6 | 5 | d0afec12a37dc429402314a8b81ea7ac000d2d10783428961c6cabc7cf588d3b |
+| 15 | 0x23D5 / 0x3372A | 2 | 4 | 2 | 0 | 0 | 1 | [0x23F5,0x23FB) | [0x3374A,0x33750) | 6 | 5 | 1a1dd4d3eb8c45da4a0b93b2e6e6d1fd23f684d29f239702c3959b97c41fad89 |
+| 16 | 0x23FB / 0x33750 | 2 | 4 | 3 | 0 | 0 | 1 | [0x241B,0x2421) | [0x33770,0x33776) | 6 | 5 | b01cca9e4bf7d0350b3e73f385df1656a5afc36afc58bf0d3e2fde55b2655792 |
+| **Total** | | | | | | | **197** | | | **1,460** | **1,263** | |
+
+The 17 body streams account for exactly197 nested commands,1,460 wire bytes and1,263 native command-string bytes. The last body ends at section offset0x2421, which equals the section size exactly: there are zero unconsumed bytes inside section25. Every descriptor appearance byte +6 is zero, and every section25 selector4 type2 descriptor has +20=0.
+
+### Corpus-level cross-checks
+
+- The exact 17 individual native SHA-256 values above match the per-event structural inventory. The type4/selector4 bodies0–3, type4/selector5 body4, type2/selector4 bodies5 and7–16, and type1 body6 are all independently replayed.
+- The complete handler/caller evidence and event-specific branch/order semantics are in FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md. In particular, event1 and event2 share the GetAliveStateCount()==1 graph but select STATE_DATA[2]/bit9 versus STATE_DATA[1]/bit10; event3 uses STATE_DATA[3]/bit8 and moves the set-bit command after the true-branch messageScript; that ordering difference is preserved.
+- Section25 is now **statically decoded and source-replay closed** at the descriptor/body layer. Runtime entry/ruin flags, type2 Sally-base owner/+0x1C reachability, actual RunStartScript transition, generalId/message lookup, localized presentation, and result-selector labels remain Open. No live match execution is claimed.
