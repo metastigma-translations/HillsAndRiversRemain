@@ -108,6 +108,78 @@ Numeric type inventory: type0 event0; type1 event1; type4 events2–8 and14; typ
 - For Story selector0, completion of the stage-animation handler sets process1 and calls `Script::RunStartScript()`, which releases the pending type1 event. Paired sites: ARMv7 `updateStageAnimation()` entry `0x170C0`, process1 write `0x1715C`, RunStartScript call `0x17178`; ARMv6 entry `0x17C68`, process1 write `0x17D08`, RunStartScript call `0x17D20`.
 - The RunStartScript call reserves the pending event; it does not dispatch its nested commands inline. The first type1 command dispatch is on the next eligible GameScene update. The active type0 queue is ahead of this deferred type1 entry.
 - This closes the **static startup scheduling/order** for event0 and event1. It does not decode their 12/145 command bodies or establish a live run through the section9 loader blocker.
+## Section10 type-4 and type-2 trigger routing (paired ARMv6 / ARMv7)
+
+Source identity was rechecked against the original archive (SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`), its `map.dat` (SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`) and universal Mach-O (SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`). The descriptor bytes listed here were sliced directly from section10 at the offsets in the directory table above; the native callsites were checked in both executable slices.
+
+### Shared EventCheck and appearance rules used below
+
+- `Scene::Game::EventCheck(eventType,descriptorByte18,predicateValue,auxiliaryValue)` forwards its four arguments unchanged to Script::EventCheck (Game wrapper V7 `0x14758`, V6 `0x15200`; Script dispatcher V7 `0x73DAC`, V6 `0x755F0`). The target scan starts at event index0, applies `IsEventAppear`, then matches signed descriptor +1 and +18. A failed type-specific predicate continues scanning. A successful candidate is reserved only if `Game::hasWinner()` is false and the normal 16-slot reservation path succeeds.
+- For all section10 type4 records (events2–8 and14), descriptor +6 is zero, so `IsEventAppear` takes the immediate-success branch. Their remaining +7..+10 bytes do not impose an appearance predicate.
+- For type2 records (events9–13), descriptor +6=1 and +7=1. `IsEventAppear` calls `ConditionCheck` with condition type1 and expression offset8. Category1 reads signed BE16 bit index +8..+9, uses descriptor +10 low7 bits as EventFlag group and +10 high bit as expected state, and calls `EventFlag(group,bit,3)`. Operation3 is read-only `flopCheck`: it returns1 iff the bit is set. All five records have +10=`0x00`, so they pass appearance only while group0's selected bit is clear. No names are assigned to these bits.
+- The type4 selector reader is `Script::CheckExtraEvent`; the type2 reader is `Script::CheckBaseEvent`. The branch details below are paired-slice behavior, not inferred names from the raw +18 byte.
+
+### Type4 events2–4 — selector3, SetBattle unequal-owner pair
+
+`CheckExtraEvent` selector3 is ARMv7 `0x6F918`, ARMv6 `0x71148`. It first rejects a pair already reported by `Game::isBattled(thirdArgument,fourthArgument)`. It then reads signed descriptor bytes +19 and +20 independently; each must match either the third or fourth EventCheck argument, unless that individual byte is sentinel5 (wildcard). This selector does not use descriptor rectangle +2..+5.
+
+`Scene::Game::SetBattle(BASE_DATA&,int)` is ARMv7 `0x2B240`, ARMv6 `0x2C168`. After looking up the ARMY_DATA row, it compares that row's owner to the selected BASE_DATA owner and skips this trigger when they are equal (V7 `0x2B26C–0x2B27C`; V6 `0x2C194–0x2C1A4`). On the unequal-owner path it calls `EventCheck(4,3,armyOwner+1,baseOwner+1)`: ARMv7 call `0x2B2AC`, ARMv6 `0x2C1D4`. The +1 values are the actual arguments; do not silently replace them with zero-based owner IDs.
+
+| Event | Descriptor +18..+20 | Required unordered EventCheck owner pair | Corresponding zero-based owner states |
+|---:|---|---|---|
+| 2 | `03 01 02` | `{1,2}` | `{0,1}` |
+| 3 | `03 01 03` | `{1,3}` | `{0,2}` |
+| 4 | `03 01 04` | `{1,4}` | `{0,3}` |
+
+Thus each candidate is tied to one unequal army/base owner pair and also requires that pair not already satisfy `isBattled`. The descriptor's +19/+20 values are checked against the actual SetBattle argument pair, not against event index or a guessed faction label.
+
+### Type4 events5–8 — selector4, SetGameEnd state-loss branches
+
+`CheckExtraEvent` selector4 is ARMv7 `0x6F978`, ARMv6 `0x711A8`. It compares signed descriptor byte +19 with EventCheck argument3; descriptor +20 is not read.
+
+`Scene::Game::SetGameEnd()` entry is ARMv7 `0x15CA4`, ARMv6 `0x167B8`. It has four separate state blocks. For state `i=0..3`, the block requires the matching entered-state bit in Game +0xA7EC, the corresponding completion/ruin boolean Game +0xA810[i] to be false, and `GetSoldier(i)==0`. It then sets that boolean and calls `EventCheck(4,4,i,0)`, followed by the separate selector7 check `EventCheck(4,7,i,0)`. The section10 records match selector4 only; there are no section10 type4 descriptors with +18=7.
+
+| Event | Descriptor +18..+20 | Required state | ARMv7 EventCheck(4,4,state,0) | ARMv6 EventCheck(4,4,state,0) |
+|---:|---|---:|---:|---:|
+| 5 | `04 01 00` | 1 | `0x15DA0` | `0x168B4` |
+| 6 | `04 02 00` | 2 | `0x15E28` | `0x1693C` |
+| 7 | `04 03 00` | 3 | `0x15EB0` | `0x169C4` |
+| 8 | `04 00 00` | 0 | `0x15D1C` | `0x16830` |
+
+This establishes the previously unrecorded state3 calls at V7 `0x15EB0` / V6 `0x169C4`. These are conditional native checks, not unconditional announcements: entered bit, clear state boolean, zero `GetSoldier` result, no winner and queue admission all remain gates. The table does not assign a player-facing “defeat” or “victory” meaning to the records.
+
+### Type4 event14 — selector5, SetBaseUser guarded owner change
+
+`CheckExtraEvent` selector5 is ARMv7 `0x6F984`, ARMv6 `0x711B4`. It reads signed descriptor byte +19 only; value4 is wildcard and +20 is not read. Event14 has +18..+20=`05 04 00`, so its selector-specific byte is a wildcard.
+
+`Scene::Game::SetBaseUser(int x,int y,int newOwner)` entry is ARMv7 `0x2CE2C`, ARMv6 `0x2DDA4`. It validates the coordinates, looks up the BASE_DATA row, rejects the empty-row sentinel, and compares its existing owner with `newOwner`. Same-owner calls bypass the EventCheck. Only the valid, different-owner path calls `EventCheck(4,5,newOwner,0)`: ARMv7 `0x2CF38`, ARMv6 `0x2DEB0`. The call occurs before the remaining popup/ownership-transfer work in SetBaseUser. Therefore event14 is an owner-change trigger with no narrower new-owner value filter in its descriptor; it is not a generic coordinate-only event.
+
+### Type2 events9–13 — selector4, DamageCalculate capture-base route
+
+`Script::CheckBaseEvent` is ARMv7 `0x6FCE4`, ARMv6 `0x7151C`. It maps the third EventCheck argument (linear BASE_DATA index) to the base-cell center:
+- gridX = `3 * (baseIndex % 10) + 1`;
+- gridY = `3 * trunc(baseIndex / 10) + 1`.
+
+Signed descriptor bytes +2/+3 are rectangle start X/Y; +4/+5 are width/height; both coordinates use half-open bounds. All five section10 type2 records have a 1×1 rectangle, so each selects one exact BASE_DATA center. Selector4 compares signed descriptor +19 to EventCheck argument4 unless +19=4, which is wildcard; +20 is not read. All five have +18=4 and +19=4, so their caller filter accepts any fourth argument once the exact base rectangle and appearance condition pass.
+
+The only paired native `EventCheck(2,4,...)` callsite in these executable slices is in `Scene::Game::DamageCalculate(int)`: ARMv7 `0x2EB90`, ARMv6 `0x2FB3C`. Its arguments are `EventCheck(2,4,baseIndex,attackerState)`. On the ordinary capture path it runs after `ItemDrop(baseIndex)` and before BASE_DATA +0x1C is cleared and before `SetBaseUser(baseIndex,attackerState)`. This branch requires the attacker coalition to remain positive while the defender coalition is eliminated. The already-documented Sally special branch can bypass the ordinary sequence; no claim is made that every capture reaches this call.
+
+| Event | Rectangle (x,y,w,h) | Appearance condition | Exact BASE_DATA index | Native caller match |
+|---:|---|---|---:|---|
+| 9 | `(13,19,1,1)` | group0 bit3 must be clear | 64 | `DamageCalculate` EventCheck(2,4,64,attackerState) |
+| 10 | `(4,22,1,1)` | group0 bit4 must be clear | 71 | `DamageCalculate` EventCheck(2,4,71,attackerState) |
+| 11 | `(16,13,1,1)` | group0 bit5 must be clear | 45 | `DamageCalculate` EventCheck(2,4,45,attackerState) |
+| 12 | `(19,10,1,1)` | group0 bit6 must be clear | 36 | `DamageCalculate` EventCheck(2,4,36,attackerState) |
+| 13 | `(19,28,1,1)` | group0 bit7 must be clear | 96 | `DamageCalculate` EventCheck(2,4,96,attackerState) |
+
+The owner/attacker argument is not constrained by these five descriptors because +19=4 is the selector4 wildcard. The event-specific appearance flag is a separate necessary condition. The check is queued before the subsequent SetBaseUser call; when that call reaches its valid owner-change branch, section10 event14 may then be queued through type4 selector5. This is native call ordering, not proof that either event actually ran in a live session.
+
+### Routing boundary
+
+**Confirmed static caller routing:** every section10 type4/type2 record (events2–8 and9–14) now has its matching native predicate and caller family identified in both ARM slices. For the selector values present in these records, the exact callsites are SetBattle (4,3), SetGameEnd (4,4), SetBaseUser (4,5), and DamageCalculate (2,4).
+
+**Still open:** live values for owner pairs, `isBattled`, state entry/ruin flags, GetSoldier counts, group0 event flags, winner state and queue availability; actual execution of any trigger; all nested command bodies and their presentation/localization/meaning. Static matching does not remove the section9 mode3 loader blocker and does not establish a live transition into section10.
+
 ## Evidence boundary
 
 **Confirmed**
@@ -116,9 +188,9 @@ Numeric type inventory: type0 event0; type1 event1; type4 events2–8 and14; typ
 
 **Open**
 - **Open:** whether the supplied stock section9 can reach its Result/next-stage caller; actual runtime gate values and a live transition into section10.
-- **Open:** native caller routes/selector readers for all type4 records, especially event2–4 selector3 candidate bytes and type2 events9–13.
-- **Open:** command-level control flow, runtime predicates, state mutations, presentation, localization and player-facing meaning for all15 bodies.
+- **Open:** actual runtime values/gates for the now-matched section10 callers (owner pairs, isBattled, entered/ruin flags, GetSoldier, group0 event flags, hasWinner and queue availability) and a live transition through the blocked section9.
+- **Open:** command-level control flow, runtime predicates, state mutations, presentation, localization and player-facing meaning for all15 section10 bodies.
 
 ## Next bounded native action
 
-Continue with the remaining native caller census for section10: identify the ARMv6/ARMv7 `EventCheck` callers and selector-specific readers for type4 events2–8/14 and the separate type2 events9–13. Preserve call PCs, gates, argument sources and descriptor-field comparison widths. Do not assign routes from event index, raw descriptor bytes or byte-similar command hashes alone. After matching a record to its caller, decode only that record's bounded command graph.
+The native trigger routes for events2–14 are now mapped. Begin the next bounded body pass with event2 (16 nested commands): preserve each original wire record, marker+payload native string, command index and branch target; decode predicates and state mutations only where the opcode implementation and caller context support them. Keep event3/4 and the remaining bodies separate. Do not infer presentation/localization from numeric resource IDs alone.
