@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event4 is confirmed as SetGameEnd state3 (descriptor +19=3 and caller EventCheck(4,4,3,0), V7/V6 0x15EB0/0x169C4). Its five-command body `[0x25A7,0x25CF)` has40 wire/35 native bytes, SHA `36dc5b6b…6a268bfb70d07`; tone-in, generalMessage STATE_DATA[3]/base26, tone-out, set group0 bit8, ScriptFuncEnd. The four selector4 records now map states0,2,1,3. Next is event6 selector7.
+- **Latest verified native RE evidence checkpoint:** section24 event6 is type4/selector7, anchor0 (descriptor +18=7, +19=0 at section/file 0x28E8/0x312E8). Paired SetGameEnd callers issue selector7 as EventCheck(4,7,0,0) at V7 0x15D34/0x15DB8/0x15E40/0x15EC8 and V6 0x16848/0x168CC/0x16954/0x169DC after each eligible state gate; the selector predicate ignores these zero arguments and evaluates anchor0 entry/union/ruin conditions in both slices. Corrected the earlier EventCheck(4,7,i,0) shorthand in section28/29 notes. Section24 event6 five-command body is the next action.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -145,3 +145,13 @@ Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression acti
 - **Body:** section `[0x25A7,0x25CF)`, file `[0x30FA7,0x30FCF)`,5 commands,40 wire/35 native bytes; native SHA `36dc5b6bdef462995b8be52e8bfe6436e9b3b98e010e54cd26e3a268bfb70d07`; wire SHA `54d50d496168255793b8ca0c4d75ee2946156a58653c3d65c4fd6323617e9fe4`.
 - **Effects:** tone-in/tone-out duration8; generalMessage STATE_DATA[3]/base26 with dynamic EventData field3; set group0 bit8; ScriptFuncEnd. No Game+A850 result write or ScriptStackClear.
 - **Evidence boundary:** entry/ruin/soldier gates, generalId, localized output and player-facing meaning remain Open. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section24 event6 — selector7 anchor0 caller (2026-12-19)
+
+- Descriptor: section/file 0x28E8/0x312E8; type4, selector byte+18=7, signed anchor byte+19=0, appearance+6=0.
+- Paired SetGameEnd selector7 call PCs: V7 0x15D34, 0x15DB8, 0x15E40, 0x15EC8; V6 0x16848, 0x168CC, 0x16954, 0x169DC. Each follows a gate requiring Game+0xA7EC bit i, Game+0xA810[i]==0 and GetSoldier(i)==0.
+- Argument correction: calls are EventCheck(4,7,0,0), not EventCheck(4,7,i,0). The i value is for selector4; selector7 gets the zero GetSoldier result in both remaining args.
+- Selector7 predicate: both slices require entryState(0), not ruinState(0), and every other entered state 1–3 to be either IsUnion(0,j) or ruinState(j). It reads signed descriptor+19 and does not use external integer args or descriptor+20.
+- Script::EventCheck then applies hasWinner; on false it reserves the matched event index. No inline body execution at the SetGameEnd caller.
+- Next: independently parse/decode event6's five nested commands and verify opcode handlers. Stage0–3 remains65.4% (17/26); no percentage change from documentation.
