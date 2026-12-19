@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** `030e826e4db5d06ef63977bc95f69769b8e1ed1d`; section10 caller routing for type4 events2–8/14 and type2 events9–13 is now matched to paired ARMv6/ARMv7 SetBattle, SetGameEnd, SetBaseUser and DamageCalculate callsites. No CI success is asserted for this RE checkpoint.
+- **Latest verified native RE evidence checkpoint:** `a32bf4c02b08447c88cfa0a41312a7a4ef5c47ba`; section10 event2's 16-command body is parsed to exact next-descriptor boundary, native SHA matches the directory, and the branch/flag/wait/tone/message handlers are mapped. No CI success is asserted for this RE checkpoint.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -288,7 +288,7 @@ This supersedes the earlier structural-only and type-3-only status entries above
 
 ## Active native reverse-engineering task
 
-The section10 native trigger routes for events2–14 are now matched to paired ARMv6/ARMv7 callers. Begin the next bounded body pass with event2 (16 commands); save its exact wire records, native marker+payload strings, branch graph and only the opcode semantics supported by native handlers. Keep the remaining event bodies separate. Event0/type0 and event1/type1 startup scheduling is already closed statically. Section10's route into the final Story cursor9 is statically confirmed, but actual reachability remains blocked by the supplied stock section9 mode3 parser. Sections6–9 remain blocked before event-directory parsing. Stage0–3 metric remains65.4% (17/26); no denominator or score change is implied.
+The section10 native trigger routes for events2–14 are matched to paired ARMv6/ARMv7 callers. Event2's 16-command graph is now decoded to native handler semantics; its group2/bit36 condition controls the skip-target path, its four message commands are recorded as EventText numeric tuples, and its tone/wait/flag-save path is documented. Continue with event3 (12 commands) as a separate exact parse/body graph. Do not infer final localized text from EventText resource IDs. Event0/type0 and event1/type1 startup scheduling is closed statically. Section10's route into final Story cursor9 is static, but actual reachability remains blocked by the supplied stock section9 mode3 parser. Sections6–9 remain blocked before event-directory parsing. Stage0–3 metric remains65.4% (17/26); no denominator or score change is implied.
 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
