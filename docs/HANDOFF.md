@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** ba3178d0fab797d877cdadb333d67282a0b166f4; event1 command10 explicitly sets Script+0x75C=0/+0x760=0, enters state18, and pairs with EffectFunc mode0 → updateBasePointEffect → Animation::isPlayEnd wait release. Runtime completion is not claimed. Status/handoff commits below are navigation synchronization only.
+- **Most recent verified native RE checkpoint:** 9738afb3e975945f2b4e1728ed6bbca8319df34c; event1 command132 selector23/mode2/wait0 is a paired-slice no-op and leaves command10's Script+0x75C=0 unchanged. No Script effect/state writes or animation occur on command132.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -286,11 +286,12 @@ Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_N
 - Event1's complete marker census: 145/145 classified, no unknown marker. opcode counts and exact command-index sets are in `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`; top frequencies are message49 and wait54, with expression3 and effect2. This does not yet decode operand or execution semantics.
 - Event1 expression commands1–3: opcode3/selector3, literal RHS1, targets STATE_DATA rows1/2/3; if each old team differs, native BetrayFunc is called, then caller writes STATE_DATA+0x00=1. Keep BetrayFunc row-level effects dependent on runtime state.
 - Event1 command10: opcode18 selector11/mode2/STATE_DATA0/wait1. It resolves that state's head base and plays the Script-owned YAS animation, writes Script+0x75C=0 and +0x760=0, then enters +0x110=18 and increments the command cursor. EffectFunc routes mode0 to updateBasePointEffect; Animation::isPlayEnd releases the wait by writing +0x110=-1. Paired ARMv6/ARMv7 PCs and operand bytes are in the technical trace.
+- Event1 command132: opcode18 selector23/mode2/wait0. Both ARM slices handle only selector11 in mode2; command132 takes the zero-wait return, runs no effect and writes none of +0x75C/+0x760/+0x110. It leaves the mode0 state written by command10 untouched.
 - **Open:** event1/type1 nested body (145 commands); live event0 bases/flags/skip/BGM/ending gates; event14 owner/count/flag/winner/queue values; Script+0x75C writers/release in later scripts; localized resources, live execution and section9 reachability.
 
 ### Next bounded native action
 
-Decode event1 command132 as its own opcode18/effectScript record. Parse signed selector +2, placement mode +4, signed STATE_DATA index +5, unused/consumed +6 and wait byte +10. Follow the paired ARMv6/ARMv7 mode2 branch to prove whether selector23 changes +0x75C/+0x760 or enters state18; do not inherit command10's selector11 path. Then continue the remaining command families and full branch/cursor graph, with exact numeric EventText tuples retained. Section9 stock reachability remains Open.
+Decode the 49 opcode0 messageScript commands using the native call order `addEventText(command[+3], command[+1], signed(command[+6]), command[+4])`; produce a command-index table of all eight-byte message arguments and preserve IDs numerically. Then map downstream EventText resources only through the established EventText owner. Next decode the 54 opcode28 waits, 20/21 fade/flash transitions, BGM/SE, base-soldier and group flag mutations; preserve update-pass semantics and interleaving with command10 state18. Finish with the branch/skip/goto graph and final command144 ScriptFuncEnd. Event1 command132 is a proven no-op; do not treat it as a reset of command10's +0x75C=0. Section9 stock reachability remains Open.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
