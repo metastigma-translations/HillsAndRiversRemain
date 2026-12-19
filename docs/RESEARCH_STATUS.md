@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 event2's complete16-command type4/selector4 body is in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §20. It matches SetGameEnd state1; body `[0x1D5F,0x1DDD)`,126 wire/110 native bytes, SHA `b8fc3e8a…0eb180c1`. Command0 tests GetAliveStateCount()==1; false executes the state1 tone/generalMessage/bit10 branch and ScriptFuncEnd, true enters the second path, submits `(2,0,0,0)`, generalMessage(state0/base11), then gameEndScript(0) clears ScriptStack. Runtime ruin/entry gates and labels remain Open.
+- **Latest verified native RE evidence checkpoint:** section25 event3's complete16-command type4/selector4 body is in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §22. It matches SetGameEnd state3; body `[0x1DFD,0x1E7B)`,126 wire/110 native bytes, SHA `2a506e37…c1510d2dd6be89`. It tests GetAliveStateCount()==1; false executes the state3 tone/generalMessage/bit8/ScriptFuncEnd branch, true performs tone/message, wait10, EventData `(2,0,0,0)`, then sets bit8, waits10, generalMessage(state0), and gameEndScript(0). The wait→message→flag order is source-specific.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Decode section25 event3 (type4/selector4, SetGameEnd state3 caller) from its sixteen original wire/native commands. Trace all ConditionCheck arguments, branch targets, tones, dynamic messages and flag/result mutations with paired ARMv6/ARMv7 handlers. Section25 event2's complete state1 body and GetAliveStateCount()==1 two-branch graph are saved in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §20. Preserve exact offsets/bytes; do not infer labels or map identity. Section9 static allocation remains closed; only live heap bytes are runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Perform a final independent original-source replay of all section25 descriptors and nested event bodies0–16. Verify every descriptor/body boundary, wire length, native string, SHA and total command/byte count against the structural note; compare source-specific branch, flag, wait and message order. Correct any mismatch before marking section25 closed. Events0–3 selector4 bodies and the distinct event3 true-path ordering are in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§17–22. Do not infer labels or map identity. Section9 static allocation remains closed; only live heap bytes are runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -215,3 +215,15 @@ Decode section25 event3 (type4/selector4, SetGameEnd state3 caller) from its six
 - **False branch:** tone-in, generalMessage(STATE_DATA[1],base26), tone-out, set group0 bit10, ScriptFuncEnd; no result write.
 - **True branch:** shared advance at cmd6; tone-in, same state1 message, tone-out, set bit10, wait10, EventData `(2,0,0,0)`, wait10, generalMessage(STATE_DATA[0],base11), gameEndScript(0) writes Game+A850=0 and clears ScriptStack.
 - **Evidence boundary:** source and handlers Confirmed; live entry/ruin flags, selected branch, general IDs, localized text, group0 bit10 meaning and result0 label remain Open. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section25 event3 — selector4/state3 two-path body (2026-12-19)
+
+- **Caller:** SetGameEnd state3 calls EventCheck(4,4,3,0) after entry bit3 set, A810[3]==0 and GetSoldier(3)==0; paired PCs V7 `0x15EB0`, V6 `0x169C4`.
+- **Descriptor:** section `0x1DDD`, file `0x33132`; type4/selector4, rectangle `(2,1,1,1)`, +19=3, appearance+6=0.
+- **Body:** section `[0x1DFD,0x1E7B)`, file `[0x33152,0x331D0)`,16 commands,126 wire/110 native bytes; native SHA `2a506e37ece92d1c7405ae04f124b609138680c7f976c2be41c1510d2dd6be89`; wire SHA `ff5adb40f878b5e7abf40a61a356d257cfb6567c6f784c60c5bc40471cd63ff4`.
+- **Condition:** command0 tests GetAliveStateCount()==1; true branches to cmd6; false executes first tone/generalMessage/flag block and ScriptFuncEnd.
+- **False branch:** tone-in, generalMessage(STATE_DATA[3],base26), tone-out, set group0 bit8, ScriptFuncEnd; no result write.
+- **True branch:** shared advance at cmd6; tone-in, generalMessage(state3/base26), tone-out, wait10, EventData `(2,0,0,0)`, set group0 bit8, wait10, generalMessage(state0/base11), gameEndScript(0) writes Game+A850=0 and clears ScriptStack.
+- **Source-specific ordering:** unlike events1/2, event3 sets bit8 after the messageScript tuple on the true branch, not before wait/message. Preserve.
+- **Evidence boundary:** source/handler mechanics Confirmed. Live entry/ruin state, branch, general IDs, localized text, bit8 meaning and result0 label remain Open. Stage0–3 remains65.4% (17/26).

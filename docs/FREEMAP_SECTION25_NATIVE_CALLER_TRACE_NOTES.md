@@ -1125,7 +1125,91 @@ The branch graph is equivalent in shape to event1 but the event-specific state a
 
 **Open:** live entry/ruin state values, branch actually selected, state1/state0 general IDs and localized text, group0 bit10 meaning, numeric result0 label and displayed Map ID.
 
-## 21. Confirmed / inferred / open
+
+## 22. Event3 — complete sixteen-command type4/selector4 end-result branch
+
+### Descriptor and caller
+
+- Descriptor: section offset 0x1DDD, file offset 0x33132; raw30 bytes:
+  03 04 02 01 01 01 00 00 00 00 00 00 00 00 00 00 00 00 04 03 00 00 00 00 00 00 00 00 00 00.
+- Type4 / selector4, rectangle (2,1,1,1), signed descriptor +19=3, +20=0, appearance +6=0.
+- The paired SetGameEnd caller scans state slots0–3. Event3 matches state3 via EventCheck(4,4,3,0), only after entry bit3 is set, Game+0xA810[3]==0 and GetSoldier(3)==0; it sets A810[3]=1 before issuing EventCheck. Paired selector4 call sites are V7 0x15EB0 / V6 0x169C4.
+- This is the state3 SetGameEnd record. Event0–3 descriptor +19 values are0,2,1,3, mapping to states0,2,1,3 respectively.
+
+### Complete sixteen-command wire/native table
+
+- Body section interval [0x1DFD,0x1E7B); absolute file interval [0x33152,0x331D0).
+- 16 records,126 wire bytes,110 native command-string bytes.
+- Native concatenation SHA-256 2a506e37ece92d1c7405ae04f124b609138680c7f976c2be41c1510d2dd6be89.
+- Wire concatenation SHA-256 ff5adb40f878b5e7abf40a61a356d257cfb6567c6f784c60c5bc40471cd63ff4.
+- Exact cursor replay ends at section offset0x1E7B, immediately before event4's descriptor.
+
+| Cmd | Section offset | File offset | Wire record | Native string |
+|---:|---:|---:|---|---|
+| 0 | 0x1DFD | 0x33152 | 25 0D 00 00 06 00 00 00 00 00 00 00 00 00 01 | 25 00 00 06 00 00 00 00 00 00 00 00 00 01 |
+| 1 | 0x1E0C | 0x33161 | 16 07 01 08 00 00 00 80 01 | 16 01 08 00 00 00 80 01 |
+| 2 | 0x1E15 | 0x3316A | 01 0C 1A 1F 01 03 01 02 02 03 02 02 02 02 | 01 1A 1F 01 03 01 02 02 03 02 02 02 02 |
+| 3 | 0x1E23 | 0x33178 | 16 07 00 08 00 00 00 80 01 | 16 00 08 00 00 00 80 01 |
+| 4 | 0x1E2C | 0x33181 | 04 04 00 00 08 01 | 04 00 00 08 01 |
+| 5 | 0x1E32 | 0x33187 | 2A 00 | 2A |
+| 6 | 0x1E34 | 0x33189 | 29 00 | 29 |
+| 7 | 0x1E36 | 0x3318B | 16 07 01 08 00 00 00 80 01 | 16 01 08 00 00 00 80 01 |
+| 8 | 0x1E3F | 0x33194 | 01 0C 1A 1F 01 03 01 02 02 03 02 02 02 02 | 01 1A 1F 01 03 01 02 02 03 02 02 02 02 |
+| 9 | 0x1E4D | 0x331A2 | 16 07 00 08 00 00 00 80 01 | 16 00 08 00 00 00 80 01 |
+| 10 | 0x1E56 | 0x331AB | 1C 01 0A | 1C 0A |
+| 11 | 0x1E59 | 0x331AE | 00 06 00 5B 02 00 01 00 | 00 00 5B 02 00 01 00 |
+| 12 | 0x1E61 | 0x331B6 | 04 04 00 00 08 01 | 04 00 00 08 01 |
+| 13 | 0x1E67 | 0x331BC | 1C 01 0A | 1C 0A |
+| 14 | 0x1E6A | 0x331BF | 01 0C 0B A9 00 00 01 00 00 01 00 01 01 01 | 01 0B A9 00 00 01 00 00 01 00 01 01 01 |
+| 15 | 0x1E78 | 0x331CD | 28 01 00 | 28 00 |
+
+### Command0 condition — same alive-state test
+
+Command0 is opcode37 ifScript, category0, branch target6. Its condition resolves GetExpressionVariable(type0,arg0) = Game::getAliveStateCount(), operator0 equality, second-expression literal1. Therefore the exact predicate is GetAliveStateCount()==1.
+
+- True stores target-1 then the common command increment enters cmd6, bypassing commands1–5.
+- False falls through to cmd1.
+- GetAliveStateCount counts states0–3 only when the corresponding Game+0xA7EC entry bit is set and Game+0xA810[i] ruin byte is false. Paired bodies V7 0xF8C8 / V6 0x1029C. Runtime mask/ruin state remains Open.
+
+### False branch — count is not exactly one
+
+If GetAliveStateCount()!=1:
+1. cmd1 tone-in: selector1, duration8, RGB black, alpha128, wait flag1.
+2. cmd2 generalMessageScript: STATE_DATA[3], base26, first EventData argument1. Dynamic bytes cmd[6..12] are [2,2,3,2,2,2,2]; generalId0..6 yields EventData field3 [2,7,13,17,26,31,36].
+3. cmd3 tone-out: selector0, duration8, RGB black, alpha128, wait flag1.
+4. cmd4 sets group0 bit8 via EventFlag(0,8,1).
+5. cmd5 opcode42 ScriptFuncEnd ends this branch; no Game+0xA850 result write occurs.
+
+### True branch — exactly one alive/entered non-ruined state
+
+If GetAliveStateCount()==1, target6 lands on cmd6 opcode41 shared cursor advance; the second sequence is:
+1. cmd7 tone-in.
+2. cmd8 generalMessageScript for STATE_DATA[3], base26, first EventData argument1, same dynamic bytes [2,2,3,2,2,2,2].
+3. cmd9 tone-out.
+4. cmd10 waitScript value10 =20 Script/EventCtrl update calls.
+5. cmd11 messageScript queues EventData tuple (2,0,0,0).
+6. cmd12 sets group0 bit8 via EventFlag(0,8,1).
+7. cmd13 another waitScript value10 =20 update calls.
+8. cmd14 generalMessageScript selects STATE_DATA[0], base11, first EventData argument0. Dynamic bytes [0,0,1,0,1,1,1] yield field3 [0,5,11,15,25,30,35] for generalId0..6.
+9. cmd15 gameEndScript(0) writes Game+0xA850=0 and clears the active/wait/deferred fields and all16 queued script entries.
+
+### Source-specific order difference
+
+Event3 is not byte-identical in operation order to event1/event2. In the successful branch:
+- event1 and event2 set group0 bit9/bit10 before wait10 and messageScript;
+- event3 performs wait10, then messageScript, then sets group0 bit8, then performs its second wait10.
+
+The false branch still sets bit8 before ScriptFuncEnd. Preserve the true-branch order from the original stream; do not normalize it to the event1/event2 sequence.
+
+### Confirmed / inferred / open
+
+**Confirmed:** all16 wire/native strings, offsets, body bounds/hash and exact cursor end; selector4/state3 caller; GetAliveStateCount()==1 condition and branch target6; both branch sequences; state3/state0 dynamic messages; group0 bit8; wait and message tuples; conditional result0 write/ScriptStackClear; true-branch wait/message/flag ordering.
+
+**Inferred only:** the three state2/state1/state3 records may be related result variants in a common one-alive-state branch family. Authored narrative labels are not established.
+
+**Open:** runtime entry/ruin flags and selected branch; state3/state0 general IDs and localized text; group0 bit8 meaning; numeric result0 label; displayed Map ID.
+
+## 23. Confirmed / inferred / open
 
 **Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 callsites and their selectors; only DamageCalculate supplies selector4; all type2/selector4 descriptors map to BASE_DATA indices66,38,2,61; events5 and7–16 have complete native bodies/effects; event4 has complete91-command body/branch graph; event6's seven-command type1/deferred body; event0's seven-command selector4/state0 body, tone/generalMessage/flag/wait/message/result effects.
 
@@ -1133,6 +1217,6 @@ The branch graph is equivalent in shape to event1 but the event-specific state a
 
 **Open:** runtime type2 caller reachability, actual BASE_DATA+0x1C values and incoming flags/team values; which event6 expression commands call BetrayFunc and actual Branch A/B/Sally path; actual RunStartScript transition; event0 runtime gates, generalId and localized dialogue; WinInfo/message dictionary and visible/audio output; displayed Map ID.
 
-## 22. Next bounded native task
+## 24. Next bounded native task
 
-Decode section25 event3 (type4/selector4, SetGameEnd state3 caller) from its sixteen original wire/native commands. Trace its ConditionCheck arguments, command effects and branch targets with paired ARMv6/ARMv7 handlers. Preserve source-specific bytes and do not infer a player-facing map identity.
+Perform an independent original-source integrity replay of all section25 descriptors and nested event bodies0–16. Verify each descriptor/body boundary, wire length, native string, SHA and total counts against the structural note; compare all event-specific branch/flag/message variants and record any correction before closing section25. Do not infer a player-facing map identity.
