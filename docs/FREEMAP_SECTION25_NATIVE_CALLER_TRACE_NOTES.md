@@ -418,14 +418,59 @@ The event executes in this command order. Both tone operations use wait-state22 
 
 **Open:** whether BASE_DATA[66] is an active-owner Sally base during play; its runtime +0x1C value; generalId and resolved dialogue; whether the winner/result selector1 is reached in a real match; the player-facing meaning of bit0 and result1.
 
-## 6. Confirmed / inferred / open
 
-**Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 caller sites and their selectors; only DamageCalculate supplies selector4 and its fourth argument is BASE_DATA+0x1C; all eleven type2/selector4 descriptors' rectangles and auxiliary match values; event4 full91-command body and branch graph; event5 all seven wire/native records and command effects.
+## 6. Event7 — complete ten-command type2/selector4 body for BASE_DATA[38]
+
+### Source identity and exact command records
+
+- Descriptor: section offset `0x2206`, absolute file offset `0x3355B`; type2, selector4, rectangle `(25,10,1,1)), signed +19=0, +20=0, appearance +6=0.
+- The one-cell rectangle resolves to BASE_DATA index38. The unique eventType2/selector4 caller is DamageCalculate, passing `(2,4,38,BASE_DATA[38]+0x1C)`; this descriptor matches only when the auxiliary value is0. The caller additionally requires owner==active state and IsSallyBase(38), and EventCheck requires hasWinner()==false. No live execution is claimed.
+- Body section interval `[0x2226,0x2261)`; absolute file interval `[0x3357B,0x335B6)`; ten commands,59 wire bytes,49 native command-string bytes.
+- Concatenated native string SHA-256: `093e766653cf70a6a5cadf7e67099de01b2e1db64fc925851269a54b9af53fc1`.
+- Every wire length is checked and the final record ends at `0x2261), exactly the next descriptor boundary.
+
+| Cmd | Section offset | File offset | Wire record | Native string |
+|---:|---:|---:|---|---|
+| 0 | `0x2226` | `0x3357B` | `1C 01 0A` | `1C 0A` |
+| 1 | `0x2229` | `0x3357E` | `04 04 00 00 02 01` | `04 00 00 02 01` |
+| 2 | `0x222F` | `0x33584` | `25 06 01 00 04 00 01 80` | `25 01 00 04 00 01 80` |
+| 3 | `0x2237` | `0x3358C` | `26 02 00 05` | `26 00 05` |
+| 4 | `0x223B` | `0x33590` | `25 06 01 00 06 00 03 80` | `25 01 00 06 00 03 80` |
+| 5 | `0x2243` | `0x33598` | `2A 00` | `2A` |
+| 6 | `0x2245` | `0x3359A` | `00 06 89 5B 02 00 01 00` | `00 89 5B 02 00 01 00` |
+| 7 | `0x224D` | `0x335A2` | `1C 01 0A` | `1C 0A` |
+| 8 | `0x2250` | `0x335A5` | `01 0C 0B A9 00 00 01 00 00 01 00 01 01 01` | `01 0B A9 00 00 01 00 00 01 00 01 01 01` |
+| 9 | `0x225E` | `0x335B3` | `28 01 00` | `28 00` |
+
+### Confirmed branch graph
+
+1. **cmd0 — opcode28 wait:** native `1C 0A`; wait value10 becomes a countdown of20 Script/EventCtrl update calls.
+2. **cmd1 — opcode4 flag:** native `04 00 00 02 01`; EventFlag(group0,bit2,operation1), so group0 bit2 is set unconditionally when this command is reached.
+3. **cmd2 — opcode37 ifScript:** category1 flag check, target command4; payload reads group0 bit1 and compares its state with expected-set (top bit of final byte is1). If bit1 is set, execution resumes at cmd4; otherwise it falls through to cmd3.
+4. **cmd3 — opcode38 goto:** target command5. This is the bit1-clear path and skips the second flag check, action message and terminal result write, landing at ScriptFuncEnd cmd5.
+5. **cmd4 — opcode37 ifScript:** category1 flag check, target command6; payload checks group0 bit3 with expected-set semantics. If bit3 is set, execution resumes at cmd6; otherwise it falls through to cmd5.
+6. **cmd5 — opcode42 ScriptFuncEnd:** ends this event without writing Game+0xA850.
+7. **cmd6 — opcode0 messageScript:** native `00 89 5B 02 00 01 00`; handler arguments are `(cmd[+3],cmd[+1],signed(cmd[+6]),cmd[+4]) = (2,137,0,0)`. The other payload bytes are not assigned a player-facing meaning.
+8. **cmd7 — opcode28 wait:** wait value10, another20 Script/EventCtrl update-call countdown.
+9. **cmd8 — opcode1 generalMessageScript:** byte+4 selects STATE_DATA[0], base byte+1=11, first EventData argument byte+3=0. It submits `addEventText(0,11+generalId,generalId+1,cmd[6+generalId]+generalOffset[generalId])`; runtime generalId and resolved localized output remain Open.
+10. **cmd9 — opcode40 gameEndScript:** signed byte+1=0 is stored in Game+0xA850; ScriptStackClear then clears active/wait/deferred state and all16 queued script slots. Game::hasWinner() is true for any value other than -1, so the handler establishes the winner/result-present state with numeric value0. The player-facing meaning of result0 is Open.
+
+Both ifScript conditions are required to enter the message/result path. The earlier flag write to bit2 happens before either check and remains set even if bit1 or bit3 is clear. If bit1 is clear, cmd3 goes directly to cmd5. If bit1 is set but bit3 is clear, cmd4 falls through to cmd5. Only when both bit1 and bit3 are already set does the script reach cmd6, wait, generalMessage and gameEndScript(0).
+
+### Evidence boundary
+
+**Confirmed:** all ten wire/native records, exact offsets and SHA; group0 bit2 set; both category1 checks and branch targets; both failure paths terminate at cmd5; successful-path EventData tuple and generalMessage formula; gameEndScript(0) result write and full ScriptStack clear.
+
+**Open:** runtime values of group0 bits1/3; whether BASE_DATA[38] passes the DamageCalculate owner/IsSallyBase gate; BASE_DATA[38]+0x1C at call time; runtime generalId, localized output, actual branch taken and player-facing meaning of result0.
+
+## 7. Confirmed / inferred / open
+
+**Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 caller sites and their selectors; only DamageCalculate supplies selector4 and its fourth argument is BASE_DATA+0x1C; all eleven type2/selector4 descriptors' rectangles and auxiliary match values; event4 full91-command body and branch graph; event5 and event7 complete wire/native bodies, branch conditions and terminal operations.
 
 **Inferred only:** high/low result pairs may represent paired count-state notifications. The resource bytes and native callers establish the mechanics but not their authored narrative labels.
 
-**Open:** runtime type2 caller reachability and BASE_DATA+0x1C values; event7–16 bodies; type1 event6 presentation; localized generalId resolution, visible/audio result and displayed Map ID.
+**Open:** runtime type2 caller reachability and BASE_DATA+0x1C values; event8–16 bodies; type1 event6 presentation; localized generalId resolution, visible/audio result and displayed Map ID.
 
-## 7. Next bounded native task
+## 8. Next bounded native task
 
 Decode section25 event7 (the next type2/selector4 record after event5, rectangle for BASE_DATA[38] and auxiliary value0) from its ten original wire/native commands. Trace each opcode through paired ARMv6/ARMv7 handlers. Do not assign a player-facing label to numeric base index38 or event operands.
