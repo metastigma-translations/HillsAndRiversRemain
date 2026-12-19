@@ -388,11 +388,94 @@ The inventory contains49 tuples: field0=0 in29 records, field0=1 in18 records, a
 
 **Open:** final resource/name override resolution and actual localized text/speaker/portrait presentation; live event execution and section9 reachability.
 
+## Event1 — all54 waitScript operands and state28 countdown contract
+
+Opcode28 is native `Script::waitScript(std::string const&)`:
+- ARMv7 entry `0x6DA08`;
+- ARMv6 entry `0x6F204`.
+
+For each wait record, the native handler reads its unsigned byte +1, increments Script +0x10C, writes28 to Script +0x110, writes `byte(+1) * 2` to Script +0x114, and returns1. The native command therefore advances the cursor before it suspends; the next nested command is not dispatched until the wait state clears.
+
+The consumer `Script::wait()` is paired:
+- ARMv7 `0x6D85C`;
+- ARMv6 `0x6F054`.
+
+When Script +0x110 equals28, each call subtracts1 from Script +0x114 and stores the decremented result. When that result is <=0, it also stores -1 to Script +0x110. ScriptFunc recognizes state28 and calls this helper instead of dispatching a new command in that same call. The command following the wait can therefore run on the next ScriptFunc/EventCtrl update after the countdown has cleared. This is measured in ScriptFunc/EventCtrl update calls, not milliseconds, rendered frames or real-world seconds.
+
+This state28 path is distinct from event1 command10's state18 YAS-animation wait. State18 does not decrement +0x114; it is released through EffectFunc → updateBasePointEffect → Animation::isPlayEnd.
+
+### Exact wait records
+
+| Command | Section offset | Native command bytes | Wait argument | Stored initial countdown |
+|---:|---:|---|---:|---:|
+| 7 | `0x2C02` | `1C 14` | 20 | 40 |
+| 12 | `0x2C19` | `1C 0A` | 10 | 20 |
+| 14 | `0x2C24` | `1C 0F` | 15 | 30 |
+| 16 | `0x2C2F` | `1C 05` | 5 | 10 |
+| 18 | `0x2C3A` | `1C 05` | 5 | 10 |
+| 20 | `0x2C45` | `1C 0A` | 10 | 20 |
+| 22 | `0x2C50` | `1C 05` | 5 | 10 |
+| 24 | `0x2C5B` | `1C 05` | 5 | 10 |
+| 26 | `0x2C66` | `1C 0A` | 10 | 20 |
+| 28 | `0x2C71` | `1C 05` | 5 | 10 |
+| 30 | `0x2C7C` | `1C 05` | 5 | 10 |
+| 32 | `0x2C87` | `1C 05` | 5 | 10 |
+| 34 | `0x2C92` | `1C 05` | 5 | 10 |
+| 36 | `0x2C9D` | `1C 05` | 5 | 10 |
+| 38 | `0x2CA8` | `1C 05` | 5 | 10 |
+| 40 | `0x2CB3` | `1C 05` | 5 | 10 |
+| 42 | `0x2CBE` | `1C 05` | 5 | 10 |
+| 44 | `0x2CC9` | `1C 0A` | 10 | 20 |
+| 46 | `0x2CD4` | `1C 05` | 5 | 10 |
+| 48 | `0x2CDF` | `1C 05` | 5 | 10 |
+| 50 | `0x2CEA` | `1C 05` | 5 | 10 |
+| 52 | `0x2CF5` | `1C 0A` | 10 | 20 |
+| 54 | `0x2D00` | `1C 0A` | 10 | 20 |
+| 56 | `0x2D0B` | `1C 05` | 5 | 10 |
+| 60 | `0x2D24` | `1C 05` | 5 | 10 |
+| 62 | `0x2D2F` | `1C 05` | 5 | 10 |
+| 64 | `0x2D3A` | `1C 05` | 5 | 10 |
+| 66 | `0x2D45` | `1C 0F` | 15 | 30 |
+| 68 | `0x2D50` | `1C 05` | 5 | 10 |
+| 70 | `0x2D5B` | `1C 0F` | 15 | 30 |
+| 73 | `0x2D69` | `1C 05` | 5 | 10 |
+| 75 | `0x2D74` | `1C 0A` | 10 | 20 |
+| 78 | `0x2D81` | `1C 0A` | 10 | 20 |
+| 80 | `0x2D8C` | `1C 05` | 5 | 10 |
+| 82 | `0x2D97` | `1C 05` | 5 | 10 |
+| 84 | `0x2DA2` | `1C 0A` | 10 | 20 |
+| 87 | `0x2DAF` | `1C 14` | 20 | 40 |
+| 92 | `0x2DCC` | `1C 0A` | 10 | 20 |
+| 94 | `0x2DD7` | `1C 05` | 5 | 10 |
+| 96 | `0x2DE2` | `1C 14` | 20 | 40 |
+| 99 | `0x2DEF` | `1C 05` | 5 | 10 |
+| 102 | `0x2E00` | `1C 0A` | 10 | 20 |
+| 106 | `0x2E13` | `1C 14` | 20 | 40 |
+| 108 | `0x2E1E` | `1C 0A` | 10 | 20 |
+| 110 | `0x2E29` | `1C 14` | 20 | 40 |
+| 112 | `0x2E34` | `1C 0A` | 10 | 20 |
+| 116 | `0x2E4D` | `1C 0A` | 10 | 20 |
+| 118 | `0x2E58` | `1C 0A` | 10 | 20 |
+| 121 | `0x2E66` | `1C 0A` | 10 | 20 |
+| 123 | `0x2E71` | `1C 0A` | 10 | 20 |
+| 125 | `0x2E7C` | `1C 0A` | 10 | 20 |
+| 127 | `0x2E87` | `1C 0A` | 10 | 20 |
+| 131 | `0x2E9A` | `1C 14` | 20 | 40 |
+| 136 | `0x2EB7` | `1C 0A` | 10 | 20 |
+
+Frequency by original command byte: argument5 occurs25 times (initial countdown10); argument10 occurs20 times (countdown20); argument15 occurs3 times (countdown30); argument20 occurs6 times (countdown40). Total54 opcode28 records; the command-index/offset list above accounts for all54.
+
+These are serialized wait values. Whether each is reached in a real event run depends on earlier branch/skip paths and any asynchronous state18 interruption; do not sum them into a single scenario duration or assume every wait is executed in one playthrough.
+
+**Confirmed:** all54 command indices, native operands, initial countdowns and paired state28 decrement/release logic.
+
+**Open:** live EventCtrl cadence and wall-clock mapping; which wait records execute under runtime EventFlag/choice paths; exact relative timing alongside message/tone/flash operations; actual live event execution and section9 reachability.
+
 ### Evidence boundary for event1 structure
 
 **Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
 
-**Open:** remaining non-message opcode/operand/branch semantics; runtime flag/base/state inputs; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; final localized name/text/portrait resource resolution; section9 live reachability.
+**Open:** remaining opcode/operand/branch semantics; runtime flag/base/state inputs; live EventCtrl cadence/wall-clock mapping and branch reachability of each wait; later ScriptInit/skip resets after command10; actual YAS animation completion/deferred execution; final localized name/text/portrait resource resolution; section9 live reachability.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
