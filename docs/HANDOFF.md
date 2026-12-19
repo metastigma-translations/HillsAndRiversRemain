@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** c6f4b4c8443fcb0f4c8b52d9abbfed2ac6c89f76; event1 expressionScript commands1–3 invoke outer selector3 with literal RHS1 for STATE_DATA rows1/2/3. Paired slices prove conditional BetrayFunc and common team-index1 writes. Live starting team and BetrayFunc outcomes remain Open. Status/handoff commits below are navigation synchronization only.
+- **Most recent verified native RE checkpoint:** ba3178d0fab797d877cdadb333d67282a0b166f4; event1 command10 explicitly sets Script+0x75C=0/+0x760=0, enters state18, and pairs with EffectFunc mode0 → updateBasePointEffect → Animation::isPlayEnd wait release. Runtime completion is not claimed. Status/handoff commits below are navigation synchronization only.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -285,11 +285,12 @@ Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, docs/MAP_EVENT_N
 - Event1 structure: deferred type1 descriptor at section offset0x2BAD/file0x15314; signed-BE16 count145; stream [0x2BCD,0x2EE5) / file [0x15334,0x1564C), 792 wire bytes / 647 native bytes, SHA 0212a670be8c099e0a2a4b0ae2fe2985e05686ac71646a4071b1e025a24eb2ac. It terminates exactly at event2 descriptor; type1 is held in Script+0x118 and released later by RunStartScript. Full opcode/operand/branch semantics and any Script+0x75C/state18 writes remain Open.
 - Event1's complete marker census: 145/145 classified, no unknown marker. opcode counts and exact command-index sets are in `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`; top frequencies are message49 and wait54, with expression3 and effect2. This does not yet decode operand or execution semantics.
 - Event1 expression commands1–3: opcode3/selector3, literal RHS1, targets STATE_DATA rows1/2/3; if each old team differs, native BetrayFunc is called, then caller writes STATE_DATA+0x00=1. Keep BetrayFunc row-level effects dependent on runtime state.
+- Event1 command10: opcode18 selector11/mode2/STATE_DATA0/wait1. It resolves that state's head base and plays the Script-owned YAS animation, writes Script+0x75C=0 and +0x760=0, then enters +0x110=18 and increments the command cursor. EffectFunc routes mode0 to updateBasePointEffect; Animation::isPlayEnd releases the wait by writing +0x110=-1. Paired ARMv6/ARMv7 PCs and operand bytes are in the technical trace.
 - **Open:** event1/type1 nested body (145 commands); live event0 bases/flags/skip/BGM/ending gates; event14 owner/count/flag/winner/queue values; Script+0x75C writers/release in later scripts; localized resources, live execution and section9 reachability.
 
 ### Next bounded native action
 
-Trace event1 opcode18/effectScript records at commands10 and132 in both ARM slices. For each, decode +2 effect selector, +4 placement mode, +5/+6 target, +10 wait flag, then record every actual write to Script +0x75C/+0x760/+0x110. Prove whether command10 selects the state0 head-base YAS path, sets mode +0x75C to0, enters state18, and releases through updateBasePointEffect/isPlayEnd; prove whether command132 changes any of these fields or is a no-op for mode2 selector23. Do not equate state18 entry with release; keep the two commands distinct. Section9 stock reachability remains Open.
+Decode event1 command132 as its own opcode18/effectScript record. Parse signed selector +2, placement mode +4, signed STATE_DATA index +5, unused/consumed +6 and wait byte +10. Follow the paired ARMv6/ARMv7 mode2 branch to prove whether selector23 changes +0x75C/+0x760 or enters state18; do not inherit command10's selector11 path. Then continue the remaining command families and full branch/cursor graph, with exact numeric EventText tuples retained. Section9 stock reachability remains Open.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
