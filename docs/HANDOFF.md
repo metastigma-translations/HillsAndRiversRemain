@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** `40211062d97866c895a3a0ad3191597d2346c367`; section10 event13's seven-command type2 body is parsed to event14's descriptor with matching native SHA and confirmed base96/base97 mutations. Status/handoff commits below are navigation synchronization only.
+- **Most recent verified native RE checkpoint:** 55eeebc3e919e8683f6ef725471dbca3c53086f5; section10 event14's final 89-command type4 body is structurally parsed to section end with a directory-matching SHA; SetBaseUser selector5 owner-change caller is confirmed. Category0 predicate and branch semantics remain Open. Status/handoff commits below are navigation synchronization only.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -269,26 +269,23 @@ Technical evidence: `docs/MAPDAT_SECTION6_MODE3_STALL_TRACE_NOTES.md` §§1–7;
 - Full linked ARMv6/ARMv7 direct-call census: each slice has one `MapData::readPackData` caller, one `Script::LoadMapEvent` caller, and five `ReadBuffPackData` callsites all inside `readPackData`; `MapData::LoadMapData` has one `Scene::Game::LoadMapData` caller. `StoryStageData::load` is separate and does not call the map/event loader. No in-image direct bypass or alternate control-buffer supplier found.
 - Therefore no valid in-bounds event directory is established for sections6–9; do not infer event counts, descriptors or nested bodies. The evidence does not establish a deterministic runtime exception/crash after out-of-range `std::string` access.
 
-### map.dat section 10 — Story final-stage, trigger routes and event2–13 body traces (2026-12-19)
+### map.dat section 10 — Story final-stage, trigger routes and event2–14 body coverage (2026-12-19)
 
-Technical evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, original archive/map.dat and paired ARMv6/ARMv7 disassembly.
+Technical evidence: docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md, original archive/map.dat and paired ARMv6/ARMv7 disassembly.
 
-- Section10 is zero-based index9 / one-based section10, bounds `[0x12767,0x1622B)`, size`0x3AC4`, SHA `1cc6d90fae60f3dc63c4c93c8baa8bbd36c3f4c0481e808558a41d77bb155e15`; 15 descriptors, exact section consumption.
+- Section10 is zero-based index9 / one-based section10, bounds [0x12767,0x1622B), size 0x3AC4, SHA 1cc6d90fae60f3dc63c4c93c8baa8bbd36c3f4c0481e808558a41d77bb155e15; 15 descriptors, exact section consumption.
 - Static Story route cursor8→9 selects section10; StorySlot saves/restores9; cursor9 is final and routes to Congraturation. Stock section9 mode3/control0x0B remains a reachability blocker. Event0/type0 immediate; event1/type1 deferred in Script+0x118 and released by Story stage-animation completion.
-- Trigger callers: type4 events2–4 SetBattle selector3 pairs {0,1}/{0,2}/{0,3}; events5–8 SetGameEnd selector4 states1/2/3/0; event14 SetBaseUser selector5 on real owner change. Type2 events9–13 DamageCalculate selector4 on ordinary capture, BASE_DATA64/71/45/36/96, with group0 bits3–7 clear.
-- Events2/3/4: independently parsed bodies 16/12/12 commands; each sets its own group2 completion bit36/37/38 on the ordinary path.
-- Events5/6/7: 89 commands each; distinct group0 preambles, mostly identical long suffix, shared group2/bit39 test/set. Event7 differs from event5 only in commands0–6 and unread BGM byte at57. The common command82 opcode18 selector13/mode0/wait1 still depends on residual Script+0x75C.
-- Event8: four commands; wait20, EventText `(2,78,0,0)`, BGM gate0 no-op, gameEndScript selector1 stores Game+0xA850=1 and clears ScriptStack. Caller SetGameEnd/state0.
-- Event9: type2 descriptor selects BASE_DATA64 at rectangle(13,19,1,1); appearance requires group0/bit3 clear. Body sets type0 on bases71/96; creates directed links71→51,71→82,96→76; requests five soldiers on each base; creates scenario9 map-chip pairs(1,7)/(6,9); sets bit3; EventText `(2,90,0,0)`.
-- Event10: type2 descriptor selects BASE_DATA71 at rectangle(4,22,1,1); seven commands, SHA `8ac205b0...`, stream `[0x370F,0x373E)`. Writes type6 to base90, links base90 dir0↔base71 dir2, requests soldier10 on base90, mapWrites pair(0,9), sets bit4, waits20 and emits `(2,91,0,0)`.
-- Event11: type2 descriptor selects BASE_DATA45 at rectangle(16,13,1,1); seven commands, SHA `a9dd1639...`, stream `[0x375E,0x378D)`. Writes type6 to base20, links base10 dir1↔base20 dir0, requests soldier10 on base20, mapWrites pair(0,2), sets bit5, waits20 and emits `(2,91,0,0)`.
-- Event12: type2 descriptor selects BASE_DATA36 at rectangle(19,10,1,1); seven commands, SHA `d544a37b...`, stream `[0x37AD,0x37DC)`. Writes type6 to base49, links base39 dir1↔base49 dir0, requests soldier10 on base49, mapWrites pair(9,4), sets bit6, waits20 and emits `(2,91,0,0)`.
-- Event13: type2 descriptor selects BASE_DATA96 at rectangle(19,28,1,1); seven commands, SHA `cfd9a100...`, stream `[0x37FC,0x382B)`. Writes type6 to base97, links base97 dir2↔base96 dir3, requests soldier10 on base97, mapWrites pair(7,9), sets bit7, waits20 and emits `(2,91,0,0)`.
-- **Open:** event0/type0 and event1/type1 bodies; event14 body; runtime ownership/Sally/link/army/flags/winner/queue states; residual Script+0x75C; localization, visual meaning, actual execution and section9 reachability.
+- Trigger callers: type4 events2–4 SetBattle selector3 pairs {0,1}/{0,2}/{0,3}; events5–8 SetGameEnd selector4 states1/2/3/0; event14 SetBaseUser selector5 only after a valid non-empty base and real owner change. Type2 events9–13 DamageCalculate selector4 on ordinary capture, targeting BASE_DATA64/71/45/36/96 with group0 bits3–7 clear.
+- Events2/3/4 have independent 16/12/12-command bodies and set group2 bits36/37/38 on the ordinary path.
+- Events5/6/7 have 89 commands each; distinct group0 preambles, mostly identical suffix, shared group2/bit39 test/set. Common opcode18 selector13/mode0/wait1 still depends on residual Script+0x75C.
+- Event8: four commands; wait20, EventText (2,78,0,0), BGM gate0 no-op, gameEnd selector1 stores Game+0xA850=1 and clears ScriptStack.
+- Events9–13 are type2 base-capture setup bodies. Targets64/71/45/36/96; group0 bits3/4/5/6/7 clear appearance gates and matching bit set in their bodies. Seven-command bodies for events10–13 each have exact SHA/descriptor boundaries; their base type/link/soldier/mapWrite mutations are recorded in the technical trace. Event9 is the distinct 12-command setup.
+- Event14: type4 selector5, descriptor +19=4 wildcard. SetBaseUser calls EventCheck(4,5,newOwner,0) only for a valid non-empty base row where oldOwner differs. Its 89-command body stream [0x384B,0x3AC4), 544 native bytes, SHA 442113fe858def4783c4f85470ea60ae9956f3d6f38e0e4df4f4d52c32dd04ec, consumes the section exactly. Opcode census: 23 ifScript, 15 gotoScript, 16 tone, 16 flag, 8 message, 10 shared advance, 1 ScriptFuncEnd. Category0 predicate and branch semantics are not decoded yet.
+- Open: event0/type0 and event1/type1 nested bodies; event14 nested predicate/branch semantics and presentation; runtime owner/state/army/queue values; residual Script+0x75C; localized resources, live execution and section9 reachability.
 
 ### Next bounded native action
 
-Continue with section10 event14 from descriptor section offset`0x382B`. This is type4/selector5 and is reached from SetBaseUser only on a valid non-empty BASE_DATA row whose existing owner differs from the requested newOwner. Independently re-derive the 30-byte descriptor, signed-BE16 command count, stream bounds and native SHA. Then decode the 89-command body only with native handler semantics; keep owner-change arguments and runtime gates separate from the body’s command meanings. Section9 stock reachability remains Open.
+Decode event14's 89-command type4/selector5 body. Trace category-0 opcode37 condition operands to GetExpressionVariable on both ARMv6/ARMv7, then resolve the 23 ifScript predicates, 15 goto targets and exact branch graph. Do not assign player-facing meaning to numeric condition variables or message IDs. Keep the external SetBaseUser changed-owner/non-empty-base guard separate. Section9 stock reachability remains Open.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
