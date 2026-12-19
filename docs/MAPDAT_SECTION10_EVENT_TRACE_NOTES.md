@@ -648,6 +648,60 @@ These are confirmed native map-chip rectangles and container ownership; their pl
 
 Command9 sets EventFlag group0/bit3. This is the same group/bit used by the descriptor's appearance gate, which requires bit3 clear. On the normal full body path the event therefore sets its own one-shot appearance bit before the final wait/message. Command10 waits20 update passes, then command11 submits EventText tuple `(2,90,0,0)`. The tuple is numeric and does not identify a localized message.
 
+## Event10 — seven-command type2 base-capture setup (paired native handler semantics)
+
+### Exact parse boundary and descriptor gate
+
+Event index10 is type2, descriptor section offset `0x36EF` / file offset `0x15E56`. Its complete 30-byte descriptor is:
+
+```
+0D 02 04 16 01 01 01 01 00 04 00 00 00 00 00 00
+00 00 04 04 00 00 00 00 00 00 00 00 00 00
+```
+
+The signed BE16 nested-command count after the descriptor is `00 07` = 7. The nested wire stream is section-relative `[0x370F,0x373E)` (file `[0x15E76,0x15EA5)`), exactly ending at the event11 descriptor. It contains 40 native marker+payload bytes across 7 wire records (47 wire bytes). SHA-256 `8ac205b08ecbf6b87fbf8de97fa046e831ed521f6053a9e260c1d61c7623f4b8`, matching the event directory row for event10. The next descriptor at `0x373E` is event11 (type2, seven commands); this verifies the exclusive boundary without borrowing event9's length.
+
+The descriptor rectangle is `(x=4,y=22,width=1,height=1)`. `CheckBaseEvent` maps the third EventCheck argument, BASE_DATA index71, to:
+- gridX = `3*(71 % 10)+1 = 4`;
+- gridY = `3*trunc(71 / 10)+1 = 22`.
+
+The one-cell rectangle therefore selects exactly BASE_DATA[71]. Descriptor +18..+20 is `04 04 00`: type2 selector4, with +19=4 wildcard for the fourth EventCheck argument. Appearance +6=1/+7=1 uses category1 ConditionCheck; BE16 bit index +8..+9 is4, group byte +10 is0 with expected state clear. Thus group0/bit4 must be clear when IsEventAppear evaluates the descriptor. Event10 command4 later sets that same bit, making the descriptor fail its next appearance check.
+
+The matching native caller is `DamageCalculate`'s ordinary capture path: `EventCheck(2,4,baseIndex,attackerState)`, ARMv7 `0x2EB90`, ARMv6 `0x2FB3C`, with this event matching base index71. The call occurs after ItemDrop and before clearing BASE_DATA+0x1C / SetBaseUser; the Sally special branch can bypass this ordinary sequence. This is a static trigger mapping, not a live capture observation.
+
+### Native command records
+
+| Index | Section offset | Wire record | Native string | Native decode |
+|---:|---:|---|---|---|
+| 0 | `0x370F` | `09 03 FF 5A 06` | `09 FF 5A 06` | opcode9 setBaseType: explicit BASE_DATA index90, set base_type_index to6 |
+| 1 | `0x3714` | `0C 07 5A 00 47 00 47 02 FF` | `0C 5A 00 47 00 47 02 FF` | opcode12 baseChain: source base90 dir0 → target base71 dir2; passability byte0; ArmyCarry arg6=71, arg5=-1 |
+| 2 | `0x371D` | `0A 05 FF 5A 00 0A 00` | `0A FF 5A 00 0A 00` | opcode10 setBaseSoldier: explicit base90, requested value10, direct-update branch (+5=0) |
+| 3 | `0x3724` | `1A 07 01 00 09 03 06 01 17` | `1A 01 00 09 03 06 01 17` | opcode26 mapWrite: selector pair `(0,9)` forwarded to mapReWrite |
+| 4 | `0x372D` | `04 04 00 00 04 01` | `04 00 00 04 01` | opcode4 flagScript: EventFlag group0 / bit4 / operation1 (set) |
+| 5 | `0x3733` | `1C 01 0A` | `1C 0A` | opcode28 wait10 → 20 EventCtrl wait-update passes |
+| 6 | `0x3736` | `00 06 5B 5B 02 00 01 00` | `00 5B 5B 02 00 01 00` | opcode0 messageScript → EventText tuple `(2,91,0,0)` |
+
+### Base mutation and chain effect
+
+- Command0 explicitly selects BASE_DATA[90] because byte+1 is signed -1 and byte+2 is90; signed byte+3 writes base_type_index6 to BASE_DATA[90]+0x00. The native handler does not attach a player-facing base-type label to numeric value6.
+- Command1 selects source BASE_DATA[90], source direction0, target BASE_DATA[71], target direction2 and passability value0. The native handler writes the two neighbor references and the matching +0x44 passability fields. Direction codes remain numeric; no compass meaning is assigned.
+- The baseChain handler first inspects any existing source/target neighbor slots. If a valid reciprocal occupied link would be displaced, it can call ArmyCarry; byte+7=-1 selects its ArmyArrival branch and byte+3=71 is forwarded as the sixth ArmyCarry argument. If no active ARMY_DATA row matches either orientation, no army record is changed; the new link operations still proceed. No existing link or live army is assumed here.
+- Command2 explicitly selects BASE_DATA[90] and requests soldier value10 with byte+5=0, so it takes setBaseSoldier's direct-update path rather than AddSoldier. The final per-owner/neutral slot and any Sally provisional-row adjustment depend on the current owner and IsSallyBase state; the serialized request is10, not a proven live final total.
+
+### Scenario-9 map-chip rewrite and one-shot appearance flag
+
+Command3 begins with native marker `0x1A`, which is opcode26 in the paired Script::ScriptFunc dispatch table; opcode27 is the shared cursor-advance path. Opcode26's mapWrite handler reads native command-string bytes +2/+3 and forwards them unchanged to `Game::mapReWrite(int,int)`. For the Story cursor `Game+0xA7E0=9`, pair `(0,9)` selects the scenario9 rewrite record already independently mapped in `MAP_EVENT_NOTES.md` and this trace: it is appended to the second OverrideMapChip vector at `Game+0xA3EC`, with source CGRect `(304,144,192,352)` and destination CGRect `(256,1216,192,352)`. This establishes native geometry/container ownership, not the player-facing visual meaning. The remaining command bytes are not additional mapWrite arguments; the handler reads only +2/+3.
+
+Command4 sets EventFlag group0/bit4. This is the exact group/bit required clear by event10's type2 descriptor appearance condition. On the normal full body path the event therefore sets its own one-shot appearance bit before the final wait and EventText submission.
+
+Command5 waits for20 EventCtrl wait-update passes. Command6 submits EventText tuple `(2,91,0,0)`; this is the native addEventText argument tuple/EventData fields0..3, not decoded dialogue or a speaker identity.
+
+### Evidence boundary for event10
+
+**Confirmed static semantics:** all seven wire/native records, exact stream bounds/hash and event11 boundary; type2 rectangle/index71 mapping; group0/bit4-clear appearance gate and later bit4 set; base_type_index6 write to base90; directed neighbor link base90 direction0 ↔ base71 direction2 with passability0; conditional ArmyCarry/ArmyArrival side effect; direct soldier-value10 command; marker0x1A/opcode26 scenario9 mapWrite pair(0,9) and its OverrideMapChip geometry; wait20 and EventText tuple.
+
+**Open:** whether the normal capture branch reaches EventCheck for the actual base71 owner/attacker values; existing reciprocal links and active armies; actual owner/Sally-base arithmetic and final soldier value at base90; localized text and visual meaning; live execution and section9 reachability.
+
 ### Evidence boundary for event9
 
 **Confirmed static semantics:** all12 wire/native records, exact stream bounds/hash; type2 rectangle/index64 mapping; group0/bit3-clear appearance gate and later bit3 set; base_type_index0 writes to bases71/96; three directed neighbor/passability link pairs; conditional ArmyCarry/ArmyArrival path arguments; direct five-soldier update commands; marker0x1A opcode26 mapWrite dispatch and both scenario9 OverrideMapChip key/rectangle records; final wait and EventText tuple.
@@ -705,8 +759,8 @@ Command9 sets EventFlag group0/bit3. This is the same group/bit used by the desc
 **Open**
 - **Open:** whether the supplied stock section9 can reach its Result/next-stage caller; actual runtime gate values and a live transition into section10.
 - **Open:** actual runtime values/gates for the now-matched section10 callers (owner pairs, isBattled, entered/ruin flags, GetSoldier, group0 event flags, hasWinner and queue availability) and a live transition through the blocked section9.
-- **Open:** event0/event1 nested bodies, event10–14 nested bodies, live execution and actual localized presentation/meaning for all15 events. Events5/6 share suffix indices7–88; event7 matches events5/6 at indices8–56 and58–88 except its unread opcode30 trailing byte at57; event8 is a separate four-command state0 terminal body; event9 is a type2 base64 capture setup that rewrites bases71/96, three directed links and two scenario9 map-chip records. Static trace coverage of event2–9 does not imply live section10 reachability.
+- **Open:** event0/event1 nested bodies, event11–14 nested bodies, live execution and actual localized presentation/meaning for all15 events. Events5–7 retain their distinct state preambles and shared suffix; event8 is a separate four-command state0 terminal body; events9/10 are separate type2 base64/base71 capture records. Static trace coverage of event2–10 does not imply live section10 reachability.
 
 ## Next bounded native action
 
-Event9's 12-command type2 body is now decoded to native handlers: setBaseType, baseChain, setBaseSoldier, opcode26 mapWrite, EventFlag, wait and EventText. It targets BASE_DATA64 on ordinary capture and performs the exact base71/base96 setup and scenario9 map-chip rewrites recorded above. Continue with event10 (12 nested commands), independently verify its type2 descriptor, count, wire bounds and native SHA; identify its own target base/appearance flag and body effects rather than copying event9. Section9 stock reachability remains Open.
+Event10's seven-command type2 body is independently bounded/hashed and mapped: it targets BASE_DATA71, sets base_type_index6 and requests soldier10 on BASE_DATA90, links base90 direction0 to base71 direction2, adds scenario9 map-chip pair(0,9), sets group0/bit4, waits20 and submits EventText(2,91,0,0). Continue with event11 from its own descriptor at section offset0x373E: independently verify its seven-command count, exact stream and native SHA, then map its target base and effects without assuming it mirrors event10. Section9 stock reachability remains Open.
