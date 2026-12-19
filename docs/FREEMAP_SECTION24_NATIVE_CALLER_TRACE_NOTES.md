@@ -1669,3 +1669,36 @@ Confirmed: commands145–166 exact source bytes/offsets and gate targets; five d
 Inferred only: G7 is the five-link setup bundle guarded by group0 bit11.
 
 Open: runtime bit11/12 values; existing reciprocal links and active armies; BASE_DATA coordinate keys/duplicate overlays; whether any G7 command is executed in a live run.
+## Section24 event0 commands167–186 — G8 flag gate and five ArmyVanish-mode links (2026-12-19)
+
+### G8 admission and closing flag
+
+- Cmd165 checks EventFlag(group0,bit12,flopCheck)==1; true target167. Cmd166 is gotoScript target184 when bit12 is clear.
+- Cmd182 (section0x1F77/file0x30977), wire 04 04 00 00 0C 00, native 04 00 00 0C 00, clears group0 bit12 via EventFlag(0,12,0).
+- Cmd183/184 are shared advances. Cmd185 checks group0 bit13 and branches true to187; cmd186 goes to204 if bit13 is clear.
+
+### G8 five directed links and mode11 ArmyVanish path
+
+Every G8 baseChain command has passability0 and ArmyCarry mode11, not -1. When the old reciprocal edge and a matching active ARMY_DATA row exist, the non--1 mode makes ArmyCarry call ArmyVanish(armyIndex,11); because the vanish argument is positive, the helper's splash-effect branch is eligible. If no matching active army exists, no ARMY record is changed. Old reciprocal BASE_DATA slots are still detached when GetChain confirms the reverse link.
+
+| Cmd | Section / file | Native bytes | New pair | Accepted overlay side |
+|---:|---|---|---|---|
+| 167 | 0x1EF0 / 0x3090B | 0C 33 00 33 00 29 01 0B | BASE_DATA[51]/dir0 → BASE_DATA[41]/dir1 | Target41, mapKind1 vertical |
+| 170 | 0x1F0B / 0x3090B | 0C 05 01 05 00 0F 00 0B | BASE_DATA[5]/dir1 → BASE_DATA[15]/dir0 | Source5, mapKind1 vertical |
+| 173 | 0x1F26 / 0x30926 | 0C 17 01 17 00 21 00 0B | BASE_DATA[23]/dir1 → BASE_DATA[33]/dir0 | Source23, mapKind1 vertical |
+| 176 | 0x1F41 / 0x30941 | 0C 1E 03 1E 00 1F 02 0B | BASE_DATA[30]/dir3 → BASE_DATA[31]/dir2 | Source30, mapKind3 horizontal |
+| 179 | 0x1F5C / 0x3095C | 0C 22 03 22 00 23 02 0B | BASE_DATA[34]/dir3 → BASE_DATA[35]/dir2 | Source34, mapKind3 horizontal |
+
+For each pair S/dS → T/dT, new-link writes are BASE_DATA[T]+0x34+4*dT=S and BASE_DATA[S]+0x34+4*dS=T, plus0 to both associated +0x44 directional passability fields. The supported kind1 or kind3 side calls the FreeMap ID23 overload with removeExisting=false and the selected base's map-coordinate key; it appends only if the key is absent. Kind0/2 on the opposite side does not touch either vector.
+
+- Interleaved mapWrite pairs: cmd168/169 (4,14)/(4,15), cmd171/172 (16,2)/(16,3), cmd174/175 (10,8)/(10,9), cmd177/178 (2,10)/(3,10), cmd180/181 (14,10)/(15,10). All ten are no-ops on actual FreeMap ID23.
+- G8 overlay distribution: three vertical attempts (167,170,173), two horizontal (176,179).
+- The ArmyCarry argument6 value remains the source base index in each record; mode11 is the independent ArmyVanish selector.
+
+### Confirmed / inferred / open
+
+Confirmed: G8 bit12 admission/clear and next bit13 gate; five exact link tuples/bytes/offsets; reciprocal BASE_DATA and passability writes; all five ArmyCarry modes11 and resulting conditional ArmyVanish(,11) path; three vertical and two horizontal possible ID23 overlay insertions; ten mapWrite no-op pairs.
+
+Inferred only: G8 is a five-link update bundle whose army-carry behavior differs from groups using mode-1.
+
+Open: whether any old edge has an active army and invokes ArmyVanish/splash; live coordinates and duplicate overlay keys; bit12/13 state and live G8 reachability.
