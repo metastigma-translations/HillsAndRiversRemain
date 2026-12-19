@@ -1824,7 +1824,7 @@ The operation is a toggle/remove/add of visual override records under specific s
 
 ## Command argument layout — opcode 26 (mapWriteScript)
 
-Opcode 27 dispatches to Script::mapWriteScript(std::string const&) at ARMv7 address 0x6E468.
+Opcode 26 dispatches to Script::mapWriteScript(std::string const&) at ARMv7 address 0x6E468.
 
 | Command string offset | Type | Native use |
 |---:|---|---|
@@ -1861,7 +1861,7 @@ All six accepted selector-9 key pairs are now individually projected: `(9,4)`, `
 
    The pair-keyed texture map at Game `+0x5110` remains a separate owner. The selector-5/7 texture path is described above.
 
-The texture map at Game +0x5110 is separate from the OverrideMapChip vector at Game +0xA3E0. Do not merge opcode 27 with opcode 25: opcode 25 calls the separate Game::mapFill() helper, while opcode 27 calls Game::mapReWrite().
+The texture map at Game +0x5110 is separate from the OverrideMapChip vector at Game +0xA3E0. Do not merge opcode 26 with opcode 25: opcode 25 calls the separate Game::mapFill() helper, while opcode 26 calls Game::mapReWrite().
 
 The selector-18 key (6,1) path has an independently confirmed first-vector ownership and toggle contract in both slices:
 - ARMv7: `mem_find` begins at `0x35918` after vector begin/end are read from Game `+0xA3E0/+0xA3E4`. On a missing key, the branch verifies `x==6` at `0x3593C` and `y==1` at `0x35948`, constructs at `0x359E4`, and joins the first-vector append path at `0x355E8`. A found key branches to the erase path at `0x35B00`.
