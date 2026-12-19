@@ -504,6 +504,64 @@ The inherited suffix contains the same 23 opcode0 EventText tuples listed for ev
 
 Event6 is type4 / selector4, descriptor +18..+20=`04 02 00`; it matches `SetGameEnd` state2 call `EventCheck(4,4,2,0)` (ARMv7 `0x15E28`, ARMv6 `0x1693C`). Descriptor +6=0 takes the immediate appearance branch. The SetGameEnd caller still requires the entered-state bit for state2, Game+0xA810[state2] clear, GetSoldier(2)==0, no existing winner and successful queue reservation.
 
+## Event7 — 89-command body, state3 preamble and shared event5/6 suffix (paired native handler semantics)
+
+### Exact parse boundary
+
+Event index7 is type4, descriptor section offset `0x343A` / file offset `0x15BA1`. Its complete 30-byte descriptor is:
+
+```
+0A 04 02 0E 01 01 00 00 01 FF FF 00 00 01 00 00
+00 00 04 03 00 00 00 00 00 00 00 00 00 00
+```
+
+The signed BE16 nested-command count after the descriptor is `00 59` = 89. The nested wire stream is section-relative `[0x345A,0x3645)` (file `[0x15BA1,0x15D0C)`), exactly ending at the event8 descriptor. It contains 402 native marker+payload bytes. SHA-256 `b6203c380463dd828af5287b49f9124d3ce5d9d573f3f0430644c3021d5c30a3`, matching the event directory.
+
+### The seven-command preamble that differs from event5/6
+
+| Index | Section offset | Wire record | Native string | Native decode |
+|---:|---:|---|---|---|
+| 0 | `0x345A` | `1C 01 0A` | `1C 0A` | opcode28 wait10 → 20 EventCtrl wait-update passes |
+| 1 | `0x345D` | `00 06 34 A0 00 1F 01 05` | `00 34 A0 00 1F 01 05` | opcode0 messageScript → EventText tuple `(0,52,5,31)` |
+| 2 | `0x3465` | `04 04 00 00 00 01` | `04 00 00 00 01` | opcode4 flagScript: EventFlag group0 / bit0 / operation1 (set) |
+| 3 | `0x346B` | `29 00` | `29` | opcode41 shared command advance |
+| 4 | `0x346D` | `25 06 01 00 06 00 01 80` | `25 01 00 06 00 01 80` | opcode37 ifScript: category1, target6, test group0 / bit1 expected set |
+| 5 | `0x3475` | `26 02 00 07` | `26 00 07` | opcode38 goto target7 |
+| 6 | `0x3479` | `25 06 01 00 08 00 02 80` | `25 01 00 08 00 02 80` | opcode37 ifScript: category1, target8, test group0 / bit2 expected set |
+| 7 | `0x3481` | `2A 00` | `2A` | opcode42 ScriptFuncEnd |
+
+### Shared suffix and one differing unused BGM byte
+
+Direct comparison against event5's 89 native strings and complete wire records shows:
+
+- Event7 command indices0–6 differ from event5.
+- Event7 command indices8–56 and58–88 are byte-for-byte identical to event5 and event6 at the same indices.
+- Index7 is the same opcode42 ScriptFuncEnd record.
+- Index57 has the same opcode30 bytes as event5/6 at every operand the handler reads: gate1 and signed track ID9. Its final command-string byte is `0x32` here rather than `0x1E` in event5/6; opcode30 does not read that trailing byte (it reads the gate at +1 and track ID at +3, and performs no fade). It therefore still requests Manager::playBgm(9), subject to Manager's existing guards.
+- The event7 stream has its own independently verified count, next-descriptor bound and native SHA. Its shared suffix is a byte comparison, not a transfer of the event5/6 descriptor or caller meaning.
+
+The inherited suffix contains the same 23 opcode0 EventText tuples listed under event5 at command indices12,22,28,30,32,34,36,38,40,49,51,53,55,58,60,62,64,66,68,70,72,74 and76. Event7 adds its own earlier tuple `(0,52,5,31)` at index1, for 24 message submissions. These remain numeric EventData fields0..3, not localized dialogue strings.
+
+### Event7 preamble graph and group0-bit progression
+
+- Index0 waits20 EventCtrl update passes; index1 submits EventText tuple `(0,52,5,31)`; index2 sets EventFlag group0/bit0; index3 is the shared advance.
+- Index4 tests category1 EventFlag group0/bit1 for expected state1. If bit1 is clear, the condition is false and index5 executes goto7, landing on index7/ScriptFuncEnd. If bit1 is set, the branch targets index6.
+- Index6 tests group0/bit2 for expected state1. If bit2 is set, it branches to index8 and enters the shared suffix. If bit2 is clear, the normal cursor advance reaches index7/ScriptFuncEnd.
+- The main suffix at index8 is therefore reached only when **both group0 bits1 and2 are set**. This preamble itself sets bit0, not either of the two tested bits.
+- Event5 can set group0/bit2 in its preamble when its initial group0 bits0/1 are not both already set. Event6 sets group0/bit1 before testing bits0 and2. Event7 sets group0/bit0 before testing bits1 and2. These are confirmed static bit operations/conditions, but the distinct SetGameEnd state1/state2/state3 callers do not prove a live chronological execution order among events5–7. Do not assign player-facing meaning to these three group0 bits.
+- On entry to the shared suffix, index9 tests group2/bit39 clear and the already-set path configures skip target87. Events5/6/7 all set group2/bit39 at index86 on their ordinary full-suffix path, so a previously persisted bit39 can alter a later trigger's skip configuration; no exclusive writer or guaranteed trigger order is claimed.
+- The suffix retains the unresolved opcode18 selector13/mode0/wait1 at index82 and the final opcode40 gameEndScript selector0 at index87. The release dependency on residual Script+0x75C and the non--1 winner field behavior are as documented for event5.
+
+### Descriptor/caller relationship
+
+Event7 is type4 / selector4, descriptor +18..+20=`04 03 00`; it matches `SetGameEnd` state3 call `EventCheck(4,4,3,0)` (ARMv7 `0x15EB0`, ARMv6 `0x169C4`). Descriptor +6=0 takes immediate appearance. The caller still requires state3's entered bit, Game+0xA810[state3] clear, GetSoldier(3)==0, no existing winner and successful queue reservation.
+
+### Evidence boundary for event7
+
+**Confirmed static semantics:** all89 wire/native records, exact stream bounds/hash; the seven-command state3 preamble; required group0 bits1/2; exact shared-suffix differences including unread BGM byte; EventText tuple; selector4 SetGameEnd/state3 callsites; and inherited suffix semantics.
+
+**Open:** runtime group0/group2 flags; actual state3 entered/ruin/GetSoldier gates, winner/queue availability; chronological execution of the state1/2/3 trigger records; whether bit39 is set before this event; residual Script+0x75C at index82; live skip input, localized messages/assets, actual execution and section9 reachability.
+
 ### Evidence boundary for event6
 
 **Confirmed static semantics:** all89 wire/native records and exact stream bounds/hash; first-seven command preamble and its group0 bit0/bit2 branch graph; byte-for-byte equality of records7–88 with event5; added EventText tuple; selector4 SetGameEnd/state2 caller; and the inherited suffix command semantics including event5's unresolved opcode18 wait.
@@ -543,8 +601,8 @@ Event6 is type4 / selector4, descriptor +18..+20=`04 02 00`; it matches `SetGame
 **Open**
 - **Open:** whether the supplied stock section9 can reach its Result/next-stage caller; actual runtime gate values and a live transition into section10.
 - **Open:** actual runtime values/gates for the now-matched section10 callers (owner pairs, isBattled, entered/ruin flags, GetSoldier, group0 event flags, hasWinner and queue availability) and a live transition through the blocked section9.
-- **Open:** event0/event1 nested bodies, event7–14 nested bodies, live execution and actual localized presentation/meaning for all15 events. Event5/6 share a byte-identical suffix from command7 onward but have distinct descriptors, caller states and seven-command preambles. Static trace coverage of event2–6 does not imply live section10 reachability.
+- **Open:** event0/event1 nested bodies, event8–14 nested bodies, live execution and actual localized presentation/meaning for all15 events. Events5/6 have identical native/wire suffixes at indices7–88; event7 matches the inherited suffix from indices8–56 and58–88, with a different unused trailing BGM byte at57. Events5–7 have distinct group0 preambles and SetGameEnd state callers. Static trace coverage of event2–7 does not imply live section10 reachability.
 
 ## Next bounded native action
 
-Event6's 89-command stream is independently bounded/hashed; indices0–6 are a state2-specific preamble and indices7–88 are byte-identical to event5's suffix. Continue with event7 (89 commands), independently verify its count, wire bounds and native SHA. Its selector4 caller is SetGameEnd/state3. Do not copy event6's preamble or assume its runtime gate values; compare the first divergent records before reusing only an exactly matching suffix. Preserve event5/6's unresolved selector13 effect wait until prior Script+0x75C writers are established. Section9 stock reachability remains Open.
+Event7's 89-command body is bounded and hashed; it sets group0/bit0, then requires bits1/2 before entering its suffix. Indices8–56 and58–88 match event5/6, while command57 differs only in the trailing byte not read by opcode30. Continue with event8 (4 nested commands), verify its own descriptor/count/wire bounds and native SHA, then decode its type4 selector4 SetGameEnd/state0 path. Keep event8 independent; it is not an 89-command body. Section9 stock reachability remains Open.
