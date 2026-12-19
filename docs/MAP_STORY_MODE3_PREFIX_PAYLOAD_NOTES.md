@@ -775,3 +775,8 @@ tests/test_lldb_capture_section9_heap.py verifies pointer lookup, _Rep validatio
 ## Section7 diagnostic command-body trace
 
 The section7 diagnostic event0/type0 (6 commands) and event1/type1 (64 commands) command-level wire/native trace is now in `docs/MAPDAT_SECTION7_STARTUP_TRACE_NOTES.md`; do not reinterpret it as evidence of stock mode3 execution.
+
+
+## Section8 diagnostic command-body trace
+
+The section8 diagnostic event0/type0 (8 commands) and event7/type1 (32 commands) command-level wire/native trace is saved in `docs/MAPDAT_SECTION8_STARTUP_TRACE_NOTES.md`; do not reinterpret it as evidence of stock mode3 execution.
