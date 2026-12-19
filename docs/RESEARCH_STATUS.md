@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event5's99-command selector5 body and paired owner-change caller are complete in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`. Valid BASE_DATA row plus actual owner change calls EventCheck(4,5,newOwner,0) before owner store (V7 0x2CF38, V6 0x2DEB0); descriptor +19=4 wildcard. Full body hash/bounds and 99 wire/native rows are recorded. Branches: neutral-base count>=14 short-circuit; then high state thresholds>=22; then low thresholds<=3. Source anomalies High D entryState2 vs state1 count/message; Low D clears bit16 rather than bit17.
+- **Latest verified native RE evidence checkpoint:** section24 event1's complete seven-command type4/selector4 state0 body is source-decoded. SetGameEnd state0 guard and paired EventCheck call V7/V6 0x15D1C/0x16830; selector4 +19=0 matches state0. Body `[0x24C3,0x24F7)`,52 wire/45 native bytes, native SHA `c4c10c6b…ceb678b9f`. Commands: tone-in, generalMessage(STATE_DATA0,base26), tone-out, set group0 bit7, wait10, EventData `(2,1,0,0)`, gameEndScript(1) writes Game+A850 and clears ScriptStack.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -108,3 +108,13 @@ Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression acti
 - **Branches:** global neutral-base count>=14 exits; high phase uses entry/flag gates plus state base count>=22; low phase uses paired entry/flag gates plus state count<=3. Eight ordered candidate branches, with tone/generalMessage/tone/flag transitions, terminal ScriptFuncEnd.
 - **Source anomalies:** High D (state1 count/message) checks isEntryState(2); Low D clears group0 bit16 while High D sets bit17. Both are source-confirmed and retained.
 - **Runtime boundary:** actual mode, BASE_DATA owner/type/count, entry flags, group0 flags and generalIds/localized text remain Open. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section24 event1 — selector4/state0 end-result body (2026-12-19)
+
+- **Caller:** SetGameEnd state0 calls EventCheck(4,4,0,0) only after entry bit0 set, Game+A810[0]==0 and GetSoldier(0)==0; it sets A810[0]=1 before the call. Paired PCs V7 `0x15D1C`, V6 `0x16830`.
+- **Descriptor:** section/file `0x24A3/0x30EA3`; type4/selector4; signed +19=0; +20=0; appearance+6=0.
+- **Selector semantics:** CheckExtraEvent selector4 V7/V6 `0x6F978/0x711A8` compares signed descriptor byte+19 with the supplied state index. Event1 matches state0; byte+20 is not read. Common hasWinner gate remains.
+- **Body:** section `[0x24C3,0x24F7)`, file `[0x30EC3,0x30EF7)`,7 commands,52 wire/45 native bytes; native SHA `c4c10c6bab6c45c251ff385fdebfba9000b98e77ad660cb7a32e860ceb678b9f`; wire SHA `d30ef9eaa85124f9292012b20dad69938ab0bcc4bb251fb81df66f32983bacf3`.
+- **Effects:** tone-in/tone-out duration8; generalMessage STATE_DATA[0]/base26 with dynamic EventData field3; set group0 bit7; wait10 (=20 Script/EventCtrl update calls); EventData `(2,1,0,0)`; gameEndScript(1) writes Game+A850=1 and clears ScriptStack.
+- **Evidence boundary:** runtime entry/ruin/soldier gates, generalId, localized output and result1 label remain Open. Stage0–3 remains65.4% (17/26).

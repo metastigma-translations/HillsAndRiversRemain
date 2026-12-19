@@ -567,3 +567,59 @@ Category0 low thresholds use literal3 >= GetBaseCount(state), i.e. count<=3. Whe
 | 96 | 0x28DE | 0x312DE | 04 04 00 00 18 01 | 04 00 00 18 01 |
 | 97 | 0x28E4 | 0x312E4 | 29 00 | 29 |
 | 98 | 0x28E6 | 0x312E6 | 2A 00 | 2A |
+
+
+
+## Section24 event1 — selector4 SetGameEnd state0, seven-command body
+
+### Descriptor and paired caller route
+
+- Original freemap.dat SHA-256: 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Descriptor section offset 0x24A3; absolute file offset 0x30EA3.
+- Exact 30 descriptor bytes:
+  01 04 03 00 01 01 00 00 00 00 00 00 00 00 00 00 00 00 04 00 00 00 00 00 00 00 00 00 00 00
+- Descriptor type4, selector4, signed byte+19=0, byte+20=0, appearance+6=0. Selector4 compares signed descriptor byte+19 against the third EventCheck argument (the SetGameEnd state index); byte+20 is not read.
+- The paired SetGameEnd caller scans state slots0–3. For state0, the entry bit0 must be set, Game+0xA810[0] must be0, and GetSoldier(0) must be0. It then writes Game+0xA810[0]=1 before calling EventCheck(4,4,0,0).
+- Caller call sites: ARMv7 0x15D1C; ARMv6 0x16830.
+- CheckExtraEvent selector4 branch: ARMv7 0x6F978; ARMv6 0x711A8. It reads signed descriptor byte+19 and compares with the caller's state-index argument. Thus +19=0 selects this event for state0 only.
+- After the selector match, common Script::EventCheck still checks Game::hasWinner(); when no winner exists, it reserves event index1 for later EventCtrl. The seven commands are not executed inline by SetGameEnd.
+
+### Exact body and cursor replay
+
+- Body section interval [0x24C3,0x24F7); absolute file interval [0x30EC3,0x30EF7).
+- 7 records,52 wire bytes,45 native command-string bytes.
+- Native SHA-256 c4c10c6bab6c45c251ff385fdebfba9000b98e77ad660cb7a32e860ceb678b9f.
+- Wire SHA-256 d30ef9eaa85124f9292012b20dad69938ab0bcc4bb251fb81df66f32983bacf3.
+- The independently replayed cursor ends exactly at file0x30EF7, the next descriptor boundary.
+
+| Cmd | Section offset | File offset | Wire record | Native command |
+|---:|---:|---:|---|---|
+| 0 | 0x24C3 | 0x30EC3 | 16 07 01 08 00 00 00 80 01 | 16 01 08 00 00 00 80 01 |
+| 1 | 0x24CC | 0x30ECC | 01 0C 1A 1F 01 00 01 02 02 03 02 02 02 02 | 01 1A 1F 01 00 01 02 02 03 02 02 02 02 |
+| 2 | 0x24DA | 0x30EDA | 16 07 00 08 00 00 00 80 01 | 16 00 08 00 00 00 80 01 |
+| 3 | 0x24E3 | 0x30EE3 | 04 04 00 00 07 01 | 04 00 00 07 01 |
+| 4 | 0x24E9 | 0x30EE9 | 1C 01 0A | 1C 0A |
+| 5 | 0x24EC | 0x30EEC | 00 06 01 5B 02 00 01 00 | 00 01 5B 02 00 01 00 |
+| 6 | 0x24F4 | 0x30EF4 | 28 01 01 | 28 01 |
+
+This native command-string SHA is identical to section25 event0's seven-command type4/state0 body; the section24 descriptor and source location are independent and are not borrowed from section25.
+
+### Command effects in exact order
+
+1. **Cmd0 — tone-in:** opcode22, selector1, duration8 ToneFunc update passes, RGB=(0,0,0), max alpha128, wait flag1. ToneFunc progresses once per EventCtrl update; after eight increments the overlay remains active at max alpha.
+2. **Cmd1 — generalMessageScript:** opcode1, selected state is byte+4=0 (STATE_DATA[0]); message base byte+1=26; first EventData argument byte+3=1. The runtime generalId comes from STATE_DATA[0]+0x14, not from this DAT record. Dynamic command bytes cmd[6..12]=[2,2,3,2,2,2,2], with generalOffset[0..6]=[0,5,10,15,24,29,34], produce EventData field3 values [2,7,13,17,26,31,36] for generalId0..6. The addEventText tuple is (1,26+generalId,generalId+1,dynamicByte+generalOffset).
+3. **Cmd2 — tone-out:** opcode22, selector0, duration8 ToneFunc update passes, RGB black, max alpha128, wait flag1. On completion ToneFunc clears the active overlay.
+4. **Cmd3 — flag set:** opcode4 calls EventFlag(0,7,1), setting Script group0 bit7.
+5. **Cmd4 — wait:** opcode28 value10; Script stores20 countdown units and state28. This is20 Script/EventCtrl update calls, not ten seconds.
+6. **Cmd5 — messageScript:** opcode0 queues addEventText(byte+3,byte+1,signed(byte+6),byte+4) = (2,1,0,0).
+7. **Cmd6 — gameEndScript:** opcode40 with signed byte+1=1 writes numeric value1 to Game+0xA850, then ScriptStackClear clears the active event/wait/deferred fields and all16 queued script entries. Game::hasWinner() is true for any Game+0xA850 value other than -1. The player-facing meaning of result selector1 is Open.
+
+The stream is linear: tone-in → state0 generalMessage → tone-out → set group0 bit7 → wait10 → EventData(2,1,0,0) → gameEndScript(1). The final opcode40 clears ScriptStack; it is not merely ScriptFuncEnd.
+
+### Confirmed / inferred / open
+
+**Confirmed:** exact descriptor, type/selector/state0 caller match, paired caller PCs, selector4 byte+19 comparison, all seven wire/native records, exact offsets and hashes, tone parameters, dynamic state0 generalMessage formula, group0 bit7 set, wait20 update calls, EventData tuple and gameEndScript(1) result write/ScriptStackClear.
+
+**Inferred only:** the text/result combination may represent completion of a state0 outcome. No authored narrative label is assigned.
+
+**Open:** live entry/ruin/soldier gates; runtime STATE_DATA[0]+0x14 generalId; localized message and rendered tone/text; player-facing meaning of result1; actual match execution and displayed Map ID.
