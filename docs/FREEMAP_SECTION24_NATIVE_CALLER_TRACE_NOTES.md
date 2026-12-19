@@ -1491,3 +1491,42 @@ For each row, let source index S/direction dS and target index T/direction dT. N
 **Inferred only:** G2 is another bundle of five conditional link changes admitted by group0 bit2. Numeric base/direction operands remain unnamed.
 
 **Open:** live bit2 state; old neighbor links/reverse directions and army rows; coordinate keys and existing chips; whether the five link/overlay operations are reached in a live execution.
+
+
+## Section24 event0 commands67–86 — G3 flag gate and five baseChain operations (2026-12-19)
+
+### G3 admission and closing flag
+
+- Cmd65 tests `EventFlag(group0,bit3,flopCheck)==1`; true target67. Cmd66 is gotoScript target84 when bit3 is clear. G3 is therefore admitted only by group0 bit3.
+- Cmd82 (section0x1C66/file0x30666) wire `04 04 00 00 03 00`, native `04 00 00 03 00`: clear `EventFlag(group0,bit3)`.
+- Cmd83/84 are shared opcode0x29 advances. Cmd85 tests group0 bit4 and jumps to87 if set; cmd86 goes to104 if bit4 is clear.
+
+### G3 five directed links and supported ID23 overlay side
+
+All five records have passability0 and ArmyCarry mode-1. Their old-link detaches and ArmyArrival effects are conditional; new link writes are reciprocal in BASE_DATA and write0 to both directional passability fields.
+
+| Cmd | Section / file | Native bytes | New pair | Accepted new overlay side |
+|---:|---|---|---|---|
+| 67 | 0x1BDF / 0x305DF | `0C 35 00 35 00 2B 01 FF` | BASE_DATA[53]/dir0 → BASE_DATA[43]/dir1 | Target43, mapKind1 vertical |
+| 70 | 0x1BFA / 0x305FA | `0C 18 03 18 00 19 02 FF` | BASE_DATA[24]/dir3 → BASE_DATA[25]/dir2 | Source24, mapKind3 horizontal |
+| 73 | 0x1C15 / 0x30615 | `0C 32 00 32 00 28 01 FF` | BASE_DATA[50]/dir0 → BASE_DATA[40]/dir1 | Target40, mapKind1 vertical |
+| 76 | 0x1C30 / 0x30630 | `0C 16 02 16 00 15 03 FF` | BASE_DATA[22]/dir2 → BASE_DATA[21]/dir3 | Target21, mapKind3 horizontal |
+| 79 | 0x1C4B / 0x3064B | `0C 36 03 36 00 37 02 FF` | BASE_DATA[54]/dir3 → BASE_DATA[55]/dir2 | Source54, mapKind3 horizontal |
+
+For each row, source S/direction dS and target T/direction dT lead to:
+- `BASE_DATA[T]+0x34+4*dT=S`;
+- `BASE_DATA[S]+0x34+4*dS=T`;
+- both corresponding `BASE_DATA+0x44+4*direction` passability values become0.
+
+The accepted overlay side calls the four-argument ID23 mapReWrite overload with `removeExisting=false`, using that side's BASE_DATA +0x7C/+0x80 coordinates. A key already present is not duplicated; otherwise vertical mapKind1 adds to Game+0xA3EC and horizontal mapKind3 to Game+0xA3E0. The opposite side's mapKind0 or2 is a no-op in this overload.
+
+- Interleaved ordinary mapWrite pairs: cmd68/69 (10,14)/(10,15), cmd71/72 (14,7)/(15,7), cmd74/75 (1,14)/(1,15), cmd77/78 (5,7)/(6,7), cmd80/81 (14,16)/(15,16). All ten are no-ops on actual FreeMap ID23.
+- This G3 group contains five mode-1/ArmyArrival-capable links, no mode11/ArmyVanish command.
+
+### Confirmed / inferred / open
+
+**Confirmed:** commands65–86 exact gate, clear and advance behavior; five link tuples and all corresponding reciprocal/passability writes; five possible ID23 overlay requests (two vertical, three horizontal); ten mapWrite no-op pairs; all five ArmyCarry modes are -1.
+
+**Inferred only:** G3 is admitted by group0 bit3 and encodes a five-link update bundle. Numeric indices and directions are not assigned names.
+
+**Open:** live bit3 value; old reciprocal links and active Army rows; actual BASE_DATA coordinates and duplicate overlay keys; whether any operation is reached in a live execution.
