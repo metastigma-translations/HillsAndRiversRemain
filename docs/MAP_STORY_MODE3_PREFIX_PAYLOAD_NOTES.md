@@ -71,6 +71,34 @@ For each row, the event type is the signed descriptor byte +1; nested-command ha
 
 **Evidence label:** this is a deterministic diagnostic reconstruction of the intended section6 data layout. It is not a native execution trace and does not prove that the stock executable reaches event0, event1 or any type4 body in this section: the ARMv6/ARMv7 mode3 progress counter still stalls at3 against bound7 and the byte cursor eventually leaves the logical string.
 
+### 2.2. Section 7 — diagnostic event-directory and nested-body inventory
+
+A bounded diagnostic parse was run directly on original map.dat section 7. File bounds are `[0xA832,0xCE52)`; size `0x2620`; section SHA-256 `a99c8b44a3ebb4859be2f5acd5c5cd76817273928bc3e73f77c617b6c9c89f86`.
+
+Diagnostic prefix/cursor identity:
+- dimensions21×21; dataEnd/control offset `0xC7F`;
+- control `0x07`: mode3 selector, unsigned prefix count7;
+- seven prefix entries decode as: empty; アラン; ディーン; クロード将軍; サンディア参謀; ヴィオラ; フロスト兵 (raw CP932 bytes are in section1's cross-section name table);
+- cursor-table start `0xCC1`; first signed BE16 delta is `+194` (`0x00C2`), so the first chained cursor is `0xD85`;
+- after256 chained signed-BE16 reads, event-count byte offset is `0x1E9F`, value7;
+- the seven descriptors and all nested signed-length records consume through `0x2620`, with trailing bytes0.
+
+Complete diagnostic event inventory:
+
+| Event index | Descriptor offset | Descriptor raw 30 bytes | Type +1 | Appearance +6 | Nested commands | Event end | Native marker+payload SHA-256 |
+|---:|---:|---|---:|---:|---:|---:|---|
+| 0 | `0x1EA0` | `000009060101000000000000000000000000000000000000000000000000` | 0 | 0 | 6 | `0x1EEA` | `3f74d0f8bcb59e83d3d29dcd51d6edcf5ef2276d76a90a2a5b828e69635fe959` |
+| 1 | `0x1EEA` | `01010A060101000000000000000000000000000000000000000000000000` | 1 | 0 | 64 | `0x2074` | `e1a97ee49d87b8e6223066a2fb0ed07f6a52154929aacba940792928ada69998` |
+| 2 | `0x2074` | `030409070101000000000000000000000000040200000000000000000000` | 4 | 0 | 95 | `0x22A2` | `6bba37a9bbfd251ae698351cafbbc1d7fe862190b457092fccf2f1eec1d55cd7` |
+| 3 | `0x22A2` | `050409080101010100008000000000000000040300000000000000000000` | 4 | 1 | 16 | `0x231C` | `dbfcba68767749beb6fe0342faab3b44a05c25ff96c1952d0b8cc4f0cb1fef08` |
+| 4 | `0x231C` | `04040A080101000000000000000000000000040000000000000000000000` | 4 | 0 | 4 | `0x2350` | `307fec346e0900fbe11dd34333e78c1f7f4d9cdaad00142ee5295dd41294a19c` |
+| 5 | `0x2350` | `06040A070101000000000000000000000000040100000000000000000000` | 4 | 0 | 4 | `0x2383` | `263a2ab212e5e0dce30492782015388b348a3e0af07e77e4497fa9d1eefca01c` |
+| 6 | `0x2383` | `020407110101000001000005000000000006050400000000000000000000` | 4 | 0 | 90 | `0x2620` | `d77f604c65a92c90ce36c3f403637fa1401da24f823f0404eb099ca22097975c` |
+
+For each row, event type is the signed descriptor byte +1. Nested hashes cover the concatenated native strings (marker + payload), with each wire signed-length byte excluded. All seven descriptors are30 bytes; nested counts and signed record lengths are valid; every record fits the section and the final record lands at the exclusive section end.
+
+**Evidence label:** diagnostic intended-format reconstruction only. Appearance byte1 on event3/index3 is retained as a gate value, not evidence that EventDataInit or this event executed. The stock ARMv6/ARMv7 mode3 progress counter still stalls at3 against bound7 and no direct loader bypass exists.
+
 ## 3. Section 9's two changed bytes are a map-scroll target
 
 After the corrected cursor trace, section 9's event directory begins at 0x2505 with 11 events. The second descriptor (zero-based event index 1) starts at 0x2553, has descriptor type byte +1 = 1, and contains 101 nested commands.
