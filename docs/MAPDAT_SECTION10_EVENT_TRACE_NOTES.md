@@ -176,11 +176,47 @@ All145 records were independently decoded from the original `map.dat` wire strea
 
 The native command-string lengths (marker + payload; excluding the signed wire-length byte) have this distribution: length1=9, length2=62, length3=1, length4=1, length5=7, length6=5, length7=55, length11=3, length12=2. This is a raw structure census only; it does not assign command-operand meaning beyond the native opcode dispatch table. The branch targets, EventText fields, waits, effects, flags and owner/state side effects remain subject to the handler-by-handler pass below.
 
+## Event1 commands1–3 — expressionScript selector3 team transitions (paired native handler semantics)
+
+### Exact command operands
+
+The first three expressionScript records are:
+
+| Command | Section offset | Native command bytes | Outer action | STATE_DATA row | Value source | Resolved RHS |
+|---:|---:|---|---:|---:|---|---:|
+| 1 | `0x2BCF` | `03 03 00 01 00 00 00 00 00 00 01` | 3 | 1 | +5=0: signed BE32 literal at +7..+10 | 1 |
+| 2 | `0x2BDB` | `03 03 00 02 00 00 00 00 00 00 01` | 3 | 2 | +5=0: signed BE32 literal at +7..+10 | 1 |
+| 3 | `0x2BE7` | `03 03 00 03 00 00 00 00 00 00 01` | 3 | 3 | +5=0: signed BE32 literal at +7..+10 | 1 |
+
+All three have signed byte +4=0, so no expression prelude randomization occurs. Byte +5=0 means the BE32 at +7..+10 is used directly; GetExpressionVariable is not called. Their BE16 target at +2..+3 selects STATE_DATA rows1,2,3 respectively.
+
+### Selector3 side effect and final write
+
+The same native selector-3 branch is independently documented in `docs/BETRAY_FUNC_NOTES.md` and appears at paired addresses:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| expressionScript entry | `0x703A0` | `0x71BD8` |
+| require resolved RHS <=3 | `0x704F8–0x70500` | `0x71D28–0x71D30` |
+| read selected STATE_DATA +0x00 and compare to RHS | `0x70504–0x70524` | `0x71D34–0x71D54` |
+| conditional BetrayFunc call | `0x70528–0x70530` | `0x71D58–0x71D60` |
+| common final STATE_DATA team write | `0x707EC` | `0x71FDC` |
+
+For each command, RHS1 is within the native 0..3 selector-3 range. If the selected row's existing STATE_DATA +0x00 differs from1, expressionScript invokes `Scene::Game::BetrayFunc(stateIndex,1)`; if it already equals1, that call is skipped. Both paths then reach the outer common store which writes1 to the selected STATE_DATA +0x00. Thus on the full synchronous command path these three records set team index1 on STATE_DATA rows1,2,3 in order; row0 is not targeted by these three commands.
+
+The persistent STATE_DATA team write belongs to expressionScript's common caller path, not BetrayFunc itself. BetrayFunc performs the conditional base/garrison/army/Sally transitions documented in `docs/BETRAY_FUNC_NOTES.md`; their actual rows, soldiers, free-army availability and presentation outcomes remain dependent on the runtime snapshot. Do not equate numeric team index1 with a player-facing faction name.
+
+These three actions return synchronously when the native branch completes. The shared ScriptFunc postamble therefore advances the cursor after each command, and all three are consumed in command order before command4's category1 EventFlag gate unless an earlier native synchronous exit/invalid input path applies. The commands themselves provide no Script+0x75C or state18 write.
+
+**Confirmed:** all three literal RHS values and target rows; operation-3 RNG mode disabled; paired selector3 range/compare/call/common-store path; conditional BetrayFunc(state,1); final STATE_DATA rows1–3 +0x00 writes.
+
+**Open:** initial team words and whether each BetrayFunc call is taken; exact runtime BetrayFunc base/garrison/army/Sally results; external presentation requests; any indirect writes by BetrayFunc to Script-owned effect state (the direct effectScript calls are separately traced below).
+
 ### Evidence boundary for event1 structure
 
 **Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
 
-**Open:** operand semantics and branch graph; numeric EventText resources; runtime flag/base/state inputs; all direct and indirect writes that could set Script +0x75C or Script wait/control state18; actual deferred reservation/execution; section9 live reachability.
+**Open:** remaining operand semantics and branch graph; numeric EventText resources; runtime flag/base/state inputs; every indirect Script +0x75C/state18 writer outside the decoded selector3 calls and mode2 effect path; actual deferred reservation/execution; section9 live reachability.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
