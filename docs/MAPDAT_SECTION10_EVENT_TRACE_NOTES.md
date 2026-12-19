@@ -808,6 +808,98 @@ The *mechanism* is confirmed in both ARM slices. The bit's actual value when a n
 
 **Open:** actual saved NSUserDefaults value on a particular device/session; which other Story/FreeMap event mutates group2 bit35 between section10 loads; live skip input and live event execution; localized/player-facing meaning of bit35; section9 stock reachability.
 
+### User-requested skip input — EventText touch → Game::skip → Script::skip (paired ARMv6/ARMv7)
+
+The configured target in Script +0x11C is consumed only through the actual Script::skip() call. The native user-facing route is now traced end to end; a configured target by itself is not a jump.
+
+#### Dialog/embedded EventText field mapping
+
+Scene::Game::updateDialog() passes an EventText pointer at Game +0xBCC (Game +0xBC0 plus12). Consequently:
+- EventText +0x17 is Game +0xBE3, the byte tested after EventText::update().
+- EventText +0x1B4 is Game +0xD80, the skip-button-enabled flag.
+- EventText +0x150 is the Control::Button object used as the skip hit region.
+
+#### Enabling the button when a message is added
+
+Scene::Game::addEventText() asks Script::isSkipable() and stores its result in EventText +0x1B4 before it adds the EventData:
+- ARMv7 Game::addEventText entry 0x146C4; Script::isSkipable call 0x14728; result store at Game +0xD80 0x14740; EventText::add call 0x14748.
+- ARMv6 entry 0x15164; isSkipable call 0x151C8; result store 0x151E0; EventText::add call 0x151E8.
+
+The button therefore becomes enabled only when Script +0x11C holds a valid skip destination. EventText::add resets EventText +0x17 to zero for the new message; it does not invent a skip destination.
+
+#### Touch input and skip-end latch
+
+EventText::touchBegin() checks EventText +0x1B4. If nonzero, it tests the pointer against the Control::Button at EventText +0x150 and calls Button::down() on a hit:
+- ARMv7 0x84B3C: enable-byte check 0x84B54; button range 0x84B6C; down 0x84B78.
+- ARMv6 0x86448: enable-byte check 0x86460; range 0x86478; down 0x86484.
+
+On EventText::touchEnd(), the native code checks that this same +0x150 button is down and that the ending pointer remains in its range. A valid release calls EventText::skipEnd():
+- ARMv7 touchEnd entry 0x84C04; button-down/range checks 0x84CE0–0x84D00; skipEnd call 0x84D08.
+- ARMv6 entry 0x86510; checks 0x865E8–0x8660C; skipEnd call 0x86614.
+
+EventText::skipEnd() enables Manager multi-tap again, writes1 to EventText +0x17 (the Game +0xBE3 latch), and clears EventText +0x1B4 (hides/disables the skip control):
+- ARMv7 entry 0x82620; latch store 0x82640; enable clear 0x82644.
+- ARMv6 entry 0x83EF0; latch store 0x83F10; enable clear 0x83F14.
+
+#### Latch consumed on GameScene update
+
+Scene::Game::updateDialog() updates the EventText object first, then reads Game +0xBE3. A nonzero value calls Game::skip():
+- ARMv7 EventText::update call 0x178C0; Game +0xBE3 load 0x178C8; branch test 0x178CC; Game::skip call 0x178D8.
+- ARMv6 EventText::update 0x18490; latch load 0x18498; test 0x1849C; Game::skip call 0x184A8.
+
+#### Game::skip and the actual Script skip
+
+Scene::Game::skip() checks Game +0xA87C (dialog mode):
+- When mode==7, it calls EventText::skip() to finish/drain the visible text, then sets the dialog mode to0.
+- It then calls Script::skip() unconditionally, regardless of the dialog-mode branch.
+
+Paired sites:
+- ARMv7 Game::skip entry 0x14630; mode7 compare 0x14644; EventText::skip call 0x14654; dialog mode0 store 0x1465C; Script::skip call 0x14664.
+- ARMv6 entry 0x150CC; mode7 compare 0x150E0; EventText::skip call 0x150F0; dialog mode0 store 0x150F8; Script::skip call 0x15100.
+
+The direct-xref census in both Mach-O slices found exactly one direct caller of Game::skip (updateDialog) and exactly one direct caller of EventText::skipEnd (touchEnd). Thus the supported skip request is a touch on the EventText skip button, followed by the GameScene update that consumes its latch. Script::skip() still checks Script +0x11C; if the target is -1 it does not jump. When nonnegative, the Script helper moves the nested cursor to the saved target, clears the active wait/control and target fields, restores map-view state and runs ScriptInit. No separate keyboard/controller caller was found in the direct callsite census.
+
+### Consequence for event1 command142 timing
+
+The Event1 command4/command5 condition determines whether a skip target and button can exist:
+- If persistent group2/bit35 is clear on LoadMapEvent, command4 branches directly to command6 and bypasses command5. Script +0x11C remains -1 for this event; its messages do not expose the skip button through the addEventText path.
+- If bit35 is set, command4 falls through and command5 configures target140. Event1 then emits EventText messages; Game::addEventText sees isSkipable=true and enables EventText +0x1B4, so a user can actually request the skip during those messages.
+- A skip before Event1 command130 sets group0/bit15 reaches command140→141 while bit15 is still its per-map initial value (group0 is reset on LoadMapEvent); if it is clear, command141 falls through to command142 and its conditional AddSoldier +15 runs.
+- Command130 sets group0/bit15 as ordinary progress advances. A skip requested after that point reaches command141 with bit15 set, branches to143 and bypasses command142.
+- Without a skip request, command139 jumps to143 on the ordinary path. Both terminal routes that are actually completed reach command143 and set persistent group2/bit35.
+
+This is static native control/input flow. It does not claim that a user presses the button at any particular point in a real playthrough, nor does it establish the current NSUserDefaults value.
+
+### Direct EventFlag xref census
+
+The universal Mach-O direct-call census for Script::EventFlag(int,int,int) has exactly two callsites in each slice:
+- ARMv7: opcode4 flagScript call at 0x70234; category1 ConditionCheck call at 0x73580.
+- ARMv6: opcode4 call at 0x71A6C; category1 call at 0x74DC8.
+
+The opcode4 caller supplies its raw numeric group, signed BE16 bit index and operation byte, so this is the native mutation path (operation0/1/2) for event data. The ConditionCheck caller always supplies operation3/flopCheck and only reads the bit. No other direct EventFlag callsite exists in either executable slice. The group2 load into a new Script is separately performed by LoadMapEvent as documented above.
+
+### Whole-bundle DAT scan — persistent group2 bit35
+
+The original supplied archive was scanned across all four DAT resources using the same native prefix/directory and nested signed-length parser rules as the repository tools. Results:
+
+| Resource DAT | Sections total | Sections fully parsed | Mode3/control7-or11 parser blockers |
+|---|---:|---:|---:|
+| freemap.dat | 40 | 40 | 0 |
+| map.dat | 13 | 9 | 4 |
+| tgs2009_map.dat | 13 | 9 | 4 |
+| trial_map.dat | 12 | 8 | 4 |
+| **Total** | **78** | **66** | **12** |
+
+The 66 terminating sections contain548 event records and12,955 nested commands. The 12 blocked sections are the mode3/control0x07 or0x0B cases where the native prefix loop does not advance to termination; their event bodies are not included in this census.
+
+Within the66 successfully parsed sections:
+- The only group2/bit35 opcode4 mutation is Event1 command143 in map.dat section10, with identical command bytes in tgs2009_map.dat and trial_map.dat section10. It is EventFlag(group2,35,operation1/set).
+- The matching group2/bit35 condition occurs in Event0 command6 and Event1 command4 in those same three Story resource DAT copies.
+- No group2/bit35 clear or xor command, and no other EventFlag(group2,35,operation0/1/2) command, was found in any other terminating section or freemap.dat.
+- This matches the native EventFlag callsite census: the only mutating helper path is opcode4 flagScript; ConditionCheck is read-only operation3.
+
+**Evidence boundary:** no other bit35 writer is present in any of the66 parsed resource sections. The12 mode3/control7-or11 blocked sections remain unparsed, so the scan is not a claim about their inaccessible nested streams or arbitrary external NSUserDefaults edits. Event1 command143 is the only bit35 set operation found in the supplied, successfully parsed map scripts. Its persistent meaning remains numeric/inferred, not a confirmed player-facing label.
+
 ### Evidence boundary for event1 structure
 
 **Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5; all145 native marker families and every event1 command handler/operand family; complete static branch graph including command4/5, command139–144; separate wire/native bytes for all terminal commands; event0/event1 shared Script+0x75C/state18 findings; persistent SaveData::Skip group2 load/save/restore lifecycle and group2 availability to each newly loaded Script.
