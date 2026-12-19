@@ -310,3 +310,67 @@ Thus after a selected alternative finishes, Script+0x78[4] is zero, regardless o
 **Inferred only:** the ten alternatives encode ten candidate map-layout variants. They are distinct numeric data/branch alternatives; no human-readable map-region or displayed Map ID is assigned.
 
 **Open:** Script-local MT seed and current engine state in any specific run; which target is selected at runtime; initial Script+0x78[4] value and group0 flags; live BASE_DATA/ARMY_DATA conditions; visual meaning of mapFill/mapWrite pairs and player-visible result.
+
+
+
+## Event0 full numeric BASE_DATA / mapWrite / mapFill tuple inventory
+
+### Replay identity and scope
+
+- Original freemap.dat SHA-256: 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Event0 body file interval [0x303D9,0x30EA3); section interval [0x19D9,0x24A3); 344 commands; 2,762 wire bytes; 2,418 native command-string bytes; full native SHA-256 94ca254fa7c85bca6097d5c5d3896a32d16dd71217c927edd339637dce64aeaf.
+- All 250 target records were replayed by command index from the original marker/length/payload stream, not reconstructed from adjacent event templates.
+- Each baseChainScript, mapWriteScript and mapFillScript record in this inventory is eight native bytes / nine wire bytes. The table command numbers are zero-based nested-command indices in event0; their body bounds above make them directly addressable in freemap.dat.
+
+### Full ten-group source matrix
+
+Format:
+- Setup chain item: command index, source BASE_DATA index/direction -> target BASE_DATA index/direction, then byte+7 ArmyCarry mode.
+- Cleanup chain item: command index, source BASE_DATA index/direction -> -1; all carry modes are 11.
+- mapWrite/mapFill item: command index and the exact two numeric arguments passed by the opcode.
+- For every setup and cleanup baseChainScript row, byte+3 repeats the source BASE_DATA index and byte+4 passability is0. In cleanup rows, byte+6 is also0. Directions are numeric slots0..3, not named compass directions.
+
+| Group / group0 bit | Setup baseChainScript (cmd: source/direction → target/direction, mode) | Setup mapWriteScript (cmd:(key1,key2)) | Cleanup baseChainScript (cmd: source/direction → -1, mode) | Alternative mapFillScript (cmd:(key1,key2)) |
+|---|---|---|---|---|
+| G0 / bit0 | 7:21/0→11/1(-1); 10:34/2→33/3(-1); 13:51/3→52/2(-1); 16:3/1→13/0(-1); 19:10/0→0/1(-1) | 8:(4,5); 9:(4,6); 11:(11,10); 12:(12,10); 14:(5,16); 15:(6,16); 17:(10,2); 18:(10,3); 20:(1,2); 21:(1,3) | 205:21/0→-1(11); 207:34/2→-1(11); 209:51/3→-1(11); 211:3/1→-1(11); 213:10/0→-1(11) | 206:(4,5); 208:(11,10); 210:(5,16); 212:(10,2); 214:(1,2) |
+| G1 / bit1 | 27:23/1→33/0(-1); 30:41/2→40/3(-1); 33:45/2→44/3(-1); 36:12/3→13/2(-1); 39:4/1→14/0(-1) | 28:(10,8); 29:(10,9); 31:(2,13); 32:(3,13); 34:(14,13); 35:(15,13); 37:(8,4); 38:(9,4); 40:(13,2); 41:(13,3) | 219:23/1→-1(11); 221:41/2→-1(11); 223:45/2→-1(11); 225:12/3→-1(11); 227:4/1→-1(11) | 220:(10,8); 222:(2,13); 224:(14,13); 226:(8,4); 228:(13,2) |
+| G2 / bit2 | 47:32/1→42/0(-1); 50:1/3→2/2(-1); 53:44/2→43/3(-1); 56:15/1→25/0(-1); 59:30/0→20/1(-1) | 48:(7,11); 49:(7,12); 51:(5,1); 52:(6,1); 54:(11,13); 55:(12,13); 57:(16,5); 58:(16,6); 60:(1,8); 61:(1,9) | 233:32/1→-1(11); 235:1/3→-1(11); 237:44/2→-1(11); 239:15/1→-1(11); 241:30/0→-1(11) | 234:(7,11); 236:(5,1); 238:(11,13); 240:(16,5); 242:(1,8) |
+| G3 / bit3 | 67:53/0→43/1(-1); 70:24/3→25/2(-1); 73:50/0→40/1(-1); 76:22/2→21/3(-1); 79:54/3→55/2(-1) | 68:(10,14); 69:(10,15); 71:(14,7); 72:(15,7); 74:(1,14); 75:(1,15); 77:(5,7); 78:(6,7); 80:(14,16); 81:(15,16) | 247:53/0→-1(11); 249:24/3→-1(11); 251:50/0→-1(11); 253:22/2→-1(11); 255:54/3→-1(11) | 248:(10,14); 250:(14,7); 252:(1,14); 254:(5,7); 256:(14,16) |
+| G4 / bit4 | 87:31/3→32/2(-1); 90:5/2→4/3(11); 93:35/0→25/1(-1); 96:0/3→1/2(-1); 99:12/1→22/0(-1) | 88:(5,10); 89:(6,10); 91:(14,1); 92:(15,1); 94:(16,8); 95:(16,9); 97:(2,1); 98:(3,1); 100:(7,5); 101:(7,6) | 261:31/3→-1(11); 263:5/2→-1(11); 265:35/0→-1(11); 267:0/3→-1(11); 269:12/1→-1(11) | 262:(5,10); 264:(14,1); 266:(16,8); 268:(2,1); 270:(7,5) |
+| G5 / bit5 | 107:14/2→13/3(-1); 110:42/1→52/0(-1); 113:20/3→21/2(-1); 116:34/1→44/0(-1); 119:23/3→24/2(-1) | 108:(11,4); 109:(12,4); 111:(7,14); 112:(7,15); 114:(2,7); 115:(3,7); 117:(13,11); 118:(13,12); 120:(11,7); 121:(12,7) | 275:14/2→-1(11); 277:42/1→-1(11); 279:20/3→-1(11); 281:34/1→-1(11); 283:23/3→-1(11) | 276:(11,4); 278:(7,14); 280:(2,7); 282:(13,11); 284:(11,7) |
+| G6 / bit6 | 127:11/0→1/1(-1); 130:41/3→42/2(-1); 133:54/2→53/3(-1); 136:15/2→14/3(-1); 139:31/0→21/1(-1) | 128:(4,2); 129:(4,3); 131:(5,13); 132:(6,13); 134:(11,16); 135:(12,16); 137:(14,4); 138:(15,4); 140:(4,8); 141:(4,9) | 289:11/0→-1(11); 291:41/3→-1(11); 293:54/2→-1(11); 295:15/2→-1(11); 297:31/0→-1(11) | 290:(4,2); 292:(5,13); 294:(11,16); 296:(14,4); 298:(4,8) |
+| G7 / bit11 | 147:45/0→35/1(-1); 150:30/1→40/0(-1); 153:2/3→3/2(-1); 156:10/1→20/0(-1); 159:33/2→32/3(-1) | 148:(16,11); 149:(16,12); 151:(1,11); 152:(1,12); 154:(8,1); 155:(9,1); 157:(1,5); 158:(1,6); 160:(8,10); 161:(9,10) | 303:45/0→-1(11); 305:30/1→-1(11); 307:2/3→-1(11); 309:10/1→-1(11); 311:33/2→-1(11) | 304:(16,11); 306:(1,11); 308:(8,1); 310:(1,5); 312:(8,10) |
+| G8 / bit12 | 167:51/0→41/1(11); 170:5/1→15/0(11); 173:23/1→33/0(11); 176:30/3→31/2(11); 179:34/3→35/2(11) | 168:(4,14); 169:(4,15); 171:(16,2); 172:(16,3); 174:(10,8); 175:(10,9); 177:(2,10); 178:(3,10); 180:(14,10); 181:(15,10) | 317:51/0→-1(11); 319:5/1→-1(11); 321:23/1→-1(11); 323:30/3→-1(11); 325:34/3→-1(11) | 318:(4,14); 320:(16,2); 322:(10,8); 324:(2,10); 326:(14,10) |
+| G9 / bit13 | 187:50/3→51/2(11); 190:3/3→4/2(11); 193:53/3→54/2(11); 196:34/0→24/1(11); 199:12/0→2/1(11) | 188:(2,16); 189:(3,16); 191:(11,1); 192:(12,1); 194:(11,16); 195:(12,16); 197:(13,8); 198:(13,9); 200:(7,2); 201:(7,3) | 331:50/3→-1(11); 333:3/3→-1(11); 335:53/3→-1(11); 337:34/0→-1(11); 339:12/0→-1(11) | 332:(2,16); 334:(11,1); 336:(11,16); 338:(13,8); 340:(7,2) |
+
+### Cross-group invariants and exact exceptional modes
+
+- All ten setup groups have five baseChainScript and ten mapWriteScript records, followed by EventFlag(group0, groupBit, operation0) at command indices [22,42,62,82,102,122,142,162,182,202]. Each operation0 clears the group's corresponding bit.
+- All ten alternative blocks contain five baseChainScript and five mapFillScript records, followed by EventFlag(group0, groupBit, operation1) at indices [215,229,243,257,271,285,299,313,327,341]. Each operation1 sets the same bit.
+- Each cleanup link exactly matches its setup link by source BASE_DATA index and source direction, but changes the requested target to -1. All 50 cleanup links use passability0, destination direction0, carryArg=source BASE_DATA index and ArmyCarry mode11.
+- The setup ArmyCarry mode distribution is not uniform: 39 commands use -1 (ArmyArrival mode if a matching army is carried); 11 commands use 11 (ArmyVanish mode with numeric argument11 if a matching army is carried). The only setup records with mode11 are command90 (the second chain in G4), all five G8 records [167,170,173,176,179], and all five G9 records [187,190,193,196,199]. The other39 setup records use -1.
+- The 50 mapFill key pairs equal positions0,2,4,6,8 (the first key in every consecutive two-key pair) of their corresponding group's ten mapWrite pairs. The other five mapWrite pairs in each group have a second key one greater in the first component or the adjacent key variant as shown; preserve the literal order and do not infer why mapFill selects the first.
+- Every setup/cleanup baseChainScript command has byte+3 equal to its source index and byte+4 passability0. Every cleanup command has byte+5=-1 and byte+6=0.
+- The ten setup groups remain gated by the group0 bits [0,1,2,3,4,5,6,11,12,13]; each group clears its flag after the setup block. The random selector chooses one corresponding alternative block; that block re-enables its group flag, assigns Script+0x78[4]=0, then exits to command343.
+- Direction values remain numeric slots0..3. No north/east/south/west labels are inferred.
+
+### Category-specific source integrity
+
+All hashes below are over the concatenated native command strings in group order and ascending command-index order within each group. Wire hashes include each original marker and length byte.
+
+| Category | Records | Native bytes | Native SHA-256 | Wire bytes | Wire SHA-256 |
+|---|---:|---:|---|---:|---|
+| Setup baseChainScript | 50 | 400 | 90680df5ce9f727a162f15bfe49134203ee730b91f978a1430f0ff05d21f3568 | 450 | ac89b1fb9a436762f93befdd0d44bd927d9d2f99feacb12217c013a245526b6b |
+| mapWriteScript | 100 | 800 | feae6633477c9ca46cacd4f781738abf4b8e4c2225f09acf49559cc6bcdb8cef | 900 | 759acb28b184bc7bfeaddd4349b21799ad6adeb59bbce76ba9050f03d228fe76 |
+| Cleanup baseChainScript | 50 | 400 | 568c756c26c0abf0fb446e9f958de274d79a6da9da78d9b931d530e22acacbb2 | 450 | bbf2e0bab936b982c0af08642e8ade73718f7df2aaadad5dcf8b70f33c442924 |
+| mapFillScript | 50 | 400 | 6c5cf803f63b4399d63152e750ba2474116d3ce748f548d38b24f1205c97ec4e | 450 | e1d7cb897f0b3e0f182a41b83c7719be1847b4d8e6abf31cdbe7256265d8df85 |
+
+The four category counts sum to250 command records: 50 setup links +100 mapWrite +50 cleanup links +50 mapFill. All250 source command records are eight native bytes / nine wire bytes. These category byte totals are consistent with the previously replayed event0 total (344 commands,2,762 wire,2,418 native), and the complete event0 SHA remains unchanged.
+
+### Confirmed / inferred / open
+
+**Confirmed:** all 50 setup BASE_DATA link tuples and 50 matching cleanup source/direction tuples; all 100 mapWrite numeric pairs and 50 mapFill numeric pairs; exact command indices and group/alternative membership; group flag clear/set operations; all passability values; 39/-1 versus 11/11 setup ArmyCarry mode distribution; all50 cleanup mode11 records; mapFill chooses positions0,2,4,6,8 of the matching ten-entry mapWrite sequence; all four category-specific wire/native hashes and total source replay.
+
+**Inferred only:** the group/alternative pairing is a reusable scenario setup/cleanup configuration mechanism. Numeric pairs may be keys for map-chip/map-rewrite operations, but the authored meaning of those keys is not established by this resource.
+
+**Open:** runtime Game+0xA7E0 selector behavior when these mapWrite/mapFill commands execute; actual BASE_DATA link occupancy and ARMY_DATA matches; whether each mode -1/11 transition reaches ArmyArrival or ArmyVanish in play; actual map-chip visual resources/texture labels and displayed Map ID.

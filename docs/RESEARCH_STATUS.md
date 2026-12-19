@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event0 opcode39 and action6 op0 are decoded in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`: paired randomGoto V7/V6 `0x6E0F0/0x6F8EC` consumes one Script-local MT output for bound10 and uses `(output>>4)%10`; targets `[204,218,232,246,260,274,288,302,316,330]`. The two expression action6/op0 records (cmd216/cmd342) assign `Script+0x78[4]=0` directly. Next is complete numeric baseChain/mapWrite/mapFill tuple audit.
+- **Latest verified native RE evidence checkpoint:** section24 event0 numeric tuple audit is complete and source-checked:50 setup baseChain links,100 mapWrite key pairs,50 matching cleanup links,50 mapFill pairs. Exact ten-group matrix, command-index map and four category-specific native/wire hashes are in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`. Important exceptions: setup ArmyCarry mode is -1 for39 rows but11 for the G4 second row and all G8/G9 rows; all50 cleanup rows use11. MapFill selects first key in each of five key pairs per group. Next is section24 event5 selector5 caller/body trace.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -88,3 +88,13 @@ Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression acti
 - **Opcode39:** paired randomGotoScript V7/V6 `0x6E0F0/0x6F8EC`; body command203 at section/file `0x201A/0x30A1A`, bound10, targets `[204,218,232,246,260,274,288,302,316,330]`. Uses Script-local RNG receivers `0x108BC8/0x10ABC8`, not Game RNG. Common::Random V7/V6 `0x3EC68/0x3FF9C`: n<=0 returns0 without draw; n>0 consumes one MT word and returns `(word>>4)%n`. Native modulo, not rejection sampling; no equal-probability claim.
 - **Action6 op0:** cmd216 at section/file `0x2093/0x30A93` and cmd342 at `0x2495/0x30E95`, both native `03 06 00 04 00 00 00 00 00 00 00`. They assign immediate0 to Script+0x78[4]. Paired action6 op0 assignment path: V7 entry/action region `0x703A0/0x7077C–0x707F0`; V6 `0x71BD8/0x71FA8–0x7201C`.
 - **Next:** source-replay the full numeric baseChain/mapWrite/mapFill tuple inventory. Script RNG seed/runtime state and all map visual/owner/army runtime facts remain Open.
+
+
+## freemap.dat section24 event0 — full numeric tuple audit (2026-12-19)
+
+- **Counts:**50 setup baseChainScript;100 mapWriteScript;50 cleanup baseChainScript;50 mapFillScript. All250 records were independently read from the original DAT by nested command index.
+- **Graph:** all50 cleanup links mirror the setup source BASE_DATA index/direction exactly, changing target to -1. All passability bytes are0; cleanup target-direction byte is0. Group0 bits `[0,1,2,3,4,5,6,11,12,13]` clear at setup group ends and are set by their matching alternative block.
+- **ArmyCarry modes:** 39 setup records use -1; 11 use11 (G4 cmd90, all G8 cmds167/170/173/176/179 and all G9 cmds187/190/193/196/199). All50 cleanup records use11. Native meaning remains conditional on an old/conflicting link and a matching active ARMY_DATA record: -1 selects ArmyArrival, 11 selects ArmyVanish(...,11).
+- **Map keys:** all100 mapWrite pairs and50 mapFill pairs are listed in the ten-group matrix. Each group's five mapFill pairs equal the first key from mapWrite pair positions0,2,4,6,8.
+- **Integrity:** four category-specific native/wire SHA-256 pairs and the unchanged event0 global body hash are in the native caller note. No Game+0xA7E0 mode, live base/army state or player-visible map label is inferred.
+- **Next:** trace section24 event5, type4/selector5/+19=4, through SetBaseUser and decode its99-command body. Stage0–3 remains65.4% (17/26).
