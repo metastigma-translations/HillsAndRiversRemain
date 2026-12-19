@@ -748,14 +748,44 @@ The native data proves four distinct auxiliary branches for the same base rectan
 
 **Open:** owner/IsSallyBase path and +0x1C runtime value; incoming bit3 state; actual branch order/reachability; player-facing meaning.
 
-## 14. Confirmed / inferred / open
 
-**Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 caller sites and their selectors; only DamageCalculate supplies selector4 and its fourth argument is BASE_DATA+0x1C; all eleven type2/selector4 descriptors' rectangles and auxiliary match values; event4 full91-command body and branch graph; events5,7,8,9,10,11,12,13 and14 complete wire/native bodies, branch conditions and terminal operations.
+## 14. Event15 — one-command type2/selector4 clear of group0 bit2, auxiliary2
+
+### Original descriptor and body
+
+- Descriptor at section offset `0x23D5`, file offset `0x3372A`; raw 30 bytes:
+  `0F 02 19 0A 01 01 00 00 00 00 00 00 00 00 00 00 00 00 04 02 00 00 00 00 00 00 00 00 00 00`.
+- Type2 / selector4; rectangle `(25,10,1,1)` resolves to BASE_DATA index38; signed descriptor+19=2; +20=0; appearance+6=0. Selector4 requires the fourth EventCheck argument to equal2; +20 is not read.
+- DamageCalculate passes `EventCheck(2,4,38,BASE_DATA[38]+0x1C)`. The static descriptor match therefore requires +0x1C==2, plus active-owner/IsSallyBase(38) and hasWinner()==false gates. Runtime reachability is not claimed.
+- Body section `[0x23F5,0x23FB)`; file `[0x3374A,0x33750)`; one six-byte wire record and one five-byte native command string.
+- Wire: `04 04 00 00 02 00`.
+- Native: `04 00 00 02 00`.
+- Native-string SHA-256: `1a1dd4d3eb8c45da4a0b93b2e6e6d1fd23f684d29f239702c3959b97c41fad89`; wire SHA-256: `e893196375ba4570cf9b55e9acf5bd7e1465a37bf51f77f4e964632814e0fa06`.
+
+### Native mutation
+
+Opcode4 `flagScript` passes group0, signed BE16 bit2, operation0 to `EventFlag`. Paired ARMv6/ARMv7 addresses:
+- flagScript: V7 `0x701FC`, V6 `0x71A34`;
+- EventFlag: V7 `0x700C4`, V6 `0x718FC`.
+
+Operation0 is `flopClear`; event15 synchronously clears Script group0 bit2.
+
+### Relationship to events7 and12
+
+Event7 maps to BASE_DATA[38] with auxiliary0 and sets group0 bit2. Events12 and15 match the same base rectangle at auxiliary1 and2 and both clear that bit using byte-identical native command strings. These are separate descriptor conditions; do not infer a live order or authored purpose.
+
+**Confirmed:** exact descriptor/body bytes, BASE_DATA[38]/aux2 match, paired flagScript/EventFlag semantics, operation0=flopClear, body identity with event12.
+
+**Open:** owner/IsSallyBase eligibility and runtime +0x1C value; incoming bit2 state; actual branch order/reachability; player-facing meaning.
+
+## 15. Confirmed / inferred / open
+
+**Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 caller sites and their selectors; only DamageCalculate supplies selector4 and its fourth argument is BASE_DATA+0x1C; all eleven type2/selector4 descriptors' rectangles and auxiliary match values; event4 full91-command body and branch graph; events5,7,8,9,10,11,12,13,14 and15 complete wire/native bodies, branch conditions and terminal operations.
 
 **Inferred only:** high/low result pairs may represent paired count-state notifications. The resource bytes and native callers establish the mechanics but not their authored narrative labels.
 
-**Open:** runtime type2 caller reachability and BASE_DATA+0x1C values; event15–16 bodies; type1 event6 presentation; localized generalId resolution, visible/audio result and displayed Map ID.
+**Open:** runtime type2 caller reachability and BASE_DATA+0x1C values; event16 body; type1 event6 presentation; localized generalId resolution, visible/audio result and displayed Map ID.
 
-## 15. Next bounded native task
+## 16. Next bounded native task
 
 Decode section25 event7 (the next type2/selector4 record after event5, rectangle for BASE_DATA[38] and auxiliary value0) from its ten original wire/native commands. Trace each opcode through paired ARMv6/ARMv7 handlers. Do not assign a player-facing label to numeric base index38 or event operands.

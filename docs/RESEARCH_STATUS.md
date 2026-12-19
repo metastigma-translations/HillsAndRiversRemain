@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 event14 matches BASE_DATA[2]/aux1 and executes `EventFlag(0,3,0)`, clearing group0 bit3. Descriptor section/file `0x23AF/0x33704`; body `0x23CF/0x33724`; wire `04 04 00 00 03 00`; native `04 00 00 03 00`; native SHA `d0afec12…7cf588d3b`. Events10/11 perform the same clear at aux2/3; event8 sets bit3 at aux0.
+- **Latest verified native RE evidence checkpoint:** section25 event15 matches BASE_DATA[38]/aux2 and executes `EventFlag(0,2,0)`, clearing group0 bit2. Descriptor section/file `0x23D5/0x3372A`; body `0x23F5/0x3374A`; wire `04 04 00 00 02 00`; native `04 00 00 02 00`; native SHA `1a1dd4d3…7c41fad89`. Event12 performs the same clear at aux1; event7 sets bit2 at aux0.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,7 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Decode section25 event15 (type2/selector4, rectangle matching BASE_DATA[38], descriptor +19=2) from its single original command. Verify the rectangle/auxiliary match and exact EventFlag bit/operation in paired ARMv6/ARMv7. Events10/11/14 clear group0 bit3 for BASE_DATA[2] aux2/3/1; event12 clears bit2 for BASE_DATA[38]/aux1; event13 clears bit1 for BASE_DATA[61]/aux1. Source evidence is in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§9–13. Do not infer labels. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Decode section25 event16 (type2/selector4, rectangle matching BASE_DATA[61], descriptor +19=3) from its single original command. Verify auxiliary equality and EventFlag bit/operation with paired ARMv6/ARMv7. Section25 event13 clears group0 bit1 for BASE_DATA[61]/aux1; event15 clears bit2 for BASE_DATA[38]/aux2; events10/11/14 clear bit3 for BASE_DATA[2] auxiliary2/3/1. Source evidence is in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md §§9–14. Do not infer labels. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -157,3 +157,11 @@ Decode section25 event15 (type2/selector4, rectangle matching BASE_DATA[38], des
 - **Body:** section `[0x23CF,0x23D5)`, file `[0x33724,0x3372A)`; wire `04 04 00 00 03 00`; native `04 00 00 03 00`; native SHA `d0afec12a37dc429402314a8b81ea7ac000d2d10783428961c6cabc7cf588d3b`.
 - **Effect:** opcode4 → `EventFlag(0,3,0)` → `flopClear` group0 bit3.
 - **Comparison:** event8 sets bit3 at BASE_DATA[2]/aux0; events14/10/11 clear it for aux1/2/3 respectively. All have identical one-command body bytes; only descriptor auxiliary differs. No runtime execution or scenario label is claimed. Stage0–3 remains65.4% (17/26).
+
+
+## freemap.dat section25 event15 — auxiliary2 clear-bit2 branch (2026-12-19)
+
+- **Descriptor:** section `0x23D5`, file `0x3372A`; type2/selector4, rectangle `(25,10,1,1)` → BASE_DATA[38]; +19=2, +20=0, appearance+6=0.
+- **Body:** section `[0x23F5,0x23FB)`, file `[0x3374A,0x33750)`; wire `04 04 00 00 02 00`; native `04 00 00 02 00`; native SHA `1a1dd4d3eb8c45da4a0b93b2e6e6d1fd23f684d29f239702c3959b97c41fad89`.
+- **Effect:** opcode4 → `EventFlag(0,2,0)` → `flopClear` group0 bit2.
+- **Comparison:** event7 sets bit2 at BASE_DATA[38]/aux0; events12/15 clear it at aux1/2. Their bodies are identical; only descriptor auxiliary values differ. Static only; no runtime owner/IsSallyBase or +0x1C value is claimed. Stage0–3 remains65.4% (17/26).
