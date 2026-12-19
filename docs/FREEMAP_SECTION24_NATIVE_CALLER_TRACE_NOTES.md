@@ -1318,3 +1318,42 @@ Thus the new requested relation always attempts a horizontal ID23 overlay insert
 **Inferred only:** the command expresses a directed slot relation between numeric base34/dir2 and base33/dir3 and can update the separate horizontal overlay when run on FreeMap ID23. The numeric base and direction values are not given authored names.
 
 **Open:** runtime old-neighbor indices/reverse directions; whether any matching armies exist; actual coordinate key in BASE_DATA[33]; whether its horizontal chip already exists; whether the owner/event scheduling path reaches this command in a live run; player-visible interpretation.
+
+
+## Section24 event0 command13 — BASE_DATA[51]/dir3 to BASE_DATA[52]/dir2 (2026-12-19)
+
+### Exact command and operands
+
+- Zero-based event0 command13; section offset0x1A3E, absolute file offset0x3043E.
+- Wire record: `0C 07 33 03 33 00 34 02 FF`.
+- Native command: `0C 33 03 33 00 34 02 FF`.
+- Source BASE_DATA index51, source direction3; ArmyCarry argument6=51; passability value0; target BASE_DATA index52, target direction2; ArmyCarry mode=-1.
+
+### Conditional detach of prior links
+
+- Source slot examined: `BASE_DATA[51]+0x34+4*3`. If it names an old neighbor and `GetChain(oldNeighbor,51)` verifies the reciprocal link, the handler calls `ArmyCarry(51,3,oldNeighbor,reverseDirection,-1,51)`, clears the old reciprocal slot and may remove its matching ID23 overlay at V7 0x72120 / V6 0x73940.
+- Target slot examined: `BASE_DATA[52]+0x34+4*2`. If it names an old neighbor with a verified reciprocal link, the handler calls `ArmyCarry(52,2,oldTargetNeighbor,reverseDirection,-1,51)`, clears the old reciprocal slot and may remove its matching ID23 overlay at V7 0x7226C / V6 0x73A8C.
+- In both paths, ArmyCarry acts only if a matching active ARMY_DATA row exists. Mode -1 selects ArmyArrival and argument6=51 is copied to ARMY_DATA+0x14 before that call. Missing/non-reciprocal BASE_DATA links do not cause the handler to invent a reverse link.
+- If the requested target base52 already equals the existing source neighbor, the unchanged-link exit bypasses the detach/rebuild sequence.
+
+### New reciprocal link and overlay
+
+Provided the unchanged-link exit is not taken:
+- `BASE_DATA[52]+0x34+4*2 = 51`.
+- `BASE_DATA[51]+0x34+4*3 = 52`.
+- `BASE_DATA[52]+0x44+4*2 = 0`.
+- `BASE_DATA[51]+0x44+4*3 = 0`.
+
+For FreeMap ID23, the new-link overlay calls are gated by `Game+0xA7E4==1`, `Game+0xA7E0==23` and the relevant base index != -1:
+- Target-side: V7 0x7235C / V6 0x73B7C; `mapKind=2` (target direction). The overload supports only kinds1 and3, so this call does not mutate an overlay vector.
+- Source-side: V7 0x7244C / V6 0x73C6C; `mapKind=3`, `removeExisting=false`, with coordinates read from `BASE_DATA[51]+0x7C/+0x80`. Direction3 triggers no coordinate decrement in the caller. The overload selects the horizontal static rewrite map and first vector Game+0xA3E0; it appends the keyed chip only when that coordinate key is absent.
+
+Thus command13 attempts the horizontal overlay insertion at the **source** base51 coordinate key, while its target direction2 is outside the overload's two supported orientations. Any removals caused by pre-existing reciprocal links remain runtime-dependent.
+
+### Confirmed / inferred / open
+
+**Confirmed:** exact source bytes/offset and all operands; paired old/new map-rewrite call PCs; exact old/new BASE_DATA slots and passability writes; ArmyCarry tuples and mode -1 branch; direction3 horizontal source-side append; direction2 target-side no-op.
+
+**Inferred only:** the data defines the directed numeric relation51/dir3 ↔ 52/dir2 and requests one horizontal overlay chip for base51 when the command reaches its new-link path.
+
+**Open:** old reciprocal neighbors and active Army records; BASE_DATA[51] map coordinates and whether the corresponding chip already exists; whether the owner/event branch reaches command13 in a live run; player-visible identity.
