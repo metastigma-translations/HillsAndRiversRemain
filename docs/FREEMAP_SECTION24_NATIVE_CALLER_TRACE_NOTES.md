@@ -1269,3 +1269,52 @@ Paired `Script::baseChainScript(std::string const&)` handlers:
 **Inferred only:** the event0 data combines core BASE_DATA link changes with a separate optional overlay-chip presentation update. Numeric direction slots remain unnamed; no displayed map name is assigned to ID23.
 
 **Open:** exact live values in BASE_DATA coordinate fields +0x7C/+0x80; which old reciprocal links exist when each command runs; which overlay records are actually inserted/removed in a run; random branch selection and initial event state; any human-facing identity for map ID23.
+
+
+## Section24 event0 command10 — BASE_DATA[34]/dir2 to BASE_DATA[33]/dir3 (2026-12-19)
+
+### Exact command and preconditions
+
+- Zero-based nested command index10; body section offset0x1A23, absolute file offset0x30423.
+- Wire record: `0C 07 22 02 22 00 21 03 FF`.
+- Native command: `0C 22 02 22 00 21 03 FF`.
+- Decoded fields: source BASE_DATA index34; source direction2; ArmyCarry argument6=34; passability value0; target BASE_DATA index33; target direction3; ArmyCarry mode=-1.
+- Handler entries: `Script::baseChainScript` V7 0x71FB4 / V6 0x737D4.
+- The initial source slot is `BASE_DATA[34]+0x34+4*2`. If it is -1, there is no prior source edge to detach. If occupied, `GetChain(oldNeighbor,34)` must find a reciprocal reverse direction before the old edge is processed.
+- If target index33 already equals that old source neighbor, the unchanged-link exit is taken before the target-side replacement path. Otherwise an old reciprocal edge, if present, is carried/detached as detailed below.
+
+### Old-edge detach and ArmyCarry
+
+For an existing reciprocal edge on either side:
+1. `GetChain(oldNeighbor,base)` returns the reverse direction only when the old neighbor's BASE_DATA record is occupied and its corresponding neighbor slot points back.
+2. The matching `ArmyCarry` call is made with the old directed link tuple. For the source-side old edge: `ArmyCarry(34,2,oldNeighbor,reverseDirection,-1,34)`. For the target-side old edge: `ArmyCarry(33,3,oldTargetNeighbor,reverseDirection,-1,34)`.
+3. If an active ARMY_DATA row matches either orientation, mode -1 takes the ArmyArrival branch; the sixth argument34 is copied to `ARMY_DATA+0x14` before `ArmyArrival(armyIndex)`. If there is no matching active row, ArmyCarry makes no army-record change.
+4. The old reciprocal BASE_DATA neighbor slot is set to -1. The source-side path calls the ID23 overlay remover at V7 0x72120 / V6 0x73940; the target-side path calls it at V7 0x7226C / V6 0x73A8C. Both pass `removeExisting=true`, with mapKind from the returned reverse direction. Directions1/3 can remove a vertical/horizontal chip; 0/2 fall outside the overload's two supported map kinds and do not mutate a vector.
+5. The detach-specific coordinates come from the old neighbor's `BASE_DATA+0x7C/+0x80` fields, subject to the direction-dependent coordinate adjustment in the caller.
+
+These are conditional old-link effects. The DAT bytes do not establish which old links or active armies exist at runtime.
+
+### New reciprocal edge and passability writes
+
+Provided the unchanged-link exit is not taken, the requested pair is established:
+- `BASE_DATA[33]+0x34+4*3 = 34`.
+- `BASE_DATA[34]+0x34+4*2 = 33`.
+- `BASE_DATA[33]+0x44+4*3 = 0`.
+- `BASE_DATA[34]+0x44+4*2 = 0`.
+
+### ID23 overlay result for the new pair
+
+The caller rechecks `Game+0xA7E4==1`, `Game+0xA7E0==23`, and the relevant base index != -1 before each special overlay call.
+
+- Target-side call: V7 0x7235C / V6 0x73B7C; arguments are target-base map coordinates from `BASE_DATA[33]+0x7C/+0x80`, `mapKind=3` (command byte+6), `removeExisting=false`. Direction3 is not one of the caller's coordinate-adjustment cases (2 or0), so the supplied coordinates are unchanged. The overload therefore selects the **horizontal** static map and first live `OverrideMapChip` vector at Game+0xA3E0; if this key is absent it appends the static record, and if already present it leaves the vector unchanged.
+- Source-side call: V7 0x7244C / V6 0x73C6C; it passes `mapKind=2` (command byte+2) and `removeExisting=false`. The ID23 overload accepts only mapKind1 or3, so kind2 produces no vector mutation.
+
+Thus the new requested relation always attempts a horizontal ID23 overlay insertion at the target base's coordinate key, subject to the special-mode/map-ID/base-index gates and duplicate-key rule. It does not insert a second overlay for the source direction2.
+
+### Confirmed / inferred / open
+
+**Confirmed:** exact original command bytes/offset and all operands; paired handler entry and all four map-rewrite call sites; old-link reciprocal tests and unchanged-link exit; exact old/new ArmyCarry tuples and mode -1 arrival behavior; reciprocal BASE_DATA writes and both passability writes; target-side mapKind3 horizontal insertion semantics and source-side mapKind2 no-op.
+
+**Inferred only:** the command expresses a directed slot relation between numeric base34/dir2 and base33/dir3 and can update the separate horizontal overlay when run on FreeMap ID23. The numeric base and direction values are not given authored names.
+
+**Open:** runtime old-neighbor indices/reverse directions; whether any matching armies exist; actual coordinate key in BASE_DATA[33]; whether its horizontal chip already exists; whether the owner/event scheduling path reaches this command in a live run; player-visible interpretation.
