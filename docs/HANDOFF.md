@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** section24 event0's first8 nested commands are decoded in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md` under “Event0 command-prefix proof”. They occupy section `[0x19D9,0x1A11)` / file `[0x303D9,0x30411)`. Cmd1 performs `Script+0x78[4] += 1`; cmd2 branches on slot4==2, skipping mapWrite(1,87) when true; cmd5 tests group0 bit0 set, skipping mapWrite(0,24) when true. Cmd7 establishes BASE_DATA[21]→BASE_DATA[11], direction0→1, passability0, ArmyArrival mode if a matching army exists.
+- **Most recent verified native RE checkpoint:** section24 event0 prefix has a source-byte correction in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`: cmd3 and cmd6 are opcode38 gotoScript, not opcode26 mapWriteScript. Cmd3 jumps to command343 when the Script+0x78[4]==2 test fails; cmd5 enters the first five-base setup group only when group0 bit0 is set, otherwise cmd6 skips to command24. No mapReWrite calls occur in this prefix. Cmd7 starts the first BASE_DATA[21]/dir0 to BASE_DATA[11]/dir1 chain.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.

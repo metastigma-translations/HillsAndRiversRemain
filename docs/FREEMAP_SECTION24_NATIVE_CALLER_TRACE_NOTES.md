@@ -70,10 +70,10 @@ The first eight nested command strings were replayed directly from the original 
 | 0 | 0x19D9 | 0x303D9 | 29 00 | 29 |
 | 1 | 0x19DB | 0x303DB | 03 0A 06 00 04 01 00 00 00 00 00 01 | 03 06 00 04 01 00 00 00 00 00 01 |
 | 2 | 0x19E7 | 0x303E7 | 25 0D 00 00 04 06 00 04 00 00 00 00 00 02 | 25 00 00 04 06 00 04 00 00 00 00 02 |
-| 3 | 0x19F6 | 0x303F6 | 1A 02 01 57 | 1A 01 57 |
+| 3 | 0x19F6 | 0x303F6 | 26 02 01 57 | 26 01 57 |
 | 4 | 0x19FA | 0x303FA | 29 00 | 29 |
 | 5 | 0x19FC | 0x303FC | 25 06 01 00 07 00 00 80 | 25 01 00 07 00 00 80 |
-| 6 | 0x1A04 | 0x30404 | 1A 02 00 18 | 1A 00 18 |
+| 6 | 0x1A04 | 0x30404 | 26 02 00 18 | 26 00 18 |
 | 7 | 0x1A08 | 0x30408 | 0C 07 15 00 15 00 0B 01 FF | 0C 15 00 15 00 0B 01 FF |
 
 ### Confirmed command semantics
@@ -81,10 +81,10 @@ The first eight nested command strings were replayed directly from the original 
 - Cmd0 opcode41 is the shared nested-command cursor advance.
 - Cmd1 opcode3 expressionScript: action selector6, Script+0x78 array index4, operation1/add, value-source selector0, signed BE32 literal1. It increments the existing Script+0x78[4] value by1. This is not an assignment and does not imply the old value was zero.
 - Cmd2 opcode37 ifScript has category0, encoded inclusive branch target4, expression variable type6 / argument4, operator0 (equal), second-expression selector0 and signed BE32 literal2. GetExpressionVariable(type6,arg4) reads Script+0x78[4]; the exact predicate is therefore Script+0x78[4] == 2. If true, execution resumes at cmd4 and skips cmd3; if false, it falls through to cmd3.
-- Cmd3 opcode26 mapWriteScript calls Game::mapReWrite(1,87).
-- Cmd4 opcode41 is the shared cursor advance.
-- Cmd5 opcode37 ifScript has category1 and target7. Its flag payload tests group0 bit0 and expects the bit set. If true, execution resumes at cmd7; if false, it falls through to cmd6.
-- Cmd6 opcode26 calls Game::mapReWrite(0,24).
+- Cmd3 opcode38 gotoScript has inclusive target343. If cmd2 is false (slot4 is not2), cmd3 stores target-1 and the common cursor increment jumps directly to command343, terminating the event through ScriptFuncEnd.
+- Cmd4 opcode41 is the shared cursor advance reached only when cmd2 is true.
+- Cmd5 opcode37 ifScript has category1 and target7. Its flag payload tests group0 bit0 and expects the bit set. If true, execution resumes at cmd7 and runs the first five-base setup block; if false, it falls through to cmd6.
+- Cmd6 opcode38 gotoScript has inclusive target24. On the group0-bit0-clear path it skips commands7–23 and resumes at command24, the next gate/advance boundary.
 - Cmd7 is opcode12 baseChainScript. Its native string has source BASE_DATA index21, source direction0, ArmyCarry byte+3=21, passability value0, target BASE_DATA index11, target direction1, and byte+7=-1 (ArmyArrival mode if a matching army is carried).
 
 ### Why these branches are confirmed
@@ -99,3 +99,13 @@ The first eight nested command strings were replayed directly from the original 
 **Correction to preliminary reading:** the event body begins with opcode41 at cmd0, then cmd1 expression action6, and cmd2 category0 ifScript. There is no category13 command in this initial prefix. Cmd1 really executes before cmd2; cmd2 conditionally skips only cmd3.
 
 **Evidence boundary:** these first8 command strings, offsets, expression reads and two conditional mapWrite branches are Confirmed. Incoming Script+0x78[4], group0 bit0, BASE_DATA[21]/[11] state, and any matching ARMY_DATA entry are runtime state and remain Open.
+
+
+## Explicit event0 prefix opcode correction — 2026-12-19
+
+A preliminary reading misclassified commands3 and6 as opcode26 mapWriteScript. This was wrong: the original DAT records begin with byte0x26 (decimal opcode38, gotoScript), not byte0x1A (decimal opcode26). Correct native strings are cmd3 `26 01 57` and cmd6 `26 00 18`. Their inclusive targets are343 and24 respectively. Consequently:
+- if Script+0x78[4] after cmd1 is not2, cmd2 falls through to cmd3 and jumps to cmd343, ending the event;
+- if it equals2, cmd2 branches to cmd4, then cmd5 checks group0 bit0;
+- if bit0 is set, cmd5 enters the first base-chain group at cmd7;
+- if bit0 is clear, cmd5 falls through to cmd6 and skips that group to cmd24.
+No mapReWrite(1,87) or mapReWrite(0,24) occurs in this initial prefix. This correction supersedes the earlier prose and both wire/native table rows above; offsets and record lengths are unchanged.

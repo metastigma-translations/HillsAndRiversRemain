@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event0's first8 nested commands are source-decoded. Cmd1 increments Script+0x78[4]; cmd2 tests slot4==2 and branches over `mapWrite(1,87)` when true; cmd5 checks group0 bit0 set and branches over `mapWrite(0,24)` when true. Cmd7 configures directed BASE_DATA link21/direction0 to11/direction1 with passability0 and ArmyArrival mode if a matching army exists. Exact wire/native bytes and offsets are in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md` under “Event0 command-prefix proof”.
+- **Latest verified native RE evidence checkpoint:** section24 event0 initial branch is corrected from the original DAT bytes: commands3 and6 are opcode38 gotoScript, not mapWriteScript. The slot4!=2 path jumps to command343/ScriptFuncEnd; slot4==2 proceeds to the group0 flag test; group0 bit0 set enters command7's five-base setup; bit0 clear jumps to command24. No mapWrite calls occur in this prefix.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
