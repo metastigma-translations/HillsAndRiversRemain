@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** section24 event4 is a five-command type4/selector4 body for SetGameEnd state3. Descriptor +19=3 at section/file `0x2587/0x30F87`; paired caller EventCheck(4,4,3,0) V7/V6 `0x15EB0/0x169C4`. Body `[0x25A7,0x25CF)` / file `[0x30FA7,0x30FCF)`,40 wire/35 native bytes, native SHA `36dc5b6b…6a268bfb70d07`: tone-in, generalMessage(STATE_DATA[3],base26), tone-out, set group0 bit8, ScriptFuncEnd. Events1–4 now map to SetGameEnd states0,2,1,3.
+- **Most recent verified native RE checkpoint:** section24 event6 type4/selector7 anchor0 is caller-confirmed in both ARM slices. SetGameEnd calls selector7 as EventCheck(4,7,0,0) at V7 0x15D34/0x15DB8/0x15E40/0x15EC8 and V6 0x16848/0x168CC/0x16954/0x169DC; the anchor0 predicate requires entryState(0), not ruinState(0), and every other entered state to be either unioned with0 or ruined. Corrected prior section28/29 EventCheck(4,7,i,0) shorthand. Detailed evidence: docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
