@@ -277,11 +277,50 @@ Therefore command10 has a complete native state transition: it establishes +0x75
 
 **Open:** runtime STATE_DATA[0] head-base index and BASE_DATA animation origin; actual YAS animation duration/completion in a live session; whether the later command132 changes the mode/state (it is audited separately); any subsequent ScriptInit or skip action that may reset +0x75C after this command; section9 live reachability.
 
+## Event1 command132 — mode2 selector23 is a synchronous no-op (paired ARMv6/ARMv7)
+
+### Exact command record
+
+Event1 command132 is at section offset `0x2E9D` / file offset `0x15604`.
+
+- wire: `12 0B 00 17 02 00 04 07 00 00 00 00 00`
+- native marker+payload (wire signed-length byte excluded): `12 00 17 02 00 04 07 00 00 00 00 00`
+
+Relevant fields:
+- +2 = signed effect selector23 (`0x17`);
+- +4 = signed placement mode2;
+- +5 = signed byte0 (but not read on this selector/mode branch);
+- +6 = byte4 (not read on this selector/mode branch);
+- +10 = signed wait flag0.
+
+### Paired handler branch and negative result
+
+Both slices dispatch marker0x12 to `Script::effectScript` (ARMv7 entry `0x72E64`, ARMv6 entry `0x746A0`). In the mode2 branch, the native handler compares the effect selector with11. Only selector11 continues into the STATE_DATA head-base / YAS animation code. Selector23 takes the branch directly to the shared wait-byte check:
+- ARMv7: mode2 compare at `0x73094`; selector-not-11 branch to `0x73190`;
+- ARMv6: mode2 compare at `0x748D0`; selector-not-11 branch to `0x749CC`.
+
+At the shared wait-byte check, +10 is read as signed:
+- ARMv7 `0x73190`: `cmp +10,#0`; zero branches to return-zero at `0x731B8`;
+- ARMv6 `0x749CC`: `cmp +10,#0`; zero branches to return-zero at `0x749F4`.
+
+This command therefore:
+- does not enter the state18 wait;
+- does not increment Script +0x10C internally;
+- does not write Script +0x75C or +0x760;
+- does not write Script +0x110;
+- does not resolve its +5 STATE_DATA selector, read the +6 operand or start a YAS/cursor/other effect.
+
+It returns0 synchronously, after which the common ScriptFunc postamble advances the nested-command cursor. Since command10 earlier set Script +0x75C=0 and Script +0x760=0, command132 leaves both values unchanged. It neither resets nor releases any wait state; it simply does not create one.
+
+**Confirmed:** raw command bytes and offsets; selector23/mode2; both architecture-specific branch targets; wait-byte zero path; synchronous return and the absence of writes/effect calls on this branch.
+
+**Open:** later command handlers or ScriptInit/skip paths that may overwrite +0x75C after command132; actual command execution and resource presentation; section9 live reachability.
+
 ### Evidence boundary for event1 structure
 
 **Confirmed:** descriptor bytes and type1; immediate appearance byte +6=0; signed-BE16 command count145; stream start/end, file bounds, wire/native byte totals, directory-matching native SHA; exact next descriptor event2 at 0x2EE5.
 
-**Open:** command132 and remaining operand/branch semantics; numeric EventText resources; runtime flag/base/state inputs; later ScriptInit/skip resets after command10; actual YAS animation completion and deferred execution; section9 live reachability.
+**Open:** remaining opcode/operand/branch semantics; numeric EventText resources; runtime flag/base/state inputs; later ScriptInit/skip resets after command10; actual YAS animation completion and deferred execution; section9 live reachability.
 
 ## Story caller and final-stage selection (paired ARMv6 / ARMv7)
 
