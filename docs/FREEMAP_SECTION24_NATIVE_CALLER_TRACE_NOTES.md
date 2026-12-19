@@ -990,3 +990,59 @@ For the directly disassembled toStartAnimation path, Script+0x118 is consumed on
 **Inferred only:** the data defines a delayed two-pause event-text sequence that is staged at map load and offered to the script scheduler later. No authored meaning is assigned to message value222, cmd byte0x5B, the section identity as a player-visible map, or any result/ending.
 
 **Open:** which RunStartScript caller actually consumes event7 first in a live match; runtime pending-slot value if other subsystems write it; whether it is reserved immediately or queued at that time; queue contention and game-state-dependent caller reachability; localized EventText payload and presentation; any player-facing meaning of message ID222.
+
+
+## Section24 event5 — selector5 wildcard owner-change caller and source stream (2026-12-19)
+
+### Original descriptor and bounded 99-record stream
+
+- Original Library archive SHA-256: a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62.
+- Original freemap.dat SHA-256: 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089.
+- Section24 file bounds [0x2EA00,0x31355), size0x2955, SHA-256 5a9d1533ac24e5f3e6d7fc6ff7f1d93e9c9ef3c01fbf0e3adef266cf9c91dc6c.
+- Event5 descriptor section/file offset 0x25CF/0x30FCF; exact30 bytes:
+  07 04 03 05 01 01 00 00 01 00 00 05 00 00 00 00 00 06 05 04 00 00 00 00 00 00 00 00 00 00.
+- Descriptor type4, selector byte+18=5, signed anchor/wildcard byte+19=4, byte+20=0, appearance byte+6=0. Following signed BE16 nested-command count=99.
+- Body section interval [0x25EF,0x28E8), absolute file interval [0x30FEF,0x312E8); exactly99 records, 761 wire bytes and 662 native command-string bytes.
+- Wire SHA-256 b5512fb7d96c2e0e2e8bc158196fb3bddb64758130f64fef2cc29f952d0b1db7.
+- Native SHA-256 4f4cc7eafd8b7ecfdc2f78413fdd997ce6f01817790400fb9880bb27bb9116e8.
+- Independent parsing from the original archive ends exactly at section offset0x28E8, the next event6 descriptor.
+- Native opcode frequency: opcode0x25 ×33; 0x16 ×16; 0x04 ×16; 0x26 ×15; 0x29 ×10; 0x01 ×8; 0x2A ×1. These are counts only; opcode semantics remain to be verified below.
+
+### Paired SetBaseUser caller and exact owner-change gate
+
+Fresh disassembly from the original universal Mach-O confirms the same path in both slices:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::Game::SetBaseUser(int,int,int)` entry | 0x2CE2C | 0x2DDA4 |
+| compare existing `BASE_DATA+0x04` owner with proposed owner | 0x2CF0C–0x2CF1C | 0x2DE84–0x2DE94 |
+| verify `BASE_DATA` type-index field is not -1 | 0x2CEF8–0x2CF08 | 0x2DE70–0x2DE80 |
+| setup `EventCheck(4,5,newOwner,0)` | 0x2CF20–0x2CF34 | 0x2DE98–0x2DEAC |
+| EventCheck call | 0x2CF38 | 0x2DEB0 |
+| later owner store to `BASE_DATA+0x04` on this transition path | 0x2D120 | 0x2E098 |
+
+- The base-row type index is loaded before the check; if it is -1, the owner-change event call is skipped.
+- The current owner at BASE_DATA+0x04 is compared with the proposed newOwner. If equal, EventCheck is skipped. If different and the type index is valid, SetBaseUser prepares type4/selector5 and forwards newOwner as EventCheck argument3 with argument4=0.
+- The EventCheck is before the later owner write at V7 0x2D120 / V6 0x2E098. The trigger therefore observes a valid base row and its old owner while receiving the proposed new owner.
+- EventCheck/CheckExtraEvent then applies its ordinary type4 matching and hasWinner/reservation gates; the SetBaseUser call does not execute this body inline.
+
+### Paired CheckExtraEvent selector5 predicate
+
+- `Script::CheckExtraEvent(std::string const&,int,int,int) const`: ARMv7 entry0x6F86C / ARMv6 entry0x7109C.
+- Selector5 dispatch branch: ARMv7 0x6F984; ARMv6 0x711B4.
+- Both slices sign-extend descriptor byte+19, compare it with4, and return true immediately when equal. Otherwise they compare that signed byte with the caller's newOwner argument and return equality.
+- Exact relevant instructions:
+  - V7 0x6F984–0x6F990: load descriptor pointer, LDRSB byte+19, CMP #4, BEQ true.
+  - V7 0x6F994–0x6F9A0: compare signed descriptor byte with saved third argument; return boolean equality.
+  - V6 0x711B4–0x711C0: same byte+19 / compare4 / wildcard true.
+  - V6 0x711C4–0x711D0: compare signed byte with saved third argument; return boolean equality.
+- Descriptor byte+20 is not read by this selector5 branch.
+- Section24 event5 uses +19=4, so it is a wildcard owner-change candidate for every proposed newOwner accepted by the SetBaseUser caller. The shared Script::EventCheck hasWinner gate still decides whether it can be reserved.
+
+### Confirmed / inferred / open
+
+**Confirmed:** original archive and DAT hashes; section SHA/bounds; exact descriptor bytes and type4/selector5/+19=4; 99 nested commands, exact body/file offsets, byte totals, cursor end and both stream hashes; opcode-frequency census; paired SetBaseUser entry/call PCs; valid-base/type and changed-owner gates; argument tuple (4,5,newOwner,0); pre-owner-store call order; paired selector5 signed-byte wildcard/equality predicate and unused +20.
+
+**Inferred only:** the event is eligible on a valid base-owner change regardless of the new owner value because the descriptor uses wildcard4. The eventual 99-command sequence may encode a broad transition/owner notification, but its data values have no assigned authored names.
+
+**Open:** opcode0x25/0x26/0x29 semantics and exact runtime mutations; branch conditions/thresholds, dynamic STATE_DATA/generalId inputs, actual reserved/queued event state, exact visible/audio/localized output, and any player-facing meaning.
