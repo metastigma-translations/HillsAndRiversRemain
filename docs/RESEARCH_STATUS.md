@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** freemap.dat section28 event5/type4/selector1 is fully traced in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md` §6. It is selected by the turnEnd caller via sentinel0x270F; uses Script integer-array slot4 exact-equality-to3 counter, a four-way native random target table, selector16/mode0 playLava coordinates (1,1)/(3,3)/(5,4)/(7,5), and opcode10 direct bounded soldier-setting commands for the four target-index groups. Its counter reset/end flow is decoded; dynamic runtime values, random branch and BASE_DATA conditions remain Open.
+- **Latest verified native RE evidence checkpoint:** section29 event5's final command records have been corrected from original DAT replay: command97 is `29 00` (opcode41 shared advance), not `26 02 00 61`; command98 starts at `0x272A` / file `0x3BF6D` and ends at `0x272C`. The previous table's command97 overlength caused command98's offset to be two bytes late. Source command stream SHA and semantic branch graph are unchanged. Section28 event4 remains the active task.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -545,3 +545,11 @@ Decode the 99-command freemap.dat section28 event4/type4/selector5 owner-change 
 - **Open:** initial Script+0x78[4], other writers, runtime RNG branch and BASE_DATA owner/type/Sally values; no playthrough cadence or author meaning assigned.
 - **Evidence:** full33 wire/native command table and stream SHA `8967ec7300a38d3fd3561fb00d58b63680bedff418002eceedaebd4d0684774a` in `docs/FREEMAP_SECTION28_NATIVE_CALLER_TRACE_NOTES.md` §6.
 - Research Stage0–3 remains65.4% (17/26); documentation does not increase score.
+
+
+## Section29 event5 — command97/98 source-record correction (2026-12-19)
+
+- **Correction:** command97 is `29 00` (opcode41 shared command advance), not the earlier table's `26 02 00 61` (opcode0 messageScript). Command98 is `2A 00` at section offset `0x272A` / file `0x3BF6D`, not offset `0x272C` / file `0x3BF6F`.
+- **Source cursor:** replaying all99 nested wire records from `0x2433` ends at `0x272C`, precisely the next descriptor boundary. The last two records now align as cmd97 at `0x2728`, cmd98 at `0x272A`.
+- **Impact:** the byte table is corrected to agree with the already-documented branch graph (shared advance then ScriptFuncEnd). Concatenated native stream SHA and earlier command bytes are unchanged.
+- **Next:** finish the active section28 event4/type4/selector5 source-byte and branch trace.

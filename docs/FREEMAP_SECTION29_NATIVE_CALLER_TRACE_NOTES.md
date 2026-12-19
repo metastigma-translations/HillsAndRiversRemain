@@ -246,8 +246,8 @@ The 99 raw records are listed below. The wire record retains marker, signed-leng
 | 94 | `0x2713` | `0x3BF56` | `16 07 00 06 00 00 00 80 01` | `16 00 06 00 00 00 80 01` |
 | 95 | `0x271C` | `0x3BF5F` | `04 04 00 00 11 00` | `04 00 00 11 00` |
 | 96 | `0x2722` | `0x3BF65` | `04 04 00 00 18 01` | `04 00 00 18 01` |
-| 97 | `0x2728` | `0x3BF6B` | `26 02 00 61` | `26 00 61` |
-| 98 | `0x272C` | `0x3BF6F` | `2A 00` | `2A` |
+| 97 | `0x2728` | `0x3BF6B` | `29 00` | `29` |
+| 98 | `0x272A` | `0x3BF6D` | `2A 00` | `2A` |
 
 ### Command-class census
 
@@ -342,3 +342,8 @@ where generalId is read dynamically from selected STATE_DATA+0x14 and generalOff
 **Inferred only:** the high/low passes may be paired count-state notifications because their flag changes partially complement each other. Their authored purpose is not established.
 
 **Open:** runtime neutral/base counts, entry bits and group0 flags; runtime general IDs and localized text; actual branch selected during play; external writers/readers and user-facing meaning of group0 bits7–24.
+
+
+### Final two command-record correction — 2026-12-19
+
+The first table transcription incorrectly showed command97 as `26 02 00 61` (opcode0 messageScript, four wire bytes). The original source bytes are `29 00` (opcode41 shared cursor advance, two wire bytes). Consequently, command98 was also displayed two bytes late at `0x272C` / `0x3BF6F`. The corrected command98 start is `0x272A` / `0x3BF6D`; its `2A 00` record ends exactly at `0x272C`, the next event descriptor boundary. Replaying all99 original wire records from `0x2433` gives command97 at `0x2728`, command98 at `0x272A`, and final cursor `0x272C`. All preceding97 row offsets, native command strings and source stream SHA remain unchanged. The command graph already described the shared command97 advance followed by command98 ScriptFuncEnd; this correction makes the byte table agree with that control-flow analysis.

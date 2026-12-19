@@ -27,6 +27,10 @@ The completed static census and paired native input/skip path are saved in `docs
 
 `docs/FREEMAP_SECTION28_STRUCTURAL_NOTES.md` records bounds, section SHA, dimensions, 12 CP932 prefix entries, 256 cursor reads and all eight descriptors/162 nested commands. Its type4 selector set is 4,5,1,7 and the type1 record is event6. Caller routes and body semantics remain Open.
 
+### Section29 event5 final two command-record correction — 2026-12-19
+
+The original DAT confirms command97 is `29 00` (opcode41 shared advance), not the earlier table's `26 02 00 61` messageScript record. Command98 therefore starts at section offset `0x272A` / file `0x3BF6D`, ends at `0x272C`, and does not overlap the next descriptor. Full 99-record cursor replay is recorded in `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md`; semantic graph/hash are unchanged.
+
 ### Section29 native caller and short-event trace — 2026-12-19
 
 `docs/FREEMAP_SECTION29_NATIVE_CALLER_TRACE_NOTES.md` records paired ARMv6/ARMv7 SetGameEnd and SetBaseUser EventCheck arguments, selector4/5/7 predicates, the deferred type1 slot, all30 short-event records and the full99-command event5 semantics. The two-pass GetBaseCount priority scan, dynamic general messages, tone pairs and group0 flag writes are mapped; the High D / Low D asymmetries are explicit. The next task is to audit remaining freemap.dat section coverage and select a genuinely untraced section.
