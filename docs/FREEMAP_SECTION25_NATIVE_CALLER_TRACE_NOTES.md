@@ -263,13 +263,131 @@ No other event command operands, category/flag gate bytes, state selectors, pres
 
 **Open:** live branch reached in play; actual base counts/group0 flags/general IDs; resolved localized strings/portraits; rendered/audio result; type2 records and deferred type1 presentation; displayed Map ID.
 
-## 5. Confirmed / inferred / open
 
-**Confirmed:** all section25 selector4 and selector5 caller mappings; exact SetGameEnd and SetBaseUser EventCheck argument tuples; event4 descriptor bytes and exact body bounds/hash; all91 wire/native command records; all branch predicates and targets; 82/91 source-identical command strings and nine threshold differences.
+
+## 5. Section25 type2/selector4 — exact CheckBaseEvent caller and descriptor matching
+
+### Complete type2 EventCheck callsite census — paired ARMv6/ARMv7
+
+A complete direct-call scan of both executable disassemblies finds eleven Game::EventCheck sites with eventType=2. The selector is the second call argument (r2); the third argument is a linear BASE_DATA index or record-derived value; the fourth is selector-specific auxiliary data.
+
+| Caller | ARMv7 PC | ARMv6 PC | Selector (+18 filter) | Third argument | Fourth argument |
+|---|---:|---:|---:|---|---|
+| SetNewHead | 0x149CC | 0x15474 | 5 | STATE_DATA[state].headBase | state index |
+| ComputerMoveHead | 0x196BC | 0x1A2F8 | 5 | selected BASE_DATA index | state index |
+| turnEnd — head base | 0x1D7CC | 0x1E46C | 1 | STATE_DATA[state].headBase | state index |
+| turnEnd — Field HQ target | 0x1D8AC | 0x1E54C | 1 | STATE_DATA[state]+0x10 | 0 |
+| SetArmyMove | 0x22E28 | 0x23C2C | 2 | STATE_DATA[state]+0x0C | state index |
+| SetBattle | 0x2B2D8 | 0x2C200 | 3 | value loaded from caller object +0x14 | packed two-nibble value |
+| DamageCalculate — Sally-base branch | 0x2EB90 | 0x2FB3C | **4** | original BASE_DATA index | BASE_DATA[index]+0x1C |
+| DamageCalculate — owner filter | 0x2EBC4 | 0x2FB70 | 6 | original BASE_DATA index | saved BASE_DATA[index]+0x1C |
+| DamageCalculate — head-base completion | 0x2EC08 | 0x2FBB4 | 5 | original BASE_DATA index | saved BASE_DATA[index]+0x1C |
+| BattleFunc — before ArmyArrival | 0x2F1D8 | 0x30194 | 2 | ARMY_DATA[armyIndex]+0x14 | 0 |
+| SetComputerBase | 0x2F7A0 | 0x30768 | 5 | selected head-base index | state index |
+
+There are also nearby EventCheck calls that must not be misclassified as type2:
+- SetBattle's other call is eventType4 / selector3 (V7 0x2B2AC; V6 0x2C1D4).
+- The army-animation completion caller uses eventType4 / selector6 (V7 0x303E0; V6 0x313A8).
+- BattleFunc's other nearby call is eventType3 / selector0 (V7 0x2F174; V6 0x30130).
+
+**Negative caller result:** among all eleven eventType2 call sites in each executable, the only one with selector argument4 is the Sally-base branch in DamageCalculate at V7 0x2EB90 / V6 0x2FB3C. The remaining ten use selectors1,2,3,5 or6. Section25's type2 descriptors all have selector byte+18=4, so they cannot be selected by those other ten sites.
+
+### The unique selector4 path — DamageCalculate
+
+Paired ARMv6/ARMv7 disassembly shows the branch gate at the start of DamageCalculate:
+
+1. The input base index is preserved at stack +0x08.
+2. The routine resolves BASE_DATA[index] and reads owner_state_index at BASE_DATA+0x04.
+3. It compares that owner with Game+0xA7E8 (the active state). On inequality it branches around the special path.
+4. It calls Game::IsSallyBase(index); a false result also branches around the special path.
+5. After the branch-specific battle bookkeeping and ItemDrop(index), but before clearing BASE_DATA+0x1C, it loads the current word at BASE_DATA+0x1C and makes the type2 selector4 call.
+
+The exact instruction setup is:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| DamageCalculate entry | 0x2DEFC | 0x2EEA8 |
+| owner compare with Game+0xA7E8 | 0x2DF38–0x2DF48 | 0x2EEE4–0x2EEF4 |
+| IsSallyBase call | 0x2DF54 | 0x2EF00 |
+| EventCheck selector4 call | 0x2EB90 | 0x2FB3C |
+
+Immediately before the EventCheck call:
+- r1 = 2 (event type);
+- r2 = 4 (descriptor selector);
+- r3 = [sp,#0x08] (the original BASE_DATA index);
+- [sp] = r4, where r4 was loaded from [BASE_DATA[index]+0x1C].
+
+Therefore the exact call is `EventCheck(2,4,baseIndex,BASE_DATA[baseIndex]+0x1C)`. The fourth argument is auxiliary data, not the owner or state index. The routine reads BASE_DATA+0x1C again after EventCheck, sets that field to -1, then continues to SetBaseUser and the other selector6/selector5 checks. Section25's selector4 test therefore sees the pre-clear +0x1C value.
+
+This is static caller/dataflow evidence. It does not show that a given section25 base satisfied the owner/IsSallyBase gate in an actual playthrough, nor assign a gameplay name to BASE_DATA+0x1C.
+
+### CheckBaseEvent selector4 and rectangle mapping
+
+The paired callee bodies are:
+- ARMv7 `Script::CheckBaseEvent`: 0x6FCE4–0x700BC;
+- ARMv6: 0x7151C–0x718F4.
+
+Both slices first transform the third EventCheck argument, a linear BASE_DATA index `i`, into the center point of its 3×3 logical cell:
+- gridX = `3*(i % 10)+1`;
+- gridY = `3*trunc(i / 10)+1` (signed division truncates toward zero).
+
+The signed rectangle bytes at descriptor +2,+3,+4,+5 are startX,startY,width,height. Both coordinates must satisfy half-open bounds:
+- startX <= gridX < startX+width;
+- startY <= gridY < startY+height.
+
+Only after the rectangle matches does the handler switch on descriptor +18. For selector4, both architectures load signed descriptor byte +19:
+- value4 immediately succeeds as wildcard;
+- otherwise it must equal the fourth EventCheck argument;
+- descriptor byte +20 is not read by this selector4 branch.
+
+Thus each section25 one-cell rectangle below names exactly one linear BASE_DATA index:
+
+| Event index | Descriptor section offset | Absolute file offset | Rectangle (x,y,w,h) | Matched BASE_DATA index | Descriptor +19 | Required auxiliary value |
+|---:|---:|---:|---|---:|---:|---|
+| 5 | 0x2154 | 0x334A9 | (19,19,1,1) | 66 | 4 | wildcard — any value |
+| 7 | 0x2206 | 0x3355B | (25,10,1,1) | 38 | 0 | 0 |
+| 8 | 0x2261 | 0x335B6 | (7,1,1,1) | 2 | 0 | 0 |
+| 9 | 0x22BC | 0x33611 | (4,19,1,1) | 61 | 0 | 0 |
+| 10 | 0x2317 | 0x3366C | (7,1,1,1) | 2 | 2 | 2 |
+| 11 | 0x233D | 0x33692 | (7,1,1,1) | 2 | 3 | 3 |
+| 12 | 0x2363 | 0x336B8 | (25,10,1,1) | 38 | 1 | 1 |
+| 13 | 0x2389 | 0x336DE | (4,19,1,1) | 61 | 1 | 1 |
+| 14 | 0x23AF | 0x33704 | (7,1,1,1) | 2 | 1 | 1 |
+| 15 | 0x23D5 | 0x3372A | (25,10,1,1) | 38 | 2 | 2 |
+| 16 | 0x23FB | 0x33750 | (4,19,1,1) | 61 | 3 | 3 |
+
+Every row is type2 / selector4, has appearance byte +6=0 and descriptor byte+20=0. The selector4 callee ignores +20.
+
+### First-match behavior and possible matches
+
+EventCheck/CheckBaseEvent begins at event index0 and scans descriptors in stored order, continuing after a rectangle or selector predicate fails. For the one selector4 caller, the descriptor-level match set is therefore:
+
+- BASE_DATA[66]: event5 is a wildcard for any auxiliary value.
+- BASE_DATA[38]: event7 for aux0; event12 for aux1; event15 for aux2. There is no section25 selector4 descriptor for aux3 at this rectangle.
+- BASE_DATA[2]: event8 for aux0; event14 for aux1; event10 for aux2; event11 for aux3.
+- BASE_DATA[61]: event9 for aux0; event13 for aux1; event16 for aux3. There is no section25 selector4 descriptor for aux2 at this rectangle.
+
+These are static descriptor/caller matches. They do not prove that the selected BASE_DATA record is a Sally base, has the relevant owner, contains a particular +0x1C value, or was reached in play. EventCheck still applies the ordinary hasWinner() gate after CheckBaseEvent succeeds and before reservation.
+
+### Confirmed / inferred / open
+
+**Confirmed:** all eleven type2 EventCheck call sites and their selectors in both executable slices; exactly one selector4 type2 caller (DamageCalculate); the owner/IsSallyBase gate; exact r0–r3/stack argument sources; ordering before BASE_DATA+0x1C is cleared; identical selector4 rectangle/auxiliary semantics in CheckBaseEvent; all eleven section25 descriptor rectangles and their linear base indices.
+
+**Inferred only:** the three bases 2,38,61 and the single base66 wildcard rectangle are likely authored for distinct Sally-base result/owner conditions. The binary/resource bytes establish only their numeric behavior, not the intended narrative labels.
+
+**Open:** whether any of the four qualifying BASE_DATA indices is configured as a Sally base during an actual map run; runtime values at BASE_DATA+0x1C; which event body is reserved; actual presentation and localized output; semantics of the event bodies themselves.
+
+## 8. Next bounded native task
+
+Decode section25 event5 (the first type2/selector4 wildcard at BASE_DATA index66) directly from its seven original command records, then preserve its exact native effects and compare its purpose only against what the opcode handlers prove. Do not assign player-facing meaning to the numeric event or base index.
+
+## 7. Confirmed / inferred / open
+
+**Confirmed:** all section25 selector4/selector5 type4 callers; all eleven type2 caller sites and their selectors; only DamageCalculate supplies selector4 and its fourth argument is BASE_DATA+0x1C; all eleven type2/selector4 descriptors' rectangles and auxiliary match values; event4 full91-command body and branch graph.
 
 **Inferred only:** high/low result pairs may represent paired count-state notifications. The resource bytes and native callers establish the mechanics but not their authored narrative labels.
 
-**Open:** exact section25 event4 command source table, full branch targets, all runtime count/flag values, actual selected presentation, type2 event callers and predicates, type1 event6 presentation, localized generalId resolution, visible/audio result and displayed Map ID.
+**Open:** runtime type2 caller reachability and BASE_DATA+0x1C values; type2 event bodies; type1 event6 presentation; localized generalId resolution, visible/audio result and displayed Map ID.
 
 ## 6. Next bounded native task
 

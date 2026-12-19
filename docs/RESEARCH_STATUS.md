@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section25 event4's complete91-command type4/selector5 source trace and branch graph are saved in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §4. The stream `[0x1E9B,0x2154)` has697 wire bytes/606 native bytes, SHA `b97e3e5c…30994fbc`. Global neutral threshold>=11; high per-state thresholds>=21; low thresholds<=3. All25 ifScript predicates,15 gotos,10 cursor advances,8 message/tone presentations,16 group0 flag writes and low-D bit16-clear anomaly are documented. Caller matrix is in §1.
+- **Latest verified native RE evidence checkpoint:** section25's complete type2 caller audit is saved in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §5. The only eventType2/selector4 caller in either executable is DamageCalculate V7 `0x2EB90` / V6 `0x2FB3C`, with arguments `(2,4,baseIndex,BASE_DATA[baseIndex]+0x1C)` after owner==active-state and IsSallyBase gates and before +0x1C is cleared. The other ten type2 callers use selectors1,2,3,5 or6. All eleven selector4 rectangles map to base indices66 (wildcard),38,2,61 and exact auxiliary values as tabled.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -44,11 +44,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Decode all91 original section25 event4 wire/native command records directly from freemap.dat, replay wire lengths to exact body end0x2154, and map ConditionCheck predicates and ifScript targets with paired ARMv6/ARMv7 handler semantics. Compare all82 common records to section27 event1 and preserve the nine section25-specific thresholds (neutral>=11, high>=21, low<=3) plus any further source anomalies. Caller routes/argument tuples are saved in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md. Do not infer a displayed Map ID from section index. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
-
-## Active native reverse-engineering task
-
-Audit section25's type2 CheckBaseEvent callers in paired ARMv6/ARMv7. Determine which native routines supply the four EventCheck arguments, how descriptor selectors and signed +19/+20 operands are evaluated, and which of events5 and7–16 can actually match each caller. Preserve exact call PCs/argument sources and negative results; do not infer triggers from nearby event data. Section25 type4 caller routes and event4's complete91-command selector5 graph are closed in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+Decode section25 event5, the first type2/selector4 wildcard record matching BASE_DATA index66, from its seven original wire/native commands. Trace each opcode through paired ARMv6/ARMv7 handlers and preserve exact bytes, file/section offsets, state changes and conditional unknowns. Section25's complete type2 caller census and rectangle/auxiliary match map are now in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §5. Do not infer a player-facing Map ID or narrative label. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
 
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
@@ -77,3 +73,12 @@ Audit section25's type2 CheckBaseEvent callers in paired ARMv6/ARMv7. Determine 
 - **Comparison:** only command indexes1,5,16,27,38,49,60,71,82 differ from section27 event1;82/91 native strings are identical.
 - **Evidence:** full byte table, offsets, conditions and branch targets are in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §4. No live branch, base count, group0 state, localized output or displayed Map ID is claimed.
 - **Research:** Stage0–3 remains65.4% (17/26); documentation does not increase the score.
+
+
+## freemap.dat section25 — type2 caller map (2026-12-19)
+
+- **Caller census:** eleven eventType2 direct call sites exist in both ARM slices. SetNewHead/ComputerMoveHead/SetComputerBase use selector5; turnEnd uses selector1 at two sites; SetArmyMove and BattleFunc use selector2; SetBattle uses selector3; DamageCalculate uses selectors4,6,5 at three sites.
+- **Only selector4 caller:** DamageCalculate V7 `0x2EB90`, V6 `0x2FB3C`, passes EventCheck(2,4,baseIndex,BASE_DATA[baseIndex]+0x1C). It first requires BASE_DATA owner == Game+0xA7E8 and IsSallyBase(baseIndex). It calls ItemDrop, reads +0x1C and calls EventCheck; only afterwards does it clear +0x1C and continue. The other ten call sites cannot match section25 type2 descriptors because their selector argument is not4.
+- **CheckBaseEvent:** V7 `0x6FCE4`, V6 `0x7151C`; converts base index to grid center `(3*(i%10)+1,3*trunc(i/10)+1)`, tests descriptor rectangle +2..+5, then selector4 reads signed +19. Value4 is wildcard; otherwise it must equal aux; +20 is ignored.
+- **Section25 descriptor match map:** base66→event5 wildcard; base38→events7/12/15 for aux0/1/2; base2→events8/14/10/11 for aux0/1/2/3; base61→events9/13/16 for aux0/1/3. No section25 records match base38 aux3 or base61 aux2. All appearances are unconditional (+6=0).
+- **Next:** decode the first wildcard body, event5, seven commands. Research Stage0–3 remains65.4% (17/26).

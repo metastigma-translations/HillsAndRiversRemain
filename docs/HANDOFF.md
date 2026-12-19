@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** section25 event4's complete91-command selector5 trace is saved in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §4. All original wire/native records and offsets replay exactly to0x2154;697 wire bytes,606 native bytes,SHA `b97e3e5c…30994fbc`. Branch graph is neutral>=11, high counts>=21, low counts<=3;25 ifScript conditions,15 gotos,8 presentation paths and source asymmetry Low D clear-bit16 are decoded. Paired caller matrix is in §1.
+- **Most recent verified native RE checkpoint:** section25's complete type2 caller audit is saved in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §5. The only eventType2/selector4 caller in either executable is DamageCalculate V7 `0x2EB90` / V6 `0x2FB3C`, with arguments `(2,4,baseIndex,BASE_DATA[baseIndex]+0x1C)` after owner==active-state and IsSallyBase gates and before +0x1C is cleared. The other ten type2 callers use selectors1,2,3,5 or6. All eleven selector4 rectangles map to base indices66 (wildcard),38,2,61 and exact auxiliary values as tabled.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -17,7 +17,7 @@ The completed static census and paired native input/skip path are saved in `docs
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
 - **Static section9 allocation audit: CLOSED.** In both ARMv6/ARMv7, MapData::LoadMapData clones the leaked ReadBuffPackData temporary into the working string at sp+0x1C0, dropping the temporary's spare capacity. Working _Rep: length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; default iPhoneOS 4.3 scalable-zone class 0x3000, clear=0. First invalid logical index 0x2EEB maps to allocation-base +0x2EF7, inside that physical class, with 0x109 bytes remaining. The static request/class/COW arithmetic is complete in sections12–14 of docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md.
-- **Next active task:** audit section25's type2 CheckBaseEvent caller paths in paired ARMv6/ARMv7 and map their exact arguments to events5 and7–16. Preserve the descriptor-specific +19/+20 predicates and negative caller results before decoding any nested type2 bodies. Section25 event4's complete91-command type4/selector5 body, all branch targets and nine thresholds are saved in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §4.
+- **Next active task:** decode section25 event5 (type2/selector4 wildcard, BASE_DATA index66) from its seven original wire/native command records. Trace each opcode through paired ARMv6/ARMv7 handlers, preserve exact offsets/bytes and document only confirmed state/message/flag/effect mutations. The complete type2 caller census and all section25 selector4 rectangle/auxiliary matches are in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §5.
 
 ### Section28 native caller and short-event trace — 2026-12-19
 
@@ -38,6 +38,10 @@ Paired ARMv6/ARMv7 inspection corrects the older selector4/selector7 tuple text 
 ### Related SetGameEnd selector4 tuple correction — 2026-12-19
 
 The same `EventCheck(4,4,state,state)` wording in Map32/33/34 trigger notes was corrected to `EventCheck(4,4,state,0)`. SetGameEnd passes the state index as argument3 (selector4 compares it to descriptor+19); argument4 is `GetSoldier(state)` and must be zero to pass the call gate.
+
+### Section25 type2 CheckBaseEvent caller audit — 2026-12-19
+
+`docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md` §5 records all11 eventType2 call sites in each executable. Only DamageCalculate uses selector4: V7 `0x2EB90`, V6 `0x2FB3C`, arguments `(2,4,baseIndex,BASE_DATA[baseIndex]+0x1C)`, after owner/IsSallyBase gates and before clearing +0x1C. The other10 callers use selectors1,2,3,5 or6. Section25 type2 rectangles resolve to BASE_DATA indices66 (wildcard),38,2,61 with the exact aux values tabled.
 
 ### Section25 event4 complete 91-command selector5 body — 2026-12-19
 
