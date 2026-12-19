@@ -190,6 +190,96 @@ The previously traced map-scroll record belongs to diagnostic event index1, nest
 
 **Evidence label:** diagnostic intended-format reconstruction only. Appearance bytes1 on event indices2,3,5,6 are raw descriptor gates, not evidence that EventDataInit, EventCheck, ReserveScript or any nested handler executes. The stock ARMv6/ARMv7 mode3 progress counter still stalls at3 against bound11 and no direct loader bypass exists.
 
+### 2.5. Section 6 event0/type0 — diagnostic startup body native-command decode
+
+**Diagnostic identity:** event index0, descriptor section offset `0x1AE6` / file offset `0x9E7B`; descriptor bytes `00 00 09 00 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00`; type0, appearance byte+6=0, seven nested commands. First command section offset `0x1B06`; native stream ends `0x1B34`. This body is in the diagnostic directory only; the stock mode3 loader does not reach EventDataInit.
+
+The wire record contains `marker, signed payload-length, payload`; the native `std::string` passed to the handler is marker+payload after removing the signed length byte.
+
+| Cmd | Section offset | Wire record | Native string | Native action |
+|---:|---:|---|---|---|
+| 0 | `0x1B06` | `09 03 FF 37 FF` | `09 FF 37 FF` | opcode9: +1=-1 selects explicit BASE_DATA[55]; +3=-1 removes base type and performs the native cleanup path |
+| 1 | `0x1B0B` | `25 06 01 00 03 00 12 02` | `25 01 00 03 00 12 02` | opcode37 category1, target3; EventFlag group2/bit18 expected clear |
+| 2 | `0x1B13` | `23 03 01 00 06` | `23 01 00 06` | opcode35 configures skip target6; it does not jump |
+| 3 | `0x1B18` | `1F 01 02` | `1F 02` | opcode31 requests BGM track2 |
+| 4 | `0x1B1B` | `02 12 00 00 C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00` | `02 00 00 C8 00 03 00 00 00 F0 F0 01 FF FF FF 00 00 00 00` | opcode2 sentenceScript; payload is ignored; internal cursor +1 plus common cursor +1 |
+| 5 | `0x1B2F` | `1C 01 0F` | `1C 0F` | opcode28 wait value15 → stored countdown30; skipped by command4's double advance |
+| 6 | `0x1B32` | `2A 00` | `2A` | opcode42 ScriptFuncEnd |
+
+### Event0 conditional cursor path
+
+The ifScript at command1 reads group2/bit18 with operation3/flopCheck and expects the bit clear:
+- clear → true branch target3, so command2/skipGoto is bypassed;
+- set → false branch falls through to command2, which configures skip target6.
+
+The following BGM command is synchronous. Command4 sentenceScript always increments Script+0x10C itself and returns0; the common ScriptFunc postamble adds the second increment. It therefore skips encoded command5 and resumes at command6/ScriptFuncEnd on either branch. In the reconstructed Story context for section6 the stage cursor is5, not final index9, so sentenceScript does not take the final-Story/sole-survivor ending call; it still performs the same double cursor advance. No EventText/messageScript command exists in this seven-command body, so the mere configured target6 is not evidence that a visible skip button was offered or that a user skip occurred.
+
+**Confirmed native handler semantics applied to diagnostic bytes:** BASE_DATA55 removal command, group2/bit18 clear check, optional skip target6, BGM2 request, sentenceScript double advance, wait15 skipped, ScriptFuncEnd. **Open:** real group2 bit18 NSUserDefaults value, BASE_DATA55 runtime state, actual BGM availability, live EventText/skip state and any execution.
+
+### 2.6. Section 6 event1/type1 — diagnostic deferred startup body native-command decode
+
+**Diagnostic identity:** event index1, descriptor section offset `0x1B34` / file offset `0x9EC9`; descriptor bytes `01 01 0A 00 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00`; type1, appearance byte+6=0, 43 nested commands. First command section offset `0x1B54`; native stream ends `0x1C36`. If this descriptor were supplied to the Script object, the already-confirmed type1 scheduler would defer it via Script+0x118; this is not evidence that the stock section6 native parser supplies it.
+
+| Cmd | Section offset | Native string (wire length removed) | Native action |
+|---:|---:|---|---|
+| 0 | `0x1B54` | `29` | opcode41 shared command advance |
+| 1 | `0x1B56` | `03 03 00 01 00 00 00 00 00 00 01` | opcode3 expression action3; literal RHS1; target STATE_DATA[1].teamIndex, conditionally BetrayFunc then common store1 |
+| 2 | `0x1B62` | `03 03 00 02 00 00 00 00 00 00 01` | opcode3 expression action3; literal RHS1; target STATE_DATA[2].teamIndex |
+| 3 | `0x1B6E` | `25 01 00 05 00 12 02` | opcode37 category1 target5; EventFlag group2/bit18 expected clear |
+| 4 | `0x1B76` | `23 01 00 2A` | opcode35 configures skip target42; only reached if group2/bit18 was set at command3 |
+| 5 | `0x1B7B` | `29` | opcode41 shared command advance |
+| 6 | `0x1B7D` | `29` | opcode41 shared command advance |
+| 7 | `0x1B7F` | `1C 14` | opcode28 wait20 → stored countdown40 |
+| 8 | `0x1B82` | `12 00 0B 02 02 00 03 00 00 00 01 00` | opcode18 effect11/mode2/STATE_DATA[0]/wait1; resolve that state's head-base and play YAS animation, enter state18 (+0x75C=0), release through isPlayEnd |
+| 9 | `0x1B8F` | `13 00` | opcode19 shared command advance |
+| 10 | `0x1B92` | `1C 0A` | opcode28 wait10 → countdown20 |
+| 11 | `0x1B95` | `00 01 1F 01 14 01 01` | opcode0 EventText tuple `(1,1,1,1)` |
+| 12 | `0x1B9D` | `1C 05` | opcode28 wait5 → countdown10 |
+| 13 | `0x1BA0` | `00 02 A9 00 04 01 02` | opcode0 EventText tuple `(0,2,2,4)` |
+| 14 | `0x1BA8` | `1C 05` | opcode28 wait5 → countdown10 |
+| 15 | `0x1BAB` | `00 03 1F 01 14 01 01` | opcode0 EventText tuple `(1,3,1,1)` |
+| 16 | `0x1BB3` | `1C 05` | opcode28 wait5 → countdown10 |
+| 17 | `0x1BB6` | `00 04 A9 00 00 01 02` | opcode0 EventText tuple `(0,4,2,0)` |
+| 18 | `0x1BBE` | `1C 0A` | opcode28 wait10 → countdown20 |
+| 19 | `0x1BC1` | `00 05 1F 01 14 01 01` | opcode0 EventText tuple `(1,5,1,1)` |
+| 20 | `0x1BC9` | `1C 05` | opcode28 wait5 → countdown10 |
+| 21 | `0x1BCC` | `00 06 A9 00 02 01 02` | opcode0 EventText tuple `(0,6,2,2)` |
+| 22 | `0x1BD4` | `1C 0F` | opcode28 wait15 → countdown30 |
+| 23 | `0x1BD7` | `29` | opcode41 shared advance |
+| 24 | `0x1BD9` | `29` | opcode41 shared advance |
+| 25 | `0x1BDB` | `18 02 00 00 08 00 03` | opcode24 mapScroll selector2; uses STATE_DATA[2].headBaseIndex; enters state24 and waits for MapScrollFunc |
+| 26 | `0x1BE3` | `1C 0A` | opcode28 wait10 → countdown20 |
+| 27 | `0x1BE6` | `29` | opcode41 shared command advance |
+| 28 | `0x1BE8` | `29` | opcode41 shared command advance |
+| 29 | `0x1BEA` | `12 00 0B 02 02 02 0F 00 00 00 01 00` | opcode18 effect11/mode2/STATE_DATA[2]/wait1; state18 YAS head-base animation |
+| 30 | `0x1BF7` | `13 00` | opcode19 shared command advance |
+| 31 | `0x1BFA` | `1C 0A` | opcode28 wait10 → countdown20 |
+| 32 | `0x1BFD` | `00 07 A9 00 0A 01 03` | opcode0 EventText tuple `(0,7,3,10)` |
+| 33 | `0x1C05` | `1C 05` | opcode28 wait5 → countdown10 |
+| 34 | `0x1C08` | `00 08 1F 01 0F 01 04` | opcode0 EventText tuple `(1,8,4,15)` |
+| 35 | `0x1C10` | `1C 0A` | opcode28 wait10 → countdown20 |
+| 36 | `0x1C13` | `29` | opcode41 shared command advance |
+| 37 | `0x1C15` | `18 00 00 00 08 00 03` | opcode24 mapScroll selector0; uses STATE_DATA[0].headBaseIndex; enters state24 and waits for MapScrollFunc |
+| 38 | `0x1C1D` | `1C 0A` | opcode28 wait10 → countdown20 |
+| 39 | `0x1C20` | `00 09 5B 02 00 01 00` | opcode0 EventText tuple `(2,9,0,0)` |
+| 40 | `0x1C28` | `1E 00 01 00 14` | opcode30 bgmFadeScript gate0; synchronous no-op, does not call Manager::playBgm |
+| 41 | `0x1C2E` | `04 02 00 12 01` | opcode4 EventFlag(group2,bit18,operation1/set); persists all16 group2 words through SaveData::Skip |
+| 42 | `0x1C34` | `2A` | opcode42 ScriptFuncEnd |
+
+The EventText tuples above use the native argument reorder `(command[+3], command[+1], signed(command[+6]), command[+4])`; they are not localized strings or speaker names. The mapScroll payload bytes after +3, effect command +6, and unused message bytes remain numeric/opaque where the corresponding handler does not read them.
+
+### Event1 group2/bit18 branch and skip behavior
+
+Command3 tests persistent EventFlag group2/bit18 expected clear:
+- bit18 clear → true branch to command5; command4 is bypassed and no skip target is configured;
+- bit18 set → false branch falls through to command4, which configures skip target42.
+
+When that target is configured, each later messageScript calls Game::addEventText; the already-traced native path enables the EventText skip button while Script+0x11C is nonnegative. A real user touch could then request Script::skip to command42. If no skip is requested, the body reaches command41 and sets group2/bit18 (the same value tested at entry), then command42 ends the event. If bit18 was already set, the body leaves it set; a skip to42 bypasses command41 but does not clear the bit. This explains the static once-flag/skip gate in the reconstructed body, but does not prove a live flag value, user touch or actual event execution.
+
+Event0 and Event1 both read group2/bit18 in their first branch checks; Event1 command41 is the only group2/bit18 mutation established by these two diagnostic bodies. This bit also uses the common persistent SaveData::Skip array. Do not assign a player-facing name to bit18.
+
+**Evidence label:** all command/handler associations above are diagnostic/counterfactual reconstruction from the validated intended section6 event directory plus paired native handler contracts. Because the stock section6 mode3 loop stalls before the event directory and has no direct loader bypass, none of these records is claimed to execute in the supplied executable/data pair. Runtime values of group2/bit18, STATE_DATA head bases/teams and BASE_DATA55 remain Open.
+
 ## 3. Section 9's two changed bytes are a map-scroll target
 
 After the corrected cursor trace, section 9's event directory begins at 0x2505 with 11 events. The second descriptor (zero-based event index 1) starts at 0x2553, has descriptor type byte +1 = 1, and contains 101 nested commands.
