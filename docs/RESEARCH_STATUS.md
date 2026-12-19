@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** original `freemap.dat` section25 is structurally validated in `docs/FREEMAP_SECTION25_STRUCTURAL_NOTES.md`: bounds `[0x31355,0x33776)`, size `0x2421`, SHA `a7781a9c…4a8dadb7`, dimension factors30×21, mode0/control0x0C,12 CP932 prefixes,256 chained signed-BE16 cursor reads,17 exact-end event descriptors,197 nested commands and zero trailing bytes. Event4 is type4/selector5 wildcard4 with91 commands; it shares82 native strings with section27 event1 and differs at nine threshold indexes.
+- **Latest verified native RE evidence checkpoint:** section25 paired caller routes are decoded in `docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md`. Events0–3 selector4 map to SetGameEnd states0/2/1/3; event4 selector5/+19=4 wildcard maps to SetBaseUser real owner changes. Event4 is91 commands, body `[0x1E9B,0x2154)`, native SHA `b97e3e5c…30994fbc`; 82 strings match section27 event1 and nine differ only at count threshold operands (neutral11, high21×4, low3×4).
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -42,6 +42,10 @@
 The structural note previously displayed147 as the sum of all section26 event commands. Re-adding the seven descriptor counts (9+2+7+16+16+3+99) gives **152**. The1,151 wire-byte total,999 native-byte total, all individual per-event counts, command-stream hashes, exact event end offsets and zero trailing bytes remain correct. Only the arithmetic total row and cross-references were corrected.
 
 
+## Active native reverse-engineering task
+
+Decode all91 original section25 event4 wire/native command records directly from freemap.dat, replay wire lengths to exact body end0x2154, and map ConditionCheck predicates and ifScript targets with paired ARMv6/ARMv7 handler semantics. Compare all82 common records to section27 event1 and preserve the nine section25-specific thresholds (neutral>=11, high>=21, low<=3) plus any further source anomalies. Caller routes/argument tuples are saved in docs/FREEMAP_SECTION25_NATIVE_CALLER_TRACE_NOTES.md. Do not infer a displayed Map ID from section index. Section9 static allocation is closed; only live heap bytes remain runtime-only. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+
 ## freemap.dat section25 — structural checkpoint (2026-12-19)
 
 - **Source:** original `freemap.dat` SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; one-based section25 / zero-based index24; bounds `[0x31355,0x33776)`, size `0x2421`; section SHA-256 `a7781a9ca0f6767aca56699ae5e6799718d9bfde851be4a3143539554a8dadb7`.
@@ -49,3 +53,12 @@ The structural note previously displayed147 as the sum of all section26 event co
 - **Events:** type4/selector4 events0–3 (7/16/16/16 commands), type4/selector5 event4 (+19=4 wildcard,91 commands), type2 events5 and7–16 (7/10/10/10/1/1/1/1/1/1/1 commands), type1 event6 (7 commands). All+6 appearance bytes are0. Total197 commands,1,460 wire bytes,1,263 native bytes; final cursor0x2421 with no trailing bytes.
 - **Event4 source comparison:** native body SHA `b97e3e5c6b69c5437b924992eba92f6c2e2bba6c4fee85b2a391bc2730994fbc`; section body `[0x1E9B,0x2154)`, file `[0x331F0,0x334A9)`. It shares82/91 command strings with section27 event1; differing indexes1,5,16,27,38,49,60,71,82.
 - **Next:** trace paired type4 caller paths and decode event4's91-command selector5 owner-change body. Stage0–3 remains65.4% (17/26 weighted points); structural documentation alone does not increase the score.
+
+
+## freemap.dat section25 — native caller checkpoint (2026-12-19)
+
+- **Selector4 callers:** SetGameEnd invokes EventCheck(4,4,state,0) for state0–3 after entry-bit, ruin-byte and GetSoldier==0 gates, setting Game+A810[state] to1 first. Section25 events0–3 descriptor +19 values0,2,1,3 map to state0,2,1,3 respectively. Paired selector4 call PCs V7/V6: state0 `0x15D1C/0x16830`, state1 `0x15DA0/0x168B4`, state2 `0x15E28/0x1693C`, state3 `0x15EB0/0x169C4`.
+- **Selector5 caller:** SetBaseUser V7 entry/call/store `0x2CE2C/0x2CF38/0x2D120`; V6 `0x2DDA4/0x2DEB0/0x2E098`. It calls EventCheck(4,5,newOwner,0) only for a valid BASE_DATA row where oldOwner != newOwner; event4 +19=4 is selector5 wildcard.
+- **Event4 source:** descriptor at section `0x1E7B` / file `0x331D0`, type4/selector5/+19=4/+20=0, appearance0, count91. Body `[0x1E9B,0x2154)` / file `[0x331F0,0x334A9)`, wire697/native606, SHA `b97e3e5c6b69c5437b924992eba92f6c2e2bba6c4fee85b2a391bc2730994fbc`.
+- **Comparison:** 82/91 command strings are byte-identical to section27 event1. Differing indexes `[1,5,16,27,38,49,60,71,82]` encode neutral threshold11, four high thresholds21 and four low thresholds3. This is a byte comparison; full branch graph remains active.
+- **Research:** Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase the score.
