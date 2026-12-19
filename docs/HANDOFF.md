@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** section26 caller routes and startup lifecycle are documented in `docs/FREEMAP_SECTION26_NATIVE_CALLER_TRACE_NOTES.md`. `turnEnd()` maps event0 to pre-increment count29; SetGameEnd maps events2/3/4 to states0/2/1; SetBaseUser maps event6 to valid-base owner changes. Type0 event1 becomes active directly after ScriptStackClear; type1 event5 stores Script+0x118. Event1 removes BASE_DATA[80]/[8]; event0 at turn29 restores both, changes owner to0 and invokes two selector5 checks. Event6 contains99 commands,761 wire bytes,662 native bytes,SHA `c576de47…8ae62c8`; thresholds are neutral>=17 and high base>=32.
+- **Most recent verified native RE checkpoint:** section26 event6's complete 99-command source trace is saved in `docs/FREEMAP_SECTION26_NATIVE_CALLER_TRACE_NOTES.md` §4: body `[0x1FB3,0x22AC)`, 761 wire bytes, 662 native bytes, native SHA `c576de47…8ae62c8`. Exact thresholds are neutral count>=17 and per-state high base count>=32, with low counts<=4; branch targets and all eight candidate gates are mapped. High D entry-state2/count-state1 and Low D clear-bit16 anomalies are preserved. The section26 caller/startup/BASE_DATA owner-change lifecycle is in §§1–3.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -17,7 +17,7 @@ The completed static census and paired native input/skip path are saved in `docs
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
 - **Static section9 allocation audit: CLOSED.** In both ARMv6/ARMv7, MapData::LoadMapData clones the leaked ReadBuffPackData temporary into the working string at sp+0x1C0, dropping the temporary's spare capacity. Working _Rep: length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; default iPhoneOS 4.3 scalable-zone class 0x3000, clear=0. First invalid logical index 0x2EEB maps to allocation-base +0x2EF7, inside that physical class, with 0x109 bytes remaining. The static request/class/COW arithmetic is complete in sections12–14 of docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md.
-- **Next active task:** complete the 99-command original wire/native table for `freemap.dat` section26 event6 and map its section-specific branch targets/operands against paired ARMv6/ARMv7 handlers. Section26 caller routes, the type0/type1 scheduling correction, and the event0→BASE_DATA[80]/[8]→SetBaseUser data link are documented in `docs/FREEMAP_SECTION26_NATIVE_CALLER_TRACE_NOTES.md`. Preserve section26's exact thresholds and source asymmetries; do not infer a displayed Map ID from section index alone.
+- **Next active task:** perform a final source/disassembly consistency audit of section26 event6's full command table and branch graph, then audit the corpus inventory for the next untraced structurally terminating section. Keep the one native-RE workstream; preserve exact source boundaries, hashes and paired ARMv6/ARMv7 callers. Section26 event6's complete 99-command table and five source-specific thresholds are now recorded in `docs/FREEMAP_SECTION26_NATIVE_CALLER_TRACE_NOTES.md` §4.
 
 ### Section28 native caller and short-event trace — 2026-12-19
 
@@ -38,6 +38,10 @@ Paired ARMv6/ARMv7 inspection corrects the older selector4/selector7 tuple text 
 ### Related SetGameEnd selector4 tuple correction — 2026-12-19
 
 The same `EventCheck(4,4,state,state)` wording in Map32/33/34 trigger notes was corrected to `EventCheck(4,4,state,0)`. SetGameEnd passes the state index as argument3 (selector4 compares it to descriptor+19); argument4 is `GetSoldier(state)` and must be zero to pass the call gate.
+
+### Section26 event6 complete 99-command body — freemap.dat — 2026-12-19
+
+`docs/FREEMAP_SECTION26_NATIVE_CALLER_TRACE_NOTES.md` §4 preserves all99 wire/native records, exact offsets and SHA. Neutral-base gate is>=17; the four high-count predicates are>=32; the four low predicates are<=4. All candidate branches, message/tone/flag operations and common ending are mapped. High D checks entry-state2 but counts/messages state1; Low D clears group0 bit16 rather than17.
 
 ### Section26 caller and initial event lifecycle — freemap.dat — 2026-12-19
 

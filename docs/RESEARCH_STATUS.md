@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-19
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section26 caller routes and initial event lifecycle are decoded in `docs/FREEMAP_SECTION26_NATIVE_CALLER_TRACE_NOTES.md`. `turnEnd()` maps event0 to pre-increment count29; SetGameEnd maps events2/3/4 to states0/2/1; SetBaseUser maps event6 to valid-base owner changes. Type0 event1 directly activates after ScriptStackClear (not queued); type1 event5 writes Script+0x118. BASE_DATA[8]/[80] each begin type0, owner-1, soldiers5; event1 removes both, event0 restores both, changes owner to0 and invokes selector5 twice. Event6 has99 commands /761 wire bytes /662 native bytes /SHA `c576de47…8ae62c8`, with neutral>=17 and high base>=32.
+- **Latest verified native RE evidence checkpoint:** section26 event6's complete 99-command source trace and branch graph are saved in `docs/FREEMAP_SECTION26_NATIVE_CALLER_TRACE_NOTES.md` §4. Its body `[0x1FB3,0x22AC)` contains 761 wire bytes and 662 native bytes, with native SHA `c576de47…8ae62c8`. Thresholds: neutral count>=17, high base counts>=32, low base counts<=4. Eight candidate blocks, all branch targets, 8 dynamic messages, 16 tone commands and 16 group0 flag writes are mapped. High D and Low D source anomalies are preserved. Caller/startup lifecycle is in §§1–3.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -25,4 +25,13 @@
 - **Event0 turn29:** nine source commands. It restores each base_type_index to0, sets each owner to0 using opcode11, then sets each soldier count to30 using opcode10. Between the two base transitions it calls `mapReWrite` with exact pairs `(0,8)` and `(8,0)`, respectively. These pairs were decoded from command bytes +2/+3; an earlier shorthand that described both as `(8,0)` is corrected.
 - **Event6 trigger and queue:** each opcode11 calls AddSoldier then SetBaseUser. Both bases are valid after their preceding opcode9 restoration and both old owners -1 differ from new owner0, so both calls invoke `EventCheck(4,5,0,0)` and match event6 wildcard4. When event0 is active, the ordinary ReserveScript path scans free queue slots without deduplication; if two entries are free, event index6 can be queued twice. This is conditional on queue capacity; no live queue state is claimed.
 - **Event6 source identity:** body `[0x1FB3,0x22AC)`, file `[0x35729,0x35A22)`,99 commands,761 wire bytes,662 native bytes, SHA `c576de47300159042b1831b8f967ca7e4cc582e3ce9ba311cfb5238188ae62c8`. Exact literals: command1 neutral count>=17; commands6,18,30,42 high per-state counts>=32. Exactly five native command strings differ from section28/29; other94 are byte-identical.
+- **Research:** Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
+
+
+## freemap.dat section26 event6 — complete selector5 body (2026-12-19)
+
+- **Source stream:** section `[0x33776,0x35A22)`; descriptor index6 at `0x1F93`; command stream `[0x1FB3,0x22AC)` / file `[0x35729,0x35A22)`. Exactly99 records,761 wire bytes,662 native bytes; concatenated native SHA-256 `c576de47300159042b1831b8f967ca7e4cc582e3ce9ba311cfb5238188ae62c8`.
+- **Five source-specific thresholds:** command1 neutral count>=17; commands6,18,30,42 base counts for states0,3,2,1 respectively >=32. All low count predicates remain<=4. Only five command strings differ from section28 event4/section29 event5;94 are byte-identical by command index.
+- **Branch behavior:** neutral>=17 jumps to cmd98; otherwise high candidates states0,3,2,1 then low candidates same order. Candidate gates require the matching entry-state and two group0 bits clear. Count-pass candidates run tone/generalMessage/tone/flag updates then jump to common cmd97/cmd98. Counts5..31 meet neither high nor low threshold.
+- **Original asymmetries:** High D cmd39 entry-state index2 vs count/message state1; Low D cmd95 clears group0 bit16 rather than17 and sets bit24. Do not normalize these.
 - **Research:** Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
