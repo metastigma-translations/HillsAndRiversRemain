@@ -1357,3 +1357,26 @@ Thus command13 attempts the horizontal overlay insertion at the **source** base5
 **Inferred only:** the data defines the directed numeric relation51/dir3 ↔ 52/dir2 and requests one horizontal overlay chip for base51 when the command reaches its new-link path.
 
 **Open:** old reciprocal neighbors and active Army records; BASE_DATA[51] map coordinates and whether the corresponding chip already exists; whether the owner/event branch reaches command13 in a live run; player-visible identity.
+
+
+## Section24 event0 — all 50 setup baseChainScript ID23 overlay requests (2026-12-19)
+
+The original 50 setup records in the already verified numeric tuple inventory were replayed against the paired four-argument mapReWrite overload. For every setup command, exactly one of its source/target direction values is in the accepted set {1,3}; the other is 0 or2 and causes no overlay-vector mutation.
+
+- Direction/mapKind1 → vertical static map → Game+0xA3EC.
+- Direction/mapKind3 → horizontal static map → Game+0xA3E0.
+- If the special ID23 gates pass and the new-link path is not bypassed as unchanged, the accepted side calls with `removeExisting=false`: append its static chip only when that coordinate key is absent.
+- Across all50 setup records, the requested additions comprise24 vertical and26 horizontal chip-key attempts; 22 are target-side and28 source-side.
+- These are potential operations encoded by the event0 setup records, not proof that all50 happen in one playthrough. Runtime BASE_DATA coordinate values, existing map-vector keys, link state and branch reachability remain unknown.
+
+| group / flag bit | Setup command → one accepted side | group / flag bit | Setup command → one accepted side |
+|---|---|---|---|
+| G0 / 0 | 7:T11/V; 10:T33/H; 13:S51/H; 16:S3/V; 19:T0/V | G5 / 5 | 107:T13/H; 110:S42/V; 113:S20/H; 116:S34/V; 119:S23/H |
+| G1 / 1 | 27:S23/V; 30:T40/H; 33:T44/H; 36:S12/H; 39:S4/V | G6 / 6 | 127:T1/V; 130:S41/H; 133:T53/H; 136:T14/H; 139:T21/V |
+| G2 / 2 | 47:S32/V; 50:S1/H; 53:T43/H; 56:S15/V; 59:T20/V | G7 / 11 | 147:T35/V; 150:S30/V; 153:S2/H; 156:S10/V; 159:T32/H |
+| G3 / 3 | 67:T43/V; 70:S24/H; 73:T40/V; 76:T21/H; 79:S54/H | G8 / 12 | 167:T41/V; 170:S5/V; 173:S23/V; 176:S30/H; 179:S34/H |
+| G4 / 4 | 87:S31/H; 90:T4/H; 93:T25/V; 96:S0/H; 99:S12/V | G9 / 13 | 187:S50/H; 190:S3/H; 193:S53/H; 196:T24/V; 199:T2/V |
+
+Notation: `Tn` = target BASE_DATA index n; `Sn` = source BASE_DATA index n; `V` = vertical mapKind1; `H` = horizontal mapKind3. The direction remains a numeric slot; no compass words are assigned.
+
+The50 cleanup records have target=-1, passability0, mode11. They do not request new overlay additions. If the source link and reciprocal link exist, the handler's detach path may call ArmyCarry with mode11 (ArmyVanish) and remove an existing overlay using the dynamically returned reverse direction. Thus cleanup overlay removals cannot be enumerated as a fixed kind from the cleanup command's source-direction byte alone.
