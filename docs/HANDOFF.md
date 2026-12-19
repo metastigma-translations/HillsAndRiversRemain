@@ -4,7 +4,7 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** `d13678bdd5cdce67735bf44078e779eeb99e69c4`; section10 event7's 89-command state3 preamble and shared suffix differences are documented; the inherited selector13/mode0 wait remains explicitly unresolved. Status/handoff commits below are navigation synchronization only.
+- **Most recent verified native RE checkpoint:** `80b14088941bd16505b2a788fac1028c62fc68b2`; section10 event8's four-command SetGameEnd/state0 body is parsed with EventText, BGM no-op and terminal gameEndScript selector1. Status/handoff commits below are navigation synchronization only.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
@@ -269,7 +269,7 @@ Technical evidence: `docs/MAPDAT_SECTION6_MODE3_STALL_TRACE_NOTES.md` §§1–7;
 - Full linked ARMv6/ARMv7 direct-call census: each slice has one `MapData::readPackData` caller, one `Script::LoadMapEvent` caller, and five `ReadBuffPackData` callsites all inside `readPackData`; `MapData::LoadMapData` has one `Scene::Game::LoadMapData` caller. `StoryStageData::load` is separate and does not call the map/event loader. No in-image direct bypass or alternate control-buffer supplier found.
 - Therefore no valid in-bounds event directory is established for sections6–9; do not infer event counts, descriptors or nested bodies. The evidence does not establish a deterministic runtime exception/crash after out-of-range `std::string` access.
 
-### map.dat section 10 — Story final-stage, trigger routes and event2–7 body traces (2026-12-19)
+### map.dat section 10 — Story final-stage, trigger routes and event2–8 body traces (2026-12-19)
 
 Technical evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, original archive/map.dat and paired ARMv6/ARMv7 disassembly.
 
@@ -279,13 +279,13 @@ Technical evidence: `docs/MAPDAT_SECTION10_EVENT_TRACE_NOTES.md`, original archi
 - Events2/3/4: independently parsed bodies 16/12/12 commands, hashes `b71a0549...` / `0d4e10d0...` / `eee7ce85...`; set group2 bits36/37/38 after their own branch/message/tone sequences.
 - Event5: 89 commands, hash `6999dc4a...`; group0 bits0/1 preamble, group2 bit39, 24 EventText tuples, flash/fade/tone/SE/BGM, final Story sentenceScript and gameEnd selector0. command82 selector13/mode0/wait1 is an unresolved Script+0x75C dependency.
 - Event6: 89 commands, hash `be4e71bb...`; sets group0 bit1, requires bits0 and2 before entering its suffix. Indices7–88 byte-identical to event5. Caller SetGameEnd/state2.
-- Event7: 89 commands, hash `b6203c38...`; sets group0 bit0, requires bits1 and2 before entering its suffix. EventText tuple `(0,52,5,31)`. Its commands8–56 and58–88 match event5/6; command57 has the same opcode30 gate1/track9 behavior but its final unread byte is `0x32`. Caller SetGameEnd/state3.
-- Events5–7 all share a group2/bit39 skip test/set in the common suffix and an unresolved opcode18 selector13/mode0/wait1 release dependency. Their distinct caller states do not establish chronological execution.
-- **Open:** event0/type0 and event1/type1 bodies; event8–14 bodies; runtime flags/owners/soldier/winner/queue values; residual Script+0x75C; localized text/assets, actual execution and section9 reachability.
+- Event7: 89 commands, hash `b6203c38...`; sets group0 bit0, requires bits1 and2 before entering its suffix. EventText tuple `(0,52,5,31)`. Its commands8–56 and58–88 match event5/6; command57 has same opcode30 gate1/track9 behavior but final unread byte is `0x32`. Caller SetGameEnd/state3.
+- Event8: four commands, hash `e2f26cff...`; wait20, EventText tuple `(2,78,0,0)`, opcode30 gate0 no-op, gameEndScript selector1 sets Game+0xA850=1 and clears ScriptStack. Caller SetGameEnd/state0.
+- **Open:** event0/type0 and event1/type1 bodies; event9–14 bodies; runtime flags/owners/soldier/winner/queue values; residual Script+0x75C; localized text/assets, actual execution and section9 reachability.
 
 ### Next bounded native action
 
-Continue with section10 event8 (4 nested commands). Verify its signed-BE16 nested count, preserve each wire record and native marker+payload string, and parse exactly to event9 descriptor. Its type4 selector4 caller maps to SetGameEnd/state0. Decode only the four command handlers and their branch/termination behavior; do not inherit event5–7 body semantics. Section9 live reachability remains Open.
+Continue with section10 event9 (12 nested commands). This is type2/selector4, not a type4 SetGameEnd record. Preserve its 30-byte descriptor, signed-BE16 nested count, wire stream and native SHA to event10 descriptor; first map each opcode to its native handler, then decode its base-coordinate/appearance/capture conditions without promoting raw values to player-facing labels. Section9 live reachability remains Open.
 
 # Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
