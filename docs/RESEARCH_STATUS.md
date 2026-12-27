@@ -1,9 +1,9 @@
 # Research status
 
-## Current cross-stage status — 2026-12-19
+## Current cross-stage status — 2026-12-27
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Latest verified native RE evidence checkpoint:** section24 event0 is confirmed to load as FreeMap map ID23: paired `startFreeGame` writes resource selector1 to Game+0xA7E4 and `FreeModeData[0]` to Game+0xA7E0; one-based section24 is zero-based ID23. On this ID, all100 ordinary `mapWriteScript` and50 `mapFillScript` commands are default no-ops, but `baseChainScript` has four paired calls into the distinct `mapReWrite(x,y,mapKind,removeExisting)` overload under selector1/ID23 gates. `mapKind=1` controls the vertical override vector; `3` the horizontal. Exact call PCs, command7/8/9/10 bytes, tuple inventory, and hashes are saved in `FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`.
+- **Latest verified native RE evidence checkpoint:** section24 event0's complete 344-command body and control flow are documented through cmd343. All10 flag-gated setup groups, all10 cleanup alternatives, Script-local MT19937 target selection, fallback-to-G0 path and the exact Script+0x78[4]=0 cleanup assignment are confirmed. All100 baseChain source/direction slots were independently replayed: each of the50 cleanup pairs matches its corresponding setup pair (zero mismatches). FreeMap ID23 ordinary mapWrite/mapFill are no-op; the distinct baseChain overlay overload remains active for mapKind1/3. See `FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`.
 
 ## freemap.dat section26 — structural checkpoint (2026-12-19)
 
@@ -230,3 +230,12 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - All ordinary mapWrite records interleaved with these setup groups are no-ops on ID23.
 - **Next:** continue G6 from command127, then G7–G9; preserve exact direction/ArmyCarry exceptions and gate bits11–13.
 - Stage0–3 remains65.4% (17/26); no percentage change from documentation.
+
+
+## freemap.dat section24 event0 — full setup/cleanup graph (2026-12-27)
+
+- Section24 event0 is decoded from original `freemap.dat` through all344 command records and terminal cmd343. G0–G9 setup and all ten cleanup alternatives are recorded with exact branch targets and paired ARMv6/ARMv7 effects.
+- All100 `baseChainScript` records were independently replayed. Each cleanup group's five `(source BASE_DATA index, direction)` tuples match the corresponding setup group's five tuples: 50/50 exact matches, zero mismatches. Setup modes are39 × -1 and11 × 11; cleanup modes are50 × 11.
+- Section24 loads as actual FreeMap ID23. Ordinary mapWrite/mapFill are no-op for this ID; the special four-argument baseChain overlay rewrite handles mapKind1/3 only.
+- **Next:** prove first-execution state for Script+0x78[4] and EventFlag group0 on fresh Game/Script construction, plus distinguish suspend restoration. Current documented research percentage remains65.4% (17/26); this does not represent playable-port readiness.
+- **Playable-port readiness:** 0%, as recorded in `docs/PROJECT_STATUS.md`. No release date is currently supportable.
