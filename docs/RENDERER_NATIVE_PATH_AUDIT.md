@@ -1625,3 +1625,48 @@ The pointer-slot mapping is independently confirmed by the `__nl_symbol_ptr` con
 Contrast with the earlier `_Impl` registration of `ctype_c`: its `r1` ID pointer came from slot `0x4B490` / `0x6C490`, which contains `0x505E0` / `0x715E0`, the separate `std::time_put<char>::id` symbol. Therefore the initial `ctype_c` installation and the ctype query helpers do **not** use the same ID object. By the already confirmed `_M_install_facet` / query semantics, that first registration alone cannot populate the table entry queried under public `ctype<char>::id`.
 
 **Confirmed boundary:** the first `ctype_c` registration is keyed by `time_put<char>::id`, while both `has_facet<ctype<char>>` and `use_facet<ctype<char>>` are keyed by public `ctype<char>::id`; the two pointer values and symbols are distinct in both slices. **Open:** whether a later constructor call registers a facet under the public ctype ID (or otherwise aliases the table entry) remains unresolved; do not conclude yet that default `ctype` lookup is false or that this is a runtime defect.
+
+## Exact iPhoneOS 4.3 `_Impl(unsigned long)` — complete `_M_install_facet` call-site census (2026-12-28)
+
+The exact pinned iPhoneOS 4.3 `libstdc++.6.0.9.dylib` (`EachAndOther/Legacy-iOS-SDKs`, commit `f188cd4e635c290c8a041ce857981c3d1baebdc9`, blob `d07a2c87ebf3df74016d4ec69b32afd74d0621b0`, decoded size 1,534,928 bytes) was decoded and disassembled again for the complete `_Impl::_Impl(unsigned long)` C2 bodies. The ARMv7 function region is `0x7EFC..0x8714`; the ARMv6 region is `0xB07C..0xBC68`.
+
+**Confirmed:** a direct-call census of each complete constructor body finds exactly **28 direct `BL` call sites to `_Impl::_M_install_facet`** in ARMv7 and exactly **28** in ARMv6. They occur in the same order. This is a count of the actual call instructions, not a count inferred from the 28-entry table bound.
+
+| Order | ARMv7 call PC | ARMv6 call PC | Existing attribution |
+|---:|---:|---:|---|
+| 1 | `0x7FD8` | `0xB1DC` | first `ctype_c` install (already resolved) |
+| 2 | `0x8000` | `0xB218` | `codecvt_c` install (already resolved) |
+| 3 | `0x8040` | `0xB278` | first not-yet-attributed install |
+| 4 | `0x8072` | `0xB2BC` | — |
+| 5 | `0x809A` | `0xB2F4` | — |
+| 6 | `0x80C2` | `0xB330` | — |
+| 7 | `0x8102` | `0xB390` | — |
+| 8 | `0x8142` | `0xB3F0` | — |
+| 9 | `0x816A` | `0xB428` | — |
+| 10 | `0x8192` | `0xB460` | — |
+| 11 | `0x81D2` | `0xB4C0` | — |
+| 12 | `0x81FA` | `0xB4F8` | — |
+| 13 | `0x8222` | `0xB530` | — |
+| 14 | `0x824A` | `0xB56C` | — |
+| 15 | `0x826E` | `0xB5A8` | — |
+| 16 | `0x8292` | `0xB5E4` | — |
+| 17 | `0x82CA` | `0xB644` | — |
+| 18 | `0x82EC` | `0xB67C` | — |
+| 19 | `0x830E` | `0xB6B4` | — |
+| 20 | `0x8332` | `0xB6F0` | — |
+| 21 | `0x836A` | `0xB750` | — |
+| 22 | `0x83A2` | `0xB7B0` | — |
+| 23 | `0x83C4` | `0xB7E8` | — |
+| 24 | `0x83E6` | `0xB820` | — |
+| 25 | `0x841E` | `0xB880` | — |
+| 26 | `0x8440` | `0xB8B8` | — |
+| 27 | `0x8462` | `0xB8F0` | — |
+| 28 | `0x8486` | `0xB92C` | — |
+
+The first two call pairs are already attributed and remain closed:
+
+- Pair 1: V7 `0x7FD8` / V6 `0xB1DC` registers `ctype_c`; its passed ID pointer resolves to `std::time_put<char>::id` (`0x505E0` / `0x715E0`), not public `std::ctype<char>::id`.
+- Pair 2: V7 `0x8000` / V6 `0xB218` registers `codecvt_c` under the exact `codecvt<char>::id` (`0x4F410` / `0x70410`).
+
+The other **26** calls are not yet attributed here. The census alone does not establish their ID pointers, facet-object types, whether objects are reused, or whether any later call uses public `std::ctype<char>::id`. The next pass begins at pair 3 (`0x8040` / `0xB278`) and recovers each call's `r1` ID pointer and `r2` facet pointer before drawing a conclusion about `has_facet<ctype<char>>`.
+

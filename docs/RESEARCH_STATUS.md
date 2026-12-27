@@ -1,5 +1,11 @@
 # Research status
 
+## Exact iPhoneOS 4.3 `_Impl(unsigned long)` installation call-site census — 2026-12-28
+
+- The complete C2 bodies in the pinned 4.3 dylib contain exactly 28 direct `_M_install_facet` BL call sites in ARMv7 and 28 in ARMv6, in matching order. Full paired PC list and binary/blob identity are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Pairs 1–2 are already attributed: `ctype_c` → `time_put<char>::id`, and `codecvt_c` → `codecvt<char>::id`. The remaining 26 calls are not yet attributed; no conclusion about the public `ctype<char>::id` slot is made from the count alone.
+- Next: decode `r1` ID and `r2` facet arguments for pairs 3–28; start with `0x8040` V7 / `0xB278` V6. Do not repeat the first two registrations or public ctype query-helper traces.
+
 ## ctype query helpers use the public ctype ID, not the first install's time_put ID — 2026-12-28
 
 - `has_facet<ctype<char>>` loads the public ctype ID: V7 slot `0x4B390 → 0x4F418`; V6 slot `0x6C390 → 0x70418`. Both target the exact `std::ctype<char>::id` symbol and call the normal `id::_M_id()` (`0x74DC` / `0xA020`).
