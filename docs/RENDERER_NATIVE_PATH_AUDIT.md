@@ -1809,3 +1809,22 @@ The ninth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl
 The caller builds the `money_put_c` address in `r2`, initializes its facet reference word, and installs the `money_put<char,ostreambuf_iterator<char>>` vtable pointer (`vtable + 8`). The `r1` ID pointer is loaded from the matching non-lazy pointer slot immediately before the installer call.
 
 **Confirmed boundary:** pair 9 is `money_put_c` under `money_put<char>::id`; it is distinct from pair 8 (`money_get_c` / `money_get<char>::id`). No public `ctype<char>::id` is involved in this pair. Pairs 10–28 remain open.
+
+## Exact `_Impl` facet-install pair 10 — `timepunct_c` under `__timepunct<char>::id` (2026-12-28)
+
+The tenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `timepunct_c` under the exact internal `std::__timepunct<char>::id` object in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Tenth `_M_install_facet` call site | `0x81D2 → 0x758C` | `0xB4C0 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B418` | `0x6C418` |
+| ID pointer loaded from slot | `0x505DC` | `0x715DC` |
+| Exact nlist symbol at ID pointer | `std::__timepunct<char>::id` | same |
+| `r2`: static facet object | `0x4E60C` | `0x6F60C` |
+| Exact nlist symbol at facet object | anonymous-namespace `timepunct_c` | same |
+| preceding constructor call in C2 | `0x81BE → 0x1D2EC` | `0xB4A4 → 0x2A2D8` |
+
+The constructor-call setup passes the static `timepunct_c` address as `r0`, a previously saved pointer in `r1`, and scalar value `1` in `r2`. The subsequent install loads the exact `__timepunct<char>::id` symbol through the paired ID slot. The additional saved pointer's higher-level meaning is not assigned in this entry.
+
+**Confirmed boundary:** pair 10 registers `timepunct_c` under the internal `std::__timepunct<char>::id`; it is not the public `time_get<char>::id`, `time_put<char>::id`, or `ctype<char>::id`. Pairs 11–28 remain open.

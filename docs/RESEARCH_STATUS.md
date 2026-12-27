@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 10 is `timepunct_c` under `__timepunct<char>::id` — 2026-12-28
+
+- Pair 10 (`0x81D2` V7 / `0xB4C0` V6) passes static `timepunct_c` (`0x4E60C` / `0x6F60C`) under `std::__timepunct<char>::id` (`0x505DC` / `0x715DC`).
+- ID slots are V7 `0x4B418` and V6 `0x6C418`. Preceding constructor calls: V7 `0x81BE→0x1D2EC`, V6 `0xB4A4→0x2A2D8`; exact argument registers are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This ID is the internal `__timepunct<char>::id`, distinct from public `time_get`, `time_put`, and `ctype` IDs. Next: pair 11 (`0x81FA` V7 / `0xB4F8` V6).
+
 ## `_Impl` facet-install pair 9 is `money_put_c` under `money_put<char>::id` — 2026-12-28
 
 - Pair 9 (`0x8192` V7 / `0xB460` V6) passes static `money_put_c` (`0x4E604` / `0x6F604`) under `std::money_put<char,ostreambuf_iterator<char>>::id` (`0x505CC` / `0x715CC`).
