@@ -901,3 +901,19 @@ After constructing the local `std::ifstream` and calling its `open(const char*, 
 The success branch is the only branch that reaches the stream `seekg`/`tellg` calls, `AllocReadBuffer`, `istream::read`, and the `LoadFromMemory` call (`0xDC020` ARMv7 / `0xDDDC0` ARMv6). Therefore a stream-open/state failure is a clean `false` return at this layer and does not reach the PVR header parser.
 
 **Confirmed boundary:** this records the stream-state failure branch after `open`; it does not yet explain how `basic_ifstream::open` behaves for a null incoming filename pointer, nor does it claim every later short-read condition is checked. Those remain separate.
+
+## `LoadFromFile` does not validate `istream::read` completion before parsing (2026-12-27)
+
+On the successful-open branch, both slices call `std::istream::read(buffer, fileSize)` and then immediately call `PVRLoader::LoadFromMemory(buffer)`. No intervening load/compare of stream state, `gcount()`, EOF, failbit or badbit is present at the caller.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Seek/tell and compute file size | `0xDBFBC–0xDBFF4` | `0xDDD5C–0xDDD94` |
+| Allocate read buffer using reported size | `0xDC000` | `0xDDDA0` |
+| `istream::read(buffer, size)` call | `0xDC014` | `0xDDDB4` |
+| Next native call: `LoadFromMemory(buffer)` | `0xDC020` | `0xDDDC0` |
+| First comparison of the parser's boolean result | `0xDC024` | `0xDDDC4` |
+
+The parser receives only the buffer pointer; its signature is `LoadFromMemory(void const*)`, not a pointer/length pair. `LoadFromFile` does not validate the read's completion before this call. On the observed path, a short/failed read after a successful open can therefore reach the fixed-offset PVR header checks in `LoadFromMemory`; actual contents beyond the bytes successfully read are not established by this static trace.
+
+**Confirmed boundary:** absence of a caller-side stream-state/byte-count check between `read` and `LoadFromMemory` is confirmed in both ARMv6 and ARMv7. This does not claim that a particular truncated file exists or that the parser will always accept/reject it; parser behavior for invalid/truncated bytes remains governed by its own header and mip checks.

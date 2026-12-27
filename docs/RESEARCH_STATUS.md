@@ -1,5 +1,11 @@
 # Research status
 
+## PVR read completion is not checked before `LoadFromMemory` — 2026-12-27
+
+- On both ARM slices, `LoadFromFile` calls `istream::read(buffer,size)` and immediately passes the buffer to `LoadFromMemory`; there is no intervening stream-state, EOF/failbit or `gcount()` test.
+- Exact PCs: read `0xDC014`, parser call `0xDC020` on ARMv7; read `0xDDDB4`, parser call `0xDDDC0` on ARMv6. `LoadFromMemory` receives only `void const*`, not the read length. See `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This proves a short-read is not rejected at the `LoadFromFile` call site before parsing. It does not assert parser acceptance or behavior for any actual truncated resource.
+
 ## PVR stream-open failure short-circuits before file read/parser — 2026-12-27
 
 - After `basic_ifstream::open`, both ARMv6 and ARMv7 test the local stream-state word. Nonzero state stores `false`, destroys the stream and bypasses `seekg`, `tellg`, buffer allocation, `read`, and `LoadFromMemory`.
