@@ -917,3 +917,17 @@ On the successful-open branch, both slices call `std::istream::read(buffer, file
 The parser receives only the buffer pointer; its signature is `LoadFromMemory(void const*)`, not a pointer/length pair. `LoadFromFile` does not validate the read's completion before this call. On the observed path, a short/failed read after a successful open can therefore reach the fixed-offset PVR header checks in `LoadFromMemory`; actual contents beyond the bytes successfully read are not established by this static trace.
 
 **Confirmed boundary:** absence of a caller-side stream-state/byte-count check between `read` and `LoadFromMemory` is confirmed in both ARMv6 and ARMv7. This does not claim that a particular truncated file exists or that the parser will always accept/reject it; parser behavior for invalid/truncated bytes remains governed by its own header and mip checks.
+
+## `Texture::loadPvr` ignores `LoadFromFile`'s boolean result (2026-12-27)
+
+`Texture::loadPvr(NSString*)` calls `PVRLoader::LoadFromFile(char const*)` and then unconditionally calls `PVRLoader::Submit()`. The returned `bool` is not compared or tested in either ARM slice; no conditional branch skips Submit when file loading or PVR parsing returns false.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Call `PVRLoader::LoadFromFile(char const*)` | `0x58DB8` | `0x5A344` |
+| Next PVR operation: call `PVRLoader::Submit()` | `0x58DC0` | `0x5A34C` |
+| First following GL wrap-parameter setup | `0x58DC4–0x58DE0` | `0x5A350–0x5A36C` |
+
+The instruction following the `LoadFromFile` call prepares the loader-object pointer as `r0` for `Submit`; the return value in `r0` is overwritten. No `CMP`, `TST`, conditional branch or boolean store is performed for that return value.
+
+**Confirmed boundary:** `Texture::loadPvr` does not use `LoadFromFile`'s success/failure return to gate `Submit`. This is a caller-side control-flow fact, not a claim that `Submit` uploads data after a failed parse; its zero-mip-count path is checked separately below/next.

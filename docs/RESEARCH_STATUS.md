@@ -1,5 +1,11 @@
 # Research status
 
+## `Texture::loadPvr` does not gate `Submit` on `LoadFromFile` success — 2026-12-27
+
+- Both ARM slices call `LoadFromFile` and then unconditionally call `PVRLoader::Submit`; the boolean result is overwritten by the next loader-object argument setup, with no compare or conditional branch.
+- Call PCs: ARMv7 `0x58DB8 → 0x58DC0`; ARMv6 `0x5A344 → 0x5A34C`. Full evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: inspect `Submit`'s zero-mip-count return and confirm whether `Texture::loadPvr` checks `Submit`'s own result or continues into texture parameter/dimension stores.
+
 ## PVR read completion is not checked before `LoadFromMemory` — 2026-12-27
 
 - On both ARM slices, `LoadFromFile` calls `istream::read(buffer,size)` and immediately passes the buffer to `LoadFromMemory`; there is no intervening stream-state, EOF/failbit or `gcount()` test.
