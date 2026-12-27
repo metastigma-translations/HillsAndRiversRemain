@@ -1,5 +1,13 @@
 # Research status
 
+## Exact default `std::locale()` C2 uses `_S_global` — 2026-12-28
+
+- On both ARM slices, default `std::locale()` C2 calls `_S_initialize`, loads `_S_global`, atomically increments the first word of the selected `_Impl`, then stores the same `_Impl*` into the new locale object's first word.
+- ARMv7: C2 `0x87E0`, `_S_initialize` call `0x881E`, `_S_global` slot `0x4B41C` → symbol `0x505B4`, atomic increment `0x883A–0x885C`, store to `*this` `0x8868`.
+- ARMv6: C2 `0xBD48`, `_S_initialize` call `0xBDA8`, `_S_global` slot `0x6C41C` → symbol `0x715B4`, atomic increment `0xBDD0–0xBE08`, store to `*this` `0xBE1C`.
+- Since `_S_initialize_once` assigns `c_locale_impl` to `_S_global`, the default locale constructor selects that same implementation containing the registered `codecvt<char>` facet. Exact literal calculations and exclusive-load/store loops are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Still open: join `basic_streambuf<char>` construction of the locale subobject at `filebuf+0x1C` to this default C2 call.
+
 ## Exact `basic_filebuf<char>` codecvt lookup and `+0x1F0` assignment — 2026-12-28
 
 - Both ARM slices' default `basic_filebuf<char>` C2 constructors clear `filebuf+0x1F0`, pass the embedded locale object at `filebuf+0x1C` to `has_facet<codecvt<char>>`, and branch on its boolean result.

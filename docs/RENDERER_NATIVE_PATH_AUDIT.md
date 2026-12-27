@@ -1450,3 +1450,28 @@ The default `basic_filebuf<char>` C2 constructor first constructs its `basic_str
 At the `basic_filebuf` call site, the helper argument is the locale subobject at `filebuf+0x1C`, not the containing filebuf pointer. The `use_facet` return value is the pointer stored at `+0x1F0`.
 
 **Confirmed boundary:** both architectures implement the same conditional protocol: zero the field, test the `codecvt<char>` entry for the embedded locale, and only on a true result call `use_facet` and store its returned pointer at `+0x1F0`. This checkpoint does not yet claim the condition is necessarily true for this default locale instance; that requires completing the default `std::locale()` → `_Impl` pointer path and confirming the constructed facet table used by the embedded locale.
+
+## Exact iPhoneOS 4.3 default `std::locale()` C2 copies `_S_global` and increments its `_Impl` (2026-12-28)
+
+The default `std::locale::locale()` C2 constructor (`0x87E0` ARMv7 / `0xBD48` ARMv6) calls `_S_initialize()`, obtains the current `_S_global` implementation pointer, atomically increments the first 32-bit word of that `_Impl`, then stores that same implementation pointer into the newly constructed locale object's first word.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| default `std::locale()` C2 entry | `0x87E0` | `0xBD48` |
+| call `_S_initialize()` | `0x881E` | `0xBDA8` |
+| call `get_locale_mutex()` | `0x8822` | `0xBDAC` |
+| `_S_global` non-lazy pointer slot | `0x4B41C` | `0x6C41C` |
+| raw pointer in slot → `_S_global` data symbol | `0x505B4` | `0x715B4` |
+| `_S_global` data symbol | `0x505B4` | `0x715B4` |
+| obtain `_S_global` value (the `_Impl*`) | `0x8830–0x8838` | `0xBDC0–0xBDCC` |
+| atomic increment of first `_Impl` word | `0x883A–0x885C` | `0xBDD0–0xBE08` |
+| reload `_S_global` value | `0x885E–0x8866` | `0xBE0C–0xBE18` |
+| store `_Impl*` into `*this` | `0x8868` | `0xBE1C` |
+
+The pointer-slot calculation is exact: ARMv7 literal at `0x88C0` is `0x42BE6`; the `add r3,pc` at `0x8832` resolves to slot `0x4B41C`, whose pointer value is `_S_global` at `0x505B4`. ARMv6 literal at `0xBE90` is `0x60650`; the PC-relative indexed load at `0xBDC4` resolves to slot `0x6C41C`, whose pointer value is `_S_global` at `0x715B4`.
+
+The first word read via the `_S_global` value is updated with an exclusive-load/store retry loop (`ldrex`/`strex` in both slices). After that increment, the constructor reloads the global implementation pointer and writes it into `*this`. Earlier native initialization evidence shows `_S_global` is populated from `c_locale_impl` (`0x4E274` ARMv7 / `0x6F274` ARMv6) by `_S_initialize_once()`.
+
+**Confirmed:** a default-constructed `std::locale` retains the current `_S_global` `_Impl*` and atomically increments its first word. Given the already confirmed `_S_global = c_locale_impl` assignment and `codecvt_c` registration in that implementation, the default locale implementation selected by this constructor is the same `_Impl` that contains the `codecvt<char>` facet.
+
+**Open:** the exact `basic_streambuf<char>` constructor call that initializes the locale subobject passed by `basic_filebuf` at `filebuf+0x1C` has not yet been joined to this default C2 entry. The `basic_filebuf` call site and its `+0x1C` argument are already documented; the base-constructor handoff remains the next narrow step.
