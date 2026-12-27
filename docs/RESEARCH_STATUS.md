@@ -1,5 +1,11 @@
 # Research status
 
+## `Texture::loadPvr` continues after a false `Submit` result — 2026-12-27
+
+- `Texture::loadPvr` does not compare the boolean returned by `PVRLoader::Submit`; it proceeds directly to both `GL_TEXTURE_WRAP_S/T` parameter calls.
+- ARMv7: `Submit` call `0x58DC0`, sampler calls `0x58DCC` / `0x58DE0`; ARMv6: `0x5A34C`, sampler calls `0x5A35C` / `0x5A36C`. Paired sequence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: determine whether the PVRLoader width/height words used after these calls were initialized when the parser returns false.
+
 ## `PVRLoader::Submit` zero-level path returns false without upload — 2026-12-27
 
 - `Submit()` reads mip count at loader `+0x90`; zero branches directly to the epilogue before the compressed-upload loop and bypasses the `r0=1` success assignment. It therefore returns false with no `glCompressedTexImage2D` call.

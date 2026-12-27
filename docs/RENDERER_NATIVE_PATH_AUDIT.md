@@ -947,3 +947,18 @@ The instruction following the `LoadFromFile` call prepares the loader-object poi
 The zero-count branch occurs before the loop body containing `glCompressedTexImage2D` (`0xDBE98` ARMv7 / `0xDDC34` ARMv6). Thus the native zero-level `Submit()` path performs no compressed texture upload and returns `false`.
 
 **Confirmed boundary:** this establishes the `Submit()` behavior for a zero mip count. Whether `Texture::loadPvr` tests this return value and what it does with its dimension fields after that branch are recorded as the next caller-side step.
+
+## `Texture::loadPvr` also ignores `Submit` failure and continues GL setup (2026-12-27)
+
+`Texture::loadPvr(NSString*)` does not test the boolean returned by `PVRLoader::Submit()`. Immediately after the call, both slices proceed to `glTexParameteri` for `GL_TEXTURE_WRAP_S` and `GL_TEXTURE_WRAP_T`; there is no compare or conditional branch on the Submit result.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Call `PVRLoader::Submit()` | `0x58DC0` | `0x5A34C` |
+| First following GL sampler setup | `0x58DC4–0x58DD0` | `0x5A350–0x5A35C` |
+| Second wrap-parameter setup | `0x58DD4–0x58DE0` | `0x5A360–0x5A36C` |
+| Continue to PVRLoader width/height reads | `0x58E10` | `0x5A39C` |
+
+The return value from `Submit` is overwritten by the next argument setup for `glTexParameteri`. The zero-mip-count `false` return therefore does not gate either wrap-parameter call or the later Texture metadata path.
+
+**Confirmed boundary:** this establishes continued execution after a failed/empty Submit. Whether the subsequent metadata reads use initialized values on failure is the next specific question.
