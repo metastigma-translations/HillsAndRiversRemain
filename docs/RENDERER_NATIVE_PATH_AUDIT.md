@@ -880,3 +880,24 @@ The paired ARMv6/ARMv7 `Texture::loadPvr(NSString*)` caller contains no explicit
 Between the `pathForResource:ofType:` send and the `UTF8String` send, neither slice compares the returned object against zero or branches around the message send. Between `UTF8String` and `LoadFromFile`, neither slice compares the returned C-string pointer or branches around the call. The `UTF8String` result in `r0` is copied to `r1` and passed unchanged.
 
 **Confirmed boundary:** this proves absence of caller-side null guards in `Texture::loadPvr` on these two slices. It does not yet prove how `LoadFromFile` treats a null pointer, whether its `ifstream` construction/open throws, or whether the PVR parser can continue after a read failure. Those are the next callee-level questions; do not infer them from Objective-C nil messaging or from the reduced archive's missing PVR payloads.
+
+## `PVRLoader::LoadFromFile` open-failure branch returns false before reading (2026-12-27)
+
+After constructing the local `std::ifstream` and calling its `open(const char*, openmode)` method, both ARM slices inspect the stream-state word at the fixed stack location corresponding to the local stream object. A nonzero state takes the failure branch. That path writes a false result, destroys the stream, and exits without seeking, measuring the file, allocating the PVR read buffer, reading bytes, or calling `LoadFromMemory`.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `PVRLoader::LoadFromFile` entry | `0xDBF24` | `0xDDCC4` |
+| Construct local `basic_ifstream` | `0xDBF88` | `0xDDD28` |
+| Call `basic_ifstream::open(path, mode)` | `0xDBFA0` | `0xDDD40` |
+| Read stream-state word | `0xDBFA4` | `0xDDD44` |
+| Compare state with zero | `0xDBFA8` | `0xDDD48` |
+| On nonzero state, store `false` as return value | `0xDBFB0–0xDBFB4` | `0xDDD50–0xDDD54` |
+| Branch around seek/tell/alloc/read/parser | `0xDBFB8 → 0xDC058` | `0xDDD58 → 0xDDDF8` |
+| Destroy local `ifstream` on the failure path | `0xDC064` | `0xDDE04` |
+| Continue to common return/unregister path | `0xDC068 → 0xDC0C0` | `0xDDE08 → 0xDDE60` |
+| Return stored boolean | load `sp+0x14` at `0xDC0C8` | load `sp+0x14` at `0xDDE68` |
+
+The success branch is the only branch that reaches the stream `seekg`/`tellg` calls, `AllocReadBuffer`, `istream::read`, and the `LoadFromMemory` call (`0xDC020` ARMv7 / `0xDDDC0` ARMv6). Therefore a stream-open/state failure is a clean `false` return at this layer and does not reach the PVR header parser.
+
+**Confirmed boundary:** this records the stream-state failure branch after `open`; it does not yet explain how `basic_ifstream::open` behaves for a null incoming filename pointer, nor does it claim every later short-read condition is checked. Those remain separate.

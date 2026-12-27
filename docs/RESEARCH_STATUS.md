@@ -1,5 +1,11 @@
 # Research status
 
+## PVR stream-open failure short-circuits before file read/parser — 2026-12-27
+
+- After `basic_ifstream::open`, both ARMv6 and ARMv7 test the local stream-state word. Nonzero state stores `false`, destroys the stream and bypasses `seekg`, `tellg`, buffer allocation, `read`, and `LoadFromMemory`.
+- Exact addresses and branch destinations are recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md` (`0xDBFA4–0xDC0C8` ARMv7; `0xDDD44–0xDDE68` ARMv6).
+- Still open: behavior for a null filename passed into `open`, short reads after a successful open, and how PVR parser failure is returned to `Texture::loadPvr`.
+
 ## `Texture::loadPvr` passes unchecked bundle-path results to `LoadFromFile` — 2026-12-27
 
 - On both ARM slices, `pathForResource:ofType:`'s returned object is passed directly to `UTF8String` without a caller-side null comparison/branch.
