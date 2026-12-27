@@ -1249,3 +1249,20 @@ The default `basic_streambuf<char>` constructors in both slices explicitly const
 The constructor therefore does not merely leave a zeroed/empty locale field: it constructs a real default `std::locale` object in-place. The member's subsequent contents are defined by the paired `std::locale()` constructor and its global-locale initialization path.
 
 **Confirmed boundary:** default streambuf construction creates its own `std::locale` member and stores it at `+0x1C`. This does not yet identify which facets that default locale contains, and does not by itself prove that the filebuf later binds the `codecvt<char>` facet from it.
+
+## Exact iPhoneOS 4.3 default `ifstream<char>` → `filebuf<char>` → `streambuf<char>` constructor chain (2026-12-27)
+
+The default `std::basic_ifstream<char>` constructor constructs its embedded `std::basic_filebuf<char>` member, and the `basic_filebuf<char>` constructor calls its `basic_streambuf<char>` base constructor before initializing filebuf-specific state. Both native slices contain the same ownership/order chain.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `basic_ifstream<char>::basic_ifstream()` entry | `0xFE5C` | `0x169FC` |
+| Call `basic_filebuf<char>::basic_filebuf()` | `0xFECE → 0xD55C` | `0x16AB8 → 0x12F88` |
+| `basic_filebuf<char>::basic_filebuf()` entry | `0xD55C` | `0x12F88` |
+| Call `basic_streambuf<char>::basic_streambuf()` | `0xD598 → 0x2D7BC` | `0x12FE0 → 0x42818` |
+| `basic_streambuf<char>::basic_streambuf()` entry | `0x2D7BC` | `0x42818` |
+| Call `std::locale::locale()` for member at `basic_streambuf+0x1C` | `0x2D7DA → 0x88CC` | `0x42850 → 0xBE9C` |
+
+The stack-adjusted object pointer passed at each call is the embedded member/base address; the second constructor is not a later unrelated stream operation. The default `ifstream<char>` therefore reaches the default `basic_streambuf<char>` constructor and constructs a real `std::locale` object in its locale member before the `basic_filebuf` constructor queries for its `codecvt<char>` facet.
+
+**Confirmed boundary:** this proves constructor chaining and the locale member construction in both exact iPhoneOS 4.3 SDK slices. It does not yet prove which facets are installed in the object returned by `std::locale::locale()`; the next step traces `_S_initialize` / `_S_initialize_once` and the classic/global implementation.

@@ -1,5 +1,12 @@
 # Research status
 
+## Exact iPhoneOS 4.3 default ifstream constructor chain confirmed — 2026-12-27
+
+- `basic_ifstream<char>::basic_ifstream()` calls `basic_filebuf<char>::basic_filebuf()`, which calls its `basic_streambuf<char>` base constructor. This is confirmed from the exact SDK disassembly in both slices.
+- ARMv7: ifstream `0xFE5C`, call filebuf `0xFECE → 0xD55C`, filebuf calls streambuf `0xD598 → 0x2D7BC`.
+- ARMv6: ifstream `0x169FC`, call filebuf `0x16AB8 → 0x12F88`, filebuf calls streambuf `0x12FE0 → 0x42818`.
+- `basic_streambuf` then calls default `std::locale()` for its embedded member at `+0x1C` (`0x2D7DA → 0x88CC` V7; `0x42850 → 0xBE9C` V6). This confirms a real default locale object is constructed for normal ifstream use; its facet contents remain the next step.
+
 ## Exact iPhoneOS 4.3 default streambuf constructs its locale member — 2026-12-27
 
 - Both ARM slices' default `basic_streambuf<char>` constructors set the vtable, zero get/put pointer slots `+0x04..+0x18`, then call `std::locale::locale()` to construct the embedded object at `this+0x1C`.
