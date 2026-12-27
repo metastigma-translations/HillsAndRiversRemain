@@ -1350,3 +1350,22 @@ The exact Mach-O symbol table names these callees `__ZNSt6localeC1EPNS_5_ImplE` 
 **Confirmed:** a real static `std::locale` object named `c_locale` is constructed in-place from the `c_locale_impl` implementation in both slices. This establishes the object-construction step only; it does not by itself establish which facets have been installed in `c_locale_impl`.
 
 **Next:** inspect `_Impl::Impl(unsigned long)` / its C2 body (`0x7EFC` ARMv7; `0xB07C` ARMv6) and the standard-facet category/id tables. Determine whether `codecvt<char>` is installed while constructing `c_locale_impl`, and preserve exact `_M_init_facet` / `_M_install_facet` calls. Then verify `basic_filebuf` selects this facet.
+
+## Exact iPhoneOS 4.3 `_Impl(unsigned long)` constructor — initial table layout (2026-12-28)
+
+The paired ARMv6/ARMv7 `std::locale::_Impl::_Impl(unsigned long)` C2 constructors initialize the same native object layout before the facet installation sequence. The constructor argument is preserved as the first 32-bit field; the next scalar field is set to `0x1C`, and two pointer-referenced arrays are cleared for exactly `0x1C` word entries.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `_Impl::_Impl(unsigned long)` C2 entry | `0x7EFC` | `0xB07C` |
+| Save `this` and incoming constructor argument | `0x7F0E`, `0x7F14` | `0xB094`, `0xB0A8` |
+| Store `0x1C` to `this+0x08` | `0x7F3C–0x7F3E` | `0xB0D0–0xB0D8` |
+| Store incoming argument (`2` from `_S_initialize_once`) to `this+0x00` | `0x7F40–0x7F44` | `0xB0D4–0xB0E0` |
+| Store first allocated/table address to `this+0x04` | `0x7F48–0x7F4A` | `0xB0E8–0xB0EC` |
+| Store zero to `this+0x10` | `0x7F4C–0x7F50` | `0xB0F0–0xB0F4` |
+| Store second allocated/table address to `this+0x0C` | `0x7F4C–0x7F54` | `0xB0F0–0xB0FC` |
+| Loop clearing the two referenced arrays | `0x7F58–0x7F70` | `0xB104–0xB12C` |
+
+The clearing loop uses the scalar at `this+0x08` as its bound and stores zero to both table addresses for indices `0..27`. It finishes only after all 28 entries in both arrays have been zeroed. This is a direct instruction-level description; the member names and higher-level semantics of these fields are intentionally not assigned here.
+
+**Confirmed:** both architecture slices agree on the initial object layout and 28-entry paired-table clear. **Open:** the constructor continues by creating and registering the standard locale facets; identify those exact entries and especially the `codecvt<char>` registration before naming the table fields.

@@ -1,5 +1,11 @@
 # Research status
 
+## Exact iPhoneOS 4.3 `_Impl` constructor initial table layout — 2026-12-28
+
+- Both `_Impl::_Impl(unsigned long)` bodies (`0x7EFC` V7 / `0xB07C` V6) store `0x1C` at `this+0x08`, preserve the incoming constructor argument (`2` in the `_S_initialize_once` call) at `this+0x00`, set `this+0x10` to zero, and clear two pointer-referenced arrays for indices0..27.
+- Paired instruction ranges for the writes and 28-entry loop are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. Member names are not inferred from offsets.
+- The same constructor continues into standard-facet creation/registration. Next: isolate the concrete `codecvt<char>` object constructor and its `_M_install_facet` registration.
+
 ## Exact static `c_locale` construction after locale globals — 2026-12-28
 
 - After `_S_classic` and `_S_global` are assigned, `_S_initialize_once()` calls the named `std::locale::locale(_Impl*)` C1 constructor to build the static `c_locale` object from `c_locale_impl`.
