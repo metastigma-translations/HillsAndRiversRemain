@@ -1,5 +1,11 @@
 # Research status
 
+## External C++ runtime source located; exact 4.3 binary still open — 2026-12-27
+
+- Pinned Apple's open-source libstdcxx source tag `libstdcxx-39` at commit `dac27f80215d2c496945244c2cc83fadca676335`. In its `basic_file_stdio.cc`, `__basic_file<char>::open` passes the filename directly to `fopen`/`fopen64` without an explicit null check; `fstream.tcc` forwards the path into that method.
+- touchHLE's `libstdc++.6.0.9.dylib` provenance is explicitly iPhoneOS 4.0 SDK, not 4.3. This is **reference evidence only**, not a byte-matched implementation for HRR's system library. Exact 4.3 null-pointer behaviour remains Open.
+- Pinned source blob IDs and the version boundary are documented in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. Next: trace `istream::read` state-setting in this pinned source and maintain the 4.0 vs 4.3 distinction.
+
 ## Failed PVR header leaves Texture dimension inputs uninitialized — 2026-12-27
 
 - `LoadFromMemory` rejects invalid `PVR!` magic/unsupported format before writing `PVRLoader+0/+4`; these words are not initialized by the constructor either.

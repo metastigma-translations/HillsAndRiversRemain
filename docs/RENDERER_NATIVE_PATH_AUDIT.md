@@ -1001,3 +1001,21 @@ Despite both false results, `Texture::loadPvr` continues into its metadata tail.
 | Store converted second dimension to `Texture+0x30` | `0x58E38` | raw VFP store word at `0x5A3C4` |
 
 **Confirmed boundary:** for bad magic/unsupported format, the native path can reach the Texture dimension stores using PVRLoader words that were neither initialized by the constructor nor written by the failed parser path. The exact numeric contents are allocator/stack residue and are not established; no concrete dimensions are inferred. This is a static ARMv6/ARMv7 finding, not a live runtime capture.
+
+## External libstdc++ source reference for null filename input — version boundary (2026-12-27)
+
+The original HRR Mach-O imports `std::basic_ifstream<char>::open(char const*, openmode)` from `/usr/lib/libstdc++.6.dylib`; the implementation is not defined inside the game image. No iPhoneOS 4.3 SDK dylib was available in the source archive, local working container or user's Library search during this pass.
+
+A separately published touchHLE support binary identifies `touchHLE_dylibs/libstdc++.6.0.9.dylib` as originating from `/usr/lib/` of the **iPhoneOS 4.0 SDK** (`xcode_3.2.3_and_ios_sdk_4.0.1.dmg`), not iPhoneOS 4.3. Its paired source reference is Apple's `libstdcxx-39` source tag. The source tag resolves to commit `dac27f80215d2c496945244c2cc83fadca676335` in `apple-oss-distributions/libstdcxx`.
+
+### What that source says (reference only; not promoted to exact 4.3 proof)
+
+In `libstdcxx/libstdc++-v3/include/bits/fstream.tcc`, `basic_filebuf::open(const char* __s, openmode)` checks whether the filebuf is already open and then forwards `__s` to `_M_file.open(__s, __mode)`. In `libstdcxx/libstdc++-v3/config/io/basic_file_stdio.cc`, `__basic_file<char>::open(const char* __name, openmode, int)` computes the mode string and, when the mode is valid and the file is not already open, calls `fopen(__name, __c_mode)` (or `fopen64` under the large-file configuration). There is no explicit null-pointer guard in these two libstdc++ source methods before the `fopen` call.
+
+| External source | Pinned revision / blob | Finding |
+|---|---|---|
+| `apple-oss-distributions/libstdcxx`, tag `libstdcxx-39` | commit `dac27f80215d2c496945244c2cc83fadca676335`; `basic_file_stdio.cc` blob `41d914ad8599907061a5189a224d7078127dcd4b` | `__basic_file<char>::open` forwards `__name` directly to `fopen` / `fopen64` with no explicit null test |
+| same tag | `fstream.tcc` blob `5520f9b6146210b6edba995c12fb59922b2bafef` | `basic_filebuf::open` forwards `__s` to `_M_file.open` after only checking whether the filebuf is already open |
+| `touchHLE/touchHLE` `touchHLE_dylibs/README.md` | blob `75a545a5ef5c8f13f16866f85bc4c363cedc1a39` | Identifies the bundled `libstdc++.6.0.9.dylib` as iPhoneOS 4.0 SDK output; not 4.3 |
+
+**Evidence boundary:** this source is a useful ABI-family reference, but it does not prove that the linked HRR iPhoneOS 4.3 `libstdc++.6.dylib` has byte-for-byte identical implementation or patches. It also does not determine the behaviour of Apple's `fopen(nullptr, ...)` implementation. Therefore the exact runtime outcome for a null `UTF8String` remains **Open**. Do not write 'crash', 'exception' or 'clean false return' for that case without the 4.3 library or a runtime reproduction.
