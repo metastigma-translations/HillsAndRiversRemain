@@ -1,13 +1,14 @@
-# Current handoff — 2026-12-19
+# Current handoff — 2026-12-27
 
 ## Active workstream — native reverse engineering
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Most recent verified native RE checkpoint:** section24 event0's actual FreeMap map ID is23, distinct from the pack selector (`Game+0xA7E4=1`). Ordinary mapWrite/mapFill commands are no-op on ID23; baseChainScript separately invokes the four-argument overlay mapReWrite overload at four paired ARMv6/ARMv7 PCs. Its kind1/3 vertical/horizontal map behavior and remove/add flag are confirmed. Full source and caller evidence is in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`.
+- **Most recent verified native RE checkpoint (2026-12-19):** section24 event0's full 344-command path is decoded. G0–G9 setup and ten cleanup alternatives are documented through cmd343; all100 baseChain records were replayed and the50 cleanup source/direction pairs exactly match the corresponding setup pairs (50/50, zero mismatches). FreeMap ID23 routes ordinary mapWrite/mapFill to no-op, while baseChain's separate four-argument mapReWrite performs kind1/3 vertical/horizontal overlay updates. The random selector's ten targets and the no-bit13 fallback are confirmed. Full bytes, hashes and paired ARMv6/ARMv7 effects are in `docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md`.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
+- **Playable-port readiness:** 0% in `docs/PROJECT_STATUS.md`. This is not the research percentage; do not promise a release date from Stage 0–3 progress.
 
 ### Section10 group2/bit35 and user-skip caller audit — 2026-12-19
 
@@ -17,7 +18,7 @@ The completed static census and paired native input/skip path are saved in `docs
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
 - **Static section9 allocation audit: CLOSED.** In both ARMv6/ARMv7, MapData::LoadMapData clones the leaked ReadBuffPackData temporary into the working string at sp+0x1C0, dropping the temporary's spare capacity. Working _Rep: length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; default iPhoneOS 4.3 scalable-zone class 0x3000, clear=0. First invalid logical index 0x2EEB maps to allocation-base +0x2EF7, inside that physical class, with 0x109 bytes remaining. The static request/class/COW arithmetic is complete in sections12–14 of docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md.
-- **Next active task:** continue section24 event0 setup group G6 from command127. G0–G5 and the source-specific commands10,13,16,19 are decoded; continue the remaining group flag gates/clears, exact reciprocal BASE_DATA/passability writes, ArmyCarry mode exceptions, and the FreeMap ID23 overlay side for every baseChain record. Preserve conditional old-link removals and do not infer live coordinates or player-facing names.
+- **Next active task:** resolve section24 event0's first-execution state in the original binary. Trace fresh Game/Script construction, `ScriptInit`, EventFlag group0 storage at Script+0x14, and all writers/restorers of Script+0x78[4] before the first `turnEnd` can reserve event0. Prove which fields are initialized, indeterminate, seeded or restored on ARMv6 and ARMv7. Do not assume slot4 or group0 starts at zero; preserve suspend-load as a separate path.
 
 ### Section28 native caller and short-event trace — 2026-12-19
 
