@@ -1,5 +1,13 @@
 # Research status
 
+## Exact iPhoneOS 4.3 `codecvt<char>` facet constructed and registered — 2026-12-28
+
+- `_Impl::_Impl(unsigned long)` constructs static `codecvt_c` as `std::codecvt<char,char,mbstate_t>(1)`, then registers that same object with `_Impl::_M_install_facet` under `std::codecvt<char,char,mbstate_t>::id` in both ARM slices.
+- ARMv7: `codecvt_c=0x4E5D8`, constructor call `0x7FEC → 0x2F7C`, `id=0x4F410` via slot `0x4B470`, registration `0x8000 → 0x758C`.
+- ARMv6: `codecvt_c=0x6F5D8`, constructor call `0xB1FC → 0x3878`, `id=0x70410` via slot `0x6C470`, registration `0xB218 → 0xA14C`.
+- At registration, `r0` is the current `c_locale_impl`, `r1` is the exact codecvt ID pointer and `r2` is the same `codecvt_c` pointer constructed immediately beforehand. Full literal/PC arithmetic and instructions are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This confirms `codecvt<char>` is installed in the native 4.3 classic/global `_Impl`; remaining standard facet registrations and the `basic_filebuf` retrieval/store at `this+0x1F0` remain open.
+
 ## Exact iPhoneOS 4.3 `_Impl` constructor initial table layout — 2026-12-28
 
 - Both `_Impl::_Impl(unsigned long)` bodies (`0x7EFC` V7 / `0xB07C` V6) store `0x1C` at `this+0x08`, preserve the incoming constructor argument (`2` in the `_S_initialize_once` call) at `this+0x00`, set `this+0x10` to zero, and clear two pointer-referenced arrays for indices0..27.

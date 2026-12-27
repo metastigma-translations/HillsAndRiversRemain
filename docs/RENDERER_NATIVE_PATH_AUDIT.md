@@ -1369,3 +1369,54 @@ The paired ARMv6/ARMv7 `std::locale::_Impl::_Impl(unsigned long)` C2 constructor
 The clearing loop uses the scalar at `this+0x08` as its bound and stores zero to both table addresses for indices `0..27`. It finishes only after all 28 entries in both arrays have been zeroed. This is a direct instruction-level description; the member names and higher-level semantics of these fields are intentionally not assigned here.
 
 **Confirmed:** both architecture slices agree on the initial object layout and 28-entry paired-table clear. **Open:** the constructor continues by creating and registering the standard locale facets; identify those exact entries and especially the `codecvt<char>` registration before naming the table fields.
+
+## Exact iPhoneOS 4.3 `codecvt<char>` construction and `_Impl` registration (2026-12-28)
+
+The `_Impl::_Impl(unsigned long)` C2 constructor constructs the static anonymous-namespace `codecvt_c` object as `std::codecvt<char,char,mbstate_t>(1)`, then immediately registers that same object in the current `_Impl` with the exact `std::codecvt<char,char,mbstate_t>::id`. Both ARMv6 and ARMv7 use the same object → facet-ID → `_M_install_facet` sequence.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `_Impl::_Impl(unsigned long)` entry | `0x7EFC` | `0xB07C` |
+| Static `codecvt_c` object | `0x4E5D8` | `0x6F5D8` |
+| `codecvt<char>::codecvt(unsigned long)` C1 symbol | `0x2F7C` | `0x3878` |
+| Call codecvt constructor (`codecvt_c`, argument `1`) | `0x7FEC` | `0xB1FC` |
+| `codecvt<char>::id` data symbol | `0x4F410` | `0x70410` |
+| non-lazy pointer slot used to obtain `codecvt<char>::id` | `0x4B470` | `0x6C470` |
+| raw pointer stored in that slot | `0x4F410` | `0x70410` |
+| `_Impl::_M_install_facet(id, facet)` entry | `0x758C` | `0xA14C` |
+| call `_M_install_facet` after codecvt construction | `0x8000` | `0xB218` |
+
+### Exact argument flow into `_M_install_facet`
+
+| Argument | ARMv7 source/value | ARMv6 source/value |
+|---|---|---|
+| `r0`: target `_Impl*` (`this`) | `[sp+0x44]` — current `c_locale_impl` | `[sp+0x44]` — current `c_locale_impl` |
+| `r1`: `codecvt<char>::id*` | load through slot `0x4B470` → `0x4F410` | load through slot `0x6C470` → `0x70410` |
+| `r2`: `codecvt<char>` facet pointer | `[sp+0x38]` → `codecvt_c` `0x4E5D8` | `[sp+0x38]` → `codecvt_c` `0x6F5D8` |
+
+The paired instruction sequence is:
+
+```text
+ARMv7:
+  0x7FDC ldr.w r1, [pc, #0x5C8]   ; literal at 0x85A8 = 0x465F0
+  0x7FE4 add    r1, pc             ; yields 0x4E5D8 = codecvt_c
+  0x7FEA movs   r1, #1
+  0x7FEC bl     0x2F7C             ; codecvt<char>::codecvt(1)
+  0x7FF0 ldr.w r1, [pc, #0x5B8]   ; literal at 0x85AC = 0x43474
+  0x7FF8 add    r1, pc             ; yields pointer slot 0x4B470
+  0x7FFC ldr    r1, [r1]           ; obtains codecvt<char>::id = 0x4F410
+  0x7FFE ldr    r2, [sp, #0x38]    ; codecvt_c
+  0x8000 bl     0x758C             ; _Impl::_M_install_facet
+
+ARMv6:
+  0xB1E0 ldr    r1, [pc, #0x8D4]   ; literal at 0xBABC = 0x643E4
+  0xB1EC add    r1, pc, r1         ; yields 0x6F5D8 = codecvt_c
+  0xB1F8 mov    r1, #1
+  0xB1FC bl     0x3878             ; codecvt<char>::codecvt(1)
+  0xB200 ldr    r1, [pc, #0x8B8]   ; literal at 0xBAC0 = 0x61258
+  0xB210 ldr    r1, [pc, r1]       ; slot 0x6C470 → codecvt<char>::id = 0x70410
+  0xB214 ldr    r2, [sp, #0x38]    ; codecvt_c
+  0xB218 bl     0xA14C             ; _Impl::_M_install_facet
+```
+
+**Confirmed:** `codecvt_c` is explicitly constructed with constructor argument `1` and registered in the current `_Impl` under `codecvt<char>::id` in both native slices. This is the actual iPhoneOS 4.3 SDK dylib, not an inference from the earlier 4.0 reference sources. It proves the facet is present in `c_locale_impl`; it does not yet prove which other facets are registered or that `basic_filebuf` retrieves this exact pointer into `this+0x1F0`.
