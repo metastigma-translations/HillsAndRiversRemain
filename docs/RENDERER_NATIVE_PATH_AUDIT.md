@@ -1287,3 +1287,47 @@ The paired Mach-O symbol table resolves all named entries above, including the a
 **Confirmed boundary:** default-locale construction reaches `_S_initialize()` on both ARM slices; `_S_initialize_once`, `classic()` and `_S_classic` symbols are identified. This checkpoint does not yet claim which branch `_S_initialize()` selects, whether `_S_initialize_once()` runs on this first construction, or which facets are installed in the selected `_Impl`.
 
 **Next:** disassemble `_S_initialize()` and `_S_initialize_once()` in both slices, follow the guard/once branch to the concrete `_Impl` creation and `_S_global` assignment, then prove the `codecvt<char>` facet insertion and the `basic_filebuf` has/use-facet calls.
+
+## Exact iPhoneOS 4.3 `_S_initialize` guard and classic/global implementation pointer (2026-12-28)
+
+The exact iPhoneOS 4.3 ARMv6/ARMv7 symbol table, `__nl_symbol_ptr` indirect slots and disassembly show that `_S_initialize()` tests `std::locale::_S_classic` (not `_S_global`) and calls `_S_initialize_once()` only while `_S_classic` is null. The once routine constructs the static anonymous-namespace `c_locale_impl` as a `std::locale::_Impl` with constructor argument/refcount `2`, then writes that object address into both `_S_classic` and `_S_global`.
+
+### Symbol and pointer-slot mapping
+
+| Symbol / slot | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `_S_initialize()` entry | `0x875C` | `0xBC84` |
+| `_S_initialize_once()` entry | `0x8720` | `0xBC2C` |
+| `_Impl::Impl(unsigned long)` entry used for `c_locale_impl` | `0x8714` | `0xBC28` |
+| `c_locale_impl` static object | `0x4E274` | `0x6F274` |
+| `_S_classic` data symbol | `0x505B0` | `0x715B0` |
+| `_S_global` data symbol | `0x505B4` | `0x715B4` |
+| non-lazy pointer slot resolving to `_S_classic` | `0x4B484` | `0x6C484` |
+| non-lazy pointer slot resolving to `_S_global` | `0x4B41C` | `0x6C41C` |
+
+The pointer-slot mapping is independently confirmed by the exact `__nl_symbol_ptr` words in the SDK dylib: ARMv7 slot `0x4B484` contains `0x505B0` and slot `0x4B41C` contains `0x505B4`; ARMv6 slot `0x6C484` contains `0x715B0` and slot `0x6C41C` contains `0x715B4`. These addresses match the named `_S_classic` and `_S_global` symbols.
+
+### `_S_initialize()` guard
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Load pointer slot for `_S_classic` | `0x876E–0x8772` | `0xBCA0–0xBCA4` |
+| Dereference `_S_classic` | `0x8774` | `0xBCA8` |
+| Test for null | `0x8776` (`cbnz`) | `0xBCAC` (`cmp #0`) |
+| Return without initialization when non-null | `0x877C` | `0xBCB0` (`popne`) |
+| Enter `_S_initialize_once()` when null | `0x8778` | `0xBCB8` (tail branch) |
+
+Thus the one-time guard checks `_S_classic` itself. The check is not a test of `_S_global`, and the two symbols must not be conflated even though the initializer subsequently points them at the same `_Impl` object.
+
+### `_S_initialize_once()` assignments
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Pass `c_locale_impl` as `this` and `2` as constructor argument | `0x8724–0x872A` | `0xBC34–0xBC40` |
+| Call `_Impl::Impl(unsigned long)` | `0x872C → 0x8714` | `0xBC44 → 0xBC28` |
+| Resolve `_S_classic` through non-lazy pointer and store `c_locale_impl` | `0x8730–0x873C` | `0xBC48–0xBC5C` |
+| Resolve `_S_global` through non-lazy pointer and store `c_locale_impl` | `0x873E–0x8744` | `0xBC60–0xBC68` |
+
+**Confirmed:** after `_S_initialize_once()` performs its two pointer stores, both `_S_classic` and `_S_global` refer to the same static `c_locale_impl` object. The first pointer assignment establishes `_S_classic`; the second installs that same implementation as `_S_global`.
+
+**Open:** the remaining instructions after these stores still construct/use the static `c_locale` locale object and initialize its facets. This checkpoint does not yet claim that `codecvt<char>` is already installed in `c_locale_impl`, nor that the default `basic_filebuf` has selected it.

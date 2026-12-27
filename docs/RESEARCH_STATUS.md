@@ -1,5 +1,11 @@
 # Research status
 
+## Exact iPhoneOS 4.3 locale initialization guard and pointer selection — 2026-12-28
+
+- `_S_initialize()` tests `std::locale::_S_classic`, not `_S_global`. If `_S_classic != nullptr`, it returns; if null, it enters `_S_initialize_once()` (V7 `0x8776–0x8778`; V6 `0xBCAC–0xBCB8`).
+- `_S_initialize_once()` constructs the static `c_locale_impl` (`0x4E274` V7 / `0x6F274` V6) through `_Impl::Impl(2)`, then stores its address into `_S_classic` (`0x505B0` / `0x715B0`) and `_S_global` (`0x505B4` / `0x715B4`). The non-lazy pointer-slot mapping and exact instruction ranges are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This proves both locale globals are initialized to the same `_Impl`; the following `c_locale` object and facet installation remain open.
+
 ## Exact iPhoneOS 4.3 default `std::locale` initialization entry chain — 2026-12-28
 
 - Exact 4.3 SDK dylib symbols identify `std::locale::locale()` C1/C2, `_S_initialize()`, `_S_initialize_once()`, `classic()` and `_S_classic` for both ARMv6/ARMv7.

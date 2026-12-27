@@ -2,6 +2,8 @@
 
 ## Active workstream — native reverse engineering
 
+- **Most recent exact SDK runtime checkpoint (2026-12-28):** iPhoneOS 4.3 `_S_initialize()` checks `_S_classic` (not `_S_global`) and calls `_S_initialize_once()` only when null. The once routine constructs `c_locale_impl` with `_Impl::Impl(2)` and writes that address into both `_S_classic` and `_S_global` in ARMv6/ARMv7. Exact GOT slots, symbols and paired PCs are recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md`; final `c_locale` setup/facet installation remains open.
+
 - **Most recent exact SDK runtime checkpoint (2026-12-28):** the iPhoneOS 4.3 dylib's actual symbol table and paired ARM disassembly confirm `std::locale::locale()` C1→C2→`_S_initialize()` and identify `_S_initialize_once()`, `classic()` and `_S_classic` symbols in both slices. See `docs/RENDERER_NATIVE_PATH_AUDIT.md`; selection of the global/classic `_Impl` and `codecvt<char>` attachment are still open.
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
@@ -21,7 +23,7 @@ The completed static census and paired native input/skip path are saved in `docs
 - The twelve mode-3 sections6–9 are explicitly not covered by that scan. Their native progress counter still stalls; diagnostic reconstructed directories do not prove stock event execution.
 - On both ARM slices, `Script::skip()` has only one direct caller, `Scene::Game::skip()`; `Game::skip()` is called only from `Game::updateDialog()`. The `EventText+0x17` touch-release latch aliases `Game+0xBE3`; a configured `Script+0x11C` destination is consumed only after this separate user-input chain.
 - **Static section9 allocation audit: CLOSED.** In both ARMv6/ARMv7, MapData::LoadMapData clones the leaked ReadBuffPackData temporary into the working string at sp+0x1C0, dropping the temporary's spare capacity. Working _Rep: length/capacity 0x2ED6, refcount -1; C++ allocation request 0x2EE3; default iPhoneOS 4.3 scalable-zone class 0x3000, clear=0. First invalid logical index 0x2EEB maps to allocation-base +0x2EF7, inside that physical class, with 0x109 bytes remaining. The static request/class/COW arithmetic is complete in sections12–14 of docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md.
-- **Next active task:** disassemble the exact iPhoneOS 4.3 `_S_initialize()` and `_S_initialize_once()` bodies on both ARM slices. Resolve the once/guard branch, actual `_Impl` construction, `_S_global` assignment and whether `classic()`/`_S_classic` is selected. Then follow the concrete `codecvt<char>` facet installation and `basic_filebuf` `has_facet`/`use_facet` stores to `this+0x1F0`. Do not repeat the now-confirmed C1/C2→`_S_initialize` entry chain, the ifstream→filebuf→streambuf constructor chain or the `do_always_noconv()` body.
+- **Next active task:** continue `_S_initialize_once()` after its `_S_classic`/`_S_global` stores. Resolve the final call at ARMv7 `0x8746` and ARMv6 `0xBC6C`, identify the static `c_locale` object and its constructor/init path, and determine where the standard facets (especially `codecvt<char>`) are installed into `c_locale_impl`. Then follow `basic_filebuf<char>` construction to `has_facet`/`use_facet` and the `this+0x1F0` store. Do not repeat the confirmed `_S_classic` guard or the two global-pointer assignments, the constructor chain, or `do_always_noconv()`.
 
 ### Section28 native caller and short-event trace — 2026-12-19
 
