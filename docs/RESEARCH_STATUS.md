@@ -1,11 +1,11 @@
+# Research status
+
 ## Free Map ID23 special-base resource requests — 2026-12-27
 
 - `startFreeGame()` calls `loadStageTexture()`; `loadStageTexture()` calls `loadOverrideMap()` in both ARM slices.
 - The `loadOverrideMap()` switch on `Game+0xA7E0` sends map ID23 (index19 after subtracting4) to a two-PVR branch. It requests `map_fr24_special_bases01.pvr` and `map_fr24_special_bases02.pvr` into `Game+0x53AC` and `Game+0x53F4` respectively.
 - `Texture::loadPvr` resolves each name with `NSBundle mainBundle` → `pathForResource:ofType:@""` → `UTF8String`; `PVRLoader::LoadFromFile` opens the resulting path via `std::ifstream` before the existing PVR parser/upload path.
 - Paired ARMv6/ARMv7 addresses, literal object/c-string pointers and evidence boundary are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. No DAT was reparsed; the 65.4% research score is unchanged.
-
-# Research status
 
 ## Section24 event0 first-execution state — 2026-12-27
 
