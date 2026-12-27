@@ -1804,3 +1804,63 @@ The original event0 body was reparsed by wire-length cursor from the archive and
 - Supported setup overlay attempts are exactly24 mapKind1/vertical and26 mapKind3/horizontal; exactly28 are from the source side and22 from the target side. This count follows the unique supported direction (one of source/target in {1,3}) for each of the50 setup tuples.
 
 **Confirmed:** all50 setup source/direction tuples have an exact corresponding cleanup tuple in the same group; setup/cleanup counts and mode distributions above; full opcode census. This is a source-data invariant and does not assert that a random cleanup block necessarily matches the group most recently applied in a live run.
+## Section24 event0 — first-execution state, fresh load versus suspend restore (2026-12-27)
+
+This closes the previously open first-execution initialization question without re-decoding the section24 event0 body. The existing command/caller trace above remains the source for event behavior; this checkpoint adds only the previously open native construction, initialization and restore paths.
+
+### Fresh Game/Script construction
+
+- Scene::Game::Game() constructs the Script base at the Game subobject offset already recorded in the constructor audit: ARMv7 call PC 0x32480; ARMv6 call PC 0x33550.
+- Script::Script() is ARMv7 0x710DC (492 bytes) and ARMv6 0x72908 (492 bytes). Its constructor body does not initialize the eight-word EventFlag array at Script+0x14..+0x30 or the twenty-word expression/substitution array at Script+0x78..+0xC4. These fields must not be assumed zero merely because a fresh Script object was constructed.
+- Script::ScriptInit() is ARMv7 0x6D814 / ARMv6 0x6F00C. Its complete 72-byte body writes other Script fields and calls ShakeInit(); it does not write either of the two arrays above.
+- Script::ScriptStackClear() clears the active/pending script stack and queue, not the EventFlag array or the expression array.
+
+### Native fresh-map initialization
+
+The normal load chain is GameStart(...) → Game::LoadMapData(true) → MapData::LoadMapData(bool) → Script::LoadMapEvent(...). The paired callers are:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| GameStart(bool) entry | 0x37F10 | 0x39064 |
+| GameStart calls LoadMapData(true) | 0x37F34 | 0x39088 |
+| MapData::LoadMapData(bool) calls Script::LoadMapEvent | 0x6D0F0 | 0x6E8B4 |
+| Script::LoadMapEvent(...) entry | 0x74010 | 0x75854 |
+
+Before the event descriptor loop, LoadMapEvent performs three explicit zero-fills:
+
+1. [Script+0x14, Script+0x34): eight int32 words, the complete boost::array<int,8> EventFlag storage. The std::fill<int*,int> call is at ARMv7 0x74088, ARMv6 0x758CC; the fill value is zero.
+2. [Script+0x34, Script+0x38): one separate int32 word, also zeroed (ARMv7 fill call 0x740B0; ARMv6 0x758F4). This word is outside the eight-word EventFlag array.
+3. [Script+0x78, Script+0xC8): all twenty int32 expression/substitution slots, including slot4 at Script+0x88. The zero-fill call is ARMv7 0x740CC, ARMv6 0x75910.
+
+Only after these fills does this function call ScriptStackClear (ARMv7 0x741D0, ARMv6 0x75A14) and ScriptInit (ARMv7 0x741E4, ARMv6 0x75A28), then parse and submit event descriptors. Thus, on a fresh normal map load, both the EventFlag storage and all twenty expression slots are confirmed zero before any section24 event is scheduled.
+
+### Values that may change before the first turnEnd
+
+The initial zero state is not a claim that the EventFlag word remains zero for the entire first turn:
+
+- Section24 event1 sets group0 bit7; event2 sets bit9; event3 sets bit10; event4 sets bit8.
+- Section24 event5 is reserved by the valid-base owner-change path. Its already documented body can set/clear group0 bits14–17 and21–24 depending on entry-state and base-count predicates. It can therefore change EventFlag group0 before the first turnEnd if its trigger/body runs.
+- Section24 event6 has no flagScript operation. Event7 is the deferred type1 wait/message/wait sequence and has no flagScript or expressionScript operation.
+- The eight-word EventFlag bank is accessed through EventFlag(int,int,int). The only direct call sites in the paired call-site catalogue are flagScript (ARMv7 0x70234, ARMv6 0x71A6C) and ConditionCheck (ARMv7 0x73580, ARMv6 0x74DC8). The latter invokes the check operation; mutations are made by flagScript's set/clear/xor operations.
+- The twenty-word expression array is indexed by GetExpressionVariable/substituteScript readers and written by expressionScript. Its only direct caller is Script::ScriptFunc() (ARMv7 call PC 0x739A4; ARMv6 0x751E8). In the already decoded section24 event corpus, event0 is the only body with opcode3/expressionScript; event5's family0 predicate reads Game::getNeutralBaseCount(), not the Script substitution array. Therefore, on the fresh section24 path, slot4 remains zero until event0's own first opcode increments it. This conclusion is static and section-local; it does not claim a live gameplay capture.
+
+### Suspend-load is a separate overwrite path
+
+The native suspend path deliberately reinitializes the map first and restores the Script snapshot afterwards:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| suspendLoad() calls GameStart(true) | 0x38AE0 | 0x39CB0 |
+| GameStart(true) calls LoadMapData(true) | 0x37F34 | 0x39088 |
+| suspendLoad() calls Script::setSuspendSaveData(int*) | 0x3926C | 0x3A43C |
+| Script::setSuspendSaveData(int*) entry | 0x70F34 | 0x72760 |
+
+The existing 72-word Script suspend component stores the eight EventFlag words at +0x14..+0x30 and all twenty expression words at +0x78..+0xC4. The setter restores those same ranges; expression slot4 is local array word4 (snapshot word35), not recomputed from zero. Therefore a resume load replaces the fresh-map zeros with the saved values. Do not apply the fresh-load zero conclusion to suspend-resume.
+
+### Result
+
+- Confirmed — fresh map: EventFlag storage (eight words) and expression slots0–19 are zeroed by LoadMapEvent on both ARMv6 and ARMv7 before event descriptors are submitted.
+- Confirmed — first event0 expression state: no other section24 event body writes the expression array; on a fresh section24 load, slot4 is zero when event0 first begins, then event0 command1 increments it. Suspend restore is the explicit exception.
+- Confirmed — EventFlag group0 at load: its starting value is zero. Its value at the later first turnEnd is runtime-dependent because section24 events1–5 can change group0 under their native trigger and branch gates.
+- Confirmed — suspend: both arrays are restored from the saved Script component after GameStart(true)/map loading; their restored values may be nonzero.
+- Open: no live first-turn match capture is claimed. Exact branch outcomes and the group0 word at a particular first turnEnd depend on actual gameplay state and event scheduling.

@@ -1,5 +1,13 @@
 # Research status
 
+## Section24 event0 first-execution state — 2026-12-27
+
+- Fresh map load is now confirmed in both ARM slices: Script::LoadMapEvent zeros the eight-word EventFlag bank Script+0x14..+0x30 and all twenty expression slots Script+0x78..+0xC4, including slot4 at +0x88. Script::Script() and ScriptInit() do not initialize these ranges.
+- Before first event0 execution on a fresh section24 load, slot4 remains zero: event0 is the only section24 body with opcode3/expressionScript; event7 is wait/message/wait; event5's family0 expression is Game::getNeutralBaseCount(), not the Script substitution array.
+- EventFlag group0 starts zero but is not guaranteed to remain zero until first turnEnd: section24 events1–5 can mutate bits under their documented trigger/branch gates (event1 bit7, event2 bit9, event3 bit10, event4 bit8; event5 bits14–17/21–24).
+- Suspend-load is separate: after GameStart(true)/LoadMapData(true), the 72-word saved Script component restores the eight EventFlag words and all twenty expression slots. Do not assume slot4/group0 zero on resume.
+- Full paired addresses, bounds and exact fill ranges are in docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md. This closes the previous HANDOFF task; no section24 event0 body reparse was performed.
+
 ## Current cross-stage status — 2026-12-27
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
@@ -44,8 +52,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Resolve opcode39's paired ARMv6/ARMv7 selection algorithm, exact expression action6 operation0 semantics, and audit all numeric BASE_DATA/baseChain/mapWrite/mapFill command tuples in section24 event0. Its complete344-command branch/group map is in docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md. Preserve exact addresses and branch behavior; do not infer RNG distribution, live flags, map semantics or displayed Map ID. Stage0–3 remains65.4% (17/26 weighted points); documentation alone does not increase it.
-
+Trace the original binary's Free Map resource-selection and file-read path from GameStart / Game::LoadMapData through MapData::LoadMapData(bool) to the exact FileManager reader and resource-name source. Identify which original asset names are requested, where those names come from, and which read helper receives each request on both ARMv6/ARMv7. Reuse the current loader/event notes and stop at already documented parsing boundaries; do not reparse DAT structures or invent an independent asset catalogue. Preserve exact caller PCs, strings, pointer arguments and negative callsite results.
 ## freemap.dat section24 — structural checkpoint (2026-12-19)
 
 - **Source:** original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; one-based section24 / zero-based index23; file bounds `[0x2EA00,0x31355)`, size0x2955; section SHA `5a9d1533ac24e5f3e6d7fc6ff7f1d93e9c9ef3c01fbf0e3adef266cf9c91dc6c`.
