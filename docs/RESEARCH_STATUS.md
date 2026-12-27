@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 11 is `time_get_c` under `time_get<char>::id` — 2026-12-28
+
+- Pair 11 (`0x81FA` V7 / `0xB4F8` V6) passes static `time_get_c` (`0x4E620` / `0x6F620`) under `std::time_get<char,istreambuf_iterator<char>>::id` (`0x505E4` / `0x715E4`).
+- ID slots are V7 `0x4B474` and V6 `0x6C474`; vtable slots resolve to `std::time_get<char,istreambuf_iterator<char>>` in both slices. Exact instruction/slot evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: attribute pair 12 (`0x8222` V7 / `0xB530` V6); do not repeat pairs 1–11.
+
 ## `_Impl` facet-install pair 10 is `timepunct_c` under `__timepunct<char>::id` — 2026-12-28
 
 - Pair 10 (`0x81D2` V7 / `0xB4C0` V6) passes static `timepunct_c` (`0x4E60C` / `0x6F60C`) under `std::__timepunct<char>::id` (`0x505DC` / `0x715DC`).

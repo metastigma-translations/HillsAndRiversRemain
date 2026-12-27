@@ -1828,3 +1828,23 @@ The tenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl
 The constructor-call setup passes the static `timepunct_c` address as `r0`, a previously saved pointer in `r1`, and scalar value `1` in `r2`. The subsequent install loads the exact `__timepunct<char>::id` symbol through the paired ID slot. The additional saved pointer's higher-level meaning is not assigned in this entry.
 
 **Confirmed boundary:** pair 10 registers `timepunct_c` under the internal `std::__timepunct<char>::id`; it is not the public `time_get<char>::id`, `time_put<char>::id`, or `ctype<char>::id`. Pairs 11–28 remain open.
+
+## Exact `_Impl` facet-install pair 11 — `time_get_c` under `time_get<char>::id` (2026-12-28)
+
+The eleventh direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `time_get_c` under `std::time_get<char,istreambuf_iterator<char>>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Eleventh `_M_install_facet` call site | `0x81FA → 0x758C` | `0xB4F8 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B474` | `0x6C474` |
+| ID pointer loaded from slot | `0x505E4` | `0x715E4` |
+| Exact nlist symbol at ID pointer | `std::time_get<char,istreambuf_iterator<char>>::id` | same |
+| `r2`: static facet object | `0x4E620` | `0x6F620` |
+| Exact nlist symbol at facet object | anonymous-namespace `time_get_c` | same |
+| vtable pointer slot → vtable symbol | `0x4B478 → 0x4C628` | `0x6C478 → 0x6D628` |
+| Derived vtable pointer installed in object | `0x4C630` | `0x6D630` |
+
+The caller loads `time_get_c` into `r2`, installs the `time_get<char,istreambuf_iterator<char>>` vtable pointer (`vtable + 8`), and obtains the ID through the paired non-lazy pointer slot immediately before `_M_install_facet`.
+
+**Confirmed boundary:** pair 11 is `time_get_c` under `time_get<char>::id`, with the matching class vtable in both slices. It is not the public ctype ID or the preceding `timepunct` ID. Pairs 12–28 remain open.
