@@ -1004,7 +1004,7 @@ Despite both false results, `Texture::loadPvr` continues into its metadata tail.
 
 ## External libstdc++ source reference for null filename input — version boundary (2026-12-27)
 
-The original HRR Mach-O imports `std::basic_ifstream<char>::open(char const*, openmode)` from `/usr/lib/libstdc++.6.dylib`; the implementation is not defined inside the game image. No iPhoneOS 4.3 SDK dylib was available in the source archive, local working container or user's Library search during this pass.
+The original HRR Mach-O imports `std::basic_ifstream<char>::open(char const*, openmode)` from `/usr/lib/libstdc++.6.dylib`; the implementation is not defined inside the game image. **Historical note:** at the time this section was first written, the exact iPhoneOS 4.3 SDK dylib had not yet been located. That availability statement is superseded by the exact binary and matching load-command evidence in the later section `HRR ↔ iPhoneOS 4.3 SDK libstdc++ load-command match` below.
 
 A separately published touchHLE support binary identifies `touchHLE_dylibs/libstdc++.6.0.9.dylib` as originating from `/usr/lib/` of the **iPhoneOS 4.0 SDK** (`xcode_3.2.3_and_ios_sdk_4.0.1.dmg`), not iPhoneOS 4.3. Its paired source reference is Apple's `libstdcxx-39` source tag. The source tag resolves to commit `dac27f80215d2c496945244c2cc83fadca676335` in `apple-oss-distributions/libstdcxx`.
 
@@ -1113,3 +1113,22 @@ Both slices are 32-bit `MH_DYLIB` Mach-O files with 12 load commands. Each has t
 The SDK directory also exposes a `libstdc++.6.dylib` entry of 21 bytes alongside the 1.53 MB `libstdc++.6.0.9.dylib`; the exact symlink-target text is not assigned in this note until its Git tree mode/blob is checked.
 
 **Evidence boundary:** this confirms an exact Mach-O binary distributed in the iPhoneOS 4.3 SDK archive, including its ARMv6/ARMv7 slices and install/version identity. It does not by itself prove that a particular iOS 4.3 device image ships the identical UUID; that needs a system-image/runtime match. The next comparison is the original HRR executable's `LC_LOAD_DYLIB` command and import ABI against this exact SDK dylib, followed by direct inspection of the library's open/read/codecvt functions. The prior iPhoneOS 4.0 source remains reference-only and is no longer the sole evidence source.
+
+## HRR ↔ iPhoneOS 4.3 SDK libstdc++ load-command match (2026-12-27)
+
+The original `Hills and Rivers Remain` executable was independently re-read from the Library archive `Hills and Rivers Remain.zip` (SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`). Its universal Mach-O SHA-256 is `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. Both executable slices contain a required `LC_LOAD_DYLIB` command for `/usr/lib/libstdc++.6.dylib` with current version `7.9.0` and compatibility version `7.0.0`.
+
+| Binary | Slice | CPU subtype | Dylib install name | Current | Compatibility |
+|---|---|---:|---|---:|---:|
+| HRR executable | ARMv6 | `6` | `/usr/lib/libstdc++.6.dylib` | `7.9.0` | `7.0.0` |
+| iPhoneOS 4.3 SDK dylib | ARMv6 | `6` | `/usr/lib/libstdc++.6.dylib` | `7.9.0` | `7.0.0` |
+| HRR executable | ARMv7 | `9` | `/usr/lib/libstdc++.6.dylib` | `7.9.0` | `7.0.0` |
+| iPhoneOS 4.3 SDK dylib | ARMv7 | `9` | `/usr/lib/libstdc++.6.dylib` | `7.9.0` | `7.0.0` |
+
+The HRR Mach-O's two fat slices are CPU type ARM, subtypes 6 (ARMv6) and 9 (ARMv7). The SDK dylib has the same two architecture/subtype entries. It also has the same install name and both version fields in each thin-slice `LC_ID_DYLIB` as the executable requests in its corresponding `LC_LOAD_DYLIB`.
+
+**Confirmed:** the iPhoneOS 4.3 SDK dylib found in `EachAndOther/Legacy-iOS-SDKs` is an architecture- and install/version-compatible match for the exact library dependency encoded by both HRR slices. The previous note's statement that no exact iPhoneOS 4.3 SDK dylib was available is withdrawn.
+
+**Boundary:** `LC_LOAD_DYLIB` does not encode the linked library's `LC_UUID`. Therefore the match above proves name/version/architecture compatibility against the SDK copy, but not byte-for-byte identity with a specific runtime image installed on a physical iOS 4.3 device. No device system image has been inspected.
+
+**Next:** use this exact SDK binary as the primary source for the HRR call boundary. Its ARMv6/ARMv7 UUIDs, symbol addresses, and `open`/`xsgetn`/`istream::read`/`codecvt` implementations are now the next bounded native trace; the iPhoneOS 4.0 GNU source remains a historical cross-check only.

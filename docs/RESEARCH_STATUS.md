@@ -1,5 +1,12 @@
 # Research status
 
+## HRR dependency matched to exact iPhoneOS 4.3 SDK libstdc++ — 2026-12-27
+
+- Re-read the original HRR Mach-O from the Library archive. Both ARMv6 and ARMv7 executable slices request `/usr/lib/libstdc++.6.dylib`, current version7.9.0 / compatibility7.0.0.
+- The exact iPhoneOS 4.3 SDK dylib found in `EachAndOther/Legacy-iOS-SDKs` has matching ARMv6 subtype6 and ARMv7 subtype9 slices, matching install name, and matching current/compatibility versions in both slices.
+- This proves the SDK copy is a direct architecture/install-version match for HRR's recorded dependency. It does not prove UUID identity with a particular physical device's system image, because `LC_LOAD_DYLIB` contains no UUID. Full correction and values are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- The earlier statement that the exact 4.3 SDK dylib was unavailable is explicitly withdrawn.
+
 ## Exact iPhoneOS 4.3 SDK libstdc++ binary located — 2026-12-27
 
 - Found `iPhoneOS4.3.sdk/usr/lib/libstdc++.6.0.9.dylib` in public repository `EachAndOther/Legacy-iOS-SDKs`, commit `f188cd4e635c290c8a041ce857981c3d1baebdc9`.
