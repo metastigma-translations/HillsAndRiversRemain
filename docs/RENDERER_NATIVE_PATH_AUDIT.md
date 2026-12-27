@@ -1498,3 +1498,63 @@ Combining this with the already confirmed default `std::locale()` C2 body: it ca
 **Confirmed:** `basic_filebuf<char>::C2` → `basic_streambuf<char>::C2` → `std::locale()` C1/C2 initializes the locale object at `filebuf+0x1C` with the `_Impl*` currently held in `_S_global`, which is the same `c_locale_impl` containing the installed `codecvt<char>` facet. The prior `has_facet`/`use_facet` branch therefore queries this implementation, not an unrelated or uninitialized locale object.
 
 **Open:** the remaining low-level confirmation is the exact `_M_install_facet` table write (ID-to-slot mapping) joined to the `has_facet` table read; after that, enumerate remaining standard-facet registrations only as needed. Do not repeat the already closed base C2 → locale member call or default `_S_global` provenance.
+
+## Exact `_M_install_facet` table write matches `has_facet`/`use_facet` reads (2026-12-28)
+
+The iPhoneOS 4.3 `_Impl::_M_install_facet` implementation, `codecvt<char>` ID helper, and codecvt-specific `has_facet`/`use_facet` instantiations all use the same stable index from the same `std::codecvt<char,char,mbstate_t>::id` object. Installation writes the facet pointer to `_Impl`'s `+0x04` facet table at that index; both query helpers read that exact table entry.
+
+### Shared ID and table-index path
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `_Impl::_M_install_facet` entry | `0x758C` | `0xA14C` |
+| `_M_install_facet` calls `codecvt<char>::id::_M_id()` | `0x75CE → 0x74DC` | `0xA1B0 → 0xA020` |
+| `codecvt<char>::id` pointer slot | `0x4B470` | `0x6C470` |
+| `codecvt<char>::id` data object | `0x4F410` | `0x70410` |
+| facet table pointer field | `_Impl+0x04` | `_Impl+0x04` |
+| facet table bound field | `_Impl+0x08` | `_Impl+0x08` |
+| final slot write `table[id_index] = codecvt_c` | `0x7716` | `0xA3F4` (empty initial slot) |
+
+`id::_M_id()` returns a stable zero-based index. If the ID object's first word is already nonzero, it returns the stored value minus one. Otherwise it atomically allocates the next value from the shared high-water counter, stores the one-based value in the ID object, and returns the zero-based index. Thus calls made from `_M_install_facet`, `has_facet`, and `use_facet` for the same `codecvt<char>::id` object resolve to the same index.
+
+| `id::_M_id()` operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| entry | `0x74DC` | `0xA020` |
+| test cached ID word | `0x74E0` | `0xA02C–0xA034` |
+| atomic allocate if still zero | `0x74EA–0x750C` | `0xA038–0xA07C` |
+| store one-based value in ID object | `0x7510` | `0xA084` |
+| return zero-based index | `0x7514–0x7516` | `0xA088–0xA08C` |
+
+### Installation writes the same slot queried by `has_facet`
+
+`_M_install_facet` first calls `id::_M_id()` and saves the returned index. It obtains/grows the facet pointer table through `_Impl+0x04` when required, computes `index*4`, and writes the incoming facet pointer at `table[index]`. For the fresh `c_locale_impl`, the slot is initially zero because the constructor has already cleared the complete 28-entry table; the codecvt install therefore takes the direct empty-slot store (`0x7716` V7; `0xA3F4` V6).
+
+The codecvt-specific `has_facet` instantiation loads the same `codecvt<char>::id` address through the same pointer slot, invokes the same `id::_M_id()`, gets the locale's `_Impl*`, checks the same `+0x08` bound, then reads `table[index]` through the same `+0x04` table pointer:
+
+| `has_facet<codecvt<char>>` operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| helper entry | `0x1C124` | `0x2892C` |
+| ID pointer slot resolves to `codecvt<char>::id` | `0x4B470 → 0x4F410` | `0x6C470 → 0x70410` |
+| call `id::_M_id()` | `0x1C162 → 0x74DC` | `0x28988 → 0xA020` |
+| load `_Impl+0x04` table and `+0x08` bound | `0x1C168–0x1C16C` | `0x28990–0x28998` |
+| compare index with bound | `0x1C16E` | `0x2899C` |
+| load `table[index]` | `0x1C178` | `0x289A8` |
+| convert non-null entry to `true` | `0x1C17C–0x1C180` | `0x289AC–0x289B4` |
+
+### `use_facet` returns the installed object
+
+`use_facet<codecvt<char>>` uses the same ID slot and `id::_M_id()` index, reads the same implementation table entry, and returns the stored facet pointer when non-null. The null/out-of-range path calls the native `bad_cast` path instead.
+
+| `use_facet<codecvt<char>>` operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| helper entry | `0x1C48C` | `0x28E2C` |
+| ID pointer slot resolves to `codecvt<char>::id` | `0x4B470 → 0x4F410` | `0x6C470 → 0x70410` |
+| call `id::_M_id()` | `0x1C498 → 0x74DC` | `0x28E40 → 0xA020` |
+| load `_Impl+0x04` table and `+0x08` bound | `0x1C49E–0x1C4A2` | `0x28E48–0x28E54` |
+| load `table[index]` | `0x1C4A8` | `0x28E5C` |
+
+### Result for default `basic_filebuf<char>`
+
+The base `basic_streambuf<char>` constructor creates its locale subobject at `filebuf+0x1C` through default `std::locale()` C1/C2; that constructor selects `_S_global`, which is the same `c_locale_impl` populated by `_S_initialize_once()`. The codecvt registration and both helper instantiations use the exact same `codecvt<char>::id` object and stable table index. Consequently, for this default locale, the table entry queried by `has_facet` is non-null: `has_facet` returns true, `use_facet` returns the static `codecvt_c` pointer (`0x4E5D8` V7 / `0x6F5D8` V6), and `basic_filebuf<char>::C2` stores that pointer into `filebuf+0x1F0` (`0xD660` V7 / `0x13108` V6).
+
+**Confirmed:** the default PVR file stream's `basic_filebuf<char>+0x1F0` field receives the exact static `codecvt<char>` facet object installed in `c_locale_impl`; the `has_facet` conditional is statically true on both supplied ARM slices. This closes the locale/facet dependency for the `ifstream` path; remaining `_Impl` facets are a separate inventory and do not alter this codecvt conclusion.

@@ -1,5 +1,12 @@
 # Research status
 
+## Default `basic_filebuf` codecvt path proven true — 2026-12-28
+
+- `_Impl::_M_install_facet` and codecvt-specialized `has_facet`/`use_facet` all call the same `codecvt<char>::id::_M_id()` and use the same `_Impl+0x04` facet table indexed by that stable ID. Installation writes `table[id]`; `has_facet` reads `table[id]` and returns true for non-null; `use_facet` returns the stored pointer.
+- ARMv7: install entry `0x758C`, ID call `0x75CE→0x74DC`, table write `0x7716`; has `0x1C124`, ID call `0x1C162→0x74DC`, table read `0x1C178`; use `0x1C48C`, table read `0x1C4A8`.
+- ARMv6: install entry `0xA14C`, ID call `0xA1B0→0xA020`, table write `0xA3F4`; has `0x2892C`, ID call `0x28988→0xA020`, table read `0x289A8`; use `0x28E2C`, table read `0x28E5C`.
+- The default streambuf locale at `filebuf+0x1C` points to `_S_global == c_locale_impl`, whose table contains `codecvt_c`. Therefore `has_facet` is true and `use_facet` returns `codecvt_c` (`0x4E5D8` V7 / `0x6F5D8` V6), which is stored at `filebuf+0x1F0` (`0xD660` V7 / `0x13108` V6). Full paired instructions are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+
 ## `basic_streambuf<char>` constructs default locale at `this+0x1C` — 2026-12-28
 
 - `basic_filebuf<char>::C2` calls the named `basic_streambuf<char>::C2` in both slices: ARMv7 `0xD598 → 0x2D7BC`; ARMv6 `0x12FE0 → 0x42818`.
