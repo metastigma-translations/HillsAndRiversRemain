@@ -1,5 +1,12 @@
 # Research status
 
+## ctype object is passed to `_M_install_facet` under `time_put<char>::id` — 2026-12-28
+
+- The first `_Impl::_M_install_facet` call receives `ctype_c` (`0x4E390` V7 / `0x6F390` V6), just constructed by `std::ctype<char>::C1` (`0x7FC4→0x4424` / `0xB1C0→0x5750`).
+- Its ID pointer slot (`0x4B490` / `0x6C490`) resolves to `0x505E0` / `0x715E0`, whose exact Mach-O nlist symbol is `std::time_put<char>::id`.
+- The public `std::ctype<char>::id` is separately at `0x4F418` / `0x70418`; `_Impl::_S_id_ctype` (`0x4BAF8` / `0x6CAF8`) points to that public ctype ID.
+- The binary-level type/ID mismatch is confirmed; whether intentional aliasing, wrapper behavior or a native defect remains open. Exact symbol and pointer evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+
 ## Exact iPhoneOS 4.3 `ctype<char>` static facet constructed/registered — 2026-12-28
 
 - Before `codecvt_c`, `_Impl` constructs static `ctype_c` as `std::ctype<char>` and calls `_M_install_facet` with that same object in both ARM slices.

@@ -1578,3 +1578,22 @@ At the ctype constructor call, `r0` is the static `ctype_c` object and `r1/r2` a
 The dylib symbol table independently names the public `std::ctype<char>::id` object at ARMv7 `0x4F418` / ARMv6 `0x70418`, and the internal `std::locale::_Impl::_S_id_ctype` constant at `0x4BAF8` / `0x6CAF8`; the latter's data word points to the public ID object (`0x4F418` / `0x70418`). However, the local ID pointer actually passed at the ctype install call is the distinct address `0x505E0` / `0x715E0`. No symbol-table name currently resolves that local target, so these pointers are deliberately not conflated.
 
 **Confirmed:** `ctype_c` is constructed as `std::ctype<char>` and passed to `_M_install_facet` before `codecvt_c` in both slices. **Open:** the local ID object at `0x505E0` / `0x715E0` and its relationship, if any, to the public `std::ctype<char>::id` object and `_Impl::_S_id_ctype` have not yet been proven. Do not claim that public ID matching until the caller's pointer provenance is reconciled.
+
+## Exact ID symbol behind the first ctype-object registration is `time_put<char>::id` (2026-12-28)
+
+The local ID pointer passed by the first `_Impl::_M_install_facet` call has now been resolved by the exact iPhoneOS 4.3 ARMv6/ARMv7 nlist symbol tables. It points to `std::time_put<char>::id`, not to the public `std::ctype<char>::id` object.
+
+| ID / pointer | ARMv7 | ARMv6 |
+|---|---:|---:|
+| first facet install's non-lazy pointer slot | `0x4B490` | `0x6C490` |
+| pointer value loaded and passed to `_M_install_facet` | `0x505E0` | `0x715E0` |
+| exact symbol at that address | `std::time_put<char>::id` | `std::time_put<char>::id` |
+| public `std::ctype<char>::id` symbol | `0x4F418` | `0x70418` |
+| internal `_Impl::_S_id_ctype` constant | `0x4BAF8` | `0x6CAF8` |
+| pointer stored by `_Impl::_S_id_ctype` | `0x4F418` | `0x70418` |
+
+The static facet object passed in `r2` at that same install call is nevertheless the named `ctype_c` object (`0x4E390` V7 / `0x6F390` V6), whose immediately preceding constructor call is the named `std::ctype<char>::ctype(const mask*,bool,size_t)` C1 (`0x4424` V7 / `0x5750` V6). Thus the observed binary sequence is: construct `ctype_c` as `std::ctype<char>`, then call `_M_install_facet` with `std::time_put<char>::id` as the ID argument.
+
+The exact `_M_install_facet` calls remain V7 `0x7FD8 → 0x758C` and V6 `0xB1DC → 0xA14C`. Its implementation calls `id::_M_id()` on the passed pointer, so the first installation's index is allocated/stored in the `time_put<char>::id` object, not in the separately named public ctype ID object.
+
+**Confirmed:** this is a real symbol-level mismatch between the installed facet object's constructor/type (`ctype<char>`) and the ID object passed to the registration function (`time_put<char>::id`) in both native slices. The public ctype ID and `_Impl::_S_id_ctype` pointer are distinct and resolve to `0x4F418`/`0x70418`. **Open:** whether this is an intentional internal alias, a consequence of a wrapper/secondary ID scheme, or a native initialization defect. The ctype `has_facet`/`use_facet` lookups and all other subsequent facet registrations must be compared before assigning a semantic cause.
