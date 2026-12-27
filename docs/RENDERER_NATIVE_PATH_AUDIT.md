@@ -1051,3 +1051,34 @@ Sources, both pinned to `apple-oss-distributions/libstdcxx` commit `dac27f80215d
 | `basic_filebuf::underflow` / `basic_filebuf::xsgetn` | `libstdcxx/libstdc++-v3/include/bits/fstream.tcc` | `5520f9b6146210b6edba995c12fb59922b2bafef` |
 
 **Evidence boundary:** this conditional retry loop is confirmed in the iPhoneOS 4.0 reference source, not yet established for the exact HRR iPhoneOS 4.3 `libstdc++.6.dylib`. It also must not be generalized to all filebuf read paths without proving that the optimization predicate is true for the selected `basic_filebuf<char>` instance. The HRR Mach-O still independently proves that its own `LoadFromFile` caller does not test stream flags or gcount before calling `LoadFromMemory`.
+
+## Pinned iPhoneOS 4.0 libstdc++ — default `ifstream<char>` selects `always_noconv` (2026-12-27)
+
+This closes the predicate question for the pinned `libstdcxx-39` iPhoneOS 4.0 reference source. A default `std::basic_ifstream<char>` constructs its `basic_filebuf<char>` with the default streambuf locale; that locale contains the standard `codecvt<char,char,mbstate_t>` facet, whose `do_always_noconv()` returns true.
+
+### Constructor and facet chain
+
+1. `basic_ifstream()` constructs its member `_M_filebuf` with its default constructor and then calls `init(&_M_filebuf)`. The filename constructor uses the same `_M_filebuf()` default construction before `init()` and `open()`.
+2. `basic_filebuf()` initializes its `basic_streambuf` base. `basic_streambuf()` initializes `_M_buf_locale` with `locale()`.
+3. The default `locale()` calls `_S_initialize()`, then assigns `_M_impl = _S_global`. `_S_initialize_once()` sets `_S_global = _S_classic` and constructs the classic C locale `_Impl`.
+4. The classic `_Impl` installs `codecvt<char,char,mbstate_t>` with `_M_init_facet(new (&codecvt_c) codecvt<char,char,mbstate_t>(1))`. The `_S_id_ctype` facet-category array includes `&codecvt<char,char,mbstate_t>::id`.
+5. Back in `basic_filebuf()`, `has_facet<__codecvt_type>(_M_buf_locale)` succeeds and `_M_codecvt` is set to `&use_facet<__codecvt_type>(_M_buf_locale)`.
+6. The specialization's `do_always_noconv()` returns `true` (and `do_encoding()` returns 1).
+
+### Consequence for `basic_filebuf::xsgetn` in this reference implementation
+
+For an ordinary `basic_ifstream<char>` whose default locale has not been replaced with `imbue()`, the `always_noconv()` predicate in the previously documented optimized `basic_filebuf::xsgetn` branch is true. When the remaining request is larger than the internal buffer, input mode is active and the filebuf is not writing, that branch loops over `_M_file.xsgetn()` results: positive short counts are accumulated and retried; zero ends the loop as EOF; `-1` throws an I/O failure. The later `istream::read()` receives the total count and sets `eofbit|failbit` only if that total is still below the requested size.
+
+### Pinned source identities
+
+| Component | File / blob | Role |
+|---|---|---|
+| `basic_ifstream` default/file constructors | `libstdcxx/libstdc++-v3/include/std/std_fstream.h`, blob `87f83a4439d648b18f66ac2e651726f56d698317` | Constructs default `_M_filebuf`, calls stream `init()` |
+| `basic_streambuf` default constructor | `libstdcxx/libstdc++-v3/include/std/std_streambuf.h`, blob `9de7907120f1a422ff2d01460e2d9bef4b376327` | Initializes `_M_buf_locale(locale())` |
+| `locale()` / global locale initialization | `libstdcxx/libstdc++-v3/src/locale.cc`, blob `12070eb2eb22c3a9b91c92edb09c2f337086945d`; `locale_init.cc`, blob `28ee484112f80d1a4c2f3e47ed67657f101f755c` | Default locale uses `_S_global == _S_classic`; classic C locale installs codecvt<char> |
+| `basic_filebuf` facet selection | `libstdcxx/libstdc++-v3/include/bits/fstream.tcc`, blob `5520f9b6146210b6edba995c12fb59922b2bafef` | Gets codecvt facet from `_M_buf_locale` |
+| `codecvt<char>` implementation | `libstdcxx/libstdc++-v3/src/codecvt.cc`, blob `e602c75c00bd8d368d8dfbd9be243a69ee7588f3` | `do_always_noconv() == true` |
+
+All files above are pinned to `apple-oss-distributions/libstdcxx` tag `libstdcxx-39`, resolved commit `dac27f80215d2c496945244c2cc83fadca676335`.
+
+**Evidence boundary:** this confirms the active predicate for an ordinary default-locale `ifstream<char>` in the iPhoneOS 4.0 reference source. It does not prove that the linked HRR iPhoneOS 4.3 `/usr/lib/libstdc++.6.dylib` is the same build or has identical locale/filebuf code. The exact 4.3 runtime remains Open; do not promote the 4.0 result to a native HRR 4.3 guarantee.

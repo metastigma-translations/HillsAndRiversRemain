@@ -1,5 +1,12 @@
 # Research status
 
+## Pinned iPhoneOS 4.0 default `ifstream<char>` enables the `always_noconv` read loop — 2026-12-27
+
+- `basic_ifstream()` constructs default `basic_filebuf<char>`; `basic_streambuf()` sets `_M_buf_locale=locale()`; default `locale()` resolves to `_S_global == _S_classic`.
+- The classic C locale installs `codecvt<char,char,mbstate_t>`, and `codecvt<char>::do_always_noconv()` returns true. `basic_filebuf()` therefore obtains that facet from its default locale.
+- In this pinned iPhoneOS 4.0 `libstdcxx-39` reference, the previously documented `basic_filebuf::xsgetn` positive-short-read completion loop is active for ordinary default-locale input `ifstream<char>` requests larger than the internal buffer. It retries positive partial counts until full or EOF.
+- Exact source paths/blob identities and the iOS 4.0 versus HRR iOS 4.3 boundary are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. This is not yet a guarantee for the HRR 4.3 system dylib.
+
 ## Pinned iPhoneOS 4.0 filebuf may fill positive short reads before `istream::read` sees them — 2026-12-27
 
 - `__basic_file<char>::xsgetn` retries `read(2)` only for `EINTR`; it returns a positive partial count directly.
