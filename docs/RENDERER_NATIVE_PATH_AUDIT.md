@@ -1670,3 +1670,25 @@ The first two call pairs are already attributed and remain closed:
 
 The other **26** calls are not yet attributed here. The census alone does not establish their ID pointers, facet-object types, whether objects are reused, or whether any later call uses public `std::ctype<char>::id`. The next pass begins at pair 3 (`0x8040` / `0xB278`) and recovers each call's `r1` ID pointer and `r2` facet pointer before drawing a conclusion about `has_facet<ctype<char>>`.
 
+
+## Exact `_Impl` facet-install pair 3 — `num_get_c` under `num_get<char>::id` (2026-12-28)
+
+The third direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers the static anonymous-namespace `num_get_c` object under the public `std::num_get<char,istreambuf_iterator<char>>::id`. ARMv7 and ARMv6 agree on the object, ID symbol and call ordering.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Third `_M_install_facet` call site | `0x8040 → 0x758C` | `0xB278 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B4B0` | `0x6C4B0` |
+| ID pointer loaded from slot | `0x505D4` | `0x715D4` |
+| Exact nlist symbol at ID pointer | `std::num_get<char,istreambuf_iterator<char>>::id` | same |
+| `r2`: static facet object | `0x4E5C8` | `0x6F5C8` |
+| Exact nlist symbol at facet object | anonymous-namespace `num_get_c` | same |
+| Derived vtable pointer installed in object | `0x4C6B0` | `0x6D6B0` |
+
+### Caller argument derivation
+
+- ARMv7: literal at `0x85C8` resolves the ID pointer slot `0x4B4B0`; the load at `0x8066` obtains `0x505D4`. Literal at `0x85C4` plus the PC-relative add at `0x8052` resolves `num_get_c` at `0x4E5C8`. The later slot at `0x4B498` contains the vtable address `0x4C6A8`; the code adds 8 and installs `0x4C6B0` as the object's derived vptr before the call.
+- ARMv6: the paired literal/load sequence resolves ID slot `0x6C4B0` to `0x715D4`; the PC-relative `r2` sequence resolves `num_get_c` at `0x6F5C8`. Slot `0x6C498` contains vtable address `0x6D6A8`; the code adds 8 and installs `0x6D6B0` before `_M_install_facet`.
+
+**Confirmed boundary:** pair 3 stores `num_get_c` under `std::num_get<char,istreambuf_iterator<char>>::id` in both slices. It is not a registration under public `std::ctype<char>::id`, and no `ctype_c` object is supplied at this call. This closes only pair 3; pairs 4–28 remain to be attributed individually.

@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 3 is `num_get_c` under `num_get<char>::id` — 2026-12-28
+
+- Pair 3 (`0x8040` V7 / `0xB278` V6) passes the static `num_get_c` object (`0x4E5C8` / `0x6F5C8`) to `_M_install_facet` under `std::num_get<char,istreambuf_iterator<char>>::id` (`0x505D4` / `0x715D4`).
+- ID slots are V7 `0x4B4B0` and V6 `0x6C4B0`; the exact nlist symbol at both loaded targets is the `num_get<char>::id`. This is not the public ctype ID. Paired argument/vtable setup is recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: attribute pair 4 (`0x8072` V7 / `0xB2BC` V6) by recovering `r1` ID and `r2` object; do not repeat pairs 1–3.
+
 ## Exact iPhoneOS 4.3 `_Impl(unsigned long)` installation call-site census — 2026-12-28
 
 - The complete C2 bodies in the pinned 4.3 dylib contain exactly 28 direct `_M_install_facet` BL call sites in ARMv7 and 28 in ARMv6, in matching order. Full paired PC list and binary/blob identity are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
