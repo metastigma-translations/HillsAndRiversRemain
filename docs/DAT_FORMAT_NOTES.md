@@ -139,7 +139,7 @@ Selectors 1 and 5 branch to the same resource-loading block; they are not separa
 
 For the supplied `map.dat`, the eight header bytes are `00 01 00 0D 00 00 00 3C`, and the first end-offset word at 0x08 is `00 00 16 99`. Therefore zero-based index 0 resolves to file range `[0x3C, 0x1699)`.
 
-The only direct ARMv7 call to `MapData::readPackData(int) const` is at 0x6C390 inside `MapData::LoadMapData(bool)`. At that call site, the argument is loaded from `MapData +0x00`. `MapData::Initialize()` at 0x6B7CC clears that field to zero. The caller `Scene::Game::LoadMapData(bool)` copies `Game +0xA7E0` into `MapData +0x04`, not into `MapData +0x00`; no write to `MapData +0x00` occurs between initialization and the readPackData call. Consequently, this in-image caller always chooses selector 0 (`map.dat`); the other resource-switch branches are present in the function but are not selected by this call path in the inspected ARMv7 binary.
+The direct ARMv7 call to `MapData::readPackData(int) const` is at 0x6C390 inside `MapData::LoadMapData(bool)`; the paired ARMv6 call is at 0x6DB5C. At that call site the selector argument is loaded from `MapData +0x00`. `MapData::Initialize()` initially clears this field to zero (ARMv7 0x6B7CC; ARMv6 equivalent in the paired constructor path), but this is not its final value for every game mode: `Scene::Game::LoadMapData(bool)` subsequently copies `Game +0xA7E4` into `MapData +0x00`, and separately copies `Game +0xA7E0` into `MapData +0x04`. The latter is the zero-based section/map index; it is not the resource selector. The earlier statement that the in-image caller always chooses selector 0 was incorrect and is withdrawn. Selector 0 is the Story path; Free Map writes selector 1 and therefore selects `freemap.dat` as shown in the paired trace below.
 
 `Scene::Game::startStoryGame()` at 0x3A420 clears `Game +0xA7E0` to zero for a fresh story. If the current Story save-slot flag at `SaveData::Story +0x360` is set, it calls `Scene::Game::loadSaveData()`, which copies `SaveData::Story +0x364` into `Game +0xA7E0`. It then calls `GameStart(false)`; `GameStart` calls `LoadMapData(true)` unconditionally. The fresh-story path therefore selects `map.dat` index 0, i.e. the first section. For a resumed story, the selected index is the value restored from the active save slot.
 
@@ -243,3 +243,61 @@ Selector 3 requests the separate no-extension `MapInfo` resource, which is absen
 ## Story mode-3/control-7-or-11 sections — separate section framing and parser state
 
 The section-relative dataEnd is 0x59B + 4*u8[0x597]*u8[0x598]. For the Story sections 6–7 (21×21) it is 0xC7F; for sections 8–9 (30×30) it is 0x13AB. The control byte is at dataEnd, and the prefix cursor starts at dataEnd+1. The control byte's low two bits select prefix mode while the full byte supplies the progress-counter bound. This is separate from header byte +0x0B and from the MapData+0x10 optional pre-scan flag. Full binary/data evidence and raw cursor traces: docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md.
+
+## Free Map selector-1 resource path — paired ARMv6/ARMv7 trace (2026-12-27)
+
+**Purpose:** prove the original filename and exact loader chain for a new Free Map session. This is native code evidence, not a second parse of the 40 DAT sections and not a live runtime capture.
+
+### Mode selector and map-index provenance
+
+| Operation | ARMv7 | ARMv6 | Confirmed dataflow |
+|---|---:|---:|---|
+| `Scene::Game::startFreeGame(FreeModeData const&)` entry | `0x3A0D8` | `0x3B300` | New Free Map launch |
+| Store selector 1 to `Game +0xA7E4` | `0x3A0F8` | `0x3B324` | Selects the `freemap.dat` branch |
+| Copy `FreeModeData +0x00` to `Game +0xA7E0` | `0x3A10C` | `0x3B334` | Map ID / zero-based section index; native assert `<=39` |
+| `Scene::Game::LoadMapData(bool)` entry | `0x37A7C` | `0x38BA4` | Constructs the temporary `MapData` object |
+| Copy `Game +0xA7E4` to temporary `MapData +0x00` | load `0x37B54`, store `0x37B64` | load `0x38C7C`, store `0x38C8C` | Resource selector |
+| Copy `Game +0xA7E0` to temporary `MapData +0x04` | load `0x37B74`, store `0x37B7C` | load `0x38C9C`, store `0x38CA4` | Zero-based section index / map ID |
+| Call `MapData::LoadMapData(bool)` | `0x37BDC` | `0x38D04` | Consumes the selected resource and section |
+| `MapData::LoadMapData(bool)` calls `readPackData(int)` | `0x6C390` | `0x6DB5C` | Passes `MapData +0x00` as selector |
+
+Thus a new Free Map session carries two distinct values: selector **1** chooses the bundle resource, while `FreeModeData +0x00` supplies the zero-based section index within that resource. `MapData::Initialize()`'s temporary zero does not override the later copy from `Game +0xA7E4`.
+
+### Selector-1/selector-5 filename and indexed-section call
+
+`MapData::readPackData(int) const` is ARMv7 `0x6BEEC` / ARMv6 `0x6D6B8`. Its switch maps selector 1 and selector 5 to the same basic-block path; neither has a separate filename or separate `ReadBuffPackData` call.
+
+| Native operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Selector 1/5 common branch start | `0x6BFC4` | `0x6D790` |
+| `FileManager::ReadResourceData(NSString*)` call | `0x6BFD8` | `0x6D7A4` |
+| `FileManager::ReadBuffPackData(std::string const&,int,int)` call | `0x6BFF8` | `0x6D7C4` |
+| `FileManager::ReadResourceData(NSString*)` entry | `0x77D08` | `0x79564` |
+| Wrapper call to `ipl::File::readAllFileBundle(NSString*)` | `0x77D14` | `0x79570` |
+
+The selector-1/5 branch constructs its `NSString` argument from an in-image CFString literal. The exact `__DATA,__cfstring` entries are:
+
+| Slice | CFString object | C-string address | Length | Literal |
+|---|---:|---:|---:|---|
+| ARMv7 | `0x1023DC` | `0xF7F80` | `0x0B` | `freemap.dat` |
+| ARMv6 | `0x1043DC` | `0xF9F80` | `0x0B` | `freemap.dat` |
+
+The subsequent `ReadBuffPackData` arguments in both slices are: section index from `MapData +0x04`, and mode `0`. It does not use a fixed section number for selector 1/5. For Free Map this index is the `Game +0xA7E0` value originating from `FreeModeData +0x00` (0..39).
+
+### Bundle lookup and byte-read wrapper
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `ipl::File::readAllFileBundle(NSString*)` entry | `0xC1A4` | `0xCADC` |
+| Calls `ipl::File::bundlePath(NSString*)` | `0xC204` | `0xCB3C` |
+| Calls `ipl::File::readAllFile(std::string const&)` | `0xC218` | `0xCB50` |
+| `ipl::File::bundlePath(NSString*)` entry | `0x576E0` | `0x58BFC` |
+
+`bundlePath` uses the main application bundle and the Objective-C resource-path lookup (`NSBundle mainBundle` / `pathForResource:ofType:`); the type argument is an empty string. Therefore the exact request is the no-subdirectory bundle resource `freemap.dat` with no extension type, not a synthesized filename and not a localized `MapInfo.strings` file. The `ReadResourceData` wrapper passes the resulting resource bytes to `ReadBuffPackData`, which then selects the indexed section using the zero-based `MapData +0x04` value.
+
+### Evidence boundary
+
+- **Confirmed:** a new Free Map start writes `Game +0xA7E4 = 1`; `Game::LoadMapData` transfers it to `MapData +0x00`; selector 1/5 requests the literal `freemap.dat`; both ARM slices use `ReadResourceData` → `readAllFileBundle` → `bundlePath` → `readAllFile`, then `ReadBuffPackData` with `MapData +0x04` and mode 0.
+- **Confirmed:** `Game +0xA7E0` / `MapData +0x04` is a distinct section/map ID value, not the filename selector. The original bundle has `freemap.dat`; its outer indexed pack contains 40 sections as already recorded above.
+- **Correction:** the earlier 'selector 0 is always used by Scene::Game::LoadMapData' statement was false. It confused `MapData::Initialize()`'s temporary zero with the subsequent Game-mode selector store. The correction is supported by paired instructions in both slices.
+- **Open:** this trace establishes the data file consumed by the Free Map section loader. It does not claim that every texture, audio clip, PVR, localized string, or optional content asset needed to render/play the map has been enumerated or loaded.

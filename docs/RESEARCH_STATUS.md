@@ -8,6 +8,13 @@
 - Suspend-load is separate: after GameStart(true)/LoadMapData(true), the 72-word saved Script component restores the eight EventFlag words and all twenty expression slots. Do not assume slot4/group0 zero on resume.
 - Full paired addresses, bounds and exact fill ranges are in docs/FREEMAP_SECTION24_NATIVE_CALLER_TRACE_NOTES.md. This closes the previous HANDOFF task; no section24 event0 body reparse was performed.
 
+## Free Map resource-selection path — 2026-12-27
+
+- The Free Map selector/data-index distinction is now confirmed in paired ARMv6/ARMv7: `startFreeGame` writes selector1 to `Game+0xA7E4`, copies `FreeModeData+0` (map ID/index) to `Game+0xA7E0`, and `Game::LoadMapData` transfers those values separately to `MapData+0` and `MapData+4`.
+- `MapData::readPackData` selector1 and selector5 share the same branch and construct the exact CFString literal `freemap.dat` in both slices. `ReadResourceData` → `ipl::File::readAllFileBundle` → `bundlePath` → `readAllFile` resolves the main-bundle resource; `ReadBuffPackData` then receives the zero-based `MapData+4` index and mode0.
+- Corrected the prior DAT_FORMAT_NOTES claim that `Scene::Game::LoadMapData` always selects selector0. That was a Story-only conclusion incorrectly generalized to Free Map.
+- Paired addresses and CFString object/c-string locations are recorded in `docs/DAT_FORMAT_NOTES.md`. No DAT section was reparsed; the 65.4% research score is unchanged.
+
 ## Current cross-stage status — 2026-12-27
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
@@ -52,7 +59,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Trace the original binary's Free Map resource-selection and file-read path from GameStart / Game::LoadMapData through MapData::LoadMapData(bool) to the exact FileManager reader and resource-name source. Identify which original asset names are requested, where those names come from, and which read helper receives each request on both ARMv6/ARMv7. Reuse the current loader/event notes and stop at already documented parsing boundaries; do not reparse DAT structures or invent an independent asset catalogue. Preserve exact caller PCs, strings, pointer arguments and negative callsite results.
+Trace the actual texture/override assets requested after the Free Map data section is loaded. Start at the native `Scene::Game::loadMapTexture` and `Scene::Game::loadOverrideMap` callers; follow only the selected Free Map call paths through their string/key sources, bundle/file readers and PVR/texture upload entry points on both ARMv6 and ARMv7. Reuse existing PVR/render notes and do not enumerate unrelated files, reparse DAT sections, or infer missing assets from directory listings.
 ## freemap.dat section24 — structural checkpoint (2026-12-19)
 
 - **Source:** original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; one-based section24 / zero-based index23; file bounds `[0x2EA00,0x31355)`, size0x2955; section SHA `5a9d1533ac24e5f3e6d7fc6ff7f1d93e9c9ef3c01fbf0e3adef266cf9c91dc6c`.
