@@ -1192,3 +1192,30 @@ The indirect-symbol table resolves the call stubs identically in both slices:
 | `___error` | `0x44BFC` | `0x65BFC` | 21 | 4318 |
 
 **Confirmed:** `__basic_file::xsgetn` retries interrupted system reads only when `_read` returns `-1` and errno is `EINTR` (numeric 4). It returns any positive result, including one smaller than the requested count, without a fill loop. Whether a higher-level `basic_filebuf::xsgetn` accumulates these positive short results is a separate layer and remains the next task.
+
+## Exact iPhoneOS 4.3 SDK `basic_filebuf<char>::xsgetn` — positive short-read completion loop (2026-12-27)
+
+The exact iPhoneOS 4.3 SDK `basic_filebuf<char>::xsgetn(char*,int)` was disassembled in both slices. Its optimized input path first drains any currently buffered get-area bytes, then calls the lower-level `__basic_file<char>::xsgetn` for the remaining request. Every positive return is accumulated and, if bytes are still missing, the loop advances the destination pointer and calls the lower-level reader again. A zero return terminates the loop as EOF; the distinct `-1` path enters the stream I/O error handling.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `basic_filebuf<char>::xsgetn` entry | `0xD84C` | `0x133A8` |
+| Check `this+0x1EC` optimized-mode byte | `0xD856–0xD85E` | `0x133B8–0x133CC` |
+| Require positive requested size | `0xD864–0xD866` | `0x133D0–0x133D4` |
+| Require empty get area (`gptr == egptr`) | `0xD868–0xD86E` | `0x133D8–0x133E4` |
+| Read size/threshold from `this+0x1DC`; require request above threshold | `0xD88E–0xD8A0` | `0x13414–0x1342C` |
+| Obtain facet pointer from `this+0x1F0` and call `do_always_noconv()` via vtable slot `+0x18` | `0xD8A2–0xD8B0` | `0x13430–0x1344C` |
+| Require `always_noconv()` true | `0xD8B2–0xD8B4` | `0x13450` |
+| Require input mode bit `0x08` in `this+0x54` | `0xD8B6–0xD8BA` | `0x13454–0x13458` |
+| Require state byte `this+0x1E2 == 0` | `0xD8BC–0xD8C2` | `0x1345C–0x13464` |
+| Drain existing get-area bytes | `0xD8C4–0xD8EA` | `0x13468–0x134A8` |
+| Call lower-level `__basic_file<char>::xsgetn` with remaining count | `0xD8EC–0xD8F6` | `0x134AC–0x134BC` |
+| On positive return, subtract from remaining and accumulate | `0xD8FA–0xD910` | `0x134C0–0x134E8` |
+| If bytes remain, advance destination and loop to lower-level reader | `0xD912–0xD914` | `0x134EC–0x134F0` |
+| Zero-return / EOF handling | `0xD916–0xD926` | `0x134F4–0x13510` |
+| Negative/error handling | `0xD928–0xD936` | `0x13514–0x13524` |
+| Slow/general `xsgetn` fallback | `0xD938–0xD942` | `0x13528–0x13538` |
+
+**Confirmed:** under the explicit optimized-path predicates above, positive short returns from the low-level `_read` wrapper are accumulated by `basic_filebuf::xsgetn`; the higher layer continues reading until the requested byte count is satisfied or an underlying call returns zero/error. This complements the previous fact that `__basic_file::xsgetn` itself does not retry positive short counts.
+
+**Evidence boundary:** this confirms the optimized branch and its exact gates in the iPhoneOS 4.3 SDK binary. It does not yet establish that a default `ifstream<char>` instance necessarily satisfies the `always_noconv()` and other instance-state predicates on every path. The default locale/facet and `codecvt<char>::do_always_noconv()` are the next task. The zero/error final-state paths are present in the table but are not assigned broader user-facing semantics here.

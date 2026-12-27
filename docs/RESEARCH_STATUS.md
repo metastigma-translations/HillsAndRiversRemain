@@ -1,5 +1,12 @@
 # Research status
 
+## Exact iPhoneOS 4.3 `basic_filebuf::xsgetn` accumulates positive short reads on its guarded fast path — 2026-12-27
+
+- Both ARM slices contain an optimized input path requiring: positive request; empty get area; request above the `this+0x1DC` threshold; `do_always_noconv()` true from the facet at `this+0x1F0`; input-mode bit `0x08`; state byte `this+0x1E2` zero.
+- It drains buffered bytes, then repeatedly calls `__basic_file::xsgetn` for the remaining count. Positive results are accumulated; if bytes remain, destination pointer advances and the loop repeats. A zero return terminates as EOF; a distinct negative path enters I/O-error handling.
+- ARMv7 function `0xD84C`; ARMv6 `0x133A8`. Exact gate and loop addresses are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This proves the guarded fast path; it does not yet prove the default `ifstream<char>` instance always takes it. Next: verify the exact 4.3 `codecvt<char>` result and default filebuf locale/facet construction.
+
 ## Exact iPhoneOS 4.3 `__basic_file::xsgetn` retries only EINTR; positive short count returns — 2026-12-27
 
 - Both ARM slices call `_fileno(FILE*)`, then `_read(fd,buffer,requestedCount)`. They retry only when `_read` returns `-1` and `___error()` reports errno4 (`EINTR`).
