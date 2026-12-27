@@ -931,3 +931,19 @@ The parser receives only the buffer pointer; its signature is `LoadFromMemory(vo
 The instruction following the `LoadFromFile` call prepares the loader-object pointer as `r0` for `Submit`; the return value in `r0` is overwritten. No `CMP`, `TST`, conditional branch or boolean store is performed for that return value.
 
 **Confirmed boundary:** `Texture::loadPvr` does not use `LoadFromFile`'s success/failure return to gate `Submit`. This is a caller-side control-flow fact, not a claim that `Submit` uploads data after a failed parse; its zero-mip-count path is checked separately below/next.
+
+## `PVRLoader::Submit` returns false when no mip levels were parsed (2026-12-27)
+
+`PVRLoader::Submit()` begins by loading the mip-level count at loader offset `+0x90`. If this count is zero, it branches directly to the epilogue without issuing any `glCompressedTexImage2D` calls and without executing the success-value assignment. The loaded zero remains in `r0`, so the routine returns `false`.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `PVRLoader::Submit()` entry | `0xDBE34` | `0xDDBD4` |
+| Load mip-level count from `this+0x90` | `0xDBE48` | `0xDDBE8` |
+| Compare count with zero | `0xDBE4C` | `0xDDBEC` |
+| Zero-count branch to epilogue | `0xDBE50 → 0xDBEC8` | `0xDDBF0 → 0xDDC64` |
+| Nonzero-path success assignment `r0=1` (bypassed by zero branch) | `0xDBEC4` | `0xDDC60` |
+
+The zero-count branch occurs before the loop body containing `glCompressedTexImage2D` (`0xDBE98` ARMv7 / `0xDDC34` ARMv6). Thus the native zero-level `Submit()` path performs no compressed texture upload and returns `false`.
+
+**Confirmed boundary:** this establishes the `Submit()` behavior for a zero mip count. Whether `Texture::loadPvr` tests this return value and what it does with its dimension fields after that branch are recorded as the next caller-side step.

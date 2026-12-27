@@ -1,5 +1,11 @@
 # Research status
 
+## `PVRLoader::Submit` zero-level path returns false without upload — 2026-12-27
+
+- `Submit()` reads mip count at loader `+0x90`; zero branches directly to the epilogue before the compressed-upload loop and bypasses the `r0=1` success assignment. It therefore returns false with no `glCompressedTexImage2D` call.
+- ARMv7: entry `0xDBE34`, zero test/branch `0xDBE48–0xDBE50`, success assignment `0xDBEC4`. ARMv6: entry `0xDDBD4`, zero test/branch `0xDDBE8–0xDDBF0`, success assignment `0xDDC60`. See `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: determine whether `Texture::loadPvr` tests `Submit`'s return and trace the dimension stores after a rejected PVR header.
+
 ## `Texture::loadPvr` does not gate `Submit` on `LoadFromFile` success — 2026-12-27
 
 - Both ARM slices call `LoadFromFile` and then unconditionally call `PVRLoader::Submit`; the boolean result is overwritten by the next loader-object argument setup, with no compare or conditional branch.
