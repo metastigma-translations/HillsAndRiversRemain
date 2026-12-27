@@ -1712,3 +1712,22 @@ The fourth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Imp
 The caller builds the `num_put_c` object address in `r2`, initializes its facet reference word, installs the derived `num_put` vtable pointer (`vtable + 8`), and loads the ID through the exact non-lazy pointer slot before calling `_M_install_facet`. The vtable symbols independently resolve to `std::num_put<char,ostreambuf_iterator<char>>::vtable` in the exact dylib.
 
 **Confirmed boundary:** pair 4 is `num_put_c` under `num_put<char>::id`, not under the public ctype ID. This is separate from pair 3 (`num_get_c` / `num_get<char>::id`). Pairs 5–28 remain open and must be attributed one at a time.
+
+## Exact `_Impl` facet-install pair 5 — `collate_c` under `collate<char>::id` (2026-12-28)
+
+The fifth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers the static anonymous-namespace `collate_c` object under `std::collate<char>::id` in both slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Fifth `_M_install_facet` call site | `0x80C2 → 0x758C` | `0xB330 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B410` | `0x6C410` |
+| ID pointer loaded from slot | `0x505EC` | `0x715EC` |
+| Exact nlist symbol at ID pointer | `std::collate<char>::id` | same |
+| `r2`: static facet object | `0x4E5B0` | `0x6F5B0` |
+| Exact nlist symbol at facet object | anonymous-namespace `collate_c` | same |
+| preceding constructor call in C2 | `0x80AE → 0x1CA44` | `0xB314 → 0x29660` |
+
+The constructor-call setup passes the address of `collate_c` in `r0` and the scalar value `1` in `r1`. The subsequent `_M_install_facet` call retrieves the public `std::collate<char>::id` through the paired non-lazy pointer slot and passes `collate_c` as the facet object.
+
+**Confirmed boundary:** pair 5 is `collate_c` under `collate<char>::id`; this is neither the public ctype ID nor either of the preceding `num_get`/`num_put` registrations. The constructor symbol spelling for the preceding call is not assigned in this entry; its caller PC, target and arguments are retained exactly. Pairs 6–28 remain open.

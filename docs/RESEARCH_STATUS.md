@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 5 is `collate_c` under `collate<char>::id` — 2026-12-28
+
+- Pair 5 (`0x80C2` V7 / `0xB330` V6) passes static `collate_c` (`0x4E5B0` / `0x6F5B0`) under `std::collate<char>::id` (`0x505EC` / `0x715EC`).
+- ID slots are V7 `0x4B410` and V6 `0x6C410`. The preceding constructor-call sites are V7 `0x80AE→0x1CA44`, V6 `0xB314→0x29660`, with argument `1`; see `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: attribute pair 6 (`0x8102` V7 / `0xB390` V6); do not repeat pairs 1–5.
+
 ## `_Impl` facet-install pair 4 is `num_put_c` under `num_put<char>::id` — 2026-12-28
 
 - Pair 4 (`0x809A` V7 / `0xB2F4` V6) passes static `num_put_c` (`0x4E5D0` / `0x6F5D0`) under `std::num_put<char,ostreambuf_iterator<char>>::id` (`0x505D8` / `0x715D8`).
