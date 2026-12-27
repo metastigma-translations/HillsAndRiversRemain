@@ -858,3 +858,25 @@ The wrapper saves the hidden return-storage pointer (`r0`) and the incoming `NSS
 - **Confirmed:** per-tile names therefore flow through the same `NSBundle mainBundle → pathForResource:ofType:@\"\" → UTF8String → PVRLoader::LoadFromFile` chain recorded above.
 - **Open:** successful availability of each of the sixteen PVR resources in the supplied reduced archive remains unproven; the native request path alone does not provide their payload bytes.
 - **Next:** inspect only the native missing-resource/error path for `Texture::loadPvr` / `PVRLoader::LoadFromFile` (both slices), to establish how absent `pathForResource` results and failed file opens propagate to the caller. Do not re-audit the generated names or unrelated assets.
+
+## `Texture::loadPvr` does not guard bundle-path or UTF8String results (2026-12-27)
+
+The paired ARMv6/ARMv7 `Texture::loadPvr(NSString*)` caller contains no explicit null-result check between either Objective-C lookup and `PVRLoader::LoadFromFile(char const*)`. The dataflow is direct:
+
+1. Call `[NSBundle mainBundle]`.
+2. Call `-[NSBundle pathForResource:ofType:]` with the supplied resource name and the previously recorded empty type string.
+3. Call `-[NSString UTF8String]` on the object returned by step 2.
+4. Move the returned `UTF8String` pointer directly to the first argument of `PVRLoader::LoadFromFile`.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Texture::loadPvr` entry | `0x58CEC` | `0x5A278` |
+| `[NSBundle mainBundle]` send | `0x58D88` | `0x5A314` |
+| `[NSBundle pathForResource:ofType:]` send | `0x58DA0` | `0x5A32C` |
+| `[NSString UTF8String]` send | `0x58DAC` | `0x5A338` |
+| Move returned pointer to `r1` | `0x58DB0` | `0x5A33C` |
+| `PVRLoader::LoadFromFile(char const*)` call | `0x58DB8` | `0x5A344` |
+
+Between the `pathForResource:ofType:` send and the `UTF8String` send, neither slice compares the returned object against zero or branches around the message send. Between `UTF8String` and `LoadFromFile`, neither slice compares the returned C-string pointer or branches around the call. The `UTF8String` result in `r0` is copied to `r1` and passed unchanged.
+
+**Confirmed boundary:** this proves absence of caller-side null guards in `Texture::loadPvr` on these two slices. It does not yet prove how `LoadFromFile` treats a null pointer, whether its `ifstream` construction/open throws, or whether the PVR parser can continue after a read failure. Those are the next callee-level questions; do not infer them from Objective-C nil messaging or from the reduced archive's missing PVR payloads.

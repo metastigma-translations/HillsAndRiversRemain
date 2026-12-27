@@ -1,5 +1,11 @@
 # Research status
 
+## `Texture::loadPvr` passes unchecked bundle-path results to `LoadFromFile` — 2026-12-27
+
+- On both ARM slices, `pathForResource:ofType:`'s returned object is passed directly to `UTF8String` without a caller-side null comparison/branch.
+- The returned `UTF8String` pointer is then passed unchanged as `r1` to `PVRLoader::LoadFromFile` without a caller-side null comparison/branch. Exact PCs and instruction sequence are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This establishes only the absence of checks in `Texture::loadPvr`; behavior inside `LoadFromFile(nullptr)`, stream-open failure and parser failure remains open.
+
 ## Per-tile PVR reader/ownership path — 2026-12-27
 
 - Both ARM slices show `loadMapTexture → ipl::loadPvrPtr`, which allocates a 72-byte `ipl::Texture`, calls its constructor, forwards the original `NSString*` to `Texture::loadPvr`, then builds a `boost::shared_ptr<ipl::Texture>`.
