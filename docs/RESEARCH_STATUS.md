@@ -1,5 +1,13 @@
 # Research status
 
+## Fresh Free Map per-tile texture entry — `Game+0xABC0` closed (2026-12-27)
+
+- Both the Game constructor and `Game::LoadMapData(bool)` explicitly set `Game+0xABC0=0` in ARMv6/ARMv7. The per-map reset occurs before reading the selected map section.
+- Fresh `startFreeGame()` calls `GameStart(false)`; `GameStart` calls `LoadMapData(true)`. Thus the first `Game::update()` sees zero and takes the `<=15` path to `loadMapTexture()`, not `GameScene()`.
+- `loadMapTexture()` increments `Game+0xABC0` once at its normal-return epilogue. Static control flow gives sixteen normal-return loading passes at values0..15, then `GameScene()` on the next update when the value is16.
+- Paired addresses and exact stores/branches are in `docs/GAME_UPDATE_DISPATCH_NOTES.md`. No runtime capture or PVR payload availability is claimed. Research score remains65.4%; this does not change playable-port readiness.
+
+## Free Map ID23 special-base resource requests — 2026-12-27
 ## Free Map ID23 special-base resource requests — 2026-12-27
 
 - `startFreeGame()` calls `loadStageTexture()`; `loadStageTexture()` calls `loadOverrideMap()` in both ARM slices.
@@ -66,7 +74,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Resolve the fresh Free Map entry value and initialization of `Game+0xABC0` in both ARM slices. Trace Game construction, mode initialization and `startFreeGame()` writers/readers for this exact offset; establish whether the initial `Game::update()` calls `loadMapTexture()` before `GameScene()`. Do not infer the meaning of the field from its `<=15` gate. If reachable, trace only the selected Free Map ID23 `getMapFileName()` arguments and exact per-tile filenames through `loadPvrPtr`/NSBundle. Reuse `GAME_UPDATE_DISPATCH_NOTES.md` and `RENDERER_NATIVE_PATH_AUDIT.md`; do not enumerate unrelated files, reparse DAT sections, or infer missing assets from directory listings.
+Trace the exact Free Map ID23 per-tile texture-name arguments in `Game::loadMapTexture()` and `getMapFileName(int,int,int,int)` on both ARM slices. Establish the coordinate/index sequence and exact argument order, derive the resulting `map_fr24_*.pvr` names from the original format strings and native operands, then follow the selected name through `ipl::loadPvrPtr` to its bundle/file reader. The fresh path is now proven to enter `loadMapTexture()` for counter values0..15 on normal return; do not repeat the `Game+0xABC0` audit, enumerate unrelated files, reparse DAT sections, or infer missing assets from directory listings.
 ## freemap.dat section24 — structural checkpoint (2026-12-19)
 
 - **Source:** original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; one-based section24 / zero-based index23; file bounds `[0x2EA00,0x31355)`, size0x2955; section SHA `5a9d1533ac24e5f3e6d7fc6ff7f1d93e9c9ef3c01fbf0e3adef266cf9c91dc6c`.

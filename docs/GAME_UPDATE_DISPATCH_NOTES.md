@@ -309,3 +309,50 @@ The full raw section-11 parse contains 11 records. Its type-2 selector-4 events 
 Events 7–10 use opcode10 setBaseSoldierScript, which returns immediately for Tutorial selector2 (V7 `0x6F3B4–0x6F3DC`, V6 `0x70BC8–0x70BF0`). Event 2's expressionScript writes STATE_DATA[0].+0x14; events 0/5 are presentation/control, event4 starts the timer, and event6 has opcode40 but no Sally cleanup command. Full index census is in lifecycle section48 and MAP_EVENT_NOTES.
 
 Combined with the negative mandatory-reset checks in section11, the remaining A698 reset before the final A850 gate is conditional: an ordinary moving army must reach and settle battle against the selected Sally source in the same process-9 update, or Bomb/Bombard must leave provisional count zero. With positive provisional troops and no such battle, the Tutorial timer event can dispatch opcode40 and the same GameScene invocation reaches the A850 gate with A698 still nonzero. This is static reachability, not a live runtime capture.
+
+## Fresh Free Map `Game+0xABC0` initialization and first tile-texture pass — 2026-12-27
+
+### Zero initialization on both ARM slices
+
+The exact field is initialized by both the `Game` constructor and the per-map loader. The per-map write is the decisive fresh-start reset:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::Game::Game()` writes zero to `this+0xABC0` | `0x33838` builds offset / `0x33844` store | `0x34924` loads literal / `0x34934` store |
+| `Scene::Game::LoadMapData(bool)` writes zero to `this+0xABC0` | `0x37AF8` builds offset / `0x37B08` store | `0x38C20` loads literal / `0x38C34` store |
+
+ARMv7 `LoadMapData` uses `movw lr,#0xABC0`, `mov r3,#0`, then `str r3,[r9,lr]`. ARMv6 loads the literal `0x0000ABC0` from address `0x3902C`, sets `r3=0`, then stores it through `[r9,lr]`. The constructor's ARMv6 literal at `0x3435C` is also `0x0000ABC0`. These are explicit stores to the Game object, not assumptions about allocator-zeroed memory.
+
+### Fresh Free Map reaches the reset before its first update
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::Game::startFreeGame(FreeModeData const&)` entry | `0x3A0D8` | `0x3B300` |
+| `startFreeGame` calls `GameStart(false)` | `0x3A37C` | `0x3B5A4` |
+| `Scene::Game::GameStart(bool)` entry | `0x37F10` | `0x39064` |
+| `GameStart` calls `LoadMapData(true)` | `0x37F34` | `0x39088` |
+| `Scene::Game::LoadMapData(bool)` entry | `0x37A7C` | `0x38BA4` |
+
+`startFreeGame` therefore enters `GameStart(false)`, and `GameStart` unconditionally submits `LoadMapData(true)` before returning to `GameSceneInit()` and `loadStageTexture()`. The `Game+0xABC0=0` reset occurs near the beginning of `LoadMapData`, before the map section is consumed and before the first normal `Game::update()` callback.
+
+### First-update branch and per-call increment
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::Game::update()` entry | `0x3A76C` | `0x3B9DC` |
+| Read `Game+0xABC0` and compare against 15 | `0x3A78C–0x3A790` | `0x3B9FC–0x3BA00` |
+| Branch to `loadMapTexture()` when value is at most 15 | `0x3A798` | `0x3BA08` |
+| Otherwise branch to `GameScene()` | `0x3A79C` | `0x3BA0C` |
+| `loadMapTexture()` increments `Game+0xABC0` on normal return | load at `0x3A634`, store at `0x3A63C` | load at `0x3B884`, store at `0x3B88C` |
+
+Consequently, a fresh Free Map reaches its first `Game::update()` with `Game+0xABC0==0`; the `<=15` gate selects `loadMapTexture()`. Each normally returning call increments the field once. The normal static control path therefore makes sixteen tile-loading passes at counter values 0 through 15; after the sixteenth increment the value is 16 and the next `Game::update()` selects `GameScene()`.
+
+The increment is at the shared normal-return epilogue of `loadMapTexture()`. This statement does not assert that absent/corrupt PVR payloads return normally, nor does it claim a live frame capture. The already recorded `drawView → Manager::update → Game::update` dispatch establishes the host callback path; these instructions establish the per-callback branch.
+
+### Direct-writer conclusion and boundary
+
+- **Confirmed:** both Game construction and `Game::LoadMapData(bool)` explicitly write zero to `Game+0xABC0` in ARMv6 and ARMv7.
+- **Confirmed:** fresh `startFreeGame → GameStart(false) → LoadMapData(true)` reaches the second reset before `Game::update`; the first update therefore enters `loadMapTexture`, not `GameScene`.
+- **Confirmed:** `loadMapTexture` increments the field once at its normal-return epilogue; the `Game::update` threshold is signed `>15` for switching to `GameScene`.
+- **Inferred from static control flow:** sixteen normal-return loading passes occur, one per update callback at values0..15. This is not a live runtime capture.
+- **Open:** whether every requested per-tile resource is present and `loadPvrPtr` returns normally; exact ID23 `getMapFileName()` argument order/coordinates and generated filenames are the next task.
