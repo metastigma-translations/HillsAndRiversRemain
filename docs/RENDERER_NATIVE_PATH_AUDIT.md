@@ -1475,3 +1475,26 @@ The first word read via the `_S_global` value is updated with an exclusive-load/
 **Confirmed:** a default-constructed `std::locale` retains the current `_S_global` `_Impl*` and atomically increments its first word. Given the already confirmed `_S_global = c_locale_impl` assignment and `codecvt_c` registration in that implementation, the default locale implementation selected by this constructor is the same `_Impl` that contains the `codecvt<char>` facet.
 
 **Open:** the exact `basic_streambuf<char>` constructor call that initializes the locale subobject passed by `basic_filebuf` at `filebuf+0x1C` has not yet been joined to this default C2 entry. The `basic_filebuf` call site and its `+0x1C` argument are already documented; the base-constructor handoff remains the next narrow step.
+
+## Exact `basic_streambuf<char>` base constructor initializes locale at `this+0x1C` (2026-12-28)
+
+The base-constructor edge identified in `basic_filebuf<char>::C2` is the named `std::basic_streambuf<char>::basic_streambuf()` C2 constructor. This function initializes the embedded `std::locale` subobject at `this+0x1C` by calling the default `std::locale()` C1 constructor.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `basic_filebuf<char>::C2` entry | `0xD55C` | `0x12F88` |
+| Direct call to `basic_streambuf<char>::C2` | `0xD598 → 0x2D7BC` | `0x12FE0 → 0x42818` |
+| `basic_streambuf<char>::C2` symbol entry | `0x2D7BC` | `0x42818` |
+| Store base vtable pointer to `*this` | `0x2D7C8` | `0x4282C` |
+| Clear other base fields `+0x04..+0x18` | `0x2DCC–0x2D D6` | `0x42834–0x42848` |
+| Form embedded locale address `this+0x1C` | `0x2D D8` | `0x4284C` |
+| Call default `std::locale()` C1 | `0x2DDA → 0x88CC` | `0x42850 → 0xBE9C` |
+| C1 transfer to default `std::locale()` C2 | `0x88D0 → 0x87E0` | tail branch at `0xBE9C → 0xBD48` |
+
+The `basic_streambuf<char>::C2` instructions set `r0=this+0x1C` immediately before the C1 call. The default C1/C2 route is therefore invoked on that exact member address, not on the outer filebuf pointer or a temporary locale.
+
+Combining this with the already confirmed default `std::locale()` C2 body: it calls `_S_initialize()`, loads `_S_global`, atomically increments the selected `_Impl` first word, and stores the same `_Impl*` into this locale object. `_S_initialize_once()` has already assigned `c_locale_impl` to `_S_global`; `c_locale_impl` contains the registered `codecvt_c` facet.
+
+**Confirmed:** `basic_filebuf<char>::C2` → `basic_streambuf<char>::C2` → `std::locale()` C1/C2 initializes the locale object at `filebuf+0x1C` with the `_Impl*` currently held in `_S_global`, which is the same `c_locale_impl` containing the installed `codecvt<char>` facet. The prior `has_facet`/`use_facet` branch therefore queries this implementation, not an unrelated or uninitialized locale object.
+
+**Open:** the remaining low-level confirmation is the exact `_M_install_facet` table write (ID-to-slot mapping) joined to the `has_facet` table read; after that, enumerate remaining standard-facet registrations only as needed. Do not repeat the already closed base C2 → locale member call or default `_S_global` provenance.

@@ -1,5 +1,12 @@
 # Research status
 
+## `basic_streambuf<char>` constructs default locale at `this+0x1C` — 2026-12-28
+
+- `basic_filebuf<char>::C2` calls the named `basic_streambuf<char>::C2` in both slices: ARMv7 `0xD598 → 0x2D7BC`; ARMv6 `0x12FE0 → 0x42818`.
+- The base C2 constructor adds `0x1C` to `this` and calls default `std::locale()` C1 on that exact address: ARMv7 `0x2DDA → 0x88CC`, ARMv6 `0x42850 → 0xBE9C`. The C1 route enters C2 (`0x87E0` / `0xBD48`).
+- The default locale C2 uses `_S_global`, whose initialized value is `c_locale_impl`; therefore the locale passed by `basic_filebuf` to `has_facet` is backed by the same implementation containing `codecvt_c`. Exact paired instructions are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: join `_M_install_facet`'s ID-to-slot write to `has_facet`'s table read and then confirm the true branch without repeating the closed constructor path.
+
 ## Exact default `std::locale()` C2 uses `_S_global` — 2026-12-28
 
 - On both ARM slices, default `std::locale()` C2 calls `_S_initialize`, loads `_S_global`, atomically increments the first word of the selected `_Impl`, then stores the same `_Impl*` into the new locale object's first word.
