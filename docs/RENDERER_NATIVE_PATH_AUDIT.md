@@ -976,3 +976,28 @@ The paired `PVRLoader` constructors explicitly initialize only the mip-level cou
 
 The constructor does not initialize `+0x00/+0x04`, the two words later loaded by `Texture::loadPvr` from the local PVRLoader object at `sp+0x40` and `sp+0x44`. This is a constructor write-set fact; the failed-parser write/return paths and resulting Texture dimension stores are traced separately below.
 
+
+## Invalid PVR header leaves dimension words untouched, but `Texture` still stores them (2026-12-27)
+
+`LoadFromMemory(void const*)` validates the `PVR!` magic and pixel-format byte before writing the two leading PVRLoader data words. All false-return branches for bad magic or unsupported format jump to the false epilogue before the first stores to `PVRLoader+0x00` and `PVRLoader+0x04`.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `LoadFromMemory` entry | `0xDBCD0` | `0xDDA68` |
+| Reject bad magic / format and branch to false return | `0xDBCE8–0xDBD14 → 0xDBE1C` | `0xDDA80–0xDDAAC → 0xDDBB4` plus format gate `0xDDAB0–0xDDAD0 → 0xDDBB4` |
+| First store to `PVRLoader+0x00` on the valid-header path | `0xDBD48` | `0xDDAE0` |
+| First store to `PVRLoader+0x04` on the valid-header path | `0xDBD50` | `0xDDAE8` |
+| False return value | `0xDBE1C–0xDBE28` | `0xDDBB4–0xDDBC0` |
+
+The constructor write-set was recorded immediately above: it clears only `PVRLoader+0x90` and `PVRLoader+0x94`; it does not initialize `+0x00/+0x04`. Therefore the rejected magic/format path leaves those two words untouched. `LoadFromFile` propagates the parser's false result after freeing its read buffer, and the zero mip count sends `Submit` through its no-upload false branch.
+
+Despite both false results, `Texture::loadPvr` continues into its metadata tail. It loads the two words at the local PVRLoader object's offsets `+0x00/+0x04` (`sp+0x40` / `sp+0x44`) and stores converted float values to the Texture dimension fields `Texture+0x2C` and `Texture+0x30`.
+
+| Dimension dataflow | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Load PVRLoader word `+0x00` | `0x58E10` | `0x5A39C` |
+| Load PVRLoader word `+0x04` | `0x58E14` | `0x5A3A0` |
+| Store converted first dimension to `Texture+0x2C` | `0x58E34` | raw VFP store word at `0x5A3C0` |
+| Store converted second dimension to `Texture+0x30` | `0x58E38` | raw VFP store word at `0x5A3C4` |
+
+**Confirmed boundary:** for bad magic/unsupported format, the native path can reach the Texture dimension stores using PVRLoader words that were neither initialized by the constructor nor written by the failed parser path. The exact numeric contents are allocator/stack residue and are not established; no concrete dimensions are inferred. This is a static ARMv6/ARMv7 finding, not a live runtime capture.

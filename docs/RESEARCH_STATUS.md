@@ -1,5 +1,11 @@
 # Research status
 
+## Failed PVR header leaves Texture dimension inputs uninitialized — 2026-12-27
+
+- `LoadFromMemory` rejects invalid `PVR!` magic/unsupported format before writing `PVRLoader+0/+4`; these words are not initialized by the constructor either.
+- `LoadFromFile` propagates the false parser result, `Submit` returns false for zero mip levels, but `Texture::loadPvr` continues and loads PVRLoader `+0/+4` into `Texture+0x2C/+0x30` after float conversion.
+- Paired ARMv6/ARMv7 addresses and exact write/return boundaries are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. The actual stale values are unknown and intentionally not guessed.
+
 ## `PVRLoader` constructor initializes counters/pointer, not dimensions — 2026-12-27
 
 - `PVRLoader::PVRLoader` writes zero only to `this+0x90` (mip-level count) and `this+0x94` (read-buffer pointer); it contains no stores to `this+0x00/+0x04`, the two dimension words later read by `Texture::loadPvr`.
