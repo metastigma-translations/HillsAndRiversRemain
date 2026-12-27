@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 7 is `moneypunct_ct` under `moneypunct<char,true>::id` — 2026-12-28
+
+- Pair 7 (`0x8142` V7 / `0xB3F0` V6) passes static `moneypunct_ct` (`0x4E5E4` / `0x6F5E4`) under `std::moneypunct<char,true>::id` (`0x505C4` / `0x715C4`).
+- ID slots are V7 `0x4B40C` and V6 `0x6C40C`. Preceding constructor calls: V7 `0x812E→0x1D80C`, V6 `0xB3D4→0x2A9F0`; exact arguments are recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Together with pair 6, both bool specializations of `moneypunct<char, bool>` have been attributed. Next: pair 8 (`0x816A` V7 / `0xB428` V6).
+
 ## `_Impl` facet-install pair 6 is `moneypunct_cf` under `moneypunct<char,false>::id` — 2026-12-28
 
 - Pair 6 (`0x8102` V7 / `0xB390` V6) passes static `moneypunct_cf` (`0x4E5F0` / `0x6F5F0`) under `std::moneypunct<char,false>::id` (`0x505C0` / `0x715C0`).

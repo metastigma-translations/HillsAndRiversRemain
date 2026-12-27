@@ -1750,3 +1750,22 @@ The sixth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl
 The constructor-call setup places the new static object in `r0`, loads a second pointer from the saved local at `[sp+0x58]` into `r1`, and sets `r2=1`. This entry records those actual arguments without assigning the second pointer a higher-level semantic name.
 
 **Confirmed boundary:** pair 6 registers `moneypunct_cf` under `moneypunct<char,false>::id`; the ID is not `std::ctype<char>::id`. Pairs 7–28 remain open.
+
+## Exact `_Impl` facet-install pair 7 — `moneypunct_ct` under `moneypunct<char,true>::id` (2026-12-28)
+
+The seventh direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `moneypunct_ct` under the exact `std::moneypunct<char,true>::id` object in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Seventh `_M_install_facet` call site | `0x8142 → 0x758C` | `0xB3F0 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B40C` | `0x6C40C` |
+| ID pointer loaded from slot | `0x505C4` | `0x715C4` |
+| Exact nlist symbol at ID pointer | `std::moneypunct<char,true>::id` | same |
+| `r2`: static facet object | `0x4E5E4` | `0x6F5E4` |
+| Exact nlist symbol at facet object | anonymous-namespace `moneypunct_ct` | same |
+| preceding constructor call in C2 | `0x812E → 0x1D80C` | `0xB3D4 → 0x2A9F0` |
+
+The constructor-call setup places `moneypunct_ct` in `r0`, loads a second pointer from the saved local at `[sp+0x5C]` into `r1`, and sets `r2=1`. This entry records the observed argument flow without assigning an unproven semantic name to the second pointer.
+
+**Confirmed boundary:** pair 7 is `moneypunct_ct` under `moneypunct<char,true>::id`. Together with pair 6, both distinct `moneypunct<char, bool>` specializations are now attributed; neither uses the public ctype ID. Pairs 8–28 remain open.
