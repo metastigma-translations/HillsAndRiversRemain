@@ -1420,3 +1420,33 @@ ARMv6:
 ```
 
 **Confirmed:** `codecvt_c` is explicitly constructed with constructor argument `1` and registered in the current `_Impl` under `codecvt<char>::id` in both native slices. This is the actual iPhoneOS 4.3 SDK dylib, not an inference from the earlier 4.0 reference sources. It proves the facet is present in `c_locale_impl`; it does not yet prove which other facets are registered or that `basic_filebuf` retrieves this exact pointer into `this+0x1F0`.
+
+## Exact iPhoneOS 4.3 `basic_filebuf<char>` conditional codecvt lookup and `+0x1F0` store (2026-12-28)
+
+The default `basic_filebuf<char>` C2 constructor first constructs its `basic_streambuf<char>` base (whose embedded default `std::locale` member is at `filebuf+0x1C`). It then explicitly zeroes `filebuf+0x1F0`, calls `has_facet<codecvt<char>>` on the locale object at `filebuf+0x1C`, and conditionally retrieves/stores the facet with `use_facet<codecvt<char>>`.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `basic_filebuf<char>` C2 entry | `0xD55C` | `0x12F88` |
+| Call `basic_streambuf<char>` base constructor | `0xD598 → 0x2D7BC` | `0x12FE0 → 0x42818` |
+| Clear `filebuf+0x1F0` | `0xD634` | `0x130C4` |
+| Form embedded locale address `filebuf+0x1C` | `0xD644` | `0x130D8–0x130E4` |
+| Call `has_facet<codecvt<char>>` | `0xD64E → 0x1C124` | `0x130E8 → 0x2892C` |
+| Branch when `has_facet` returns false | `0xD652 → 0xD69C` (`cbz`) | `0x130EC → 0x13164` (`beq`) |
+| Call `use_facet<codecvt<char>>` when present | `0xD65A → 0x1C48C` | `0x13100 → 0x28E2C` |
+| Store returned facet pointer to `filebuf+0x1F0` | `0xD660` | `0x13108` |
+
+### What the helpers test
+
+`has_facet<codecvt<char>>` obtains the numeric index from the exact `codecvt<char>::id`, reads the implementation pointer from the supplied locale object, checks the index against the implementation's facet-table bound, and returns whether that indexed table entry is non-null.
+
+| Helper | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `has_facet<codecvt<char>>` entry | `0x1C124` | `0x2892C` |
+| Calls `codecvt<char>::id::_M_id()` | `0x1C162 → 0x74DC` | `0x28988 → 0xA020` |
+| `use_facet<codecvt<char>>` entry | `0x1C48C` | `0x28E2C` |
+| Calls `codecvt<char>::id::_M_id()` | `0x1C498 → 0x74DC` | `0x28E40 → 0xA020` |
+
+At the `basic_filebuf` call site, the helper argument is the locale subobject at `filebuf+0x1C`, not the containing filebuf pointer. The `use_facet` return value is the pointer stored at `+0x1F0`.
+
+**Confirmed boundary:** both architectures implement the same conditional protocol: zero the field, test the `codecvt<char>` entry for the embedded locale, and only on a true result call `use_facet` and store its returned pointer at `+0x1F0`. This checkpoint does not yet claim the condition is necessarily true for this default locale instance; that requires completing the default `std::locale()` → `_Impl` pointer path and confirming the constructed facet table used by the embedded locale.

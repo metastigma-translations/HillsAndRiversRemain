@@ -1,5 +1,12 @@
 # Research status
 
+## Exact `basic_filebuf<char>` codecvt lookup and `+0x1F0` assignment — 2026-12-28
+
+- Both ARM slices' default `basic_filebuf<char>` C2 constructors clear `filebuf+0x1F0`, pass the embedded locale object at `filebuf+0x1C` to `has_facet<codecvt<char>>`, and branch on its boolean result.
+- On a true result they call `use_facet<codecvt<char>>` and store its returned pointer at `filebuf+0x1F0`: ARMv7 `has_facet 0xD64E→0x1C124`, `use_facet 0xD65A→0x1C48C`, store `0xD660`; ARMv6 `has_facet 0x130E8→0x2892C`, `use_facet 0x13100→0x28E2C`, store `0x13108`.
+- The helpers look up the exact `codecvt<char>::id` index in the supplied locale implementation table. Full branch and helper evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- The protocol is confirmed, but the true/false outcome for the default embedded locale is still open until its `_Impl*` provenance is joined to the registered `c_locale_impl`.
+
 ## Exact iPhoneOS 4.3 `codecvt<char>` facet constructed and registered — 2026-12-28
 
 - `_Impl::_Impl(unsigned long)` constructs static `codecvt_c` as `std::codecvt<char,char,mbstate_t>(1)`, then registers that same object with `_Impl::_M_install_facet` under `std::codecvt<char,char,mbstate_t>::id` in both ARM slices.
