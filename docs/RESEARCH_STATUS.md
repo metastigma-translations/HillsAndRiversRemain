@@ -1,5 +1,11 @@
 # Research status
 
+## Per-tile PVR reader/ownership path — 2026-12-27
+
+- Both ARM slices show `loadMapTexture → ipl::loadPvrPtr`, which allocates a 72-byte `ipl::Texture`, calls its constructor, forwards the original `NSString*` to `Texture::loadPvr`, then builds a `boost::shared_ptr<ipl::Texture>`.
+- `Texture::loadPvr` is the same helper already traced for the two special-base textures: `NSBundle mainBundle` → `pathForResource:ofType:@\"\"` → `UTF8String` → `PVRLoader::LoadFromFile`. The per-tile loader has no distinct bundle/file path.
+- Exact paired addresses and ownership steps are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. Next: trace absent-resource/file-open error propagation only; do not repeat filename generation or unrelated asset audits.
+
 ## Free Map ID23 — exact sixteen per-tile PVR names (2026-12-27)
 
 - `getMapFileName()` uses the exact format `map_fr%02d_%d_%d.pvr` in selector1/mapID23's `mapID>9` branch on both ARMv6 and ARMv7.

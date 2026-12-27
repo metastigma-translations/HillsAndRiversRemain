@@ -833,3 +833,28 @@ Thus for the sixteen normal-return counter values0..15, the exact resource names
 **Confirmed:** all sixteen names are determined by the original helper's format string and the previously recorded paired caller argument trace. This is a static native request sequence; it does not prove that the packaged files exist or that the loader succeeds for every name.
 
 **Next:** trace the already identified `loadPvrPtr` calls (ARMv7 `0x3A5C4`; ARMv6 `0x3B814`) into the exact PVR/file-loading implementation and record its bundle lookup and ownership path. Do not repeat the format-string or argument-order audit.
+
+## Per-tile `loadPvrPtr` ownership and shared NSBundle path (2026-12-27)
+
+`Scene::Game::loadMapTexture()` passes each generated `NSString*` to `ipl::loadPvrPtr`; the wrapper does not implement a separate resource lookup or file reader. It constructs the same `ipl::Texture` object and calls the previously traced `Texture::loadPvr(NSString*)` method with the original string pointer.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `loadMapTexture()` → `ipl::loadPvrPtr` call | `0x3A5C4` | `0x3B814` |
+| `ipl::loadPvrPtr(NSString*)` entry | `0x49B74` | `0x4AE90` |
+| Allocate `0x48`-byte `ipl::Texture` object | `0x49BCC–0x49BD0` | `0x4AEE8–0x4AEEC` |
+| Call `ipl::Texture::Texture()` | `0x49BE0` | `0x4AEFC` |
+| Load original `NSString*` argument and call `Texture::loadPvr()` | `0x49C14–0x49C18` | `0x4AF2C–0x4AF34` |
+| Call `boost::shared_count::shared_count<ipl::Texture>(Texture*)` | `0x49C2C` | `0x4AF48` |
+| `Texture::loadPvr(NSString*)` entry | `0x58CEC` | `0x5A278` |
+
+The wrapper saves the hidden return-storage pointer (`r0`) and the incoming `NSString*` (`r1`) before allocating the object. It constructs `Texture`, reloads that same `NSString*` from its stack spill, and passes it unchanged as the `Texture::loadPvr` argument. It then stores the allocated `Texture*` into the returned shared-pointer object and creates its shared ownership count. Thus the texture-cache map in `loadMapTexture()` owns a `boost::shared_ptr<ipl::Texture>`, not a raw PVR buffer.
+
+`Texture::loadPvr()` is already traced above in both slices: it calls `[NSBundle mainBundle]`, then `-[NSBundle pathForResource:ofType:]` with the empty type string, obtains `-[NSString UTF8String]`, and passes the resulting path to `PVRLoader::LoadFromFile`. Therefore all sixteen per-tile filenames use the **same main-bundle path lookup and PVR reader** as the two special-base textures. No separate `loadPvrPtr` bundle/file path exists.
+
+### Evidence boundary
+
+- **Confirmed:** both ARM slices allocate and construct a `Texture`, pass the original generated name to `Texture::loadPvr`, and return shared ownership via `boost::shared_ptr`.
+- **Confirmed:** per-tile names therefore flow through the same `NSBundle mainBundle → pathForResource:ofType:@\"\" → UTF8String → PVRLoader::LoadFromFile` chain recorded above.
+- **Open:** successful availability of each of the sixteen PVR resources in the supplied reduced archive remains unproven; the native request path alone does not provide their payload bytes.
+- **Next:** inspect only the native missing-resource/error path for `Texture::loadPvr` / `PVRLoader::LoadFromFile` (both slices), to establish how absent `pathForResource` results and failed file opens propagate to the caller. Do not re-audit the generated names or unrelated assets.
