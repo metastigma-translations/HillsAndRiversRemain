@@ -1,5 +1,11 @@
 # Research status
 
+## Exact static `c_locale` construction after locale globals — 2026-12-28
+
+- After `_S_classic` and `_S_global` are assigned, `_S_initialize_once()` calls the named `std::locale::locale(_Impl*)` C1 constructor to build the static `c_locale` object from `c_locale_impl`.
+- ARMv7: `c_locale=0x4E288`, `c_locale_impl=0x4E274`, call `0x8746 → 0x7344`, args `r0=0x4E288`, `r1=0x4E274`. ARMv6: `c_locale=0x6F288`, `c_locale_impl=0x6F274`, call `0xBC6C → 0x9D88`, args `r0=0x6F288`, `r1=0x6F274`.
+- Exact symbol identity and callsite proof are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. Facet population of `c_locale_impl` is still open.
+
 ## Exact iPhoneOS 4.3 locale initialization guard and pointer selection — 2026-12-28
 
 - `_S_initialize()` tests `std::locale::_S_classic`, not `_S_global`. If `_S_classic != nullptr`, it returns; if null, it enters `_S_initialize_once()` (V7 `0x8776–0x8778`; V6 `0xBCAC–0xBCB8`).

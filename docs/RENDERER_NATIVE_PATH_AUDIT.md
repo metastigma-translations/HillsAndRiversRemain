@@ -1331,3 +1331,22 @@ Thus the one-time guard checks `_S_classic` itself. The check is not a test of `
 **Confirmed:** after `_S_initialize_once()` performs its two pointer stores, both `_S_classic` and `_S_global` refer to the same static `c_locale_impl` object. The first pointer assignment establishes `_S_classic`; the second installs that same implementation as `_S_global`.
 
 **Open:** the remaining instructions after these stores still construct/use the static `c_locale` locale object and initialize its facets. This checkpoint does not yet claim that `codecvt<char>` is already installed in `c_locale_impl`, nor that the default `basic_filebuf` has selected it.
+
+## Exact iPhoneOS 4.3 `_S_initialize_once` constructs the static `c_locale` object (2026-12-28)
+
+After the two pointer assignments to `_S_classic` and `_S_global`, `_S_initialize_once()` calls the named `std::locale::locale(std::locale::_Impl*)` C1 constructor to construct the static anonymous-namespace `c_locale` object from the just-created `c_locale_impl`.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `c_locale` static object | `0x4E288` | `0x6F288` |
+| `c_locale_impl` static object | `0x4E274` | `0x6F274` |
+| `std::locale::locale(_Impl*)` C1 symbol entry | `0x7344` | `0x9D88` |
+| Call from `_S_initialize_once()` | `0x8746` | `0xBC6C` |
+| `r0` (`this`) at constructor call | `0x4E288` | `0x6F288` |
+| `r1` (`_Impl*`) at constructor call | `0x4E274` | `0x6F274` |
+
+The exact Mach-O symbol table names these callees `__ZNSt6localeC1EPNS_5_ImplE` (ARMv7 `0x7344`; ARMv6 `0x9D88`). The `_S_initialize_once()` call-site instructions preserve `r0` as the `c_locale` address, set `r1` to the `c_locale_impl` address and call the C1 constructor after assigning `_S_classic`/`_S_global`.
+
+**Confirmed:** a real static `std::locale` object named `c_locale` is constructed in-place from the `c_locale_impl` implementation in both slices. This establishes the object-construction step only; it does not by itself establish which facets have been installed in `c_locale_impl`.
+
+**Next:** inspect `_Impl::Impl(unsigned long)` / its C2 body (`0x7EFC` ARMv7; `0xB07C` ARMv6) and the standard-facet category/id tables. Determine whether `codecvt<char>` is installed while constructing `c_locale_impl`, and preserve exact `_M_init_facet` / `_M_install_facet` calls. Then verify `basic_filebuf` selects this facet.
