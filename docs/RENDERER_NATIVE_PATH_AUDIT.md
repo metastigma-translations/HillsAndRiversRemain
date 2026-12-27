@@ -1019,3 +1019,18 @@ In `libstdcxx/libstdc++-v3/include/bits/fstream.tcc`, `basic_filebuf::open(const
 | `touchHLE/touchHLE` `touchHLE_dylibs/README.md` | blob `75a545a5ef5c8f13f16866f85bc4c363cedc1a39` | Identifies the bundled `libstdc++.6.0.9.dylib` as iPhoneOS 4.0 SDK output; not 4.3 |
 
 **Evidence boundary:** this source is a useful ABI-family reference, but it does not prove that the linked HRR iPhoneOS 4.3 `libstdc++.6.dylib` has byte-for-byte identical implementation or patches. It also does not determine the behaviour of Apple's `fopen(nullptr, ...)` implementation. Therefore the exact runtime outcome for a null `UTF8String` remains **Open**. Do not write 'crash', 'exception' or 'clean false return' for that case without the 4.3 library or a runtime reproduction.
+
+## Pinned iPhoneOS 4.0 libstdc++ reference — `istream::read` short-read state (2026-12-27)
+
+The pinned `libstdcxx-39` source implementation of `basic_istream::read(char_type* s, streamsize n)` performs the following:
+
+1. Resets `_M_gcount` to zero.
+2. Calls `rdbuf()->sgetn(s,n)` and stores the returned count in `_M_gcount`.
+3. If `_M_gcount != n`, ORs `ios_base::eofbit | ios_base::failbit` into the pending state.
+4. Applies the pending state with `setstate()` before returning the stream reference.
+
+Source: `apple-oss-distributions/libstdcxx`, tag `libstdcxx-39`, pinned commit `dac27f80215d2c496945244c2cc83fadca676335`; file `libstdcxx/libstdc++-v3/include/bits/istream.tcc`, blob `13facc489a1aacdfedaac65ff4fc73fe0d67eb79`.
+
+This means the iPhoneOS 4.0 reference library marks a short `read()` with both EOF and fail state, while retaining the actual byte count in `gcount()`. HRR's already documented `LoadFromFile` caller does not inspect the stream state or `gcount()` after `read`; it immediately invokes `PVRLoader::LoadFromMemory(buffer)`. Thus, for this reference implementation, the short-read flags do not themselves stop HRR's caller from reaching the parser.
+
+**Version boundary:** this confirms the behavior of the pinned iPhoneOS 4.0 source reference only. It is not yet a source/binary identity proof for the `/usr/lib/libstdc++.6.dylib` used by the HRR app on iPhoneOS 4.3. The HRR call-site fact (no state/gcount check before `LoadFromMemory`) remains independently confirmed from the exact game Mach-O; the precise 4.3 stream implementation remains Open.

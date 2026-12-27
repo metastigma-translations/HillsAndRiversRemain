@@ -1,5 +1,11 @@
 # Research status
 
+## Pinned iPhoneOS 4.0 `istream::read` sets EOF+FAIL on a short read — 2026-12-27
+
+- In Apple's pinned `libstdcxx-39` source (`basic_istream::read`), `_M_gcount` receives the actual `sgetn` count; if it differs from the requested size, `eofbit | failbit` is set before returning.
+- HRR's exact `LoadFromFile` disassembly independently confirms no stream-state/gcount test between `istream::read` and `LoadFromMemory`, so those reference flags do not form a caller-side early exit.
+- Source blob/revision and the iPhoneOS 4.0 (not 4.3) version boundary are recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. Exact 4.3 library behavior remains Open.
+
 ## External C++ runtime source located; exact 4.3 binary still open — 2026-12-27
 
 - Pinned Apple's open-source libstdcxx source tag `libstdcxx-39` at commit `dac27f80215d2c496945244c2cc83fadca676335`. In its `basic_file_stdio.cc`, `__basic_file<char>::open` passes the filename directly to `fopen`/`fopen64` without an explicit null check; `fstream.tcc` forwards the path into that method.
