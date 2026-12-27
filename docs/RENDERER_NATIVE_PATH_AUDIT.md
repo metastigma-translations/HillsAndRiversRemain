@@ -1034,3 +1034,20 @@ Source: `apple-oss-distributions/libstdcxx`, tag `libstdcxx-39`, pinned commit `
 This means the iPhoneOS 4.0 reference library marks a short `read()` with both EOF and fail state, while retaining the actual byte count in `gcount()`. HRR's already documented `LoadFromFile` caller does not inspect the stream state or `gcount()` after `read`; it immediately invokes `PVRLoader::LoadFromMemory(buffer)`. Thus, for this reference implementation, the short-read flags do not themselves stop HRR's caller from reaching the parser.
 
 **Version boundary:** this confirms the behavior of the pinned iPhoneOS 4.0 source reference only. It is not yet a source/binary identity proof for the `/usr/lib/libstdc++.6.dylib` used by the HRR app on iPhoneOS 4.3. The HRR call-site fact (no state/gcount check before `LoadFromMemory`) remains independently confirmed from the exact game Mach-O; the precise 4.3 stream implementation remains Open.
+
+## Pinned iPhoneOS 4.0 libstdc++ reference — filebuf partial-read handling (2026-12-27)
+
+The same `libstdcxx-39` source distinguishes the low-level file read wrapper from the higher-level `basic_filebuf::xsgetn` transfer:
+
+- `__basic_file<char>::xsgetn(char* s, streamsize n)` calls POSIX `read(fd,s,n)` and retries only while the result is `-1` with `errno == EINTR`. A positive short count is returned immediately by this low-level wrapper.
+- `basic_filebuf::xsgetn()` has an optimized input path when `n > buffer_length`, the codecvt facet reports `always_noconv()`, input mode is active, and the filebuf is not writing. That branch copies existing buffered bytes, then loops over `_M_file.xsgetn()` until the requested remaining count reaches zero or an underlying call returns zero (EOF). A `-1` return throws an I/O failure.
+- Outside that exact optimization predicate, it delegates to the base streambuf `xsgetn` path.
+
+Sources, both pinned to `apple-oss-distributions/libstdcxx` commit `dac27f80215d2c496945244c2cc83fadca676335` (tag `libstdcxx-39`):
+
+| Source method | File | Blob |
+|---|---|---|
+| `__basic_file<char>::xsgetn` | `libstdcxx/libstdc++-v3/config/io/basic_file_stdio.cc` | `41d914ad8599907061a5189a224d7078127dcd4b` |
+| `basic_filebuf::underflow` / `basic_filebuf::xsgetn` | `libstdcxx/libstdc++-v3/include/bits/fstream.tcc` | `5520f9b6146210b6edba995c12fb59922b2bafef` |
+
+**Evidence boundary:** this conditional retry loop is confirmed in the iPhoneOS 4.0 reference source, not yet established for the exact HRR iPhoneOS 4.3 `libstdc++.6.dylib`. It also must not be generalized to all filebuf read paths without proving that the optimization predicate is true for the selected `basic_filebuf<char>` instance. The HRR Mach-O still independently proves that its own `LoadFromFile` caller does not test stream flags or gcount before calling `LoadFromMemory`.

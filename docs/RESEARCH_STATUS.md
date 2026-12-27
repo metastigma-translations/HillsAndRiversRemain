@@ -1,5 +1,11 @@
 # Research status
 
+## Pinned iPhoneOS 4.0 filebuf may fill positive short reads before `istream::read` sees them — 2026-12-27
+
+- `__basic_file<char>::xsgetn` retries `read(2)` only for `EINTR`; it returns a positive partial count directly.
+- In the `basic_filebuf::xsgetn` optimized branch (`n > buffer_length`, `always_noconv`, input mode, not writing), positive partial counts are accumulated in a loop until the requested count is filled or an underlying read returns zero. The non-optimized branch delegates to the base streambuf path.
+- This is pinned iPhoneOS 4.0 source evidence, not proof for the HRR iPhoneOS 4.3 dylib or for the exact selected codecvt predicate. Full blobs and conditions are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+
 ## Pinned iPhoneOS 4.0 `istream::read` sets EOF+FAIL on a short read — 2026-12-27
 
 - In Apple's pinned `libstdcxx-39` source (`basic_istream::read`), `_M_gcount` receives the actual `sgetn` count; if it differs from the requested size, `eofbit | failbit` is set before returning.
