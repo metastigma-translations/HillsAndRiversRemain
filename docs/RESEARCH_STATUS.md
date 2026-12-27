@@ -1,5 +1,12 @@
 # Research status
 
+## Exact iPhoneOS 4.3 `__basic_file::xsgetn` retries only EINTR; positive short count returns — 2026-12-27
+
+- Both ARM slices call `_fileno(FILE*)`, then `_read(fd,buffer,requestedCount)`. They retry only when `_read` returns `-1` and `___error()` reports errno4 (`EINTR`).
+- Positive short results are returned unchanged; this low-level function does not compare result with requested count or loop to fill the remainder.
+- ARMv7 entry `0x3F0A0`, `_fileno` call `0x3F0B2`, `_read` call `0x3F0BA`, EINTR test/retry `0x3F0BE–0x3F0CE`. ARMv6 entry `0x5CEB4`, `_fileno` `0x5CED0`, `_read` `0x5CEDC`, EINTR test/retry `0x5CEE0–0x5CEF8`. Exact import stub resolution is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: inspect higher-level `basic_filebuf<char>::xsgetn` to determine whether it accumulates these returned positive short counts.
+
 ## Exact iPhoneOS 4.3 `__basic_file::open` forwards filename to `_fopen` unchecked — 2026-12-27
 
 - ARMv7 `__basic_file<char>::open` at `0x3EFAC` copies incoming filename to `r0` at `0x3EFB8`, checks mode/open-state, and calls the `_fopen` stub at `0x44CCC` (`0x3F046`).

@@ -1164,3 +1164,31 @@ The two stub byte sequences are identical: `04 C0 9F E5 0C C0 8F E0 00 F0 9C E5 
 - **Open:** the behavior of the C runtime implementation of `_fopen(nullptr, mode)` is not determined by this libstdc++ function. Do not claim a crash, signal, exception or clean false return for a null filename without inspecting the matching iOS 4.3 `libSystem` implementation/runtime.
 
 The function bounds above stop before the appended literal/mode table bytes. The SDK binary identity, slice UUIDs and import/version match are recorded in the prior sections of this same document.
+
+## Exact iPhoneOS 4.3 SDK `__basic_file<char>::xsgetn` — `read(2)` retry boundary (2026-12-27)
+
+`__basic_file<char>::xsgetn(char*,int)` was disassembled directly from the exact iPhoneOS 4.3 SDK dylib in both ARM slices. It obtains the descriptor with `_fileno(FILE*)`, calls `_read(fd,buffer,count)`, and retries only the `-1 / errno == EINTR` case. A positive short byte count is returned immediately; this low-level helper does not compare the returned count with the requested count.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `__basic_file<char>::xsgetn` entry | `0x3F0A0` | `0x5CEB4` |
+| Load `FILE*` from `this` | `0x3F0AE` | `0x5CECC` |
+| `_fileno(FILE*)` call | `0x3F0B2 → 0x44CBC` | `0x5CED0 → 0x65CBC` |
+| Move caller buffer to `r1` | `0x3F0B6` | `0x5CED4` |
+| Move requested count to `r2` | `0x3F0B8` | `0x5CED8` |
+| `_read(fd,buffer,count)` call | `0x3F0BA → 0x44EFC` | `0x5CEDC → 0x65EFC` |
+| Compare return with `-1` | `0x3F0BE` | `0x5CEE0` |
+| On `-1`, call `___error()` | `0x3F0C6 → 0x44BFC` | `0x5CEEC → 0x65BFC` |
+| Load errno and compare with `4` (`EINTR`) | `0x3F0CA–0x3F0CC` | `0x5CEF0–0x5CEF4` |
+| Retry `_fileno`/`_read` only for `EINTR` | `0x3F0CE → 0x3F0AE` | `0x5CEF8 → 0x5CECC` |
+| Return stored `_read` result | `0x3F0D0–0x3F0D6` | `0x5CEFC–0x5CF04` |
+
+The indirect-symbol table resolves the call stubs identically in both slices:
+
+| Import | ARMv7 stub | ARMv6 stub | Indirect symbol slot | nlist index |
+|---|---:|---:|---:|---:|
+| `_fileno` | `0x44CBC` | `0x65CBC` | 33 | 4334 |
+| `_read` | `0x44EFC` | `0x65EFC` | 69 | 4370 |
+| `___error` | `0x44BFC` | `0x65BFC` | 21 | 4318 |
+
+**Confirmed:** `__basic_file::xsgetn` retries interrupted system reads only when `_read` returns `-1` and errno is `EINTR` (numeric 4). It returns any positive result, including one smaller than the requested count, without a fill loop. Whether a higher-level `basic_filebuf::xsgetn` accumulates these positive short results is a separate layer and remains the next task.
