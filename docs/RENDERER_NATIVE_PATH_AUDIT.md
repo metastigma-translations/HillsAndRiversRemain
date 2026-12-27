@@ -1789,3 +1789,23 @@ The eighth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Imp
 The caller loads `money_get_c` into `r2`, initializes its facet reference word, and installs the `money_get<char,istreambuf_iterator<char>>` vtable pointer (`vtable + 8`). It obtains the ID through the exact non-lazy pointer slot before calling `_M_install_facet`.
 
 **Confirmed boundary:** pair 8 is `money_get_c` under `money_get<char>::id`, with the matching class vtable in both slices. It is not `money_put_c`; that is a separate later registration candidate and must be attributed by its own call arguments. Pairs 9–28 remain open.
+
+## Exact `_Impl` facet-install pair 9 — `money_put_c` under `money_put<char>::id` (2026-12-28)
+
+The ninth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `money_put_c` under `std::money_put<char,ostreambuf_iterator<char>>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Ninth `_M_install_facet` call site | `0x8192 → 0x758C` | `0xB460 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B4A4` | `0x6C4A4` |
+| ID pointer loaded from slot | `0x505CC` | `0x715CC` |
+| Exact nlist symbol at ID pointer | `std::money_put<char,ostreambuf_iterator<char>>::id` | same |
+| `r2`: static facet object | `0x4E604` | `0x6F604` |
+| Exact nlist symbol at facet object | anonymous-namespace `money_put_c` | same |
+| vtable pointer slot → vtable symbol | `0x4B398 → 0x4C708` | `0x6C398 → 0x6D708` |
+| Derived vtable pointer installed in object | `0x4C710` | `0x6D710` |
+
+The caller builds the `money_put_c` address in `r2`, initializes its facet reference word, and installs the `money_put<char,ostreambuf_iterator<char>>` vtable pointer (`vtable + 8`). The `r1` ID pointer is loaded from the matching non-lazy pointer slot immediately before the installer call.
+
+**Confirmed boundary:** pair 9 is `money_put_c` under `money_put<char>::id`; it is distinct from pair 8 (`money_get_c` / `money_get<char>::id`). No public `ctype<char>::id` is involved in this pair. Pairs 10–28 remain open.
