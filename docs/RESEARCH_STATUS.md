@@ -1,5 +1,11 @@
 # Research status
 
+## Exact iPhoneOS 4.3 default `std::locale` initialization entry chain — 2026-12-28
+
+- Exact 4.3 SDK dylib symbols identify `std::locale::locale()` C1/C2, `_S_initialize()`, `_S_initialize_once()`, `classic()` and `_S_classic` for both ARMv6/ARMv7.
+- Disassembly confirms C1→C2 (`0x88D0` V7; tail branch at `0xBE9C` V6) and C2→`_S_initialize()` (`0x881E` V7; `0xBDA8` V6). Entries: C1 `0x88CC/0xBE9C`, C2 `0x87E0/0xBD48`, `_S_initialize` `0x875C/0xBC84`, `_S_initialize_once` `0x8720/0xBC2C`.
+- Exact paired evidence and symbol identities are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. Which `_Impl` is selected and the `codecvt<char>` installation/use path remain open.
+
 ## Exact iPhoneOS 4.3 default ifstream constructor chain confirmed — 2026-12-27
 
 - `basic_ifstream<char>::basic_ifstream()` calls `basic_filebuf<char>::basic_filebuf()`, which calls its `basic_streambuf<char>` base constructor. This is confirmed from the exact SDK disassembly in both slices.

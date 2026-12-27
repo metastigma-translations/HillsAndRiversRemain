@@ -1266,3 +1266,24 @@ The default `std::basic_ifstream<char>` constructor constructs its embedded `std
 The stack-adjusted object pointer passed at each call is the embedded member/base address; the second constructor is not a later unrelated stream operation. The default `ifstream<char>` therefore reaches the default `basic_streambuf<char>` constructor and constructs a real `std::locale` object in its locale member before the `basic_filebuf` constructor queries for its `codecvt<char>` facet.
 
 **Confirmed boundary:** this proves constructor chaining and the locale member construction in both exact iPhoneOS 4.3 SDK slices. It does not yet prove which facets are installed in the object returned by `std::locale::locale()`; the next step traces `_S_initialize` / `_S_initialize_once` and the classic/global implementation.
+
+## Exact iPhoneOS 4.3 default `std::locale` C1/C2 → `_S_initialize` chain (2026-12-28)
+
+The exact iPhoneOS 4.3 SDK `libstdc++.6.0.9.dylib` symbol table and paired ARM disassembly establish the following chain for the default `std::locale::locale()` constructor. This is native 4.3 binary evidence, not the earlier iPhoneOS 4.0 source reference.
+
+| Native symbol / operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `std::locale::locale()` C1 entry | `0x88CC` | `0xBE9C` |
+| `std::locale::locale()` C2 entry | `0x87E0` | `0xBD48` |
+| C1 → C2 transfer | BL at `0x88D0` | unconditional branch at `0xBE9C` |
+| `std::locale::_S_initialize()` entry | `0x875C` | `0xBC84` |
+| C2 → `_S_initialize()` call | BL at `0x881E` | BL at `0xBDA8` |
+| `std::locale::_S_initialize_once()` symbol entry | `0x8720` | `0xBC2C` |
+| `std::locale::classic()` symbol entry | `0x878C` | `0xBCC8` |
+| `std::locale::_S_classic` data symbol | `0x505B0` | `0x715B0` |
+
+The paired Mach-O symbol table resolves all named entries above, including the architecture-specific `_S_initialize_once`, `classic()` and `_S_classic` addresses. The disassembly independently confirms the C1-to-C2 transfer and the call from C2 to `_S_initialize()`.
+
+**Confirmed boundary:** default-locale construction reaches `_S_initialize()` on both ARM slices; `_S_initialize_once`, `classic()` and `_S_classic` symbols are identified. This checkpoint does not yet claim which branch `_S_initialize()` selects, whether `_S_initialize_once()` runs on this first construction, or which facets are installed in the selected `_Impl`.
+
+**Next:** disassemble `_S_initialize()` and `_S_initialize_once()` in both slices, follow the guard/once branch to the concrete `_Impl` creation and `_S_global` assignment, then prove the `codecvt<char>` facet insertion and the `basic_filebuf` has/use-facet calls.
