@@ -1,5 +1,11 @@
 # Research status
 
+## Free Map ID23 — exact sixteen per-tile PVR names (2026-12-27)
+
+- `getMapFileName()` uses the exact format `map_fr%02d_%d_%d.pvr` in selector1/mapID23's `mapID>9` branch on both ARMv6 and ARMv7.
+- `%02d` receives `mapID+1=24`; the next placeholder receives `Game+0xABC0 % 4`; the last receives `floor(Game+0xABC0 / 4)`. This yields exactly `map_fr24_{0..3}_{0..3}.pvr` across counter values0..15; all sixteen names and literal/object addresses are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- These are confirmed native resource requests, not proof that each payload is present or loads successfully. Next: trace `loadPvrPtr` to its actual file/bundle reader without repeating this branch.
+
 ## Free Map ID23 per-tile filename arguments — 2026-12-27
 
 - `loadMapTexture()` calls `getMapFileName()` with `(Game+0xA7E4, Game+0xA7E0, Game+0xABC0 % 4, floor(Game+0xABC0 / 4))` in that exact register order on both ARMv6 and ARMv7.

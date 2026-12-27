@@ -795,3 +795,41 @@ For the fresh Free Map ID23 route, the previously confirmed mode and map fields 
 
 **Confirmed boundary:** the quotient and remainder are the exact third/fourth helper arguments, not guessed x/y coordinate labels. Their semantic orientation and the exact `NSString` produced for each tuple are not assigned in this checkpoint. The next step is to decode only selector1/mapID23's `getMapFileName` format string, map its `%` operands to these arguments, and record the resulting sixteen names. `loadPvrPtr` resolution then follows only those names; unrelated selector branches and asset listings remain out of scope.
 
+
+## Free Map ID23 — exact sixteen per-tile PVR names (2026-12-27)
+
+The selector1 / mapID23 branch of `Scene::getMapFileName(int,int,int,int)` uses the native format string `map_fr%02d_%d_%d.pvr` on both architectures. This is the selector1 branch's `mapID > 9` path; mapID23 satisfies that unsigned/signed comparison.
+
+| Evidence | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::getMapFileName` entry | `0x2ACF4` | `0x2BC18` |
+| selector1 jump-table branch | `0x2AD1C → 0x2AD54` | `0x2BC40 → 0x2BC78` |
+| `mapID > 9` branch to format path | `0x2AD54–0x2AD58 → 0x2AD98` | `0x2BC78–0x2BC7C → 0x2BCBC` |
+| `NSString` format-string object | `0x101C2C` | `0x103C2C` |
+| underlying C string | `0xF6C6C` | `0xF8C6C` |
+| format-string byte length | 20 | 20 |
+| `mapID + 1` supplied as first formatting value | `0x2ADB8` | `0x2BCDC` |
+| `NSString stringWithFormat:` call | `0x2AE68` | `0x2BD8C` |
+
+The exact C-string bytes are `map_fr%02d_%d_%d.pvr` (20 bytes, excluding terminator). In this branch the native code passes:
+
+- `%02d` = `mapID + 1` (`23 + 1 = 24`);
+- first `%d` = helper argument3, which the caller `loadMapTexture()` supplies as `Game+0xABC0 % 4` (remainder);
+- second `%d` = helper argument4, which the caller supplies as `floor(Game+0xABC0 / 4)` (quotient).
+
+Thus for the sixteen normal-return counter values0..15, the exact resource names are:
+
+| Counter | Filename | Counter | Filename |
+|---:|---|---:|---|
+| 0 | `map_fr24_0_0.pvr` | 8 | `map_fr24_0_2.pvr` |
+| 1 | `map_fr24_1_0.pvr` | 9 | `map_fr24_1_2.pvr` |
+| 2 | `map_fr24_2_0.pvr` | 10 | `map_fr24_2_2.pvr` |
+| 3 | `map_fr24_3_0.pvr` | 11 | `map_fr24_3_2.pvr` |
+| 4 | `map_fr24_0_1.pvr` | 12 | `map_fr24_0_3.pvr` |
+| 5 | `map_fr24_1_1.pvr` | 13 | `map_fr24_1_3.pvr` |
+| 6 | `map_fr24_2_1.pvr` | 14 | `map_fr24_2_3.pvr` |
+| 7 | `map_fr24_3_1.pvr` | 15 | `map_fr24_3_3.pvr` |
+
+**Confirmed:** all sixteen names are determined by the original helper's format string and the previously recorded paired caller argument trace. This is a static native request sequence; it does not prove that the packaged files exist or that the loader succeeds for every name.
+
+**Next:** trace the already identified `loadPvrPtr` calls (ARMv7 `0x3A5C4`; ARMv6 `0x3B814`) into the exact PVR/file-loading implementation and record its bundle lookup and ownership path. Do not repeat the format-string or argument-order audit.
