@@ -1,5 +1,11 @@
 # Research status
 
+## `PVRLoader` constructor initializes counters/pointer, not dimensions — 2026-12-27
+
+- `PVRLoader::PVRLoader` writes zero only to `this+0x90` (mip-level count) and `this+0x94` (read-buffer pointer); it contains no stores to `this+0x00/+0x04`, the two dimension words later read by `Texture::loadPvr`.
+- ARMv7 constructor `0xDBCC0` stores at `0xDBCC4/0xDBCC8`; ARMv6 constructor `0xDDA58` stores at `0xDDA5C/0xDDA60`. Full write-set is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: pair every `LoadFromMemory` false branch against writes to `PVRLoader+0/+4`, then finish the consumer stores to `Texture+0x2C/+0x30` without assigning concrete uninitialized values.
+
 ## `Texture::loadPvr` continues after a false `Submit` result — 2026-12-27
 
 - `Texture::loadPvr` does not compare the boolean returned by `PVRLoader::Submit`; it proceeds directly to both `GL_TEXTURE_WRAP_S/T` parameter calls.

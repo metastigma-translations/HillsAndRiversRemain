@@ -962,3 +962,17 @@ The zero-count branch occurs before the loop body containing `glCompressedTexIma
 The return value from `Submit` is overwritten by the next argument setup for `glTexParameteri`. The zero-mip-count `false` return therefore does not gate either wrap-parameter call or the later Texture metadata path.
 
 **Confirmed boundary:** this establishes continued execution after a failed/empty Submit. Whether the subsequent metadata reads use initialized values on failure is the next specific question.
+
+## `PVRLoader` constructor leaves width/height words untouched (2026-12-27)
+
+The paired `PVRLoader` constructors explicitly initialize only the mip-level count at `this+0x90` and the owned read-buffer pointer at `this+0x94`. There are no stores to the first two words (`this+0x00` and `this+0x04`) in either constructor body.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `PVRLoader::PVRLoader()` entry | `0xDBCC0` | `0xDDA58` |
+| Store zero to `this+0x90` | `0xDBCC4` | `0xDDA5C` |
+| Store zero to `this+0x94` | `0xDBCC8` | `0xDDA60` |
+| Return | `0xDBCCC` | `0xDDA64` |
+
+The constructor does not initialize `+0x00/+0x04`, the two words later loaded by `Texture::loadPvr` from the local PVRLoader object at `sp+0x40` and `sp+0x44`. This is a constructor write-set fact; the failed-parser write/return paths and resulting Texture dimension stores are traced separately below.
+
