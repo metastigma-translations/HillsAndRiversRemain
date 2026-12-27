@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 6 is `moneypunct_cf` under `moneypunct<char,false>::id` — 2026-12-28
+
+- Pair 6 (`0x8102` V7 / `0xB390` V6) passes static `moneypunct_cf` (`0x4E5F0` / `0x6F5F0`) under `std::moneypunct<char,false>::id` (`0x505C0` / `0x715C0`).
+- ID slots are V7 `0x4B3E8` and V6 `0x6C3E8`. Preceding constructor-call sites: V7 `0x80EE→0x1DB64`, V6 `0xB374→0x2AEA4`; arguments are recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md` without assigning an unproven meaning to the second pointer.
+- Next: attribute pair 7 (`0x8142` V7 / `0xB3F0` V6); do not repeat pairs 1–6.
+
 ## `_Impl` facet-install pair 5 is `collate_c` under `collate<char>::id` — 2026-12-28
 
 - Pair 5 (`0x80C2` V7 / `0xB330` V6) passes static `collate_c` (`0x4E5B0` / `0x6F5B0`) under `std::collate<char>::id` (`0x505EC` / `0x715EC`).

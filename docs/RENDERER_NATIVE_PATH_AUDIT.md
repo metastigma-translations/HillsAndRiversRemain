@@ -1731,3 +1731,22 @@ The fifth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl
 The constructor-call setup passes the address of `collate_c` in `r0` and the scalar value `1` in `r1`. The subsequent `_M_install_facet` call retrieves the public `std::collate<char>::id` through the paired non-lazy pointer slot and passes `collate_c` as the facet object.
 
 **Confirmed boundary:** pair 5 is `collate_c` under `collate<char>::id`; this is neither the public ctype ID nor either of the preceding `num_get`/`num_put` registrations. The constructor symbol spelling for the preceding call is not assigned in this entry; its caller PC, target and arguments are retained exactly. Pairs 6–28 remain open.
+
+## Exact `_Impl` facet-install pair 6 — `moneypunct_cf` under `moneypunct<char,false>::id` (2026-12-28)
+
+The sixth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `moneypunct_cf` under the exact `std::moneypunct<char,false>::id` object in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Sixth `_M_install_facet` call site | `0x8102 → 0x758C` | `0xB390 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B3E8` | `0x6C3E8` |
+| ID pointer loaded from slot | `0x505C0` | `0x715C0` |
+| Exact nlist symbol at ID pointer | `std::moneypunct<char,false>::id` | same |
+| `r2`: static facet object | `0x4E5F0` | `0x6F5F0` |
+| Exact nlist symbol at facet object | anonymous-namespace `moneypunct_cf` | same |
+| preceding constructor call in C2 | `0x80EE → 0x1DB64` | `0xB374 → 0x2AEA4` |
+
+The constructor-call setup places the new static object in `r0`, loads a second pointer from the saved local at `[sp+0x58]` into `r1`, and sets `r2=1`. This entry records those actual arguments without assigning the second pointer a higher-level semantic name.
+
+**Confirmed boundary:** pair 6 registers `moneypunct_cf` under `moneypunct<char,false>::id`; the ID is not `std::ctype<char>::id`. Pairs 7–28 remain open.
