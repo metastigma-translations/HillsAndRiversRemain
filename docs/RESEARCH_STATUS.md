@@ -1,5 +1,12 @@
 # Research status
 
+## ctype query helpers use the public ctype ID, not the first install's time_put ID — 2026-12-28
+
+- `has_facet<ctype<char>>` loads the public ctype ID: V7 slot `0x4B390 → 0x4F418`; V6 slot `0x6C390 → 0x70418`. Both target the exact `std::ctype<char>::id` symbol and call the normal `id::_M_id()` (`0x74DC` / `0xA020`).
+- `use_facet<ctype<char>>` resolves the same public ID directly: V7 `0x44D0 → 0x4F418`; V6 `0x5834 → 0x70418`, then calls the same ID helper.
+- The earlier `ctype_c` install uses slot `0x4B490 / 0x6C490 → 0x505E0 / 0x715E0`, whose nlist symbol is `std::time_put<char>::id`. Therefore initial ctype-object installation and ctype query use distinct IDs; that first installation alone does not populate the public ctype slot.
+- Whether a later install registers under public ctype ID remains open. Do not yet infer a false runtime lookup. Full instruction/literal/slot calculations are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+
 ## ctype object is passed to `_M_install_facet` under `time_put<char>::id` — 2026-12-28
 
 - The first `_Impl::_M_install_facet` call receives `ctype_c` (`0x4E390` V7 / `0x6F390` V6), just constructed by `std::ctype<char>::C1` (`0x7FC4→0x4424` / `0xB1C0→0x5750`).

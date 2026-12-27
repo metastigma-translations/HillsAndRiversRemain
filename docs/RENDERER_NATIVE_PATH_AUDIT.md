@@ -1597,3 +1597,31 @@ The static facet object passed in `r2` at that same install call is nevertheless
 The exact `_M_install_facet` calls remain V7 `0x7FD8 → 0x758C` and V6 `0xB1DC → 0xA14C`. Its implementation calls `id::_M_id()` on the passed pointer, so the first installation's index is allocated/stored in the `time_put<char>::id` object, not in the separately named public ctype ID object.
 
 **Confirmed:** this is a real symbol-level mismatch between the installed facet object's constructor/type (`ctype<char>`) and the ID object passed to the registration function (`time_put<char>::id`) in both native slices. The public ctype ID and `_Impl::_S_id_ctype` pointer are distinct and resolve to `0x4F418`/`0x70418`. **Open:** whether this is an intentional internal alias, a consequence of a wrapper/secondary ID scheme, or a native initialization defect. The ctype `has_facet`/`use_facet` lookups and all other subsequent facet registrations must be compared before assigning a semantic cause.
+
+## `has_facet<ctype<char>>` and `use_facet<ctype<char>>` use the public ctype ID (2026-12-28)
+
+The ctype-specific query helpers were decoded in their correct instruction state (Thumb for ARMv7, ARM state for ARMv6). Both `has_facet<ctype<char>>` and `use_facet<ctype<char>>` obtain the public `std::ctype<char>::id` pointer, not the `std::time_put<char>::id` pointer used by the earlier `ctype_c` installation call.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `has_facet<ctype<char>>` entry | `0x1C1D0` | `0x28A14` |
+| load literal for ID slot | `0x1C204` (`ldr r0,[pc,#0x70]`) | `0x28A60` (`ldr r0,[pc,#0x90]`) |
+| literal word location/value | `0x1C278 = 0x0002F182` | `0x28AF8 = 0x0004391C` |
+| resolve ID pointer slot | Thumb PC-relative add at `0x1C20A` → `0x4B390` | ARM PC-relative indexed load at `0x28A6C` → `0x6C390` |
+| pointer value in slot | `0x4F418` | `0x70418` |
+| exact symbol at pointer value | `std::ctype<char>::id` | `std::ctype<char>::id` |
+| call `id::_M_id()` | `0x1C20E → 0x74DC` | `0x28A70 → 0xA020` |
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `use_facet<ctype<char>>` entry | `0x44C8` | `0x5824` |
+| load literal for ID | `0x44CE` | `0x5830` |
+| literal word location/value | `0x44E0 = 0x0004AF44` | `0x584C = 0x0006ABDC` |
+| resolve public ctype ID address | Thumb PC-relative add at `0x44D0` → `0x4F418` | ARM PC-relative add at `0x5834` → `0x70418` |
+| call `id::_M_id()` | `0x44D2 → 0x74DC` | `0x5838 → 0xA020` |
+
+The pointer-slot mapping is independently confirmed by the `__nl_symbol_ptr` contents: ARMv7 slot `0x4B390` contains `0x4F418`; ARMv6 slot `0x6C390` contains `0x70418`. Both resolve to the public `std::ctype<char>::id` symbol in the exact SDK dylib. The `use_facet` helpers form that public ID address directly from their literal/PC-relative add sequence.
+
+Contrast with the earlier `_Impl` registration of `ctype_c`: its `r1` ID pointer came from slot `0x4B490` / `0x6C490`, which contains `0x505E0` / `0x715E0`, the separate `std::time_put<char>::id` symbol. Therefore the initial `ctype_c` installation and the ctype query helpers do **not** use the same ID object. By the already confirmed `_M_install_facet` / query semantics, that first registration alone cannot populate the table entry queried under public `ctype<char>::id`.
+
+**Confirmed boundary:** the first `ctype_c` registration is keyed by `time_put<char>::id`, while both `has_facet<ctype<char>>` and `use_facet<ctype<char>>` are keyed by public `ctype<char>::id`; the two pointer values and symbols are distinct in both slices. **Open:** whether a later constructor call registers a facet under the public ctype ID (or otherwise aliases the table entry) remains unresolved; do not conclude yet that default `ctype` lookup is false or that this is a runtime defect.
