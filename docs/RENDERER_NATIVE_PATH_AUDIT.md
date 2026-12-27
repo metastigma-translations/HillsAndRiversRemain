@@ -1232,3 +1232,20 @@ The exact iPhoneOS 4.3 SDK dylib's `std::codecvt<char,char,mbstate_t>::do_always
 The `basic_filebuf<char>::xsgetn` fast path obtains the codecvt vtable entry at offset `+0x18`, calls it indirectly, and tests the returned `r0`. Thus, if the filebuf's selected facet is this `codecvt<char>` implementation, the `always_noconv` gate itself succeeds.
 
 **Confirmed boundary:** the virtual method implementation returns true in the exact 4.3 SDK ARMv6/ARMv7 slices. It does not alone prove that a default `basic_ifstream<char>` attaches this facet instance; the default locale/facet construction chain is the next question.
+
+## Exact iPhoneOS 4.3 SDK default `basic_streambuf<char>` constructs a locale member (2026-12-27)
+
+The default `basic_streambuf<char>` constructors in both slices explicitly construct a `std::locale` value in the embedded locale member at `this+0x1C`. Before that call they set the streambuf vtable and zero the seven get/put pointer slots at `+0x04..+0x18`.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `basic_streambuf<char>::basic_streambuf()` entry | `0x2D7BC` | `0x42818` |
+| Store streambuf vtable pointer | `0x2D7C8` | `0x4282C` |
+| Zero buffer pointer fields `+0x04..+0x18` | `0x2D7CC–0x2D7D6` | `0x42830–0x4284C` |
+| Form destination `this+0x1C` for locale object | `0x2D7D8` | `0x4284C` |
+| Call `std::locale::locale()` | `0x2D7DA → 0x88CC` | `0x42850 → 0xBE9C` |
+| Return | `0x2D7DE` | `0x42854` |
+
+The constructor therefore does not merely leave a zeroed/empty locale field: it constructs a real default `std::locale` object in-place. The member's subsequent contents are defined by the paired `std::locale()` constructor and its global-locale initialization path.
+
+**Confirmed boundary:** default streambuf construction creates its own `std::locale` member and stores it at `+0x1C`. This does not yet identify which facets that default locale contains, and does not by itself prove that the filebuf later binds the `codecvt<char>` facet from it.

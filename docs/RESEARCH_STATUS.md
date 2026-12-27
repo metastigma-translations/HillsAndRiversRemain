@@ -1,5 +1,11 @@
 # Research status
 
+## Exact iPhoneOS 4.3 default streambuf constructs its locale member — 2026-12-27
+
+- Both ARM slices' default `basic_streambuf<char>` constructors set the vtable, zero get/put pointer slots `+0x04..+0x18`, then call `std::locale::locale()` to construct the embedded object at `this+0x1C`.
+- ARMv7 entry `0x2D7BC`, locale call `0x2D7DA → 0x88CC`; ARMv6 entry `0x42818`, locale call `0x42850 → 0xBE9C`. Full paired writes/addresses are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This proves a constructed default locale object, not yet its facet contents or codecvt selection.
+
 ## Exact iPhoneOS 4.3 `codecvt<char>::do_always_noconv()` returns true — 2026-12-27
 
 - The exact 4.3 SDK implementation is a constant-true leaf: ARMv7 entry `0x2C64` (`movs r0,#1; bx lr`), ARMv6 entry `0x3420` (`mov r0,#1; bx lr`).
