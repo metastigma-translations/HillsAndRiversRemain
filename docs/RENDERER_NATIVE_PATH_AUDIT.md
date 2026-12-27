@@ -744,3 +744,54 @@ The fresh `startFreeGame()` call chain above proves the two override PVR request
 - **Confirmed:** `Texture::loadPvr` resolves the supplied filename through the main NSBundle with an empty `ofType:` extension, obtains `UTF8String`, and passes that path to `PVRLoader::LoadFromFile`, whose `ifstream::open` consumes it.
 - **Open:** presence and bytes of these exact `.pvr` payloads in the original app bundle are not established by the trimmed source archive, which contains no PVR fixture. The binary's resource requests are confirmed; successful availability/upload of these particular packaged files is not claimed.
 - **Open:** first fresh-map value and initialization of `Game+0xABC0`, and therefore the precise first-update reachability of the per-tile `loadMapTexture()` path.
+
+## Free Map ID23 per-tile filename arguments — paired native call-site trace (2026-12-27)
+
+`Scene::Game::loadMapTexture()` invokes the local helper `Scene::getMapFileName(int,int,int,int)` once per normal-return pass and passes four explicit scalar arguments. Both ARM slices agree on the argument order and counter decomposition.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::Game::loadMapTexture()` entry | `0x3A4B8` | `0x3B704` |
+| Read `Game+0xABC0` | `0x3A508–0x3A510` | `0x3B750–0x3B75C` |
+| Signed quotient/remainder preparation | `0x3A548–0x3A568` | `0x3B794–0x3B7B4` |
+| Store remainder to local `[sp+4]` | `0x3A56C` | `0x3B7BC` |
+| Store quotient to local `[sp]` | `0x3A574` | `0x3B7CC` |
+| Load map ID into `r1` | `0x3A5AC` | `0x3B7FC` |
+| Load resource/mode selector into `r0` | `0x3A5B0` | `0x3B800` |
+| Load remainder into `r2` | `0x3A5B4` | `0x3B804` |
+| Load quotient into `r3` | `0x3A5A4` | `0x3B7F0` |
+| Call `Scene::getMapFileName(int,int,int,int)` | `0x3A5B8` | `0x3B808` |
+| `Scene::getMapFileName` entry | `0x2ACF4` | `0x2BC18` |
+
+The helper receives arguments according to the ARM procedure-call register order:
+
+```text
+r0 = Game + 0xA7E4          // resource/mode selector
+r1 = Game + 0xA7E0          // map ID / selected section index
+r2 = Game + 0xABC0 mod 4    // remainder
+r3 = floor(Game + 0xABC0 / 4) // quotient
+```
+
+For the fresh Free Map ID23 route, the previously confirmed mode and map fields are selector1 and map ID23. The per-tile call sequence is therefore:
+
+| `Game+0xABC0` before call | Args `(r0,r1,r2,r3)` |
+|---:|---|
+| 0 | `(1,23,0,0)` |
+| 1 | `(1,23,1,0)` |
+| 2 | `(1,23,2,0)` |
+| 3 | `(1,23,3,0)` |
+| 4 | `(1,23,0,1)` |
+| 5 | `(1,23,1,1)` |
+| 6 | `(1,23,2,1)` |
+| 7 | `(1,23,3,1)` |
+| 8 | `(1,23,0,2)` |
+| 9 | `(1,23,1,2)` |
+| 10 | `(1,23,2,2)` |
+| 11 | `(1,23,3,2)` |
+| 12 | `(1,23,0,3)` |
+| 13 | `(1,23,1,3)` |
+| 14 | `(1,23,2,3)` |
+| 15 | `(1,23,3,3)` |
+
+**Confirmed boundary:** the quotient and remainder are the exact third/fourth helper arguments, not guessed x/y coordinate labels. Their semantic orientation and the exact `NSString` produced for each tuple are not assigned in this checkpoint. The next step is to decode only selector1/mapID23's `getMapFileName` format string, map its `%` operands to these arguments, and record the resulting sixteen names. `loadPvrPtr` resolution then follows only those names; unrelated selector branches and asset listings remain out of scope.
+

@@ -1,5 +1,10 @@
 # Research status
 
+## Free Map ID23 per-tile filename arguments — 2026-12-27
+
+- `loadMapTexture()` calls `getMapFileName()` with `(Game+0xA7E4, Game+0xA7E0, Game+0xABC0 % 4, floor(Game+0xABC0 / 4))` in that exact register order on both ARMv6 and ARMv7.
+- For fresh Free Map ID23 the sixteen normal-return passes supply `(1,23,remainder,quotient)` for counter values0..15. Exact call PCs, helper entries, local spill/load sites and all sixteen tuples are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- The third/fourth inputs are recorded as arithmetic remainder/quotient only; no x/y or row/column semantics are inferred. Exact output filenames remain open and are the next bounded action.
 ## Fresh Free Map per-tile texture entry — `Game+0xABC0` closed (2026-12-27)
 
 - Both the Game constructor and `Game::LoadMapData(bool)` explicitly set `Game+0xABC0=0` in ARMv6/ARMv7. The per-map reset occurs before reading the selected map section.
