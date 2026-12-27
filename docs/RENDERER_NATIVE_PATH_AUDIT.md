@@ -1692,3 +1692,23 @@ The third direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl
 - ARMv6: the paired literal/load sequence resolves ID slot `0x6C4B0` to `0x715D4`; the PC-relative `r2` sequence resolves `num_get_c` at `0x6F5C8`. Slot `0x6C498` contains vtable address `0x6D6A8`; the code adds 8 and installs `0x6D6B0` before `_M_install_facet`.
 
 **Confirmed boundary:** pair 3 stores `num_get_c` under `std::num_get<char,istreambuf_iterator<char>>::id` in both slices. It is not a registration under public `std::ctype<char>::id`, and no `ctype_c` object is supplied at this call. This closes only pair 3; pairs 4–28 remain to be attributed individually.
+
+## Exact `_Impl` facet-install pair 4 — `num_put_c` under `num_put<char>::id` (2026-12-28)
+
+The fourth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `num_put_c` under `std::num_put<char,ostreambuf_iterator<char>>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Fourth `_M_install_facet` call site | `0x809A → 0x758C` | `0xB2F4 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B3DC` | `0x6C3DC` |
+| ID pointer loaded from slot | `0x505D8` | `0x715D8` |
+| Exact nlist symbol at ID pointer | `std::num_put<char,ostreambuf_iterator<char>>::id` | same |
+| `r2`: static facet object | `0x4E5D0` | `0x6F5D0` |
+| Exact nlist symbol at facet object | anonymous-namespace `num_put_c` | same |
+| Vtable pointer slot → vtable symbol | `0x4B0DC → 0x4C678` | `0x6C0DC → 0x6D678` |
+| Derived vtable pointer installed in object | `0x4C680` | `0x6D680` |
+
+The caller builds the `num_put_c` object address in `r2`, initializes its facet reference word, installs the derived `num_put` vtable pointer (`vtable + 8`), and loads the ID through the exact non-lazy pointer slot before calling `_M_install_facet`. The vtable symbols independently resolve to `std::num_put<char,ostreambuf_iterator<char>>::vtable` in the exact dylib.
+
+**Confirmed boundary:** pair 4 is `num_put_c` under `num_put<char>::id`, not under the public ctype ID. This is separate from pair 3 (`num_get_c` / `num_get<char>::id`). Pairs 5–28 remain open and must be attributed one at a time.

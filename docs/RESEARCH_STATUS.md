@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 4 is `num_put_c` under `num_put<char>::id` — 2026-12-28
+
+- Pair 4 (`0x809A` V7 / `0xB2F4` V6) passes static `num_put_c` (`0x4E5D0` / `0x6F5D0`) under `std::num_put<char,ostreambuf_iterator<char>>::id` (`0x505D8` / `0x715D8`).
+- ID slots are V7 `0x4B3DC` and V6 `0x6C3DC`; vtable slots resolve to `std::num_put<char,ostreambuf_iterator<char>>` in both slices. Exact instruction/slot evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: attribute pair 5 (`0x80C2` V7 / `0xB330` V6) independently; do not repeat pairs 1–4.
+
 ## `_Impl` facet-install pair 3 is `num_get_c` under `num_get<char>::id` — 2026-12-28
 
 - Pair 3 (`0x8040` V7 / `0xB278` V6) passes the static `num_get_c` object (`0x4E5C8` / `0x6F5C8`) to `_M_install_facet` under `std::num_get<char,istreambuf_iterator<char>>::id` (`0x505D4` / `0x715D4`).
