@@ -1,5 +1,11 @@
 # Research status
 
+## Exact iPhoneOS 4.3 `codecvt<char>::do_always_noconv()` returns true — 2026-12-27
+
+- The exact 4.3 SDK implementation is a constant-true leaf: ARMv7 entry `0x2C64` (`movs r0,#1; bx lr`), ARMv6 entry `0x3420` (`mov r0,#1; bx lr`).
+- `basic_filebuf<char>::xsgetn` invokes its selected facet through vtable offset `+0x18` and tests the result. If it is this facet, the fast-path predicate is satisfied.
+- This proves the method result, not default-facet attachment. Default `ifstream<char>` locale/facet selection remains the next task. Full trace is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+
 ## Exact iPhoneOS 4.3 `basic_filebuf::xsgetn` accumulates positive short reads on its guarded fast path — 2026-12-27
 
 - Both ARM slices contain an optimized input path requiring: positive request; empty get area; request above the `this+0x1DC` threshold; `do_always_noconv()` true from the facet at `this+0x1F0`; input-mode bit `0x08`; state byte `this+0x1E2` zero.

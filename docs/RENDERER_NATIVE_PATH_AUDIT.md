@@ -1219,3 +1219,16 @@ The exact iPhoneOS 4.3 SDK `basic_filebuf<char>::xsgetn(char*,int)` was disassem
 **Confirmed:** under the explicit optimized-path predicates above, positive short returns from the low-level `_read` wrapper are accumulated by `basic_filebuf::xsgetn`; the higher layer continues reading until the requested byte count is satisfied or an underlying call returns zero/error. This complements the previous fact that `__basic_file::xsgetn` itself does not retry positive short counts.
 
 **Evidence boundary:** this confirms the optimized branch and its exact gates in the iPhoneOS 4.3 SDK binary. It does not yet establish that a default `ifstream<char>` instance necessarily satisfies the `always_noconv()` and other instance-state predicates on every path. The default locale/facet and `codecvt<char>::do_always_noconv()` are the next task. The zero/error final-state paths are present in the table but are not assigned broader user-facing semantics here.
+
+## Exact iPhoneOS 4.3 SDK `codecvt<char>::do_always_noconv()` returns true (2026-12-27)
+
+The exact iPhoneOS 4.3 SDK dylib's `std::codecvt<char,char,mbstate_t>::do_always_noconv() const` implementation is a constant-true leaf in both slices:
+
+| Slice | Function entry | Instructions | Result |
+|---|---:|---|---|
+| ARMv7 | `0x2C64` | `movs r0,#1` at `0x2C64`; `bx lr` at `0x2C66` | `true` |
+| ARMv6 | `0x3420` | `mov r0,#1` at `0x3420`; `bx lr` at `0x3424` | `true` |
+
+The `basic_filebuf<char>::xsgetn` fast path obtains the codecvt vtable entry at offset `+0x18`, calls it indirectly, and tests the returned `r0`. Thus, if the filebuf's selected facet is this `codecvt<char>` implementation, the `always_noconv` gate itself succeeds.
+
+**Confirmed boundary:** the virtual method implementation returns true in the exact 4.3 SDK ARMv6/ARMv7 slices. It does not alone prove that a default `basic_ifstream<char>` attaches this facet instance; the default locale/facet construction chain is the next question.
