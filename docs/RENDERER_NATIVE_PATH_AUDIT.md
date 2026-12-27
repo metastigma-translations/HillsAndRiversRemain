@@ -1132,3 +1132,35 @@ The HRR Mach-O's two fat slices are CPU type ARM, subtypes 6 (ARMv6) and 9 (ARMv
 **Boundary:** `LC_LOAD_DYLIB` does not encode the linked library's `LC_UUID`. Therefore the match above proves name/version/architecture compatibility against the SDK copy, but not byte-for-byte identity with a specific runtime image installed on a physical iOS 4.3 device. No device system image has been inspected.
 
 **Next:** use this exact SDK binary as the primary source for the HRR call boundary. Its ARMv6/ARMv7 UUIDs, symbol addresses, and `open`/`xsgetn`/`istream::read`/`codecvt` implementations are now the next bounded native trace; the iPhoneOS 4.0 GNU source remains a historical cross-check only.
+
+## Exact iPhoneOS 4.3 SDK `__basic_file<char>::open` — no filename null guard (2026-12-27)
+
+This is disassembly of the exact iPhoneOS 4.3 SDK binary identified above, not the iPhoneOS 4.0 source reference. The ARMv6 and ARMv7 functions both copy the incoming `const char*` filename argument into `r0`, select an `fopen` mode string into `r1`, and call the imported `_fopen` stub without a null-pointer check on the filename.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `__basic_file<char>::open(char const*, ios_base::openmode, int)` entry | `0x3EFAC` | `0x5CCAC` |
+| Copy incoming filename argument to `r0` | `0x3EFB8` (`mov r0,r1`) | `0x5CCC0` (`mov r0,r1`) |
+| Mode validation / dispatch | `0x3EFBA–0x3F044` | `0x5CCC4–0x5CE3C` |
+| Check `this` file handle for already-open state | `0x3F05E–0x3F062` | `0x5CE6C–0x5CE74` |
+| Call `_fopen` import stub | `0x3F046 → 0x44CCC` (`blx`) | `0x5CE40 → 0x65CCC` (`bl`) |
+| Store `_fopen` result as the file handle | `0x3F04A` | `0x5CE4C` |
+| Null-result branch / false return | `0x3F04C–0x3F058` | `0x5CE44–0x5CE60` |
+| Success marker (`this+0x04 = 1`) and return `this` | `0x3F04E–0x3F054` | `0x5CE48–0x5CE54` |
+
+The stub destinations are verified through the exact Mach-O `__picsymbolstub4` section and `LC_DYSYMTAB` indirect symbol table:
+
+| Slice | Stub VA | Stub size | Indirect symbol-table slot | Symbol-table index | Resolved import |
+|---|---:|---:|---:|---:|---|
+| ARMv7 | `0x44CCC` | 16 bytes | 34 | 4335 | `_fopen` |
+| ARMv6 | `0x65CCC` | 16 bytes | 34 | 4335 | `_fopen` |
+
+The two stub byte sequences are identical: `04 C0 9F E5 0C C0 8F E0 00 F0 9C E5 68 68 00 00`. The undefined-symbol table identifies symbol 4335 as `_fopen` in both slices.
+
+### What the function proves, and what it does not
+
+- **Confirmed:** there is no explicit null test of the incoming filename pointer between entry and `_fopen`; the incoming pointer is preserved as the first argument to `_fopen` on the valid-mode / not-already-open path.
+- **Confirmed:** when `_fopen` returns NULL, `__basic_file::open` stores that NULL handle and returns false; the success byte at `this+0x04` is not set.
+- **Open:** the behavior of the C runtime implementation of `_fopen(nullptr, mode)` is not determined by this libstdc++ function. Do not claim a crash, signal, exception or clean false return for a null filename without inspecting the matching iOS 4.3 `libSystem` implementation/runtime.
+
+The function bounds above stop before the appended literal/mode table bytes. The SDK binary identity, slice UUIDs and import/version match are recorded in the prior sections of this same document.

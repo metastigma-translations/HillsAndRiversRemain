@@ -1,5 +1,12 @@
 # Research status
 
+## Exact iPhoneOS 4.3 `__basic_file::open` forwards filename to `_fopen` unchecked — 2026-12-27
+
+- ARMv7 `__basic_file<char>::open` at `0x3EFAC` copies incoming filename to `r0` at `0x3EFB8`, checks mode/open-state, and calls the `_fopen` stub at `0x44CCC` (`0x3F046`).
+- ARMv6 entry `0x5CCAC` copies filename at `0x5CCC0` and calls the `_fopen` stub at `0x65CCC` (`0x5CE40`). Both stubs resolve through `__picsymbolstub4` slot34 / nlist index4335 to `_fopen`.
+- Neither slice tests the filename pointer for NULL before `_fopen`. If `_fopen` itself returns NULL, this libstdc++ function returns false and does not set the open marker.
+- The outcome of `_fopen(nullptr, mode)` is still Open; the `libSystem` implementation is outside this proof. Exact machine-code PCs and boundaries are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+
 ## HRR dependency matched to exact iPhoneOS 4.3 SDK libstdc++ — 2026-12-27
 
 - Re-read the original HRR Mach-O from the Library archive. Both ARMv6 and ARMv7 executable slices request `/usr/lib/libstdc++.6.dylib`, current version7.9.0 / compatibility7.0.0.
