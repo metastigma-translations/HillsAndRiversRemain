@@ -680,3 +680,67 @@ Combining these caller records with section 21's generic helper equations:
 - x and width differ between the callers but are ignored by ipl::pushClip. They are present in the CGRect object but have no effect on the generic helper's two planes.
 
 These are caller-space equations. The active model-view transform at each glClipPlanef call still determines the resulting eye-space planes. The caller-local normal/unwind cleanup does not establish that no outer code changes GL state later.
+
+## Free Map ID23 special-base textures — native request and bundle resolution (2026-12-27)
+
+### Fresh Free Map call chain
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::Game::startFreeGame(FreeModeData const&)` entry | `0x3A0D8` | `0x3B300` |
+| Calls `Game::loadStageTexture()` | `0x3A098` | `0x3B2A8` |
+| `Scene::Game::loadStageTexture()` entry | `0x382F8` | `0x3949C` |
+| `loadStageTexture()` calls `loadOverrideMap()` | `0x38350` | `0x394F4` |
+| `Scene::Game::loadOverrideMap()` entry | `0x14EBC` | `0x15984` |
+
+`startFreeGame()` therefore reaches the override-map loader during a new Free Map start; this path does not depend on the unresolved `Game+0xABC0` tile-texture loop.
+
+### Map ID23 switch branch and exact requested filenames
+
+`loadOverrideMap()` dispatches on `Game+0xA7E0` (map ID), subtracts 4, and bounds the result at 35. Map ID23 is switch index19. The corresponding jump-table entries are ARMv7 `0x14F2C → 0x15044` and ARMv6 `0x159F4 → 0x15B0C`.
+
+That paired branch performs two `Texture::loadPvr(NSString*)` calls:
+
+| Resource | Format string CFString object | C string | ARMv7 load call | ARMv6 load call | Destination |
+|---|---:|---:|---:|---:|---|
+| `map_fr24_special_bases01.pvr` | V7 `0x101B1C`; V6 `0x103B1C` | V7 `0xF6A08`; V6 `0xF8A08` | `0x15078` | `0x15B40` | `Game+0x53AC` |
+| `map_fr24_special_bases02.pvr` | V7 `0x101B2C`; V6 `0x103B2C` | V7 `0xF6A28`; V6 `0xF8A28` | `0x150A8` | `0x15B70` | `Game+0x53F4` |
+
+Both format strings have length `0x1C` in their respective CFString records. The first call formats the literal integer 24. The second formats `Game+0xA7E0 + 1`; with the selected map ID23, this is also 24. The two filenames are therefore independently derived from the exact selected switch branch and its operands, not guessed from a naming convention.
+
+### How `Texture::loadPvr` resolves the filename
+
+`Texture::loadPvr(NSString*)` does not pass its input string directly to `ifstream`. In both slices it performs the following Objective-C calls before entering `PVRLoader::LoadFromFile`: 
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Texture::loadPvr(NSString*)` entry | `0x58CEC` | `0x5A278` |
+| `[NSBundle mainBundle]` message send | `0x58D88` | `0x5A314` |
+| `-[NSBundle pathForResource:ofType:]` message send | `0x58DA0` | `0x5A32C` |
+| `-[NSString UTF8String]` message send | `0x58DAC` | `0x5A338` |
+| Call `PVRLoader::LoadFromFile(char const*)` | `0x58DB8` | `0x5A344` |
+| `PVRLoader::LoadFromFile(char const*)` entry | `0xDBF24` | `0xDDCC4` |
+| `std::ifstream::open(char const*, openmode)` call | `0xDBF98` | `0xDDD38` |
+
+The selector references resolve to `mainBundle` (V7 `0x100528`, V6 `0x102528`), `pathForResource:ofType:` (V7 `0x100524`, V6 `0x102524`) and `UTF8String` (V7 `0x1005E8`, V6 `0x1025E8`). The class reference used with `mainBundle` is V7 `0x100734` / V6 `0x102734`.
+
+The `ofType:` argument is an empty CFString: V7 object `0x10187C` and V6 object `0x10387C`, each with length zero. The requested NSString already contains the `.pvr` extension. `UTF8String` returns the C path supplied to `PVRLoader::LoadFromFile`; that function passes the incoming pointer to `std::ifstream::open`, reads the file into its owned buffer, and calls the already documented `LoadFromMemory` parser.
+
+This closes the native path as **generated resource name → main application bundle `pathForResource:ofType:@""` → UTF-8 filesystem path → `ifstream::open` → PVR memory parser**. PVR header, mip-size arithmetic, compressed upload and texture ownership remain in the existing sections above; they were not re-audited here.
+
+### `loadMapTexture` timing is a separate open gate
+
+The fresh `startFreeGame()` call chain above proves the two override PVR requests. It does not by itself prove when the separate per-tile `loadMapTexture()` path starts.
+
+- `Scene::Game::update()` calls `loadMapTexture()` while signed `Game+0xABC0 <= 15`; once the value is greater than 15 it branches to `GameScene()`. The paired callers and `drawView → Manager::update → Game::update` callback path are already documented in `docs/GAME_UPDATE_DISPATCH_NOTES.md`.
+- `startResumeGame()` also loops through the same `loadMapTexture()` path when `Game+0xA844 == 9`, while its counter is at most 15.
+- `loadMapTexture()` obtains each filename through `getMapFileName(int,int,int,int)` and loads it through `ipl::loadPvrPtr`. The native mode/map-ID arguments and exact generated filenames for fresh Free Map ID23 remain the next bounded audit.
+- Do not claim that `loadMapTexture()` is resume-only or that it is reached during a fresh Free Map before the initial value of `Game+0xABC0` is established.
+
+### Evidence boundary
+
+- **Confirmed:** new Free Map start calls `loadStageTexture()`, which calls `loadOverrideMap()` on both ARM slices.
+- **Confirmed:** map ID23 selects the branch containing two PVR loads and constructs exactly `map_fr24_special_bases01.pvr` and `map_fr24_special_bases02.pvr` for Game texture fields `+0x53AC` and `+0x53F4`.
+- **Confirmed:** `Texture::loadPvr` resolves the supplied filename through the main NSBundle with an empty `ofType:` extension, obtains `UTF8String`, and passes that path to `PVRLoader::LoadFromFile`, whose `ifstream::open` consumes it.
+- **Open:** presence and bytes of these exact `.pvr` payloads in the original app bundle are not established by the trimmed source archive, which contains no PVR fixture. The binary's resource requests are confirmed; successful availability/upload of these particular packaged files is not claimed.
+- **Open:** first fresh-map value and initialization of `Game+0xABC0`, and therefore the precise first-update reachability of the per-tile `loadMapTexture()` path.

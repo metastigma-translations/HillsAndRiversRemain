@@ -1,3 +1,10 @@
+## Free Map ID23 special-base resource requests — 2026-12-27
+
+- `startFreeGame()` calls `loadStageTexture()`; `loadStageTexture()` calls `loadOverrideMap()` in both ARM slices.
+- The `loadOverrideMap()` switch on `Game+0xA7E0` sends map ID23 (index19 after subtracting4) to a two-PVR branch. It requests `map_fr24_special_bases01.pvr` and `map_fr24_special_bases02.pvr` into `Game+0x53AC` and `Game+0x53F4` respectively.
+- `Texture::loadPvr` resolves each name with `NSBundle mainBundle` → `pathForResource:ofType:@""` → `UTF8String`; `PVRLoader::LoadFromFile` opens the resulting path via `std::ifstream` before the existing PVR parser/upload path.
+- Paired ARMv6/ARMv7 addresses, literal object/c-string pointers and evidence boundary are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. No DAT was reparsed; the 65.4% research score is unchanged.
+
 # Research status
 
 ## Section24 event0 first-execution state — 2026-12-27
@@ -59,7 +66,7 @@ The structural note previously displayed147 as the sum of all section26 event co
 
 ## Active native reverse-engineering task
 
-Trace the actual texture/override assets requested after the Free Map data section is loaded. Start at the native `Scene::Game::loadMapTexture` and `Scene::Game::loadOverrideMap` callers; follow only the selected Free Map call paths through their string/key sources, bundle/file readers and PVR/texture upload entry points on both ARMv6 and ARMv7. Reuse existing PVR/render notes and do not enumerate unrelated files, reparse DAT sections, or infer missing assets from directory listings.
+Resolve the fresh Free Map entry value and initialization of `Game+0xABC0` in the original ARMv6/ARMv7 binary. Trace Game construction, mode initialization and `startFreeGame()` writers/readers for this exact offset; then establish whether the initial `Game::update()` calls `loadMapTexture()` on a fresh Free Map before `GameScene()`. Do not infer the meaning of the field from its `<=15` gate. Once reachability is proven, trace the selected Free Map ID23 `getMapFileName()` arguments and exact per-tile filenames through `loadPvrPtr`/NSBundle on both slices; reuse existing renderer/PVR notes and do not enumerate unrelated files.
 ## freemap.dat section24 — structural checkpoint (2026-12-19)
 
 - **Source:** original freemap.dat SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; one-based section24 / zero-based index23; file bounds `[0x2EA00,0x31355)`, size0x2955; section SHA `5a9d1533ac24e5f3e6d7fc6ff7f1d93e9c9ef3c01fbf0e3adef266cf9c91dc6c`.
