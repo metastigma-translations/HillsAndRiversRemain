@@ -1,5 +1,12 @@
 # Research status
 
+## Exact iPhoneOS 4.3 SDK libstdc++ binary located — 2026-12-27
+
+- Found `iPhoneOS4.3.sdk/usr/lib/libstdc++.6.0.9.dylib` in public repository `EachAndOther/Legacy-iOS-SDKs`, commit `f188cd4e635c290c8a041ce857981c3d1baebdc9`.
+- Exact Git blob `d07a2c87ebf3df74016d4ec69b32afd74d0621b0`, decoded size1,534,928 bytes, FAT Mach-O with ARMv7 UUID `b2cac408951c3f3c9ba3cf563e54ce81` and ARMv6 UUID `1f0b199ef8fd388bbaed3eb6665d5b98`.
+- Both slices identify themselves as `/usr/lib/libstdc++.6.dylib`, current version7.9.0, compatibility7.0.0. Exact slice offsets/sizes and dependency list are recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This is an exact SDK binary, not proof yet of identity with every device's runtime image. Next: compare HRR's original Mach-O load command/imports and inspect the actual 4.3 library implementations.
+
 ## Pinned iPhoneOS 4.0 default `ifstream<char>` enables the `always_noconv` read loop — 2026-12-27
 
 - `basic_ifstream()` constructs default `basic_filebuf<char>`; `basic_streambuf()` sets `_M_buf_locale=locale()`; default `locale()` resolves to `_S_global == _S_classic`.

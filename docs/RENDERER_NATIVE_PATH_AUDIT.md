@@ -1082,3 +1082,34 @@ For an ordinary `basic_ifstream<char>` whose default locale has not been replace
 All files above are pinned to `apple-oss-distributions/libstdcxx` tag `libstdcxx-39`, resolved commit `dac27f80215d2c496945244c2cc83fadca676335`.
 
 **Evidence boundary:** this confirms the active predicate for an ordinary default-locale `ifstream<char>` in the iPhoneOS 4.0 reference source. It does not prove that the linked HRR iPhoneOS 4.3 `/usr/lib/libstdc++.6.dylib` is the same build or has identical locale/filebuf code. The exact 4.3 runtime remains Open; do not promote the 4.0 result to a native HRR 4.3 guarantee.
+
+## Exact iPhoneOS 4.3 SDK `libstdc++.6.0.9.dylib` identified — Mach-O slices and UUIDs (2026-12-27)
+
+The public `EachAndOther/Legacy-iOS-SDKs` archive contains the exact file at `iPhoneOS4.3.sdk/usr/lib/libstdc++.6.0.9.dylib`. The SDK repository README states that its iOS 4.3 SDK directory was obtained from an Xcode installation DMG. The binary was fetched through the GitHub file API as base64, whitespace-normalized, decoded in memory and checked against the GitHub blob size.
+
+| Identity | Confirmed value |
+|---|---|
+| SDK repository | `EachAndOther/Legacy-iOS-SDKs` |
+| Repository commit | `f188cd4e635c290c8a041ce857981c3d1baebdc9` |
+| Path | `iPhoneOS4.3.sdk/usr/lib/libstdc++.6.0.9.dylib` |
+| Git blob SHA | `d07a2c87ebf3df74016d4ec69b32afd74d0621b0` |
+| Exact decoded byte size | `1,534,928` (matches API blob size) |
+| Universal Mach-O | `FAT_MAGIC 0xCAFEBABE`, two slices |
+
+### Slice identity
+
+| Slice | CPU type | CPU subtype | Fat offset | Slice size | `LC_UUID` |
+|---|---:|---:|---:|---:|---|
+| ARMv7 | `CPU_TYPE_ARM (12)` | `9` | `0x1000` | `694,544` (`0xA9A10`) | `b2cac408951c3f3c9ba3cf563e54ce81` |
+| ARMv6 | `CPU_TYPE_ARM (12)` | `6` | `0xAC000` | `830,416` (`0xCAE10`) | `1f0b199ef8fd388bbaed3eb6665d5b98` |
+
+Both slices are 32-bit `MH_DYLIB` Mach-O files with 12 load commands. Each has the same `LC_ID_DYLIB` identity:
+
+- Install name: `/usr/lib/libstdc++.6.dylib`.
+- Current version: `7.9.0` (`0x00070900`).
+- Compatibility version: `7.0.0` (`0x00070000`).
+- Dependencies: `/usr/lib/libSystem.B.dylib` current `159.0.0`, and `/usr/lib/libgcc_s.1.dylib` current `249.0.0`.
+
+The SDK directory also exposes a `libstdc++.6.dylib` entry of 21 bytes alongside the 1.53 MB `libstdc++.6.0.9.dylib`; the exact symlink-target text is not assigned in this note until its Git tree mode/blob is checked.
+
+**Evidence boundary:** this confirms an exact Mach-O binary distributed in the iPhoneOS 4.3 SDK archive, including its ARMv6/ARMv7 slices and install/version identity. It does not by itself prove that a particular iOS 4.3 device image ships the identical UUID; that needs a system-image/runtime match. The next comparison is the original HRR executable's `LC_LOAD_DYLIB` command and import ABI against this exact SDK dylib, followed by direct inspection of the library's open/read/codecvt functions. The prior iPhoneOS 4.0 source remains reference-only and is no longer the sole evidence source.
