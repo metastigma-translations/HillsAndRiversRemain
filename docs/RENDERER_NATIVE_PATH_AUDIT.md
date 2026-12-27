@@ -1769,3 +1769,23 @@ The seventh direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Im
 The constructor-call setup places `moneypunct_ct` in `r0`, loads a second pointer from the saved local at `[sp+0x5C]` into `r1`, and sets `r2=1`. This entry records the observed argument flow without assigning an unproven semantic name to the second pointer.
 
 **Confirmed boundary:** pair 7 is `moneypunct_ct` under `moneypunct<char,true>::id`. Together with pair 6, both distinct `moneypunct<char, bool>` specializations are now attributed; neither uses the public ctype ID. Pairs 8–28 remain open.
+
+## Exact `_Impl` facet-install pair 8 — `money_get_c` under `money_get<char>::id` (2026-12-28)
+
+The eighth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `money_get_c` under `std::money_get<char,istreambuf_iterator<char>>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Eighth `_M_install_facet` call site | `0x816A → 0x758C` | `0xB428 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B494` | `0x6C494` |
+| ID pointer loaded from slot | `0x505C8` | `0x715C8` |
+| Exact nlist symbol at ID pointer | `std::money_get<char,istreambuf_iterator<char>>::id` | same |
+| `r2`: static facet object | `0x4E5FC` | `0x6F5FC` |
+| Exact nlist symbol at facet object | anonymous-namespace `money_get_c` | same |
+| vtable pointer slot → vtable symbol | `0x4B3C8 → 0x4C720` | `0x6C3C8 → 0x6D720` |
+| Derived vtable pointer installed in object | `0x4C728` | `0x6D728` |
+
+The caller loads `money_get_c` into `r2`, initializes its facet reference word, and installs the `money_get<char,istreambuf_iterator<char>>` vtable pointer (`vtable + 8`). It obtains the ID through the exact non-lazy pointer slot before calling `_M_install_facet`.
+
+**Confirmed boundary:** pair 8 is `money_get_c` under `money_get<char>::id`, with the matching class vtable in both slices. It is not `money_put_c`; that is a separate later registration candidate and must be attributed by its own call arguments. Pairs 9–28 remain open.

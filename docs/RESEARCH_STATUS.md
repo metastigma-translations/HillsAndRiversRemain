@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 8 is `money_get_c` under `money_get<char>::id` — 2026-12-28
+
+- Pair 8 (`0x816A` V7 / `0xB428` V6) passes static `money_get_c` (`0x4E5FC` / `0x6F5FC`) under `std::money_get<char,istreambuf_iterator<char>>::id` (`0x505C8` / `0x715C8`).
+- ID slots are V7 `0x4B494` and V6 `0x6C494`; vtable slots resolve to `std::money_get<char,istreambuf_iterator<char>>` in both slices. Exact instruction/slot evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: attribute pair 9 (`0x8192` V7 / `0xB460` V6); do not repeat pairs 1–8.
+
 ## `_Impl` facet-install pair 7 is `moneypunct_ct` under `moneypunct<char,true>::id` — 2026-12-28
 
 - Pair 7 (`0x8142` V7 / `0xB3F0` V6) passes static `moneypunct_ct` (`0x4E5E4` / `0x6F5E4`) under `std::moneypunct<char,true>::id` (`0x505C4` / `0x715C4`).
