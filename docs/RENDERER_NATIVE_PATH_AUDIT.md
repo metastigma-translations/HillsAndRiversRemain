@@ -1558,3 +1558,23 @@ The codecvt-specific `has_facet` instantiation loads the same `codecvt<char>::id
 The base `basic_streambuf<char>` constructor creates its locale subobject at `filebuf+0x1C` through default `std::locale()` C1/C2; that constructor selects `_S_global`, which is the same `c_locale_impl` populated by `_S_initialize_once()`. The codecvt registration and both helper instantiations use the exact same `codecvt<char>::id` object and stable table index. Consequently, for this default locale, the table entry queried by `has_facet` is non-null: `has_facet` returns true, `use_facet` returns the static `codecvt_c` pointer (`0x4E5D8` V7 / `0x6F5D8` V6), and `basic_filebuf<char>::C2` stores that pointer into `filebuf+0x1F0` (`0xD660` V7 / `0x13108` V6).
 
 **Confirmed:** the default PVR file stream's `basic_filebuf<char>+0x1F0` field receives the exact static `codecvt<char>` facet object installed in `c_locale_impl`; the `has_facet` conditional is statically true on both supplied ARM slices. This closes the locale/facet dependency for the `ifstream` path; remaining `_Impl` facets are a separate inventory and do not alter this codecvt conclusion.
+
+## Exact iPhoneOS 4.3 `ctype<char>` facet construction and first `_Impl` registration (2026-12-28)
+
+The `_Impl::_Impl(unsigned long)` C2 constructor creates the static anonymous-namespace `ctype_c` object as a `std::ctype<char>` facet before constructing/registering `codecvt_c`. It calls the named `std::ctype<char>::ctype(const mask*, bool, size_t)` C1 constructor, then calls `_Impl::_M_install_facet` with the `ctype_c` object pointer. The two ARM slices agree on this order and call shape.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `_Impl::_Impl(unsigned long)` entry | `0x7EFC` | `0xB07C` |
+| static `ctype_c` object | `0x4E390` | `0x6F390` |
+| `std::ctype<char>::ctype(const mask*,bool,size_t)` C1 symbol | `0x4424` | `0x5750` |
+| call ctype constructor | `0x7FC4` | `0xB1C0` |
+| call `_Impl::_M_install_facet` | `0x7FD8 → 0x758C` | `0xB1DC → 0xA14C` |
+| ID pointer slot read by the caller | `0x4B490` | `0x6C490` |
+| value loaded from that slot and passed as `r1` | local pointer `0x505E0` | local pointer `0x715E0` |
+
+At the ctype constructor call, `r0` is the static `ctype_c` object and `r1/r2` are zero; `r3` is `1`. At `_M_install_facet`, `r0` is the current `_Impl*` (`[sp+0x44]`), `r1` is loaded from the non-lazy pointer slot shown above, and `r2` is the saved `ctype_c` object pointer (`[sp+0x3C]`).
+
+The dylib symbol table independently names the public `std::ctype<char>::id` object at ARMv7 `0x4F418` / ARMv6 `0x70418`, and the internal `std::locale::_Impl::_S_id_ctype` constant at `0x4BAF8` / `0x6CAF8`; the latter's data word points to the public ID object (`0x4F418` / `0x70418`). However, the local ID pointer actually passed at the ctype install call is the distinct address `0x505E0` / `0x715E0`. No symbol-table name currently resolves that local target, so these pointers are deliberately not conflated.
+
+**Confirmed:** `ctype_c` is constructed as `std::ctype<char>` and passed to `_M_install_facet` before `codecvt_c` in both slices. **Open:** the local ID object at `0x505E0` / `0x715E0` and its relationship, if any, to the public `std::ctype<char>::id` object and `_Impl::_S_id_ctype` have not yet been proven. Do not claim that public ID matching until the caller's pointer provenance is reconciled.

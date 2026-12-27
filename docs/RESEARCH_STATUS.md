@@ -1,5 +1,12 @@
 # Research status
 
+## Exact iPhoneOS 4.3 `ctype<char>` static facet constructed/registered — 2026-12-28
+
+- Before `codecvt_c`, `_Impl` constructs static `ctype_c` as `std::ctype<char>` and calls `_M_install_facet` with that same object in both ARM slices.
+- ARMv7: `ctype_c=0x4E390`, C1 call `0x7FC4→0x4424`, install `0x7FD8→0x758C`; ID pointer slot `0x4B490` loads local target `0x505E0`.
+- ARMv6: `ctype_c=0x6F390`, C1 call `0xB1C0→0x5750`, install `0xB1DC→0xA14C`; ID pointer slot `0x6C490` loads local target `0x715E0`.
+- Public `std::ctype<char>::id` is separately named at `0x4F418/0x70418`, and `_Impl::_S_id_ctype` points to it; its relation to the actual local install pointer `0x505E0/0x715E0` is still open. Full exact argument and symbol evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+
 ## Default `basic_filebuf` codecvt path proven true — 2026-12-28
 
 - `_Impl::_M_install_facet` and codecvt-specialized `has_facet`/`use_facet` all call the same `codecvt<char>::id::_M_id()` and use the same `_Impl+0x04` facet table indexed by that stable ID. Installation writes `table[id]`; `has_facet` reads `table[id]` and returns true for non-null; `use_facet` returns the stored pointer.
