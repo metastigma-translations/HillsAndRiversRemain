@@ -1,3 +1,10 @@
+## UIKit private dependencies IOSurface, MobileKeyBag and GraphicsServices inspected — 2026-12-28
+
+- Complete universal SDK Mach-O binaries inspected in both ARMv6/ARMv7 slices: IOSurface, MobileKeyBag and GraphicsServices. All three have no `__mod_init_func` and no Objective-C class/category lists, including non-lazy lists.
+- Their direct dependency lists are saved in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. IOSurface/MobileKeyBag depend on IOKit and CoreFoundation; GraphicsServices also depends on IOMobileFramebuffer, CoreTelephony, AppSupport and `libstdc++.6.dylib`.
+- The three undefined-symbol tables contain no mangled Itanium C++ or direct std::locale ID helpers. GraphicsServices imports CF stream/property-list C APIs despite its separate libstdc++ load dependency.
+- **Confirmed:** these three binaries contain no own early C++ module initializer or Objective-C load list. **Open:** IOKit/IOMobileFramebuffer/AppSupport/CoreTelephony and remaining transitive/private dependencies.
+
 ## CoreGraphics iOS 4.3 Mach-O has no initializer or Objective-C load lists — 2026-12-28
 
 - Pinned binary: `System/Library/Frameworks/CoreGraphics.framework/CoreGraphics`, blob `d12b86826267bab43d7d718f15eacfe42ad1a894`, 3,544,491 bytes.
