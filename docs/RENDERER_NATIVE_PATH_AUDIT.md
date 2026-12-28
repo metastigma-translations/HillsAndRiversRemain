@@ -2741,3 +2741,27 @@ GraphicsServices is notable because it explicitly depends on `libstdc++.6.dylib`
 **Confirmed:** all three candidates have no own module initializer or Objective-C class/category registration lists in either architecture. GraphicsServices nevertheless adds `IOMobileFramebuffer`, `CoreTelephony`, `AppSupport` and libstdc++ to the transitive dependency graph.
 
 **Open:** IOKit, IOMobileFramebuffer, AppSupport, CoreTelephony and the rest of the transitive graph remain to be inspected; SDK UUIDs are still not matched to target-device runtime images.
+
+## UIKit's IOKit / IOMobileFramebuffer / AppSupport dependency layer — 2026-12-28
+
+All three are complete Fat Mach-O files from the same pinned iPhoneOS 4.3 SDK revision `f188cd4e635c290c8a041ce857981c3d1baebdc9`.
+
+| Image | Git blob SHA-1 | File bytes | ARMv6 UUID | ARMv7 UUID | Relevant sections in both slices |
+|---|---|---:|---|---|---|
+| `Frameworks/IOKit.framework/Versions/A/IOKit` | `0e4680c04566f20927a3e0ce66a07dddb32a7670` | 850,764 | `8d19aa04937633138526059ab3c3a3d5` | `80ae313ad69d3363935c88e51a11862d` | no `__mod_init_func`, no Objective-C class/category lists |
+| `PrivateFrameworks/IOMobileFramebuffer.framework/IOMobileFramebuffer` | `fd3eb5ff2d32c06459a4d711fcea6cfea6b093a9` | 62,937 | `f8acf6a15e5d3baab0945ab97de0a5e8` | `683f321680763e519d61541170ba2133` | no `__mod_init_func`, no Objective-C class/category lists |
+| `PrivateFrameworks/AppSupport.framework/AppSupport` | `33f472cb3b8dd77364c321466c01185f4fadb6c5` | 740,997 | `09357d8e9f563d479b8e253573e2d531` | `0217468bd9f839229a47910b7816b3d5` | ordinary `__objc_classlist` (112 bytes) and `__objc_catlist` (16 bytes); no non-lazy lists; no `__mod_init_func` |
+
+None of the three undefined symbol tables imports mangled Itanium C++ names or direct `std::locale::id::_M_id`, `ios_base::Init`, `has_facet` or `use_facet` symbols.
+
+Direct dependencies in both slices:
+
+- **IOKit:** CoreFoundation, `libz.1.dylib`, `libgcc_s.1.dylib`, `libSystem.B.dylib`.
+- **IOMobileFramebuffer:** CoreFoundation, private CoreSurface, IOKit, CoreGraphics, `libgcc_s.1.dylib`, `libSystem.B.dylib`.
+- **AppSupport:** IOKit, `libsqlite3.dylib`, Foundation, CoreFoundation, `libobjc.A.dylib`, Security, SystemConfiguration, `libicucore.A.dylib`, CoreGraphics, `libgcc_s.1.dylib`, `libSystem.B.dylib`.
+
+AppSupport's ordinary Objective-C class/category lists are not the non-lazy `__objc_nlclslist` / `__objc_nlcatlist` sections consumed by the early `+load` preparation path. Since those non-lazy lists are absent in both slices, ordinary metadata alone does not establish a pre-initializer `+load` callback. Its full section table also has no `__mod_init_func`.
+
+**Confirmed:** IOKit and IOMobileFramebuffer have no own C/C++ initializer or Objective-C class/category metadata lists. AppSupport has ordinary class/category metadata but no non-lazy lists and no module initializer. No direct C++ locale-ID route is imported by these images.
+
+**Open:** IOMobileFramebuffer adds private CoreSurface to the graph; AppSupport also adds sqlite3, Security, SystemConfiguration and ICU. Those images and the other UIKit dependencies remain to be checked. SDK UUIDs remain candidates rather than proven target-device identities.
