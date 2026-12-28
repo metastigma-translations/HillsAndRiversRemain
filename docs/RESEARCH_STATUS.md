@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 13 is `messages_c` under `messages<char>::id` — 2026-12-28
+
+- Pair 13 (`0x824A` V7 / `0xB56C` V6) passes static `messages_c` (`0x4E630` / `0x6F630`) under `std::messages<char>::id` (`0x505E8` / `0x715E8`).
+- ID slots are V7 `0x4B3F8` and V6 `0x6C3F8`. The immediately preceding constructor calls are V7 `0x8236→0x1CE18` and V6 `0xB550→0x29BD0`, with scalar argument `1`. Literal, argument and symbol evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This corrects the former one-call shift: pair12 is `time_put_c` under `time_put<char>::id`; pair13 is `messages_c`. Next: pair14 (`0x826E` V7 / `0xB5A8` V6).
+
 ## Corrected `_Impl` facet-install pair 12 is `time_put_c` under `time_put<char>::id` — 2026-12-28
 
 - Pair 12 (`0x8222` V7 / `0xB530` V6) passes static `time_put_c` (`0x4E628` / `0x6F628`) under `std::time_put<char>::id` (`0x505E0` / `0x715E0`).

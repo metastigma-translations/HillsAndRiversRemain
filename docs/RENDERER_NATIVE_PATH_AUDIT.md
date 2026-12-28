@@ -1870,3 +1870,22 @@ Pair1 also passes `ctype_c` under the same `std::time_put<char>::id` pointer. Pa
 
 **Confirmed boundary:** pair12 is `time_put_c` under `time_put<char>::id`. The `messages_c` object and `messages<char>::id` belong to pair13 (`0x824A` / `0xB56C`) and are intentionally not counted as pair12 evidence here.
 
+
+## Exact `_Impl` facet-install pair 13 — `messages_c` under `messages<char>::id` (2026-12-28)
+
+The thirteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `messages_c` under `std::messages<char>::id` in both native slices. This is the call immediately after construction of that static object and is distinct from pair12's `time_put_c` installation.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Thirteenth `_M_install_facet` call site | `0x824A → 0x758C` | `0xB56C → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B3F8` | `0x6C3F8` |
+| ID pointer loaded from slot | `0x505E8` | `0x715E8` |
+| Exact nlist symbol at ID pointer | `std::messages<char>::id` | same |
+| `r2`: static facet object | `0x4E630` | `0x6F630` |
+| Exact nlist symbol at facet object | anonymous-namespace `messages_c` | same |
+| preceding constructor call in C2 | `0x8236 → 0x1CE18` | `0xB550 → 0x29BD0` |
+
+The constructor-call setup computes the object address from the exact literal at V7 `0x8644` / V6 `0xBB58`, stores the pointer in `[sp+0x1C]`, and invokes the object constructor with argument `1`. The installer then reloads the same saved object pointer into `r2` and loads `messages<char>::id` through the corresponding non-lazy pointer slot.
+
+**Confirmed boundary:** pair13 is `messages_c` under `std::messages<char>::id`. Pair12 is separately corrected to `time_put_c` under `std::time_put<char>::id`; the two calls are adjacent but distinct. Pairs 14–28 remain open.
