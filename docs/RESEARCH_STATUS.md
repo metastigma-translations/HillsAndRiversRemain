@@ -1,3 +1,9 @@
+## libstdc++ DSO initializer boundary — no automatic iostream Init — 2026-12-28
+
+- The exact __DATA,__mod_init_func section contains nine entries in both ARM slices. They initialize internal mutex/free-list state, the two moneypunct::intl flags and __cxa exception state.
+- No ios_base::Init constructor, standard stream bootstrap or basic_ios::_M_cache_locale call is scheduled by this dylib's module initializer table. The DSO contains ios_base::Init C1/C2 code, but no entry for it in __mod_init_func.
+- **Open:** application-level global objects may still invoke ios_base::Init after dylib load; next inspect the Init C1/C2 callsites and basic_ios::_M_cache_locale callers before final lazy ID numbering.
+
 ## Ctype query-helper caller scan — no helper calls from _Impl(2) — 2026-12-28
 
 - Direct BL scans in both slices find no caller of use_facet<ctype<char>> or use_facet<ctype<wchar_t>> inside the _Impl(2) C2 body. Their known direct callers include basic_ios::_M_cache_locale, stream extraction/formatting and facet implementations.
