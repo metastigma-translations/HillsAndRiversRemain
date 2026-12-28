@@ -1706,13 +1706,13 @@ The exact nlist names agree in both slices: object `__ZN12_GLOBAL__N_110numpunct
 
 **Confirmed boundary:** raw census row3 / historical pair3 is `numpunct_c` under `std::numpunct<char>::id`. The next direct call, raw census row4 at `0x8072 / 0xB2BC`, is a separate `num_get_c` installation documented below.
 
-## Exact `_Impl` facet-install pair 4 — `num_put_c` under `num_put<char>::id` (2026-12-28)
+## Historical `_Impl` facet-install pair 4 (raw census ordinal5) — `num_put_c` under `num_put<char>::id` (2026-12-28)
 
-The fourth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `num_put_c` under `std::num_put<char,ostreambuf_iterator<char>>::id` in both native slices.
+The fifth direct `_Impl::_M_install_facet` call in raw census order (historical detailed pair4) registers static `num_put_c` under `std::num_put<char,ostreambuf_iterator<char>>::id` in both native slices.
 
 | Operation | ARMv7 | ARMv6 |
 |---|---:|---:|
-| Fourth `_M_install_facet` call site | `0x809A → 0x758C` | `0xB2F4 → 0xA14C` |
+| Raw census ordinal5 / historical pair4 call site | `0x809A → 0x758C` | `0xB2F4 → 0xA14C` |
 | `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
 | `r1`: non-lazy ID pointer slot | `0x4B3DC` | `0x6C3DC` |
 | ID pointer loaded from slot | `0x505D8` | `0x715D8` |
@@ -1976,7 +1976,7 @@ The seventeenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 
 
 The actual installer arguments resolve independently from the paired PC-relative object literal (`0x866C` V7 / `0xBB80` V6) and ID slot (`0x4B4B4` V7 / `0x6C4B4` V6). This entry records the observed object and ID; the object's earlier constructor/lifecycle edge is not assigned without a separate call-path proof.
 
-**Confirmed boundary:** pair17 is the wide-character `num_get_w` under `num_get<wchar_t>::id`, distinct from pair3's narrow `num_get_c` under `num_get<char>::id`. Pairs 18–28 remain open.
+**Confirmed boundary:** pair17 is the wide-character `num_get_w` under `num_get<wchar_t>::id`, the wide counterpart to raw census row4's narrow `num_get_c` under `num_get<char>::id`. At the time of this historical checkpoint, pairs18–28 remained open; subsequent checkpoints in this file attribute the full tail.
 
 ## Exact `_Impl` facet-install pair 18 — `num_put_w` under `num_put<wchar_t>::id` (2026-12-28)
 
