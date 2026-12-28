@@ -2573,3 +2573,39 @@ The app's disassembly has 126 direct `ios_base::Init::C1` callsites in each slic
 **Confirmed for this game's own C++/Objective-C initialization:** the first app `__mod_init_func` entry constructs its TU-local `__ioinit` by calling `ios_base::Init::C1`. That call starts the previously traced library path: the first `basic_streambuf<char>` default locale constructs `c_locale_impl` through `_S_initialize_once()` / `_Impl(2)` before `basic_ios<char>::init` performs the first `ctype<char>` query. The game's later app-level C++ global initializers therefore cannot allocate a locale ID before this first app `ios_base::Init` call. For this verified app-owned startup sequence, the public `ctype<char>::id` first-use index remains 27 and classic facet slot 27 remains null.
 
 **Open system-dependency boundary:** the executable links Foundation, UIKit, OpenGLES, QuartzCore, AudioToolbox, CoreGraphics, OpenAL, StoreKit, SystemConfiguration, `libstdc++.6.dylib`, `libgcc_s.1.dylib`, `libSystem.B.dylib`, `libobjc.A.dylib`, and CoreFoundation. Those system framework/runtime Mach-O images are not included in the supplied reduced archive. Their own pre-app initializers are not audited here. The exact `libstdc++` DSO initializer table has already been checked and contains no `ios_base::Init`, `id::_M_id()`, or stream-cache bootstrap. Do not silently generalize the app-local result to arbitrary code in unaudited dependency images.
+
+
+## iPhoneOS 4.3 SDK system-image initializer inventory (2026-12-28)
+
+The reduced game ZIP does not contain system frameworks or runtime dylibs, but the separately pinned public SDK repository `EachAndOther/Legacy-iOS-SDKs` at commit `f188cd4e635c290c8a041ce857981c3d1baebdc9` contains ARMv6/ARMv7 Mach-O files at the corresponding `iPhoneOS4.3.sdk` paths. This makes binary inspection possible without asking for the same game ZIP again. These are **SDK candidates**; their UUIDs have not yet been matched to the exact device/runtime images from the game's launch environment.
+
+### Framework/runtime images inspected
+
+The architecture tuples are ARMv6 (CPU type `0x0C`, subtype `0x06`) and ARMv7 (CPU type `0x0C`, subtype `0x09`). Git blob SHA-1s below identify the exact SDK files at the pinned repository revision; the UUID pair is ARMv6 / ARMv7.
+
+| SDK path (relative to `iPhoneOS4.3.sdk`) | File bytes | Git blob SHA-1 | Mach-O UUIDs: V6 / V7 | `__mod_init_func` |
+|---|---:|---|---|---|
+| `System/Library/Frameworks/Foundation.framework/Foundation` | 4,140,045 | `87dd8faf9b169bd3eed3a57a7843943c3b815bff` | `717fe9fa1b893c8bb0b37c8a48ff6754` / `09ff368178c5321c9715b9c8d491d53f` | absent in both slices |
+| `System/Library/Frameworks/CoreFoundation.framework/CoreFoundation` | 4,003,570 | `c231496fc08ca04e4d22554a1e44ecfbdf22f08c` | `436c685ea7c73a9daacb0bf51b404074` / `a8444f997111304c9571b3ff974b769c` | absent in both slices |
+| `System/Library/Frameworks/QuartzCore.framework/QuartzCore` | 2,584,725 | `a8dc8391038b515d398331256134269caddb13e1` | `b23a609740f532a1aead857043161498` / `ef9632c9781f3101916b65e9faae1579` | absent in both slices |
+| `System/Library/Frameworks/SystemConfiguration.framework/SystemConfiguration` | 736,197 | `5bcaaadee44b1ada2891c1c6f1c56bd5070ea55b` | `ab934115d10c3e3cbe3cfbd30e3d2e2f` / `1d73b8a159363f96bb9c039655c5eae6` | absent in both slices |
+| `System/Library/Frameworks/AudioToolbox.framework/AudioToolbox` | 4,260,957 | `60e5fb5bc2898ed9fc346ebf3cc879bc952128cf` | `79db143278753d82a53248ff3a7ac814` / `6619c8c13f8d328e923e797fa8d0df23` | absent in both slices |
+| `System/Library/Frameworks/StoreKit.framework/StoreKit` | 118,911 | `2e417c06f576ac86b20379ebcc0ffa2087374697` | `e6f125b9034c34bfab686294872eabf4` / `0deee3e11c7632aab98ab3c026d41e41` | absent in both slices |
+| `usr/lib/libgcc_s.1.dylib` | 57,081 | `efcb18baa85029e063cac6511554b441fce6f8f9` | `3fad368231a939018623ab94b13df8f4` / `a2631ac302f4310dae8367939e16b7c2` | absent in both slices |
+| `usr/lib/libobjc.A.dylib` | 2,325,939 | `4c1097dfe511c70f5446bc2a296858ae290a2297` | `8e441dd98af23222976ef3dfb358f8bd` / `6b51e76fde9f381bb7b3bc5badbfee3a` | one 4-byte entry per slice |
+| `usr/lib/libSystem.B.dylib` | 641,754 | `430d0f42111821fbb95b095d37f1e7a0293249d2` | `4f0e30bd1b4232378b86c802a246b31f` / `33dcf9a403ae3fd5971d6030ada2fcab` | one 4-byte entry per slice |
+
+The six inspected framework binaries and `libgcc_s` have no `__mod_init_func` section in either architecture. This is only a statement about their Mach-O C/C++ module-initializer section; it does not exclude Objective-C `+load` processing by `libobjc`.
+
+### The two runtime initializers found
+
+- `libobjc.A.dylib`: its sole `__DATA,__mod_init_func` pointer resolves to `__objc_init` in both slices. ARMv6 stores `0x00001000`; ARMv7 stores Thumb pointer `0x00001001` for function symbol `0x00001000`. The library's dependencies include `libstdc++.6.dylib`, `libgcc_s.1.dylib`, and `libSystem.B.dylib`. Its imported-symbol scan did not find `ios_base::Init`, `std::locale::id::_M_id`, `has_facet`, `use_facet`, or the public ctype-ID helpers.
+- `libSystem.B.dylib`: its sole initializer pointer resolves to `_libSystem_initializer`. ARMv6 pointer/symbol is `0x1280`; ARMv7 stores Thumb pointer `0x1421` for symbol `0x1420`. It depends on the `/usr/lib/system/lib*` runtime components, not on libstdc++; no matching C++ locale/iostream imports were found.
+
+The inspected Foundation/CoreFoundation/QuartzCore/SystemConfiguration/AudioToolbox/StoreKit images likewise showed no imported Itanium C++ symbols for `ios_base::Init`, `std::locale::id::_M_id`, `has_facet`, or `use_facet`. They do import ordinary CF/NS locale APIs where expected; those are not the libstdc++ lazy-ID routine. QuartzCore and AudioToolbox list `libstdc++.6.dylib` as a dependency, but their own module-initializer section is absent.
+
+### Evidence boundary / next action
+
+**Confirmed:** the pinned SDK supplies real ARMv6/ARMv7 Mach-O candidates for these nine linked/dependency images; seven of the nine have no `__mod_init_func`, while `libobjc` and `libSystem` each have one initializer target as above. The app-linked game image still has its first app `__mod_init_func` constructing `__ioinit` before later app-level C++ global initializers.
+
+**Open:** this checkpoint does not yet prove the SDK copies are UUID-identical to the exact device images loaded at runtime. It also does not close `__objc_init`'s Objective-C image mapping / `+load` effects, the internal call graph of `_libSystem_initializer`, or the remaining app-linked UIKit/OpenGLES/CoreGraphics/OpenAL and transitive/private dependencies. No claim is made that arbitrary Objective-C `+load` code cannot call into libstdc++ before the first app initializer. Trace the two runtime initializer bodies and complete the remaining dependency inventory next.
