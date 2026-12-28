@@ -2319,3 +2319,51 @@ The reverse path is direct in both slices: category replacement iterates its cat
 By contrast, static classic initialization is a separate chain already confirmed in this audit: `_S_initialize_once()` calls `_Impl(unsigned long)` C1 with `this=c_locale_impl` and argument `2` (`0x872C → 0x8714` V7; `0xBC44 → 0xBC28` V6), then stores that same implementation into `_S_classic` and `_S_global`, and finally constructs the static `c_locale` wrapper from the implementation. It does not call `_M_replace_categories`, `_M_replace_category`, or `_M_replace_facet` on this initialization path.
 
 **Confirmed boundary:** category replacement is available to named-locale construction, but the verified initial `c_locale_impl` construction does not execute this replacement chain. This path therefore cannot yet explain the public narrow ctype lookup in the classic implementation. The next discriminator is whether the distinct `time_put<char>::id` and public `ctype<char>::id` objects resolve to the same numeric `id::_M_id()` index.
+
+
+## Named-locale ctype registration and locale-composition boundary (2026-12-28)
+
+### Public named-locale constructor
+
+The public `std::locale::locale(const char*)` path enters the named `_Impl(const char*,size_t)` constructor, not the static `_Impl(unsigned long)` constructor used by `_S_initialize_once()`.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| public `std::locale::locale(const char*)` C2 | `0x94BC` | `0xD078` |
+| call named `_Impl` C1 | `0x957E` | `0xD1A8` |
+| named `_Impl` C1 entry / C2 body | `0x93A8 → 0x8BB8` | `0xCF0C → 0xC2E0` |
+| `ctype<char>` C1 call | `0x8D4E → 0x4490` | `0xC5AC → 0x57F0` |
+| `ctype<char>` C2 body | `0x4430` | `0x5758` |
+| `_M_install_facet` call | `0x8D68 → 0x758C` | `0xC5D4 → 0xA14C` |
+| ID pointer slot in `r1` | `0x4B390` | `0x6C390` |
+| loaded ID pointer | `0x4F418` | `0x70418` |
+| exact ID symbol | `std::ctype<char>::id` | same |
+
+The named-locale constructor requests `0x220` bytes before constructing the facet: V7 sets `r0=0x220` at `0x8D36` and calls `0x44BAC` at `0x8D3C`; V6 does so at `0xC588` and calls `0x65BAC` at `0xC58C`. The returned object is saved at `[sp+0x40]`, passed as `r0` to the ctype C1 constructor, and later passed as `r2` to `_M_install_facet`. Other observed C1 arguments are `r1=[sp+0xC0]`, `r2=0`, `r3=0`, and stack argument `[sp]=0`.
+
+The C2 constructor resolves `__ZTVSt5ctypeIcE`: V7 literal `0x448C) and PC-relative add at `0x4444) yield vtable `0x4B944`, derived vptr `0x4B94C); V6 literal `0x57EC) and add at `0x5784) yield vtable `0x6C944`, derived vptr `0x6C94C`. C1/C2 nlist names are `__ZNSt5ctypeIcEC1EPiPKmbm` and `__ZNSt5ctypeIcEC2EPiPKmbm`.
+
+**Confirmed:** a named locale creates a `std::ctype<char>` object and submits it under the exact public `std::ctype<char>::id` in both native slices. This is a separate constructor path from the 28-call static `_Impl(unsigned long)` census.
+
+### Facet replacement and category coalescing
+
+| Method | ARMv7 | ARMv6 | Direct caller |
+|---|---:|---:|---|
+| `_Impl::_M_replace_facet` | `0x7780` | `0xA490` | `_M_replace_category` |
+| `_Impl::_M_replace_category` | `0x77B8` | `0xA4F0` | `_M_replace_categories` |
+| `_Impl::_M_replace_categories` | `0x8AD0` | `0xC184` | `_M_coalesce` |
+| `_M_coalesce` | `0x93B4` | `0xCF10` | locale-composition path |
+
+`_M_replace_facet(dest,src,id)` obtains the index through `id::_M_id()`, reads the selected facet from the source `_Impl+0x04` table, and installs a non-null source facet into the destination with `_M_install_facet`. Category helpers iterate the requested facet IDs and call this operation.
+
+The direct call sites from `_M_coalesce` are V7 `0x942E) and V6 `0xCFD4). At these calls, `r0` is the newly created destination `_Impl*` (V7 saved at `[sp+0x18]`), `r1` is the second/source locale implementation, and `r2` is the category mask. Thus category replacement can copy a public ctype facet from a named locale into a newly coalesced locale, but it does not patch the existing static `c_locale_impl` in place. The direct caller scan shows `_M_coalesce` as the caller of `_M_replace_categories`; no call from `_S_initialize_once()` or `classic()` was found.
+
+**Confirmed boundary:** named-locale construction supplies the public ctype facet; category replacement may propagate it into a new combined locale. The inspected path does not install it into the pre-existing static classic implementation.
+
+## Lazy `locale::id::_M_id()` index comparison — numeric assignment remains open (2026-12-28)
+
+The exact `locale::id::_M_id()` entries are V7 `0x74DC` and V6 `0xA020`. The method reads the first word of the ID object; if nonzero, it returns the cached table index. If zero, it obtains a fresh value from the shared atomic ID allocator, stores that value in the same ID object's first word, and returns the adjusted index. This establishes that pair1 and pair12, which pass the same `std::time_put<char>::id` object pointer (`0x505E0 / 0x715E0`), reuse one numeric index and target the same table slot.
+
+The public `std::ctype<char>::id` object (`0x4F418 / 0x70418`) and `std::time_put<char>::id` (`0x505E0 / 0x715E0`) are separate, zero-initialized common symbols; the common storage ranges are V7 `0x4F310–0x50604` and V6 `0x70310–0x71604`. Different addresses plus zero initialization show that the values begin independently, but do not by themselves establish the actual numeric indices assigned at runtime. The direct `_M_id()` call sites include calls within ctype constructor code as well as installer/replacement/query code; their argument provenance and execution order relative to pair1 still need to be resolved before writing numeric values.
+
+**Open — follow the current HANDOFF:** recover the exact `r0` ID-object argument at every `_M_id()` call that can execute before/during the static `_Impl(unsigned long)` construction, especially the calls in the ctype constructor at V7 `0x44B6 / 0x44D2` and V6 `0x580C / 0x5838`. Then model the first-use sequence from the zeroed global counter to obtain the numeric indices for `time_put<char>::id` and public `ctype<char>::id` in both slices. Do not equate distinct pointer addresses with distinct final index values until the allocation sequence is proven.
