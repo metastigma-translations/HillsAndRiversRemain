@@ -2392,3 +2392,21 @@ The current handoff labels V7 `0x44B6 / 0x44D2` and V6 `0x580C / 0x5838` as “c
 - ARMv6 narrow helper: `ldr r0,[pc,#0x14]` at `0x5830` reads literal `0x584C=0x0006ABDC`; `add r0,pc,r0` at `0x5834` uses ARM PC `0x583C`, yielding `0x70418`. The following BL at `0x5838` calls `id::_M_id()`.
 
 **Confirmed correction:** these four sites pass the public wide/narrow ctype ID objects to `_M_id()`, but they belong to the query helpers. Their existence alone does not establish that either helper executes during `_S_initialize_once()` or while `_Impl(2)` builds `c_locale_impl`. The next proof step is the exact direct caller/call-graph scan for these two helpers and the other `_M_id()` sites in the initialization window.
+
+
+## Direct caller scan: ctype use_facet helpers are not called from _Impl(2) (2026-12-28)
+
+An ARMv7/ARMv6 direct BL scan of the exact dylib finds no callsite to either ctype use_facet helper inside the _Impl(unsigned long) C2 body:
+
+| Helper | ARMv7 entry | ARMv6 entry | Callsites in _Impl(2) |
+|---|---:|---:|---:|
+| use_facet<ctype<wchar_t>> | 0x44AC | 0x57F8 | 0 |
+| use_facet<ctype<char>> | 0x44C8 | 0x5824 | 0 |
+
+The direct caller lists for the wide helper include basic_ios<wchar_t>::_M_cache_locale (V7 0x130F4, V6 0x1B0BC), ws<wchar_t>, stream extraction/formatting and wide facet methods. The narrow helper callers include basic_ios<char>::_M_cache_locale (V7 0x133E4, V6 0x1B4E4), ws<char>, stream extraction/formatting and narrow facet methods.
+
+The ctype C1 constructor calls from _Impl(2) are V7 0x7FC4 -> 0x4424 and V6 0xB1C0 -> 0x5750. Neither those constructor bodies nor the _Impl(2) body directly call either ctype use_facet helper.
+
+Within _Impl(2), the direct _M_id caller families are the internal call from _M_install_facet (V7 0x75CE / V6 0xA1B0), reached once for each of the 28 installer calls, and eight explicit tail calls from _Impl(2) itself (V7 0x8496, 0x84AE, 0x84C6, 0x84DE, 0x84F6, 0x850E, 0x8526, 0x853E; V6 0xB944, 0xB968, 0xB98C, 0xB9B0, 0xB9D4, 0xB9F8, 0xBA1C, 0xBA40). The eight tail targets are already-registered numpunct/moneypunct/timepunct IDs, not either ctype ID.
+
+**Confirmed boundary:** neither public ctype<char>::id nor ctype<wchar_t>::id is queried by a ctype use_facet helper from inside _Impl(2), and the ctype constructor bodies do not directly call _M_id. **Open:** a DSO module initializer could create a stream and reach basic_ios::_M_cache_locale before or around the first _S_initialize_once(); trace that startup route before assigning final numeric IDs.
