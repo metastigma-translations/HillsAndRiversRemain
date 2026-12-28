@@ -1,10 +1,11 @@
 # Research status
 
-## `_Impl` facet-install pair 12 is `messages_c` under `messages<char>::id` — 2026-12-28
+## Corrected `_Impl` facet-install pair 12 is `time_put_c` under `time_put<char>::id` — 2026-12-28
 
-- Pair 12 (`0x8222` V7 / `0xB530` V6) passes static `messages_c` (`0x4E630` / `0x6F630`) under `std::messages<char>::id` (`0x505E8` / `0x715E8`).
-- ID slots are V7 `0x4B3F8` and V6 `0x6C3F8`. Preceding constructor calls: V7 `0x8236→0x1CE18`, V6 `0xB550→0x29BD0`, with scalar argument `1`. Full paired details are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- Next: attribute pair 13 (`0x824A` V7 / `0xB56C` V6); do not repeat pairs 1–12.
+- Pair 12 (`0x8222` V7 / `0xB530` V6) passes static `time_put_c` (`0x4E628` / `0x6F628`) under `std::time_put<char>::id` (`0x505E0` / `0x715E0`).
+- ID slots are V7 `0x4B490` and V6 `0x6C490`. The preceding sequence patches the static object's vptr; actual `r2` is the `time_put_c` object address, not `sp+0x30`. Full literal and argument evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- **Correction to previous status entry:** `messages_c` is pair13 (`0x824A` / `0xB56C`), not pair12. Pair1 also uses `time_put<char>::id` for a different object (`ctype_c`); both tuples are retained separately in the technical trace.
+- Next: attribute pair13 (`0x824A` / `0xB56C`) independently; do not repeat pairs 1–12.
 
 ## `_Impl` facet-install pair 11 is `time_get_c` under `time_get<char>::id` — 2026-12-28
 

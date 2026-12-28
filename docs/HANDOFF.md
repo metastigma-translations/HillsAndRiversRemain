@@ -4,7 +4,7 @@
 
 - **Most recent exact SDK facet-install checkpoint (2026-12-28):** pair 11 registers static `time_get_c` (`0x4E620` V7 / `0x6F620` V6) under `std::time_get<char,istreambuf_iterator<char>>::id` (`0x505E4` / `0x715E4`), at install call PCs `0x81FA` / `0xB4F8`. Exact ID slots and vtable symbols are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. Pairs 1–10 are separately confirmed. Next: pair 12 (`0x8222` / `0xB530`).
 
-- **Most recent exact SDK facet-install checkpoint (2026-12-28):** pair 12 registers static `messages_c` (`0x4E630` V7 / `0x6F630` V6) under `std::messages<char>::id` (`0x505E8` / `0x715E8`), at install call PCs `0x8222` / `0xB530`. Exact ID slots and preceding constructor-call arguments are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. Pairs 1–11 are separately confirmed. Next: pair 13 (`0x824A` / `0xB56C`).
+- **Corrected exact SDK facet-install pair 12 checkpoint (2026-12-28):** call `0x8222` V7 / `0xB530` V6 registers static `time_put_c` (`0x4E628` / `0x6F628`) under `std::time_put<char>::id` (`0x505E0` / `0x715E0`). The prior `messages_c` attribution was shifted by one call; `messages_c` belongs to pair13 at `0x824A` / `0xB56C`. Corrected source/ID/object mapping and the duplicated use of the `time_put<char>::id` (also used by pair1 with `ctype_c`) are documented in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. Next: independently record pair13.
 
 ## Active workstream — native reverse engineering
 

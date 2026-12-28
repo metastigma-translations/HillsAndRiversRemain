@@ -1849,21 +1849,24 @@ The caller loads `time_get_c` into `r2`, installs the `time_get<char,istreambuf_
 
 **Confirmed boundary:** pair 11 is `time_get_c` under `time_get<char>::id`, with the matching class vtable in both slices. It is not the public ctype ID or the preceding `timepunct` ID. Pairs 12–28 remain open.
 
-## Exact `_Impl` facet-install pair 12 — `messages_c` under `messages<char>::id` (2026-12-28)
+## Corrected `_Impl` facet-install pair 12 — `time_put_c` under `time_put<char>::id` (2026-12-28)
 
-The twelfth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `messages_c` under `std::messages<char>::id` in both native slices.
+**Correction:** the previous pair-12 attribution to `messages_c` was shifted by one call. The `messages_c` object is constructed after call `0x8222`/`0xB530` and is installed at the *next* call `0x824A`/`0xB56C` (pair13). The correct pair12 object is the static `time_put_c` object, resolved from the actual `r2` at call `0x8222`/`0xB530`.
 
 | Operation | ARMv7 | ARMv6 |
 |---|---:|---:|
 | Twelfth `_M_install_facet` call site | `0x8222 → 0x758C` | `0xB530 → 0xA14C` |
 | `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
-| `r1`: non-lazy ID pointer slot | `0x4B3F8` | `0x6C3F8` |
-| ID pointer loaded from slot | `0x505E8` | `0x715E8` |
-| Exact nlist symbol at ID pointer | `std::messages<char>::id` | same |
-| `r2`: static facet object | `0x4E630` | `0x6F630` |
-| Exact nlist symbol at facet object | anonymous-namespace `messages_c` | same |
-| preceding constructor call in C2 | `0x8236 → 0x1CE18` | `0xB550 → 0x29BD0` |
+| `r1`: non-lazy ID pointer slot | `0x4B490` | `0x6C490` |
+| ID pointer loaded from slot | `0x505E0` | `0x715E0` |
+| Exact nlist symbol at ID pointer | `std::time_put<char>::id` | same |
+| `r2`: static facet object | `0x4E628` | `0x6F628` |
+| Exact nlist symbol at facet object | anonymous-namespace `time_put_c` | same |
+| Object address literal and PC-relative add | literal `0x8638`; add at `0x8206` | literal `0xBB4C`; add at `0xB508` |
 
-The constructor-call setup creates the static `messages_c` object at the computed address and passes scalar argument `1`; the caller retains that same object pointer for the subsequent `_M_install_facet` call. The ID is fetched through the corresponding non-lazy pointer slot immediately before installation.
+The actual argument sources are `r2 = 0x4E628 / 0x6F628` (`time_put_c`) and `r1 = [0x4B490] / [0x6C490] = 0x505E0 / 0x715E0` (`time_put<char>::id`). The object has its vptr prepared immediately before the installer call; the pointer at `[sp+0x30]` is used as part of that object setup, but it is not the facet-object argument to `_M_install_facet`.
 
-**Confirmed boundary:** pair 12 registers `messages_c` under `std::messages<char>::id`. This is not a registration under public `std::ctype<char>::id`, and no reuse of `ctype_c` occurs at this call. Pairs 13–28 remain open.
+Pair1 also passes `ctype_c` under the same `std::time_put<char>::id` pointer. Pair12 is therefore a second, distinct facet object (`time_put_c`) passed under the same ID. This entry records the two native argument tuples; it does not assign a final table-owner/overwrite outcome beyond the already documented `_M_install_facet` implementation.
+
+**Confirmed boundary:** pair12 is `time_put_c` under `time_put<char>::id`. The `messages_c` object and `messages<char>::id` belong to pair13 (`0x824A` / `0xB56C`) and are intentionally not counted as pair12 evidence here.
+
