@@ -2171,3 +2171,40 @@ The exact nlist names agree in both slices: object `__ZN12_GLOBAL__N_110time_put
 No separate `time_put_w` constructor call appears in the immediate setup. Both slices copy the value saved at `[sp+0x30]` into object offset `+0`, write scalar `1` at offset `+4`, then replace offset `+0` with the derived vptr (`vtable+8`) before calling `_M_install_facet`. The transient saved pointer remains unnamed; no higher-level meaning or constructor lifecycle is inferred.
 
 **Confirmed boundary:** handoff-labelled pair26 is `time_put_w` under `std::time_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` in both ARM slices. In the 28-call census this is raw installer ordinal27. The next and final contiguous census call is `0x8486 / 0xB92C`.
+
+
+## Exact `_Impl` facet-install pair 27 — `messages_w` under `messages<wchar_t>::id` (2026-12-28)
+
+The final contiguous installer in the constructor census, V7 `0x8486` / V6 `0xB92C`, registers the anonymous-namespace static object `messages_w` under `std::messages<wchar_t>::id` in both slices. Unlike pairs25–26, this object is explicitly constructed immediately before the installer call.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `messages<wchar_t>` C1 constructor call | `0x8474 → 0x32950` | `0xB910 → 0x49E08` |
+| C1 constructor exact nlist symbol | `std::messages<wchar_t>::messages(unsigned long)` | same |
+| C1 → C2 transition | `0x32954 → 0x327C8` | `0x49E08 → 0x49BD0` |
+| C2 constructor exact nlist symbol | `std::messages<wchar_t>::messages(unsigned long)` | same |
+| C2-installed vtable slot → vtable symbol | `0x4B210 → 0x4D2E8` | `0x6C210 → 0x6E2E8` |
+| C2-derived vptr written into object | `0x4D2F0` | `0x6E2F0` |
+| Installer call site | `0x8486 → 0x758C` | `0xB92C → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: effective non-lazy ID pointer slot | `0x4B38C` | `0x6C38C` |
+| ID pointer loaded from slot | `0x50688` | `0x71688` |
+| Exact nlist symbol at ID pointer | `std::messages<wchar_t>::id` | same |
+| `r2`: constructed static facet object | `0x4EBD0` | `0x6FBD0` |
+| Exact nlist symbol at facet object | anonymous-namespace `messages_w` | same |
+
+### Caller argument derivation
+
+- ARMv7: object-address literal at `0x86EC` is `0x46760`; the `add r1,pc` at `0x846C` uses Thumb PC `0x8470`, yielding `messages_w=0x4EBD0`. The caller sets `r1=1` and calls C1 at `0x8474`. After construction, the ID displacement literal at `0x86F0` is `0x42F0A`; `add r1,pc` at `0x847E` uses PC `0x8482`, yielding ID slot `0x4B38C`, which loads `0x50688`. The object pointer saved at `[sp+0x6C]` is then passed as `r2` at installer call `0x8486`.
+- ARMv6: object-address literal at `0xBC00` is `0x642C8`; `add r3,pc,r3` at `0xB900` uses ARM PC `0xB908`, yielding `messages_w=0x6FBD0`. The caller sets `r1=1` and calls C1 at `0xB910`. ID displacement literal at `0xBC04` is `0x60A60`; `ldr r1,[pc,r1]` at `0xB924` uses PC `0xB92C`, yielding ID slot `0x6C38C`, which loads `0x71688`. The constructed object pointer saved at `[sp+0x6C]` is passed as `r2` at installer call `0xB92C`.
+
+### Constructor/vtable evidence
+
+- The C1 entry points are exact nlist symbols `__ZNSt8messagesIwEC1Em` at V7 `0x32950` and V6 `0x49E08`. V7 C1 is a wrapper that BLs C2 at `0x327C8`; V6 C1 branches to C2 at `0x49BD0`. Those C2 entry points resolve to `__ZNSt8messagesIwEC2Em`.
+- In C2, the incoming object pointer is saved and subsequently used as the destination of the final vptr store. The vtable load at V7 `0x32816–0x3281E` resolves literal `0x32870=0x189F4` with PC `0x3281C` to non-lazy pointer slot `0x4B210`; its value is `0x4D2E8`, exact nlist `__ZTVSt8messagesIwE`. C2 adds 8 and writes derived vptr `0x4D2F0` to the object.
+- The paired V6 C2 sequence at `0x49C48–0x49C54` resolves literal `0x49CC4=0x225BC` with PC `0x49C54` to slot `0x6C210`; its value is `0x6E2E8`, the same exact `__ZTVSt8messagesIwE` symbol in the V6 slice. C2 adds 8 and writes `0x6E2F0`.
+- C2 also executes a preceding helper call at V7 `0x327FA → 0x44B3C` / V6 `0x49C1C → 0x65B3C`; this trace does not assign that helper a higher-level name. The final messages vtable and exact C2 nlist symbol establish the facet class independently.
+
+The exact nlist names agree in both slices: object `__ZN12_GLOBAL__N_110messages_wE`, ID `__ZNSt8messagesIwE2idE`, constructor C1/C2 `__ZNSt8messagesIwEC1Em` / `__ZNSt8messagesIwEC2Em`, and vtable `__ZTVSt8messagesIwE`.
+
+**Confirmed boundary:** handoff-labelled pair27 is a fully constructed `messages_w` facet registered under `std::messages<wchar_t>::id` in both ARM slices. This is raw installer ordinal28 and closes the final contiguous call in the 28-call census. The only remaining un-attributed census call is raw row4, V7 `0x8072` / V6 `0xB2BC`, which must now be examined separately; it must not be silently inserted into or used to renumber the historical detailed pair labels.
