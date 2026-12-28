@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 20 is `moneypunct_wf` under `moneypunct<wchar_t,false>::id` — 2026-12-28
+
+- Pair 20 (`0x836A` V7 / `0xB750` V6) passes static `moneypunct_wf` (`0x4EB90` / `0x6FB90`) under `std::moneypunct<wchar_t,false>::id` (`0x50660` / `0x71660`).
+- ID slots are V7 `0x4B3A8` and V6 `0x6C3A8`. Preceding constructor calls: V7 `0x8358→0x3369C`, V6 `0xB734→0x4B0DC`; the saved pointer argument is preserved as `[sp+0x64]` without renaming. Exact literals and symbols are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This is the wide false-specialization counterpart to pair6's narrow `moneypunct_cf`. Next: pair21 (`0x83A2` V7 / `0xB7B0` V6).
+
 ## `_Impl` facet-install pair 19 is `collate_w` under `collate<wchar_t>::id` — 2026-12-28
 
 - Pair 19 (`0x8332` V7 / `0xB6F0` V6) passes static `collate_w` (`0x4EB50` / `0x6FB50`) under `std::collate<wchar_t>::id` (`0x5068C` / `0x7168C`).

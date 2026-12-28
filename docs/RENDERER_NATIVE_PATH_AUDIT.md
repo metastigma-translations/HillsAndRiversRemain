@@ -2001,3 +2001,22 @@ The nineteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `
 The constructor-call setup computes the object address from the paired PC-relative literal, stores it at `[sp+0x0C]`, and invokes the object constructor with scalar argument `1`. The installer then reloads the same saved object pointer into `r2` and loads `collate<wchar_t>::id` through the paired ID slot.
 
 **Confirmed boundary:** pair19 is the wide-character `collate_w` under `collate<wchar_t>::id`, distinct from pair5's narrow `collate_c` under `collate<char>::id`. Pairs 20–28 remain open.
+
+## Exact `_Impl` facet-install pair 20 — `moneypunct_wf` under `moneypunct<wchar_t,false>::id` (2026-12-28)
+
+The twentieth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `moneypunct_wf` under `std::moneypunct<wchar_t,false>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Twentieth `_M_install_facet` call site | `0x836A → 0x758C` | `0xB750 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B3A8` | `0x6C3A8` |
+| ID pointer loaded from slot | `0x50660` | `0x71660` |
+| Exact nlist symbol at ID pointer | `std::moneypunct<wchar_t,false>::id` | same |
+| `r2`: static facet object | `0x4EB90` | `0x6FB90` |
+| Exact nlist symbol at facet object | anonymous-namespace `moneypunct_wf` | same |
+| preceding constructor call in C2 | `0x8358 → 0x3369C` | `0xB734 → 0x4B0DC` |
+
+The constructor-call setup computes the object address from the paired PC-relative literal, stores it at `[sp+0x08]`, and invokes the constructor with the previously saved pointer at `[sp+0x64]` plus scalar argument `1`. The installer then reloads the same saved object into `r2` and loads the wide false-specialization ID through its non-lazy pointer slot.
+
+**Confirmed boundary:** pair20 is the wide false-specialization `moneypunct_wf` under `moneypunct<wchar_t,false>::id`, distinct from pair6's narrow `moneypunct_cf` under `moneypunct<char,false>::id`. Pairs 21–28 remain open.
