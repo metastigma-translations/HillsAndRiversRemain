@@ -2141,3 +2141,33 @@ No separate `time_get_w` constructor call appears in the immediately preceding s
 A direct disassembly check shows that census row 4, V7 `0x8072` / V6 `0xB2BC`, is itself a direct `BL` to `_M_install_facet`; it is not merely a setup or non-installer call. It has no corresponding detailed attribution section in the existing numbered sequence. Detailed pair3 is raw census row3, while the existing detailed pair4 at `0x809A / 0xB2F4` is raw census row5. Therefore the historical detailed-pair labels from pair4 onward are one lower than raw installer ordinals; the current handoff-labelled pair25 at `0x8440 / 0xB8B8` is raw ordinal26.
 
 Do not silently renumber the already independently documented entries. Raw census row4 (`0x8072 / 0xB2BC`) remains **Open** for its own `r1` ID, `r2` object and vtable attribution. Complete the next contiguous tail calls first, then return to this omitted earlier call as a separate reconciliation item.
+
+
+## Exact `_Impl` facet-install pair 26 — `time_put_w` under `time_put<wchar_t>::id` (2026-12-28)
+
+The next contiguous installer after pair25, V7 `0x8462` / V6 `0xB8F0`, passes the anonymous-namespace static `time_put_w` object under `std::time_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` in both slices. Object, ID and vtable are resolved from the exact pinned iPhoneOS 4.3 dylib's pointer slots and nlist symbols.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Installer call site | `0x8462 → 0x758C` | `0xB8F0 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: effective non-lazy ID pointer slot | `0x4B49C` | `0x6C49C` |
+| ID pointer loaded from slot | `0x50680` | `0x71680` |
+| Exact nlist symbol at ID pointer | `std::time_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` | same |
+| `r2`: static facet object | `0x4EBC8` | `0x6FBC8` |
+| Exact nlist symbol at facet object | anonymous-namespace `time_put_w` | same |
+| vtable pointer slot → vtable symbol | `0x4B4A8 → 0x4D1AC` | `0x6C4A8 → 0x6E1AC` |
+| derived vptr written into object | `0x4D1B4` | `0x6E1B4` |
+
+### Paired literal and PC arithmetic
+
+- ARMv7: object displacement literal at `0x86E0` is `0x4677A`; `add r2,pc` at `0x844A` uses Thumb PC `0x844E`, giving `r2=0x4EBC8`. Vtable displacement literal at `0x86E4` is `0x43050`; `add r3,pc` at `0x8454` uses PC `0x8458`, giving vtable slot `0x4B4A8`, whose `__nl_symbol_ptr` value is `0x4D1AC`. ID displacement literal at `0x86E8` is `0x43040`; `add r1,pc` at `0x8458` uses PC `0x845C`, giving ID slot `0x4B49C`, which loads `0x50680`.
+- ARMv6: object literal at `0xBBF4` is `0x642F8`; `add r2,pc,r2` at `0xB8C8` uses ARM PC `0xB8D0`, giving `r2=0x6FBC8`. Vtable literal at `0xBBF8` is `0x60BC4`; indexed load at `0xB8DC` uses PC `0xB8E4`, giving vtable slot `0x6C4A8`, whose `__nl_symbol_ptr` value is `0x6E1AC`. ID literal at `0xBBFC` is `0x60BA8`; indexed load at `0xB8EC` uses PC `0xB8F4`, giving ID slot `0x6C49C`, which loads `0x71680`. Note the ARMv6 ID-slot PC is `0xB8F4`, not `0xB8F0`; the latter is the installer call itself.
+
+The exact nlist names agree in both slices: object `__ZN12_GLOBAL__N_110time_put_wE`, vtable `__ZTVSt8time_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE`, and ID `__ZNSt8time_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE2idE`.
+
+### Object setup boundary
+
+No separate `time_put_w` constructor call appears in the immediate setup. Both slices copy the value saved at `[sp+0x30]` into object offset `+0`, write scalar `1` at offset `+4`, then replace offset `+0` with the derived vptr (`vtable+8`) before calling `_M_install_facet`. The transient saved pointer remains unnamed; no higher-level meaning or constructor lifecycle is inferred.
+
+**Confirmed boundary:** handoff-labelled pair26 is `time_put_w` under `std::time_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` in both ARM slices. In the 28-call census this is raw installer ordinal27. The next and final contiguous census call is `0x8486 / 0xB92C`.
