@@ -1,3 +1,11 @@
+## Named-locale ctype path and lazy-ID index follow-up — 2026-12-28
+
+- The named `std::locale(const char*)` constructor reaches `_Impl(const char*,size_t)`; its first facet allocation constructs `std::ctype<char>` and calls `_M_install_facet` with public `std::ctype<char>::id` (`0x4F418 / 0x70418`) in ARMv7/ARMv6.
+- `_M_replace_categories` is called from `_M_coalesce` into a newly created destination implementation. It can copy ctype from a named source locale into a composite locale, but does not mutate the static `c_locale_impl` in place.
+- Pair1 and pair12 use the same exact `std::time_put<char>::id` object pointer; they therefore reuse one cached index and target the same facet-table slot. Pair12 replaces the slot written by pair1.
+- **Still open:** numeric lazy indices for `std::time_put<char>::id` and public `std::ctype<char>::id`. Both ID words are zero-initialized separately; direct `_M_id()` calls inside ctype-constructor code must be resolved to their actual ID arguments before calculating indices. See the latest section in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: trace the `r0) ID pointer at V7 `0x44B6 / 0x44D2` and V6 `0x580C / 0x5838`, then reconstruct the lazy index allocation sequence from the initial counter. Do not infer numeric equality or inequality solely from ID-object addresses.
+
 ## Locale replacement path separated from classic initialization — 2026-12-28
 
 - In both slices, `_M_replace_categories` calls `_M_replace_category`, which calls `_M_replace_facet`: V7 `0x942E→0x8AD0→0x77B8→0x7780`; V6 `0xCFD4→0xC184→0xA4F0→0xA490`. The chain belongs to the named-locale `_Impl(const char*,size_t)` C1 constructor.
