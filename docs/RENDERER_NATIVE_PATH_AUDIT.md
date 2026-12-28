@@ -2410,3 +2410,26 @@ The ctype C1 constructor calls from _Impl(2) are V7 0x7FC4 -> 0x4424 and V6 0xB1
 Within _Impl(2), the direct _M_id caller families are the internal call from _M_install_facet (V7 0x75CE / V6 0xA1B0), reached once for each of the 28 installer calls, and eight explicit tail calls from _Impl(2) itself (V7 0x8496, 0x84AE, 0x84C6, 0x84DE, 0x84F6, 0x850E, 0x8526, 0x853E; V6 0xB944, 0xB968, 0xB98C, 0xB9B0, 0xB9D4, 0xB9F8, 0xBA1C, 0xBA40). The eight tail targets are already-registered numpunct/moneypunct/timepunct IDs, not either ctype ID.
 
 **Confirmed boundary:** neither public ctype<char>::id nor ctype<wchar_t>::id is queried by a ctype use_facet helper from inside _Impl(2), and the ctype constructor bodies do not directly call _M_id. **Open:** a DSO module initializer could create a stream and reach basic_ios::_M_cache_locale before or around the first _S_initialize_once(); trace that startup route before assigning final numeric IDs.
+
+
+## Exact dylib module initializer table contains no ios_base::Init or stream-cache bootstrap (2026-12-28)
+
+The exact Mach-O __DATA,__mod_init_func section is 36 bytes in both architecture slices: nine 32-bit entries. The resolved entries are:
+
+| Static initializer | ARMv7 function | ARMv6 function | Target |
+|---|---:|---:|---|
+| GNU free-list helper | 0x1C98 | 0x1B94 | __gnu_cxx free_list::_M_get state |
+| palloc init mutex | 0x1EFC | 0x1F48 | internal mutex |
+| freelist mutex | 0x2C28 | 0x33C0 | internal mutex |
+| safe-base mutex | 0x59A4 | 0x7828 | internal mutex |
+| locale-cache mutex | 0x7EEC | 0xB06C | internal locale-cache mutex |
+| moneypunct<char,false>::intl | 0x258F8 | 0x36F40 | static monetary facet flag |
+| moneypunct<wchar_t,false>::intl | 0x3B2D4 | 0x57254 | static monetary facet flag |
+| emergency mutex | 0x42244 | 0x61F48 | internal emergency mutex |
+| __cxa_get_globals_fast | 0x426EC | 0x625EC | exception runtime state |
+
+ARMv7 mod_init_func entries contain Thumb function pointers with bit0 set (for example 0x1C99 points to symbol 0x1C98); ARMv6 entries are ARM-state function addresses. The section has no entry for std::ios_base::Init, std::cin/std::cout initialization, basic_ios::_M_cache_locale, or either ctype use_facet helper.
+
+The dylib does contain std::ios_base::Init C1/C2 code symbols (V7 0x6F40 / 0x6BB4; V6 0x97D4 / 0x92E8), but neither entry appears in __mod_init_func. The complete direct _M_id caller scan also has no caller among the nine listed static initializer functions.
+
+**Confirmed boundary:** loading this libstdc++ dylib does not itself schedule ios_base::Init or the basic_ios locale-cache path through its Mach-O module initializer table. **Open:** the consuming application may define its own global ios_base::Init object and call the library constructor after dylib loading. Inspect the Init constructor's direct caller and stream construction path separately; do not infer that application-level startup never reaches ctype queries.
