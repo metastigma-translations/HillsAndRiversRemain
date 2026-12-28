@@ -1,3 +1,10 @@
+## Ctype query-helper caller scan — no helper calls from _Impl(2) — 2026-12-28
+
+- Direct BL scans in both slices find no caller of use_facet<ctype<char>> or use_facet<ctype<wchar_t>> inside the _Impl(2) C2 body. Their known direct callers include basic_ios::_M_cache_locale, stream extraction/formatting and facet implementations.
+- ctype_c C1 is called from _Impl(2) at V7 0x7FC4 -> 0x4424 / V6 0xB1C0 -> 0x5750; those constructor bodies do not directly call id::_M_id() or either ctype use_facet helper.
+- Within _Impl(2), the only direct _M_id() call families are the internal call from each of its 28 _M_install_facet calls and eight trailing explicit lookups of already-installed numpunct/moneypunct/timepunct IDs.
+- **Open:** a DSO module initializer may create standard streams and call basic_ios::_M_cache_locale before/around first _S_initialize_once(); inspect that startup path before final numeric index assignment.
+
 ## Ctype query-helper ID arguments corrected — 2026-12-28
 
 - V7 `0x44B6` / V6 `0x580C` is the `_M_id()` call inside `use_facet<ctype<wchar_t>>`; its `r0` ID object is public `ctype<wchar_t>::id` (`0x4F41C / 0x7041C`).
