@@ -1982,3 +1982,22 @@ The eighteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `
 The object and ID are resolved from the paired PC-relative object literal (`0x8678` V7 / `0xBB8C` V6) and ID slot (`0x4B3E0` V7 / `0x6C3E0` V6). This call's argument mapping is directly visible at the installer; no constructor/lifecycle edge is inferred here.
 
 **Confirmed boundary:** pair18 is `num_put_w` under `num_put<wchar_t>::id`, distinct from pair4's narrow `num_put_c` under `num_put<char>::id`. Pairs 19–28 remain open.
+
+## Exact `_Impl` facet-install pair 19 — `collate_w` under `collate<wchar_t>::id` (2026-12-28)
+
+The nineteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `collate_w` under `std::collate<wchar_t>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Nineteenth `_M_install_facet` call site | `0x8332 → 0x758C` | `0xB6F0 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B3EC` | `0x6C3EC` |
+| ID pointer loaded from slot | `0x5068C` | `0x7168C` |
+| Exact nlist symbol at ID pointer | `std::collate<wchar_t>::id` | same |
+| `r2`: static facet object | `0x4EB50` | `0x6FB50` |
+| Exact nlist symbol at facet object | anonymous-namespace `collate_w` | same |
+| preceding constructor call in C2 | `0x8320 → 0x3257C` | `0xB6D4 → 0x49898` |
+
+The constructor-call setup computes the object address from the paired PC-relative literal, stores it at `[sp+0x0C]`, and invokes the object constructor with scalar argument `1`. The installer then reloads the same saved object pointer into `r2` and loads `collate<wchar_t>::id` through the paired ID slot.
+
+**Confirmed boundary:** pair19 is the wide-character `collate_w` under `collate<wchar_t>::id`, distinct from pair5's narrow `collate_c` under `collate<char>::id`. Pairs 20–28 remain open.

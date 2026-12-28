@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 19 is `collate_w` under `collate<wchar_t>::id` — 2026-12-28
+
+- Pair 19 (`0x8332` V7 / `0xB6F0` V6) passes static `collate_w` (`0x4EB50` / `0x6FB50`) under `std::collate<wchar_t>::id` (`0x5068C` / `0x7168C`).
+- ID slots are V7 `0x4B3EC` and V6 `0x6C3EC`. Preceding constructor calls: V7 `0x8320→0x3257C`, V6 `0xB6D4→0x49898`, with scalar argument `1`. Literal and symbol evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This is the wide counterpart to pair5's narrow `collate_c`. Next: pair20 (`0x836A` V7 / `0xB750` V6).
+
 ## `_Impl` facet-install pair 18 is `num_put_w` under `num_put<wchar_t>::id` — 2026-12-28
 
 - Pair 18 (`0x830E` V7 / `0xB6B4` V6) passes static `num_put_w` (`0x4EB70` / `0x6FB70`) under `std::num_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` (`0x50678` / `0x71678`).
