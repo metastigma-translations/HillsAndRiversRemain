@@ -1,3 +1,10 @@
+## UIKit's IOKit / IOMobileFramebuffer / AppSupport layer inspected — 2026-12-28
+
+- IOKit (V6 UUID `8d19aa04937633138526059ab3c3a3d5`, V7 `80ae313ad69d3363935c88e51a11862d`) and IOMobileFramebuffer (V6 `f8acf6a15e5d3baab0945ab97de0a5e8`, V7 `683f321680763e519d61541170ba2133`) have no `__mod_init_func` or Objective-C class/category lists.
+- AppSupport (V6 `09357d8e9f563d479b8e253573e2d531`, V7 `0217468bd9f839229a47910b7816b3d5`) has ordinary class/category lists only: `__objc_classlist` 112 bytes and `__objc_catlist` 16 bytes. It has no `__objc_nlclslist`, `__objc_nlcatlist` or `__mod_init_func`.
+- All three have no mangled C++ undefined imports or direct libstdc++ locale-ID helpers. Their exact dependencies/blob IDs are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- **Confirmed:** these three candidates have no own early C++ module init and no ObjC non-lazy load list. **Open:** CoreSurface, CoreTelephony, Security, SystemConfiguration, sqlite3, liblockdown and the remaining UIKit direct/transitive dependency images.
+
 ## UIKit private dependencies IOSurface, MobileKeyBag and GraphicsServices inspected — 2026-12-28
 
 - Complete universal SDK Mach-O binaries inspected in both ARMv6/ARMv7 slices: IOSurface, MobileKeyBag and GraphicsServices. All three have no `__mod_init_func` and no Objective-C class/category lists, including non-lazy lists.
