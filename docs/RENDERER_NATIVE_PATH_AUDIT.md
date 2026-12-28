@@ -1637,7 +1637,7 @@ The exact pinned iPhoneOS 4.3 `libstdc++.6.0.9.dylib` (`EachAndOther/Legacy-iOS-
 | 1 | `0x7FD8` | `0xB1DC` | first `ctype_c` install (already resolved) |
 | 2 | `0x8000` | `0xB218` | `codecvt_c` install (already resolved) |
 | 3 | `0x8040` | `0xB278` | first not-yet-attributed install |
-| 4 | `0x8072` | `0xB2BC` | — |
+| 4 | `0x8072` | `0xB2BC` | `num_get_c` → `num_get<char>::id` (attributed in raw-row note) |
 | 5 | `0x809A` | `0xB2F4` | — |
 | 6 | `0x80C2` | `0xB330` | — |
 | 7 | `0x8102` | `0xB390` | — |
@@ -1668,30 +1668,43 @@ The first two call pairs are already attributed and remain closed:
 - Pair 1: V7 `0x7FD8` / V6 `0xB1DC` registers `ctype_c`; its passed ID pointer resolves to `std::time_put<char>::id` (`0x505E0` / `0x715E0`), not public `std::ctype<char>::id`.
 - Pair 2: V7 `0x8000` / V6 `0xB218` registers `codecvt_c` under the exact `codecvt<char>::id` (`0x4F410` / `0x70410`).
 
-The other **26** calls are not yet attributed here. The census alone does not establish their ID pointers, facet-object types, whether objects are reused, or whether any later call uses public `std::ctype<char>::id`. The next pass begins at pair 3 (`0x8040` / `0xB278`) and recovers each call's `r1` ID pointer and `r2` facet pointer before drawing a conclusion about `has_facet<ctype<char>>`.
+All 28 direct installer calls now have paired ARMv6/ARMv7 object and ID attribution. The historical detailed note for pair3 has been corrected: raw row3 (`0x8040 / 0xB278`) is `numpunct_c` under `numpunct<char>::id`; raw row4 (`0x8072 / 0xB2BC`) is `num_get_c` under `num_get<char>::id`. The earlier raw-row omission shifted historical detailed labels from pair4 onward by one relative to raw census ordinals; those established labels are retained, and the raw row4 attribution is kept as a separately named entry. The census itself does not show a registration under public `std::ctype<char>::id`.
 
 
-## Exact `_Impl` facet-install pair 3 — `num_get_c` under `num_get<char>::id` (2026-12-28)
+## Exact `_Impl` facet-install pair 3 — `numpunct_c` under `numpunct<char>::id` (2026-12-28)
 
-The third direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers the static anonymous-namespace `num_get_c` object under the public `std::num_get<char,istreambuf_iterator<char>>::id`. ARMv7 and ARMv6 agree on the object, ID symbol and call ordering.
+The third direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static anonymous-namespace `numpunct_c` under the exact public `std::numpunct<char>::id`. Its immediately preceding call is the real `std::numpunct<char>` C2 constructor; the earlier note had mistakenly consumed the next call's `num_get_c` object/ID data.
 
 | Operation | ARMv7 | ARMv6 |
 |---|---:|---:|
-| Third `_M_install_facet` call site | `0x8040 → 0x758C` | `0xB278 → 0xA14C` |
+| C2 constructor call site | `0x802C → 0x1D4B4` | `0xB25C → 0x2A548` |
+| Exact constructor nlist symbol | `std::numpunct<char>::numpunct(__numpunct_cache<char>*,unsigned long)` | same |
+| Constructor `r0`: static facet object | `0x4E5BC` | `0x6F5BC` |
+| Constructor `r1`: saved cache pointer | `[sp+0x54]` | `[sp+0x54]` |
+| Constructor `r2`: scalar | `1` | `1` |
+| C2-installed vtable slot → vtable symbol | `0x4B030 → 0x4C860` | `0x6C030 → 0x6D860` |
+| Derived vptr written into object | `0x4C868` | `0x6D868` |
+| Installer call site | `0x8040 → 0x758C` | `0xB278 → 0xA14C` |
 | `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
-| `r1`: non-lazy ID pointer slot | `0x4B4B0` | `0x6C4B0` |
-| ID pointer loaded from slot | `0x505D4` | `0x715D4` |
-| Exact nlist symbol at ID pointer | `std::num_get<char,istreambuf_iterator<char>>::id` | same |
-| `r2`: static facet object | `0x4E5C8` | `0x6F5C8` |
-| Exact nlist symbol at facet object | anonymous-namespace `num_get_c` | same |
-| Derived vtable pointer installed in object | `0x4C6B0` | `0x6D6B0` |
+| `r1`: effective non-lazy ID pointer slot | `0x4B3AC` | `0x6C3AC` |
+| ID pointer loaded from slot | `0x505D0` | `0x715D0` |
+| Exact nlist symbol at ID pointer | `std::numpunct<char>::id` | same |
+| `r2`: static facet object | `0x4E5BC` | `0x6F5BC` |
+| Exact nlist symbol at facet object | anonymous-namespace `numpunct_c` | same |
 
-### Caller argument derivation
+### Caller literal and constructor evidence
 
-- ARMv7: literal at `0x85C8` resolves the ID pointer slot `0x4B4B0`; the load at `0x8066` obtains `0x505D4`. Literal at `0x85C4` plus the PC-relative add at `0x8052` resolves `num_get_c` at `0x4E5C8`. The later slot at `0x4B498` contains the vtable address `0x4C6A8`; the code adds 8 and installs `0x4C6B0` as the object's derived vptr before the call.
-- ARMv6: the paired literal/load sequence resolves ID slot `0x6C4B0` to `0x715D4`; the PC-relative `r2` sequence resolves `num_get_c` at `0x6F5C8`. Slot `0x6C498` contains vtable address `0x6D6A8`; the code adds 8 and installs `0x6D6B0` before `_M_install_facet`.
+- ARMv7: literal `0x85B8=0x46596` plus the `add r1,pc` at `0x8022` (PC `0x8026`) resolves the object at `0x4E5BC`. That pointer is preserved at `[sp+0x34]`, passed as C2 `r0`, and later reused as installer `r2`. C2 is called at `0x802C`; the saved cache pointer is `r1=[sp+0x54]`, and `r2=1`. The ID literal `0x85BC=0x43370` plus `add r1,pc` at `0x8038` (PC `0x803C`) resolves slot `0x4B3AC`, which loads `0x505D0`.
+- ARMv6: literal `0xBACC=0x6436C` plus `add r3,pc,r3` at `0xB248` (ARM PC `0xB250`) resolves object `0x6F5BC`, saved at `[sp+0x34]` and passed to C2 as `r0`. C2 call is `0xB25C`, with cache pointer `r1=[sp+0x54]` and scalar `r2=1`. ID literal `0xBAD0=0x61130` plus `add r1,pc,r1` at `0xB274` (PC `0xB27C`) resolves slot `0x6C3AC`, which loads `0x715D0`.
 
-**Confirmed boundary:** pair 3 stores `num_get_c` under `std::num_get<char,istreambuf_iterator<char>>::id` in both slices. It is not a registration under public `std::ctype<char>::id`, and no `ctype_c` object is supplied at this call. This closes only pair 3; pairs 4–28 remain to be attributed individually.
+### Constructor vtable evidence
+
+- ARMv7 C2's derived-vtable sequence at `0x1D506–0x1D50E` uses literal `0x1D564=0x2DB24`; PC `0x1D50C` resolves non-lazy pointer slot `0x4B030`. Its value `0x4C860` has exact nlist symbol `__ZTVSt8numpunctIcE`; C2 adds 8 and writes derived vptr `0x4C868` into `numpunct_c`.
+- ARMv6's paired sequence at `0x2A5C8–0x2A5D4` uses literal `0x2A648=0x41A5C`; PC `0x2A5D4` resolves slot `0x6C030`. Its value `0x6D860` resolves to the same exact `__ZTVSt8numpunctIcE` symbol; C2 adds 8 and writes `0x6D868`.
+
+The exact nlist names agree in both slices: object `__ZN12_GLOBAL__N_110numpunct_cE`, constructor `__ZNSt8numpunctIcEC2EPSt16__numpunct_cacheIcEm`, ID `__ZNSt8numpunctIcE2idE`, and vtable `__ZTVSt8numpunctIcE`. A separate helper call within the constructor setup is retained without assigning it an unverified semantic name.
+
+**Confirmed boundary:** raw census row3 / historical pair3 is `numpunct_c` under `std::numpunct<char>::id`. The next direct call, raw census row4 at `0x8072 / 0xB2BC`, is a separate `num_get_c` installation documented below.
 
 ## Exact `_Impl` facet-install pair 4 — `num_put_c` under `num_put<char>::id` (2026-12-28)
 
@@ -1711,7 +1724,7 @@ The fourth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Imp
 
 The caller builds the `num_put_c` object address in `r2`, initializes its facet reference word, installs the derived `num_put` vtable pointer (`vtable + 8`), and loads the ID through the exact non-lazy pointer slot before calling `_M_install_facet`. The vtable symbols independently resolve to `std::num_put<char,ostreambuf_iterator<char>>::vtable` in the exact dylib.
 
-**Confirmed boundary:** pair 4 is `num_put_c` under `num_put<char>::id`, not under the public ctype ID. This is separate from pair 3 (`num_get_c` / `num_get<char>::id`). Pairs 5–28 remain open and must be attributed one at a time.
+**Confirmed boundary:** historical pair4 (raw census ordinal5) is `num_put_c` under `num_put<char>::id`, not under the public ctype ID. It follows raw row4 (`num_get_c` / `num_get<char>::id`) and historical pair3 (`numpunct_c` / `numpunct<char>::id`).
 
 ## Exact `_Impl` facet-install pair 5 — `collate_c` under `collate<char>::id` (2026-12-28)
 
@@ -2138,9 +2151,9 @@ No separate `time_get_w` constructor call appears in the immediately preceding s
 
 ## Facet-install census numbering discrepancy — omitted raw call 4 (2026-12-28)
 
-A direct disassembly check shows that census row 4, V7 `0x8072` / V6 `0xB2BC`, is itself a direct `BL` to `_M_install_facet`; it is not merely a setup or non-installer call. It has no corresponding detailed attribution section in the existing numbered sequence. Detailed pair3 is raw census row3, while the existing detailed pair4 at `0x809A / 0xB2F4` is raw census row5. Therefore the historical detailed-pair labels from pair4 onward are one lower than raw installer ordinals; the current handoff-labelled pair25 at `0x8440 / 0xB8B8` is raw ordinal26.
+A direct disassembly check showed that census row4, V7 `0x8072` / V6 `0xB2BC`, is a direct `BL` to `_M_install_facet`. It is now attributed in the raw-row section below as `num_get_c` under `std::num_get<char,istreambuf_iterator<char>>::id`. The correction also exposed that the previous detailed pair3 note had mistakenly used row4's `num_get_c` object/ID data: actual raw row3 (`0x8040 / 0xB278`) is `numpunct_c` under `std::numpunct<char>::id`. The historical detailed pair4 at `0x809A / 0xB2F4` is raw census row5. Therefore historical detailed-pair labels from pair4 onward remain one lower than raw installer ordinals.
 
-Do not silently renumber the already independently documented entries. Raw census row4 (`0x8072 / 0xB2BC`) remains **Open** for its own `r1` ID, `r2` object and vtable attribution. Complete the next contiguous tail calls first, then return to this omitted earlier call as a separate reconciliation item.
+Do not silently renumber the already independently documented entries. All 28 direct installer rows are now attributed with paired ARMv6/ARMv7 object and ID evidence; the separate raw-row4 entry preserves the original census ordinal and resolves the historical gap.
 
 
 ## Exact `_Impl` facet-install pair 26 — `time_put_w` under `time_put<wchar_t>::id` (2026-12-28)
@@ -2207,4 +2220,31 @@ The final contiguous installer in the constructor census, V7 `0x8486` / V6 `0xB9
 
 The exact nlist names agree in both slices: object `__ZN12_GLOBAL__N_110messages_wE`, ID `__ZNSt8messagesIwE2idE`, constructor C1/C2 `__ZNSt8messagesIwEC1Em` / `__ZNSt8messagesIwEC2Em`, and vtable `__ZTVSt8messagesIwE`.
 
-**Confirmed boundary:** handoff-labelled pair27 is a fully constructed `messages_w` facet registered under `std::messages<wchar_t>::id` in both ARM slices. This is raw installer ordinal28 and closes the final contiguous call in the 28-call census. The only remaining un-attributed census call is raw row4, V7 `0x8072` / V6 `0xB2BC`, which must now be examined separately; it must not be silently inserted into or used to renumber the historical detailed pair labels.
+**Confirmed boundary:** handoff-labelled pair27 is a fully constructed `messages_w` facet registered under `std::messages<wchar_t>::id` in both ARM slices. This is raw installer ordinal28 and closes the final contiguous call in the 28-call census. The formerly omitted raw row4 is now attributed separately below as `num_get_c`; all 28 census calls are closed without silently renumbering historical detailed pair labels.
+
+
+## Omitted raw census row4 — `num_get_c` under `num_get<char>::id` (2026-12-28)
+
+The previously omitted fourth direct installer, V7 `0x8072` / V6 `0xB2BC`, registers the static anonymous-namespace `num_get_c` object under `std::num_get<char,istreambuf_iterator<char>>::id`. This is not a duplicate of historical pair3: pair3 is `numpunct_c` under `numpunct<char>::id`; the adjacent call here is a distinct object, ID and vtable.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Installer call site | `0x8072 → 0x758C` | `0xB2BC → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: effective non-lazy ID pointer slot | `0x4B4B0` | `0x6C4B0` |
+| ID pointer loaded from slot | `0x505D4` | `0x715D4` |
+| Exact nlist symbol at ID pointer | `std::num_get<char,istreambuf_iterator<char>>::id` | same |
+| `r2`: static facet object | `0x4E5C8` | `0x6F5C8` |
+| Exact nlist symbol at facet object | anonymous-namespace `num_get_c` | same |
+| First/base vtable slot → vtable | `0x4B3C4 → 0x4BAE0` | `0x6C3C4 → 0x6CAE0` |
+| Final facet vtable slot → vtable | `0x4B498 → 0x4C6A8` | `0x6C498 → 0x6D6A8` |
+| Derived vptr written into object | `0x4C6B0` | `0x6D6B0` |
+
+### Literal and pointer-chain derivation
+
+- ARMv7: object literal `0x85C4=0x46572` plus the `add r2,pc` at `0x8052` (PC `0x8056`) resolves `num_get_c=0x4E5C8`. The ID literal `0x85C8=0x43456` plus `add r1,pc` at `0x8056` (PC `0x805A`) resolves slot `0x4B4B0`, which loads ID pointer `0x505D4`. The first vtable literal `0x85C0=0x43370` plus PC `0x8054` resolves slot `0x4B3C4`; its value `0x4BAE0` is the `std::locale::facet` vtable. The final vtable literal `0x85CC=0x4342C` plus PC `0x806C` resolves slot `0x4B498`; its value `0x4C6A8` has nlist `__ZTVSt7num_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE`. The caller writes the base-facet vptr first, sets the facet word at offset `+4` to `1`, then overwrites offset `+0` with derived vptr `0x4C6B0` before the installer call.
+- ARMv6: object literal `0xBAD4=0x64338` plus `add r2,pc,r2` at `0xB288` (PC `0xB290`) resolves `num_get_c=0x6F5C8`. ID literal `0xBADC=0x61200` plus indexed load at `0xB2A8` (PC `0xB2B0`) resolves slot `0x6C4B0`, which loads `0x715D4`. First vtable literal `0xBAD8=0x61130` plus indexed load at `0xB28C` (PC `0xB294`) resolves slot `0x6C3C4`; its value `0x6CAE0` is `std::locale::facet` vtable. Final vtable literal `0xBAE0=0x611E4` plus indexed load at `0xB2AC` (PC `0xB2B4`) resolves slot `0x6C498`; its value `0x6D6A8` resolves to the matching `std::num_get<char,istreambuf_iterator<char>>` vtable. The caller writes the base-facet vptr, sets offset `+4` to `1`, then writes derived vptr `0x6D6B0` at offset `+0` before installation.
+
+The exact nlist names agree across both slices: object `__ZN12_GLOBAL__N_19num_get_cE`, ID `__ZNSt7num_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE2idE`, and derived vtable `__ZTVSt7num_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE`. No separate `num_get_c` constructor call is present in this immediate setup; the paired base/derived vptr writes above are the observed initialization.
+
+**Confirmed boundary:** raw census row4 is `num_get_c` under `std::num_get<char,istreambuf_iterator<char>>::id`. It is independent of historical pair3 (`numpunct_c` / `numpunct<char>::id`) and historical pair4 (`num_put_c`, raw census ordinal5).
