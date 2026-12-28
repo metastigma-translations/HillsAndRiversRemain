@@ -722,3 +722,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Section24 loads as actual FreeMap ID23. Ordinary mapWrite/mapFill are no-op for this ID; the special four-argument baseChain overlay rewrite handles mapKind1/3 only.
 - **Next:** prove first-execution state for Script+0x78[4] and EventFlag group0 on fresh Game/Script construction, plus distinguish suspend restoration. Current documented research percentage remains65.4% (17/26); this does not represent playable-port readiness.
 - **Playable-port readiness:** 0%, as recorded in `docs/PROJECT_STATUS.md`. No release date is currently supportable.
+
+
+## iPhoneOS 4.3 SDK system-image initializer inventory (2026-12-28)
+
+- Pinned source: `EachAndOther/Legacy-iOS-SDKs` commit `f188cd4e635c290c8a041ce857981c3d1baebdc9`. This is a separate SDK source; the game ZIP remains unchanged and is still the only app-specific source archive.
+- Confirmed ARMv6/ARMv7 Mach-O files and exact Git blob IDs/UUIDs for Foundation, CoreFoundation, QuartzCore, SystemConfiguration, AudioToolbox, StoreKit, `libgcc_s.1.dylib`, `libobjc.A.dylib`, and `libSystem.B.dylib`; full table is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Foundation, CoreFoundation, QuartzCore, SystemConfiguration, AudioToolbox, StoreKit, and `libgcc_s` have no `__mod_init_func` section in either slice.
+- `libobjc` has one initializer per slice: `__objc_init` (ARMv6 pointer `0x1000`, ARMv7 Thumb pointer `0x1001`). `libSystem` has one: `_libSystem_initializer` (ARMv6 `0x1280`, ARMv7 Thumb `0x1421`).
+- No direct imported C++ symbols for `ios_base::Init`, libstdc++ locale-ID allocation, `has_facet`, or `use_facet` were found in the inspected image symbol tables. Objective-C `+load` execution and transitive callbacks are not ruled out by this import scan.
+- **Open:** match the SDK candidates' UUIDs/build identities to exact on-device/runtime images; trace both found initializer bodies and inspect the remaining app-linked/transitive system dependencies. This does not change the finite Stage 0–3 milestone accounting or playable-port readiness.
