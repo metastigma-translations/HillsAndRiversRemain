@@ -2105,3 +2105,39 @@ The twenty-fourth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.
 The constructor setup computes the object address from its paired PC-relative literal, stores it at `[sp]`, invokes the object's constructor with the previously saved pointer at `[sp+0x50]` and scalar argument `1`, then the installer reloads the same object pointer into `r2`. The ID is independently resolved through the paired `__nl_symbol_ptr` slot.
 
 **Confirmed boundary:** pair24 installs `timepunct_w` under the internal wide `__timepunct<wchar_t>::id`, distinct from pair10's narrow `timepunct_c` / `__timepunct<char>::id`. Pairs 25–28 remain open.
+
+
+## Exact `_Impl` facet-install pair 25 — `time_get_w` under `time_get<wchar_t>::id` (2026-12-28)
+
+The next installer selected by the current handoff, V7 `0x8440` / V6 `0xB8B8`, passes the anonymous-namespace static `time_get_w` object under the exact `std::time_get<wchar_t,istreambuf_iterator<wchar_t>>::id` in both slices. This is a direct attribution from the object, ID and vtable pointer chains in the exact pinned iPhoneOS 4.3 SDK dylib, not an inference from facet order.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Installer call site | `0x8440 → 0x758C` | `0xB8B8 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: effective non-lazy ID pointer slot | `0x4B3B4` | `0x6C3B4` |
+| ID pointer loaded from slot | `0x50684` | `0x71684` |
+| Exact nlist symbol at ID pointer | `std::time_get<wchar_t,istreambuf_iterator<wchar_t>>::id` | same |
+| `r2`: static facet object | `0x4EBC0` | `0x6FBC0` |
+| Exact nlist symbol at facet object | anonymous-namespace `time_get_w` | same |
+| vtable pointer slot → vtable symbol | `0x4B488 → 0x4D170` | `0x6C488 → 0x6E170` |
+| derived vptr written into object | `0x4D178` | `0x6E178` |
+
+### Paired literal and PC arithmetic
+
+- ARMv7: the object displacement literal at `0x86D4` is `0x46794`; `add r2,pc` at `0x8428` uses Thumb PC `0x842C`, giving object `0x4EBC0`. The vtable displacement at `0x86D8` is `0x43052`; `add r3,pc` at `0x8432` uses PC `0x8436`, giving slot `0x4B488`, whose `__nl_symbol_ptr` value is `0x4D170`. The ID displacement at `0x86DC` is `0x42F7A`; `add r1,pc` at `0x8436` uses PC `0x843A`, giving ID slot `0x4B3B4`, which loads `0x50684`.
+- ARMv6: the object literal at `0xBBE8` is `0x64328`; the `add r2,pc,r2` at `0xB890` uses PC `0xB898`, giving object `0x6FBC0`. The vtable literal at `0xBBEC` is `0x60BDC`; the indexed load at `0xB8A4` uses PC `0xB8AC`, giving slot `0x6C488`, whose `__nl_symbol_ptr` value is `0x6E170`. The ID literal at `0xBBF0` is `0x60AF8`; the indexed load at `0xB8B4` uses PC `0xB8BC`, giving ID slot `0x6C3B4`, which loads `0x71684`.
+
+The exact nlist names independently agree across slices: object `__ZN12_GLOBAL__N_110time_get_wE`, vtable `__ZTVSt8time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE`, and ID `__ZNSt8time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE2idE`.
+
+### Object setup boundary
+
+No separate `time_get_w` constructor call appears in the immediately preceding setup. Instead, both slices copy the value saved at `[sp+0x30]` into object offset `+0`, write scalar `1` at offset `+4`, then replace offset `+0` with the derived vptr (`vtable+8`) before calling `_M_install_facet`. The transient `[sp+0x30]` value is left unnamed; no higher-level meaning or constructor lifecycle is inferred from this sequence.
+
+**Confirmed boundary:** handoff-labelled pair25 is `time_get_w` under `std::time_get<wchar_t,istreambuf_iterator<wchar_t>>::id` in both ARM slices. In the 28-call census table above, this address is raw installer ordinal 26. The next contiguous installers are `0x8462 / 0xB8F0` and `0x8486 / 0xB92C`.
+
+## Facet-install census numbering discrepancy — omitted raw call 4 (2026-12-28)
+
+A direct disassembly check shows that census row 4, V7 `0x8072` / V6 `0xB2BC`, is itself a direct `BL` to `_M_install_facet`; it is not merely a setup or non-installer call. It has no corresponding detailed attribution section in the existing numbered sequence. Detailed pair3 is raw census row3, while the existing detailed pair4 at `0x809A / 0xB2F4` is raw census row5. Therefore the historical detailed-pair labels from pair4 onward are one lower than raw installer ordinals; the current handoff-labelled pair25 at `0x8440 / 0xB8B8` is raw ordinal26.
+
+Do not silently renumber the already independently documented entries. Raw census row4 (`0x8072 / 0xB2BC`) remains **Open** for its own `r1` ID, `r2` object and vtable attribution. Complete the next contiguous tail calls first, then return to this omitted earlier call as a separate reconciliation item.
