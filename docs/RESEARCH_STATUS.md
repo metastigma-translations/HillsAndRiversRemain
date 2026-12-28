@@ -1,3 +1,13 @@
+## Dyld state-45 callback runs Objective-C +load before image initializers — 2026-12-28
+
+- Pinned iPhoneOS 4.3 SDK dyld executable `usr/lib/dyld` (blob `4e00d5710638ce5c8bca2559633fc94a55a2df4c`, ARMv6 UUID `052095a806f33890bdeea9f444024d7b`, ARMv7 UUID `bb9bfc7d242331d29a79adf7ef7aaa18`) identifies `ImageLoader::recursiveInitialization` in both slices.
+- In both slices dyld stores numeric image state `0x2D` at `ImageLoader+0x34`, calls `notify` via vtable slot `+0x20`, then calls the image initializer via slot `+0x120`; state `0x32` notification follows. Paired PCs are in the native audit. This confirms callback-before-initializer order.
+- `libobjc::__objc_init` registers state `0x28` batch and state `0x2D` single-image callbacks (V6 callsites `0x1034/0x1048`, V7 `0x1028/0x1036`). State45 goes through `_load_images` → `_prepare_load_methods` → `_call_load_methods` (V6 `0x2EEC/0x2F6C/0x3110`, V7 `0x2414/0x2468/0x2574)).
+- Foundation has one `__objc_nlcatlist` category in each slice: `NSObject`. Its `+load` at V6 `0x19C0A` / V7 `0x19504` calls `__NSInitializePlatform` (V6 `0xD2CA` / V7 `0xCF48`), which reads environment toggles and sets runtime diagnostic/platform flags. The inspected Foundation undefined symbol tables contain no mangled C++ or libstdc++ locale-ID imports.
+- UIKit, QuartzCore, AudioToolbox, StoreKit, OpenAL and OpenGLES have no non-lazy Objective-C class/category list in the inspected slices. CoreGraphics and private/transitive image closure remain open.
+- `libSystem.B.dylib` has no libstdc++ dependency or direct C++ locale imports; its internal private runtime calls remain a separate audit boundary.
+- **Confirmed:** the audited Foundation +load route is called before the image's initializer table and has no direct C++ locale path. **Open:** exact SDK-vs-device UUID identity, indirect CF behavior, private/transitive dependency closure, and final broad process-wide exclusion.
+
 ## Consuming game Mach-O confirms first app initializer constructs ios_base::Init — 2026-12-28
 
 - The original game universal Mach-O was recovered from the already-supplied Library ZIP and SHA-256 verified: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`, 4,047,536 bytes.
