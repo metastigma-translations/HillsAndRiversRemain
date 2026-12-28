@@ -2039,3 +2039,26 @@ The twenty-first direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3
 The constructor-call setup computes the object address from the paired PC-relative literal, stores it at `[sp+0x04]`, and invokes the constructor with the previously saved pointer at `[sp+0x68]` plus scalar argument `1`. The installer then reloads the same saved object pointer into `r2` and loads the wide true-specialization ID through its non-lazy slot.
 
 **Confirmed boundary:** pair21 is `moneypunct_wt` under `moneypunct<wchar_t,true>::id`, distinct from pair7's narrow `moneypunct_ct` under `moneypunct<char,true>::id`. Together with pair20, both wide `moneypunct<wchar_t,bool>` specializations are now attributed. Pairs 22–28 remain open.
+
+## Exact `_Impl` facet-install pair 22 — `money_get_w` under `money_get<wchar_t>::id` (2026-12-28)
+
+The twenty-second direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `money_get_w` under `std::money_get<wchar_t,istreambuf_iterator<wchar_t>>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Twenty-second `_M_install_facet` call site | `0x83C4 → 0x758C` | `0xB7E8 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: effective non-lazy ID pointer slot | `0x4B414` | `0x6C414` |
+| ID pointer loaded from slot | `0x50668` | `0x71668` |
+| Exact nlist symbol at ID pointer | `std::money_get<wchar_t,istreambuf_iterator<wchar_t>>::id` | same |
+| `r2`: static facet object | `0x4EB9C` | `0x6FB9C` |
+| Exact nlist symbol at facet object | anonymous-namespace `money_get_w` | same |
+
+### Non-obvious ID-slot address calculation
+
+- ARMv7 loads literal `0x43056` at `0x83B4`, then `add r1,pc` at `0x83BA` uses aligned Thumb PC `0x83BE`, producing effective ID slot `0x4B414`. The next `ldr r1,[r1]` loads `0x50668` from the `__nl_symbol_ptr` entry.
+- ARMv6 loads literal `0x60C28` at `0xB7D0`, then `ldr r1,[pc,r1]` at `0xB7E4` uses PC `0xB7EC`, producing effective ID slot `0x6C414`. This `__nl_symbol_ptr` entry loads `0x71668`.
+
+The first literal is therefore a PC-relative displacement, not the final address of the ID object. Reading it as an absolute pointer would incorrectly land in `__text` and misclassify the value. The resolved slot and the exact `std::money_get<wchar_t,...>::id` nlist symbol match across ARMv7 and ARMv6.
+
+**Confirmed boundary:** pair22 is `money_get_w` under `money_get<wchar_t>::id`, the wide counterpart to pair8's `money_get_c`. Pairs 23–28 remain open. No earlier constructor/lifecycle edge is assigned here.

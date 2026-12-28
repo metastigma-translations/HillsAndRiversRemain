@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 22 is `money_get_w` under `money_get<wchar_t>::id` — 2026-12-28
+
+- Pair 22 (`0x83C4` V7 / `0xB7E8` V6) passes static `money_get_w` (`0x4EB9C` / `0x6FB9C`) under `std::money_get<wchar_t,istreambuf_iterator<wchar_t>>::id` (`0x50668` / `0x71668`).
+- Effective ID slots are V7 `0x4B414` and V6 `0x6C414`. V7 reaches its slot via literal `0x43056` plus PC `0x83BE`; V6 via literal `0x60C28` plus PC `0xB7EC`. Both slots are in `__nl_symbol_ptr`; full arithmetic is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This is the wide counterpart to pair8's narrow `money_get_c`. Next: pair23 (`0x83E6` V7 / `0xB820` V6).
+
 ## `_Impl` facet-install pair 21 is `moneypunct_wt` under `moneypunct<wchar_t,true>::id` — 2026-12-28
 
 - Pair 21 (`0x83A2` V7 / `0xB7B0` V6) passes static `moneypunct_wt` (`0x4EB84` / `0x6FB84`) under `std::moneypunct<wchar_t,true>::id` (`0x50664` / `0x71664`).
