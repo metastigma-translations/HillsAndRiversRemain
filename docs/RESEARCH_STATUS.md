@@ -1,3 +1,10 @@
+## `_Impl` facet-install pair 27 is `messages_w` under `messages<wchar_t>::id` — 2026-12-28
+
+- Handoff-labelled pair27 (raw census ordinal28; V7 `0x8486` / V6 `0xB92C`) registers static `messages_w` (`0x4EBD0` / `0x6FBD0`) under `std::messages<wchar_t>::id` (`0x50688` / `0x71688`).
+- Its C1 constructor calls are V7 `0x8474→0x32950`, V6 `0xB910→0x49E08`; each delegates to C2 (`0x327C8` / `0x49BD0`). C2 installs the exact `std::messages<wchar_t>` vtable from slots `0x4B210` / `0x6C210`, yielding derived vptrs `0x4D2F0` / `0x6E2F0`.
+- ID slots are V7 `0x4B38C` and V6 `0x6C38C`. Exact paired literal arithmetic and nlist symbols are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- The contiguous tail of the 28-call census is now fully attributed through raw row28. Next: reconcile raw row4, V7 `0x8072` / V6 `0xB2BC`, an independent direct installer that remains Open.
+
 ## `_Impl` facet-install pair 26 is `time_put_w` under `time_put<wchar_t>::id` — 2026-12-28
 
 - Handoff-labelled pair26 (`0x8462` V7 / `0xB8F0` V6) passes static `time_put_w` (`0x4EBC8` / `0x6FBC8`) under `std::time_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` (`0x50680` / `0x71680`).
