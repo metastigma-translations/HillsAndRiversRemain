@@ -1,3 +1,9 @@
+## Classic-locale accessor boundary — 2026-12-28
+
+- Exact ARMv7 std::locale::classic() (0x878C) and ARMv6 (0xBCC8) both call _S_initialize(), then return the address of static c_locale (0x4E288 / 0x6F288). The accessor performs no further facet install, cache install, or ctype construction.
+- The complete 28-call _Impl(2) census is therefore the registration sequence used when _S_initialize_once() builds c_locale_impl; classic() is not a second installation route. See docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- Next: inspect the other native _Impl mutation methods (_M_install_cache, _M_replace_facet, and category replacement) and their callers to determine whether any path can install the public std::ctype<char>::id into the classic _Impl.
+
 ## `_Impl` facet-install pair 27 is `messages_w` under `messages<wchar_t>::id` — 2026-12-28
 
 - Handoff-labelled pair27 (raw census ordinal28; V7 `0x8486` / V6 `0xB92C`) registers static `messages_w` (`0x4EBD0` / `0x6FBD0`) under `std::messages<wchar_t>::id` (`0x50688` / `0x71688`).
