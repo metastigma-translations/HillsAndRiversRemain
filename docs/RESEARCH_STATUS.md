@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 16 is `numpunct_w` under `numpunct<wchar_t>::id` — 2026-12-28
+
+- Pair 16 (`0x82CA` V7 / `0xB644` V6) passes static `numpunct_w` (`0x4EB5C` / `0x6FB5C`) under `std::numpunct<wchar_t>::id` (`0x50670` / `0x71670`).
+- ID slots are V7 `0x4B3F0` and V6 `0x6C3F0`. Preceding constructor calls: V7 `0x82B8→0x32FEC`, V6 `0xB628→0x4A780`; the second constructor argument is preserved as the saved `[sp+0x60]` pointer without guessing its meaning. Full evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This is the wide counterpart to the earlier narrow `numpunct_c` registration. Next: pair 17 (`0x82EC` V7 / `0xB67C` V6).
+
 ## `_Impl` facet-install pair 15 is `codecvt_w` under `codecvt<wchar_t>::id` — 2026-12-28
 
 - Pair 15 (`0x8292` V7 / `0xB5E4` V6) passes static `codecvt_w` (`0x4EB78` / `0x6FB78`) under `std::codecvt<wchar_t,wchar_t,mbstate_t>::id` (`0x4F414` / `0x70414`).

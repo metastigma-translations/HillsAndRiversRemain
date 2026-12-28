@@ -1927,3 +1927,22 @@ The fifteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_
 The constructor-call setup computes the object address from the paired PC-relative literal, passes the new object in `r0`, and supplies scalar argument `1` in `r1`. The subsequent `_M_install_facet` call reloads that object from `[sp+0x14]` into `r2` and loads the wide `codecvt` ID through the paired slot.
 
 **Confirmed boundary:** pair15 installs the wide-character `codecvt_w` under `codecvt<wchar_t>::id`. It is distinct from pair2's narrow `codecvt_c` under `codecvt<char>::id`. Pairs 16–28 remain open.
+
+## Exact `_Impl` facet-install pair 16 — `numpunct_w` under `numpunct<wchar_t>::id` (2026-12-28)
+
+The sixteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `numpunct_w` under `std::numpunct<wchar_t>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Sixteenth `_M_install_facet` call site | `0x82CA → 0x758C` | `0xB644 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B3F0` | `0x6C3F0` |
+| ID pointer loaded from slot | `0x50670` | `0x71670` |
+| Exact nlist symbol at ID pointer | `std::numpunct<wchar_t>::id` | same |
+| `r2`: static facet object | `0x4EB5C` | `0x6FB5C` |
+| Exact nlist symbol at facet object | anonymous-namespace `numpunct_w` | same |
+| preceding constructor call in C2 | `0x82B8 → 0x32FEC` | `0xB628 → 0x4A780` |
+
+The constructor-call setup places `numpunct_w` in `r0` and supplies the existing locale-related pointer saved at `[sp+0x60]` in `r1`; the call at V7 `0x82B8` / V6 `0xB628` returns before the installer reloads the same static object into `r2`. The exact meaning of the saved second pointer is not renamed here.
+
+**Confirmed boundary:** pair16 registers the wide-character `numpunct_w` under `numpunct<wchar_t>::id`; it does not use or populate the narrow `numpunct<char>::id`. Pairs 17–28 remain open.
