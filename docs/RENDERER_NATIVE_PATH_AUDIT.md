@@ -2086,3 +2086,22 @@ The twenty-third direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3
 Both vtable slots are `__nl_symbol_ptr` entries to the matching `std::money_put<wchar_t,ostreambuf_iterator<wchar_t>>` vtable; both ID slots are `__nl_symbol_ptr` entries to the matching `money_put<wchar_t>::id` symbol.
 
 **Confirmed boundary:** pair23 is `money_put_w` under `money_put<wchar_t>::id`, the wide counterpart to pair9's narrow `money_put_c`. Pairs 24–28 remain open. No earlier constructor/lifecycle edge is asserted here.
+
+## Exact `_Impl` facet-install pair 24 — `timepunct_w` under `__timepunct<wchar_t>::id` (2026-12-28)
+
+The twenty-fourth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `timepunct_w` under the exact internal `std::__timepunct<wchar_t>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Twenty-fourth `_M_install_facet` call site | `0x841E → 0x758C` | `0xB880 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: effective non-lazy ID pointer slot | `0x4B3BC` | `0x6C3BC` |
+| ID pointer loaded from slot | `0x5067C` | `0x7167C` |
+| Exact nlist symbol at ID pointer | `std::__timepunct<wchar_t>::id` | same |
+| `r2`: static facet object | `0x4EBAC` | `0x6FBAC` |
+| Exact nlist symbol at facet object | anonymous-namespace `timepunct_w` | same |
+| preceding constructor call in C2 | `0x840C → 0x32E24` | `0xB864 → 0x4A510` |
+
+The constructor setup computes the object address from its paired PC-relative literal, stores it at `[sp]`, invokes the object's constructor with the previously saved pointer at `[sp+0x50]` and scalar argument `1`, then the installer reloads the same object pointer into `r2`. The ID is independently resolved through the paired `__nl_symbol_ptr` slot.
+
+**Confirmed boundary:** pair24 installs `timepunct_w` under the internal wide `__timepunct<wchar_t>::id`, distinct from pair10's narrow `timepunct_c` / `__timepunct<char>::id`. Pairs 25–28 remain open.

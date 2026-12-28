@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 24 is `timepunct_w` under `__timepunct<wchar_t>::id` — 2026-12-28
+
+- Pair 24 (`0x841E` V7 / `0xB880` V6) passes static `timepunct_w` (`0x4EBAC` / `0x6FBAC`) under `std::__timepunct<wchar_t>::id` (`0x5067C` / `0x7167C`).
+- ID slots are V7 `0x4B3BC` and V6 `0x6C3BC`. Preceding constructor calls: V7 `0x840C→0x32E24`, V6 `0xB864→0x4A510`, with the saved pointer argument preserved as `[sp+0x50]` and scalar argument `1`. Exact literal/symbol evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This is the wide counterpart to pair10's narrow `timepunct_c`. Next: pair25 (`0x8440` V7 / `0xB8B8` V6).
+
 ## `_Impl` facet-install pair 23 is `money_put_w` under `money_put<wchar_t>::id` — 2026-12-28
 
 - Pair 23 (`0x83E6` V7 / `0xB820` V6) passes static `money_put_w` (`0x4EBA4` / `0x6FBA4`) under `std::money_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` (`0x5066C` / `0x7166C`).
