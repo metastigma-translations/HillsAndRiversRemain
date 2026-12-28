@@ -2248,3 +2248,24 @@ The previously omitted fourth direct installer, V7 `0x8072` / V6 `0xB2BC`, regis
 The exact nlist names agree across both slices: object `__ZN12_GLOBAL__N_19num_get_cE`, ID `__ZNSt7num_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE2idE`, and derived vtable `__ZTVSt7num_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE`. No separate `num_get_c` constructor call is present in this immediate setup; the paired base/derived vptr writes above are the observed initialization.
 
 **Confirmed boundary:** raw census row4 is `num_get_c` under `std::num_get<char,istreambuf_iterator<char>>::id`. It is independent of historical pair3 (`numpunct_c` / `numpunct<char>::id`) and historical pair4 (`num_put_c`, raw census ordinal5).
+
+
+## Exact iPhoneOS 4.3 std::locale::classic() returns the static c_locale object (2026-12-28)
+
+The exact std::locale::classic() body performs no independent facet construction or installation. In both ARM slices it calls std::locale::_S_initialize(), forms the address of the already-defined static c_locale locale object, and returns that address.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| std::locale::classic() entry | 0x878C | 0xBCC8 |
+| call _S_initialize() | 0x8790 → 0x875C | 0xBCD0 → 0xBC84 |
+| address literal load | 0x8794 | 0xBCD4 |
+| PC-relative address formation | 0x8796 | 0xBCD8 |
+| static c_locale object returned | 0x4E288 | 0x6F288 |
+| function return | 0x8798 | 0xBCDC |
+
+- ARMv7 literal at 0x879C is 0x00045AEE; the Thumb add r0,pc at 0x8796 uses PC 0x879A, resolving 0x4E288.
+- ARMv6 literal at 0xBCE0 is 0x000635A8; the ARM add r0,pc,r0 at 0xBCD8 uses PC 0xBCE0, resolving 0x6F288.
+
+The returned address matches the static c_locale object already constructed by _S_initialize_once() from c_locale_impl (0x4E274 / 0x6F274). The classic accessor itself has no call to _Impl::_M_install_facet, _Impl::_M_install_cache, or any ctype constructor after _S_initialize().
+
+**Confirmed boundary:** classic() is an accessor for the preconstructed static c_locale object, not a second facet-registration route. Any public ctype<char>::id installation must occur during construction of c_locale_impl or through a different caller/path outside classic().
