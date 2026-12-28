@@ -2433,3 +2433,103 @@ ARMv7 mod_init_func entries contain Thumb function pointers with bit0 set (for e
 The dylib does contain std::ios_base::Init C1/C2 code symbols (V7 0x6F40 / 0x6BB4; V6 0x97D4 / 0x92E8), but neither entry appears in __mod_init_func. The complete direct _M_id caller scan also has no caller among the nine listed static initializer functions.
 
 **Confirmed boundary:** loading this libstdc++ dylib does not itself schedule ios_base::Init or the basic_ios locale-cache path through its Mach-O module initializer table. **Open:** the consuming application may define its own global ios_base::Init object and call the library constructor after dylib loading. Inspect the Init constructor's direct caller and stream construction path separately; do not infer that application-level startup never reaches ctype queries.
+
+
+## Exact clean-start iostream bootstrap: public ctype<char> receives classic-table index 27, which is empty (2026-12-28)
+
+This section joins the exact `ios_base::Init` startup call order, the default `std::locale()` constructor, the complete 28-call `_Impl(2)` facet census, and the later `basic_ios<char>::_M_cache_locale` query. The conclusion is for the clean dylib startup path represented by this exact iPhoneOS 4.3 binary; application-specific global constructors which run before the application's `ios_base::Init` remain a separately bounded caveat below.
+
+### Startup order: locale construction precedes basic_ios cache initialization
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `std::ios_base::Init` C2 body | `0x6BB4` | `0x92E8` |
+| C1 wrapper | `0x6F40` | `0x97D4` |
+| first call in C2: exception-frame registration | `0x6BE2 → 0x44B3C` | `0x932C → 0x65B3C` |
+| first `basic_streambuf<char>` C2 | `0x6C40 → 0x2D7BC` | `0x93C0 → 0x42818` |
+| second `basic_streambuf<char>` C2 | `0x6C6E → 0x2D7BC` | `0x9408 → 0x42818` |
+| third `basic_streambuf<char>` C2 | `0x6CA0 → 0x2D7BC` | `0x9454 → 0x42818` |
+| first narrow `basic_ostream<char>` C1 | `0x6CCE → 0x26264` | `0x9498 → 0x37D4C` |
+| first narrow `basic_istream<char>` C1 | `0x6CE2 → 0x14B04` | `0x94B4 → 0x1D6EC` |
+
+The first `ios_base::Init` C2 operation is the exception-runtime registration helper, not a locale ID lookup. It then constructs all three narrow `basic_streambuf<char>` bases before entering the narrow ostream/istream constructors.
+
+Each `basic_streambuf<char>::C2` constructs its embedded default `std::locale` subobject at `this+0x1C`. The first locale subobject calls default `std::locale()` C1/C2:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `basic_streambuf<char>::C2` calls default locale C1 | `0x2DDA → 0x88CC` | `0x42850 → 0xBE9C` |
+| locale C1 delegates to default locale C2 | `0x88D0 → 0x87E0` | `0xBE9C → 0xBD48` |
+| default locale C2 calls `_S_initialize()` | `0x881E → 0x875C` | `0xBDA8 → 0xBC84` |
+| `_S_initialize()` first-use body | `0x8720` | `0xBC2C` |
+| `_S_initialize_once()` builds `c_locale_impl` through `_Impl(2)` | `0x872C → 0x8714` | `0xBC44 → 0xBC28` |
+
+Thus `_S_initialize_once()` and the complete `_Impl(2)` facet-registration sequence run during construction of the first streambuf's embedded default locale, before the narrow `basic_ostream<char>` / `basic_istream<char>` objects are constructed. Their later `basic_ios<char>::init` calls are therefore after the classic implementation has been built.
+
+### The 28 installer calls allocate 27 distinct lazy ID indices
+
+The shared atomic allocator is `std::locale::id::_S_refcount` at V7 `0x505BC` / V6 `0x715BC`. Both values are in `__DATA,__common`, an S_ZEROFILL section (V7 `0x4F310..0x50714`; V6 `0x70310..0x71714`). The public `std::ctype<char>::id` object (V7 `0x4F418` / V6 `0x70418`) and `std::time_put<char>::id` (V7 `0x505E0` / V6 `0x715E0`) are also in this zero-filled common section. In the clean DSO image, the counter and first words of these ID objects therefore begin at zero.
+
+The first use of an ID allocates the current zero-based index from the shared counter, stores the one-based value in the ID object, and returns the zero-based index. Subsequent use of that same ID object returns the cached value and does not advance the counter.
+
+The paired `_Impl(2)` installer arguments, in actual call order, give the following first-use sequence. “Raw row” is the 1–28 call census ordinal; historical detailed pair labels are preserved separately where row4 was originally omitted.
+
+| Raw row | Installer V7 / V6 | ID object passed in `r1` | First allocated index |
+|---:|---:|---|---:|
+| 1 | `0x7FD8 / 0xB1DC` | `std::time_put<char>::id` | 0 |
+| 2 | `0x8000 / 0xB218` | `std::codecvt<char,char,mbstate_t>::id` | 1 |
+| 3 | `0x8040 / 0xB278` | `std::numpunct<char>::id` | 2 |
+| 4 | `0x8072 / 0xB2BC` | `std::num_get<char,istreambuf_iterator<char>>::id` | 3 |
+| 5 | `0x809A / 0xB2F4` | `std::num_put<char,ostreambuf_iterator<char>>::id` | 4 |
+| 6 | `0x80C2 / 0xB330` | `std::collate<char>::id` | 5 |
+| 7 | `0x8102 / 0xB390` | `std::moneypunct<char,false>::id` | 6 |
+| 8 | `0x8142 / 0xB3F0` | `std::moneypunct<char,true>::id` | 7 |
+| 9 | `0x816A / 0xB428` | `std::money_get<char,istreambuf_iterator<char>>::id` | 8 |
+| 10 | `0x8192 / 0xB460` | `std::money_put<char,ostreambuf_iterator<char>>::id` | 9 |
+| 11 | `0x81D2 / 0xB4C0` | `std::__timepunct<char>::id` | 10 |
+| 12 | `0x81FA / 0xB4F8` | `std::time_get<char,istreambuf_iterator<char>>::id` | 11 |
+| 13 | `0x8222 / 0xB530` | `std::time_put<char>::id` (same object as raw row1) | 0 (cached) |
+| 14 | `0x824A / 0xB56C` | `std::messages<char>::id` | 12 |
+| 15 | `0x826E / 0xB5A8` | `std::ctype<wchar_t>::id` | 13 |
+| 16 | `0x8292 / 0xB5E4` | `std::codecvt<wchar_t,wchar_t,mbstate_t>::id` | 14 |
+| 17 | `0x82CA / 0xB644` | `std::numpunct<wchar_t>::id` | 15 |
+| 18 | `0x82EC / 0xB67C` | `std::num_get<wchar_t,istreambuf_iterator<wchar_t>>::id` | 16 |
+| 19 | `0x830E / 0xB6B4` | `std::num_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` | 17 |
+| 20 | `0x8332 / 0xB6F0` | `std::collate<wchar_t>::id` | 18 |
+| 21 | `0x836A / 0xB750` | `std::moneypunct<wchar_t,false>::id` | 19 |
+| 22 | `0x83A2 / 0xB7B0` | `std::moneypunct<wchar_t,true>::id` | 20 |
+| 23 | `0x83C4 / 0xB7E8` | `std::money_get<wchar_t,istreambuf_iterator<wchar_t>>::id` | 21 |
+| 24 | `0x83E6 / 0xB820` | `std::money_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` | 22 |
+| 25 | `0x841E / 0xB880` | `std::__timepunct<wchar_t>::id` | 23 |
+| 26 | `0x8440 / 0xB8B8` | `std::time_get<wchar_t,istreambuf_iterator<wchar_t>>::id` | 24 |
+| 27 | `0x8462 / 0xB8F0` | `std::time_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` | 25 |
+| 28 | `0x8486 / 0xB92C` | `std::messages<wchar_t>::id` | 26 |
+
+The only repeated ID object in this 28-call list is `std::time_put<char>::id`: raw rows1 and13 pass the same pointer (`0x505E0 / 0x715E0`). Therefore 28 calls allocate exactly 27 unique indices, 0 through26. No constructor call in this sequence passes public narrow `std::ctype<char>::id`.
+
+The eight explicit tail calls to `id::_M_id()` after the 28 installs are V7 `0x8496, 0x84AE, 0x84C6, 0x84DE, 0x84F6, 0x850E, 0x8526, 0x853E` and V6 `0xB944, 0xB968, 0xB98C, 0xB9B0, 0xB9D4, 0xB9F8, 0xBA1C, 0xBA40`. The direct argument audit records these as repeated lookups of already allocated numpunct/moneypunct/timepunct IDs; they do not first-use public `ctype<char>::id` or allocate additional indices.
+
+### The first public narrow ctype query is index 27 and observes an empty slot
+
+After the three narrow streambuf bases have completed their default-locale construction, the first narrow `basic_ios::init` path calls `basic_ios<char>::_M_cache_locale`:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `basic_ios<char>::init` calls `_M_cache_locale` | `0x13436 → 0x133E4` | `0x1B568 → 0x1B4E4` |
+| `_M_cache_locale` calls `has_facet<ctype<char>>` | `0x133EE → 0x1C1D0` | `0x1B4F8 → 0x28A14` |
+| helper's `r0` ID object | `0x4F418` | `0x70418` |
+| helper calls `id::_M_id()` | `0x1C20E → 0x74DC` | `0x28A70 → 0xA020` |
+| zero-based index allocated on clean startup | `27` | `27` |
+| `_Impl+0x08` table bound | `28` | `28` |
+| `table[27]` in freshly built `c_locale_impl` | zero | zero |
+| conditional branch skipping `use_facet<ctype<char>>` | `0x133F2` (CBZ) | `0x1B500` (BEQ) |
+
+Because the first 27 distinct ID objects in the constructor have already received indices 0 through26, the first subsequent use of the still-zero public `std::ctype<char>::id` allocates index27. The facet-table bound is 28, so this is an in-range lookup, not an out-of-range fallback. But the complete 28-call constructor census never installs a facet with that ID object, and `_Impl(2)` has cleared the whole table before those calls. Consequently `c_locale_impl->facet_table[27]` remains null. `has_facet<ctype<char>>` returns false and the branch in `_M_cache_locale` skips the `use_facet` call; the ctype cache field at `basic_ios+0x7C` is not populated by this path.
+
+The apparently contradictory first install of a `ctype<char>` object does not change this result: raw row1 installs the object `ctype_c` under `std::time_put<char>::id` at index0, and raw row13 then installs `time_put_c` under the same ID and overwrites that slot. It does not create an alias at index27.
+
+### Scope boundary
+
+**Confirmed for the clean iPhoneOS 4.3 dylib startup path:** the DSO's nine `__mod_init_func` entries do not call `id::_M_id()`, initialize `ios_base::Init`, create standard streams or query ctype. When an application enters the standard `ios_base::Init` path, the first narrow streambuf's default locale subobject triggers `_S_initialize_once()` and completes `_Impl(2)` before `basic_ios<char>::init` runs the first ctype query. Under that verified order, public `ctype<char>::id` receives index27, and the classic implementation's slot27 is empty.
+
+**Open external boundary:** the consuming application binary was not included in this SDK dylib analysis. An application-specific global constructor which runs before its `ios_base::Init` and explicitly allocates other locale IDs could advance the shared counter first. Do not generalize the numeric index27 to every arbitrary embedding process until that executable's initializer order is checked. The exact dylib's own module initializer table and the internally verified `ios_base::Init` route do not introduce such an earlier ID use.
