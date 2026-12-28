@@ -2717,3 +2717,27 @@ The 262-entry undefined-symbol table contains CF locale API references such as `
 **Confirmed, both slices:** this CoreGraphics candidate has neither a C/C++ module-initializer section nor Objective-C class/category metadata lists, and has no direct C++ locale import. Its direct dependency closure is exactly the five libraries listed above.
 
 **Open:** this does not exclude initializers or callbacks in CoreFoundation, ICU, zlib, `libSystem`'s private dependencies or other images loaded transitively. As with the preceding SDK candidates, these UUIDs are not yet matched against the target device's exact loaded images.
+
+## UIKit's first private-framework dependencies — 2026-12-28
+
+These are exact ARMv6/ARMv7 SDK images from the same pinned `EachAndOther/Legacy-iOS-SDKs` revision (`f188cd4e635c290c8a041ce857981c3d1baebdc9`). All five listed images were fetched as complete Fat Mach-O files, not inferred from framework names.
+
+| Image | Git blob SHA-1 | File bytes | ARMv6 UUID | ARMv7 UUID | Init / ObjC class-category sections |
+|---|---|---:|---|---|---|
+| `PrivateFrameworks/IOSurface.framework/IOSurface` | `d1046bb839d30b89a1980d625706bb73e8755ad3` | 95,307 | `4e39172cddd33afb9538e9bb0d101a3e` | `ad50e71624583d06b891344d832f9b08` | none in either slice |
+| `PrivateFrameworks/MobileKeyBag.framework/MobileKeyBag` | `425643424dba82f4b31e7db2197481911f33b556` | 96,331 | `8bdda91e742e300db939fc6253ed3b2d` | `8c35c090bc373cb181fc26b961b8dba5` | none in either slice |
+| `PrivateFrameworks/GraphicsServices.framework/GraphicsServices` | `a692c7319e6dd724eaaca22152df96eebf0d35c7` | 248,523 | `0e69b9bdbca03e269a6fb32c0eae3c64` | `b5a7e43e0cd630739f56c4649b90c874` | none in either slice |
+
+Each binary was checked for `__mod_init_func`, `__objc_nlclslist`, `__objc_nlcatlist`, `__objc_classlist` and `__objc_catlist`; none of those sections exists in either slice. Their undefined symbol tables also contain no mangled Itanium C++ imports or direct libstdc++ locale-ID symbols.
+
+Direct dependencies (identical for V6/V7):
+
+- **IOSurface:** CoreFoundation, IOKit, `libgcc_s`, `libSystem`.
+- **MobileKeyBag:** Security, IOKit, CoreFoundation, `libgcc_s`, `libSystem`.
+- **GraphicsServices:** AudioToolbox, IOKit, IOMobileFramebuffer, CoreFoundation, CoreGraphics, AppSupport, CoreTelephony, `libstdc++`, `libgcc_s`, `libSystem`.
+
+GraphicsServices is notable because it explicitly depends on `libstdc++.6.dylib`, unlike IOSurface and MobileKeyBag. The scanned undefined symbol table contains CFPropertyList/CFReadStream imports but no mangled C++ symbols; its own load-command/section data shows no module initializer and no Objective-C class/category list. The mere LC_LOAD_DYLIB dependency therefore does not prove a direct call to libstdc++'s lazy locale-ID path.
+
+**Confirmed:** all three candidates have no own module initializer or Objective-C class/category registration lists in either architecture. GraphicsServices nevertheless adds `IOMobileFramebuffer`, `CoreTelephony`, `AppSupport` and libstdc++ to the transitive dependency graph.
+
+**Open:** IOKit, IOMobileFramebuffer, AppSupport, CoreTelephony and the rest of the transitive graph remain to be inspected; SDK UUIDs are still not matched to target-device runtime images.
