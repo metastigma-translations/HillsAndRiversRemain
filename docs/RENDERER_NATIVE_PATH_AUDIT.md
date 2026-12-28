@@ -1908,3 +1908,22 @@ The fourteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `
 The constructor-call setup computes the `ctype_w` object address from the paired PC-relative literal, passes the object in `r0`, and supplies scalar argument `1` in `r1`. The subsequent `_M_install_facet` call loads `std::ctype<wchar_t>::id` through the corresponding non-lazy pointer slot.
 
 **Confirmed boundary:** pair14 registers `ctype_w` under `ctype<wchar_t>::id`, not under the public narrow-character `std::ctype<char>::id` (`0x4F418` / `0x70418`). This is the first attributed wide-character ctype registration in the current constructor census. Pairs 15–28 remain open.
+
+## Exact `_Impl` facet-install pair 15 — `codecvt_w` under `codecvt<wchar_t>::id` (2026-12-28)
+
+The fifteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `codecvt_w` under the exact `std::codecvt<wchar_t,wchar_t,mbstate_t>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Fifteenth `_M_install_facet` call site | `0x8292 → 0x758C` | `0xB5E4 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B388` | `0x6C388` |
+| ID pointer loaded from slot | `0x4F414` | `0x70414` |
+| Exact nlist symbol at ID pointer | `std::codecvt<wchar_t,wchar_t,mbstate_t>::id` | same |
+| `r2`: static facet object | `0x4EB78` | `0x6FB78` |
+| Exact nlist symbol at facet object | anonymous-namespace `codecvt_w` | same |
+| preceding constructor call in C2 | `0x8280 → 0x2D3C` | `0xB5C8 → 0x3568` |
+
+The constructor-call setup computes the object address from the paired PC-relative literal, passes the new object in `r0`, and supplies scalar argument `1` in `r1`. The subsequent `_M_install_facet` call reloads that object from `[sp+0x14]` into `r2` and loads the wide `codecvt` ID through the paired slot.
+
+**Confirmed boundary:** pair15 installs the wide-character `codecvt_w` under `codecvt<wchar_t>::id`. It is distinct from pair2's narrow `codecvt_c` under `codecvt<char>::id`. Pairs 16–28 remain open.

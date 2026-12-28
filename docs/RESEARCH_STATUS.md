@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 15 is `codecvt_w` under `codecvt<wchar_t>::id` — 2026-12-28
+
+- Pair 15 (`0x8292` V7 / `0xB5E4` V6) passes static `codecvt_w` (`0x4EB78` / `0x6FB78`) under `std::codecvt<wchar_t,wchar_t,mbstate_t>::id` (`0x4F414` / `0x70414`).
+- ID slots are V7 `0x4B388` and V6 `0x6C388`. Preceding constructor calls: V7 `0x8280→0x2D3C`, V6 `0xB5C8→0x3568`, with scalar argument `1`. The V6 object literal is at `0xBB68`; all literal/symbol evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This is the wide counterpart to pair2's `codecvt_c`; it does not overwrite the narrow codecvt facet. Next: pair16 (`0x82CA` V7 / `0xB644` V6).
+
 ## `_Impl` facet-install pair 14 is `ctype_w` under `ctype<wchar_t>::id` — 2026-12-28
 
 - Pair 14 (`0x826E` V7 / `0xB5A8` V6) passes static `ctype_w` (`0x4E640` / `0x6F640`) under `std::ctype<wchar_t>::id` (`0x4F41C` / `0x7041C`).
