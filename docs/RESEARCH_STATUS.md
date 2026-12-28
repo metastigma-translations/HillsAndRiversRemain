@@ -1,3 +1,9 @@
+## Classic-locale accessor and cache-table boundary — 2026-12-28
+
+- std::locale::classic() on ARMv7 (0x878C) and ARMv6 (0xBCC8) calls _S_initialize() and returns static c_locale (0x4E288 / 0x6F288); it performs no further facet installation.
+- _Impl::_M_install_cache (0x79BC / 0xA82C) writes only the separate _Impl+0x0C cache table, not the _Impl+0x04 facet table. Its six paired callers are __use_cache specializations for moneypunct/numpunct caches (three narrow, three wide); it is not a ctype registration route.
+- Next: inspect _M_replace_facet, _M_replace_category/_M_replace_categories and the named-locale _Impl(const char*,size_t) constructor, because these are the remaining confirmed table mutation/installation paths outside _Impl(2). Determine whether they can supply the public ctype<char>::id to the classic implementation.
+
 ## Classic-locale accessor boundary — 2026-12-28
 
 - Exact ARMv7 std::locale::classic() (0x878C) and ARMv6 (0xBCC8) both call _S_initialize(), then return the address of static c_locale (0x4E288 / 0x6F288). The accessor performs no further facet install, cache install, or ctype construction.
