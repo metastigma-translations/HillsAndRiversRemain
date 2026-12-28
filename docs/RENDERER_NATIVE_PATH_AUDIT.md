@@ -2609,3 +2609,82 @@ The inspected Foundation/CoreFoundation/QuartzCore/SystemConfiguration/AudioTool
 **Confirmed:** the pinned SDK supplies real ARMv6/ARMv7 Mach-O candidates for these nine linked/dependency images; seven of the nine have no `__mod_init_func`, while `libobjc` and `libSystem` each have one initializer target as above. The app-linked game image still has its first app `__mod_init_func` constructing `__ioinit` before later app-level C++ global initializers.
 
 **Open:** this checkpoint does not yet prove the SDK copies are UUID-identical to the exact device images loaded at runtime. It also does not close `__objc_init`'s Objective-C image mapping / `+load` effects, the internal call graph of `_libSystem_initializer`, or the remaining app-linked UIKit/OpenGLES/CoreGraphics/OpenAL and transitive/private dependencies. No claim is made that arbitrary Objective-C `+load` code cannot call into libstdc++ before the first app initializer. Trace the two runtime initializer bodies and complete the remaining dependency inventory next.
+
+
+## Dyld image-state 45 runs Objective-C +load before the image's initializer table (2026-12-28)
+
+This section closes the previously open **ordering** question for the inspected iPhoneOS 4.3 SDK candidates. It does not establish that the SDK UUIDs are identical to the device's exact loaded system images.
+
+### Pinned binaries and paired code identities
+
+Source repository: `EachAndOther/Legacy-iOS-SDKs`, commit `f188cd4e635c290c8a041ce857981c3d1baebdc9`.
+
+| Image | SDK blob SHA-1 | ARMv6 UUID | ARMv7 UUID | Relevant function |
+|---|---|---|---|---|
+| `usr/lib/dyld` (472,808 bytes) | `4e00d5710638ce5c8bca2559633fc94a55a2df4c` | `052095a806f33890bdeea9f444024d7b` | `bb9bfc7d242331d29a79adf7ef7aaa18` | `ImageLoader::recursiveInitialization` |
+| `usr/lib/system/libdyld.dylib` (42,880 bytes) | `de169454d0c7ec08a0130e19e8d6672bd107afd5` | from the pinned SDK binary | from the pinned SDK binary | `_dyld_register_image_state_change_handler` |
+| `usr/lib/libobjc.A.dylib` (2,325,939 bytes) | `4c1097dfe511c70f5446bc2a296858ae290a2297` | `8e441dd98af23222976ef3dfb358f8bd` | `6b51e76fde9f381bb7b3bc5badbfee3a` | `__objc_init` |
+| `usr/lib/libSystem.B.dylib` (641,754 bytes) | `430d0f42111821fbb95b095d37f1e7a0293249d2` | `4f0e30bd1b4232378b86c802a246b31f` | `33dcf9a403ae3fd5971d6030ada2fcab` | `_libSystem_initializer` |
+| `System/Library/Frameworks/Foundation.framework/Foundation` | `87dd8faf9b169bd3eed3a57a7843943c3b815bff` | `717fe9fa1b893c8bb0b37c8a48ff6754` | `09ff368178c5321c9715b9c8d491d53f` | `+[NSObject(NSObject) load]` |
+
+The dyld executable is a distinct Mach-O image with its own five-entry `__mod_init_func`; that table is not the game's or libstdc++'s initializer table.
+
+### libobjc registers the early image callbacks
+
+In `libobjc.A.dylib::__objc_init` (entry 0x1000 in both slices), the runtime registers two handlers through `_dyld_register_image_state_change_handler`:
+
+| Architecture | callsite 1 | callsite 2 |
+|---|---:|---:|
+| ARMv6 | 0x1034 | 0x1048 |
+| ARMv7 | 0x1028 | 0x1036 |
+
+The first registration uses numeric image state `0x28` (40) with the batch flag set. The second uses numeric state `0x2D` (45) with the batch flag clear. The wrapper in `libdyld.dylib` (V6 0x1358 / V7 0x15B0) forwards these requests to dyld's internal handler table. I retain the numeric state values rather than assigning newer SDK enum labels to this iOS 4.3 ABI.
+
+The state-45 callback enters the Objective-C image-load path. The matched ARMv6/ARMv7 libobjc symbols and bodies are:
+
+| Operation | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `_load_images` | 0x2EEC | 0x2414 |
+| `_prepare_load_methods` | 0x2F6C | 0x2468 |
+| `_call_load_methods` | 0x3110 | 0x2574 |
+
+Thus the runtime's image-state callback is distinct from a C++ `__mod_init_func` entry; it performs Objective-C class/category load-method preparation and dispatch.
+
+### dyld proves state 45 notification precedes the image's initializers
+
+The pinned `usr/lib/dyld` symbol table identifies `ImageLoader::recursiveInitialization` at V6 0x2FE0A33C and V7 0x2FE0A5BC. Both paired Thumb disassemblies show the same ordering after dependent images have been recursively initialized:
+
+| Operation | ARMv6 | ARMv7 |
+|---|---:|---:|
+| load immediate state 45 | 0xA420: `movs r3,#0x2D` | 0xA69C: `movs r3,#0x2D` |
+| store image state at `ImageLoader+0x34` | 0xA426 | 0xA6A0 |
+| set callback argument `r0=45` | 0xA42C | 0xA69E |
+| indirect image-state `notify` via vtable slot `+0x20` | 0xA432 | 0xA6AC |
+| call image initializer via vtable slot `+0x120` | 0xA442 | 0xA6BA |
+| set image state 50 | 0xA446–0xA44C | 0xA6BE–0xA6C0 |
+| notify state 50 | 0xA454 | 0xA6CC |
+
+The state-45 notification completes **before** the current image's initializer virtual call. The state-50 notification follows it. Dyld's single-state handler registration also iterates already known images and invokes the handler for images whose current state exactly matches the requested value, so the Objective-C runtime can catch already-initialized image states as well as future transitions.
+
+This directly establishes the relevant ordering for the SDK candidate: libobjc's state-45 callback, and therefore its `_load_images` / `_call_load_methods` path, runs before that image's C/C++ initializer table. It is not merely inferred from the public add-image callback documentation.
+
+### Foundation's sole non-lazy category and its +load body
+
+In both Foundation slices, `__objc_nlcatlist` contains one pointer, and `__objc_nlclslist` is absent. The category is named `NSObject`; its class-method list contains `load` and `initialize`. The `+load` IMP is V6 0x19C0A and V7 0x19504.
+
+That method calls `__NSInitializePlatform` (V6 0xD2CA; V7 0xCF48). The helper reads environment flags through Foundation's `__NSGetEnvironmentVariable` (V6 symbol at 0x19C14), tests affirmative `Y/y` values and stores runtime diagnostic/platform flags. The relevant literals include `NSZombieEnabled` and `NSDeallocateZombies`. The ARMv6 and ARMv7 Foundation undefined-symbol tables contain no mangled Itanium C++ imports and no `ios_base::Init`, `locale::id::_M_id`, `has_facet`, `use_facet`, or narrow-ctype ID/query import.
+
+Foundation is therefore a real pre-initializer Objective-C `+load` case, but the inspected body is environment/diagnostic configuration, not a direct libstdc++ locale-ID or stream-facet path. This is a bounded negative finding: it does not prove that every CF call or every uninspected private framework callback is incapable of entering C++ indirectly.
+
+The other sampled direct app frameworks still show no non-lazy class/category list in the inspected ARM slices: UIKit, QuartzCore, AudioToolbox, StoreKit, OpenAL and OpenGLES. Their `__mod_init_func` and Objective-C non-lazy-list inventory is distinct from exhaustive inspection of their transitive/private dependencies.
+
+### libSystem boundary
+
+The sole `libSystem.B.dylib` initializer is V6 0x1280 / V7 Thumb 0x1421 (function symbol 0x1420). Its direct dependency list does not include libstdc++, and its undefined-symbol scan has no C++ locale/iostream imports. The initializer enters the low-level libkernel/bootstrap/mach/pthread/libc/keymgr/dispatch setup chain. No direct `std::locale::id` allocation route is evidenced in this image. This does not substitute for inspecting every implementation reached through its private `/usr/lib/system/lib*` dependencies.
+
+### Result and limits
+
+- **Confirmed, both ARMv6 and ARMv7:** dyld state 45 is notified before the current image's own initializer method; libobjc registers a single-image handler at state 45; Foundation's one non-lazy NSObject category is processed through the `+load` path at that point. Therefore this Foundation `+load` is scheduled before Foundation's own initializer table and before the main executable's first app `__ioinit`, after dependency initialization.
+- **Confirmed for the inspected Foundation body:** `+load` reads environment flags and configures runtime diagnostic/platform flags; no direct C++ mangled imports or locale-ID query is present.
+- **Confirmed for the inspected libSystem binary:** no libstdc++ dependency or direct C++ locale imports; this rules out a direct route in the image itself, not arbitrary behavior in every transitive system component.
+- **Open:** the SDK image UUIDs are not yet matched against the exact runtime images loaded on the target device. UIKit/OpenGLES/CoreGraphics/OpenAL direct and private/transitive dependency closure is incomplete; the CoreGraphics Mach-O and private system components remain the next inventory items. The indirect behavior of all CoreFoundation APIs called by Foundation's +load is not exhaustively audited. Do not promote the current bounded negative findings to a whole-process guarantee.
