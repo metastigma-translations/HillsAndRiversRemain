@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 23 is `money_put_w` under `money_put<wchar_t>::id` — 2026-12-28
+
+- Pair 23 (`0x83E6` V7 / `0xB820` V6) passes static `money_put_w` (`0x4EBA4` / `0x6FBA4`) under `std::money_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` (`0x5066C` / `0x7166C`).
+- ID slots are V7 `0x4B4AC` and V6 `0x6C4AC`; vtable slots `0x4B4A0` / `0x6C4A0` resolve to the matching wide `money_put` vtable. Exact paired literal/PC arithmetic is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This is the wide counterpart to pair9's narrow `money_put_c`. Next: pair24 (`0x841E` V7 / `0xB880` V6).
+
 ## `_Impl` facet-install pair 22 is `money_get_w` under `money_get<wchar_t>::id` — 2026-12-28
 
 - Pair 22 (`0x83C4` V7 / `0xB7E8` V6) passes static `money_get_w` (`0x4EB9C` / `0x6FB9C`) under `std::money_get<wchar_t,istreambuf_iterator<wchar_t>>::id` (`0x50668` / `0x71668`).

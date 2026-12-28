@@ -2062,3 +2062,27 @@ The twenty-second direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.
 The first literal is therefore a PC-relative displacement, not the final address of the ID object. Reading it as an absolute pointer would incorrectly land in `__text` and misclassify the value. The resolved slot and the exact `std::money_get<wchar_t,...>::id` nlist symbol match across ARMv7 and ARMv6.
 
 **Confirmed boundary:** pair22 is `money_get_w` under `money_get<wchar_t>::id`, the wide counterpart to pair8's `money_get_c`. Pairs 23–28 remain open. No earlier constructor/lifecycle edge is assigned here.
+
+## Exact `_Impl` facet-install pair 23 — `money_put_w` under `money_put<wchar_t>::id` (2026-12-28)
+
+The twenty-third direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `money_put_w` under `std::money_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Twenty-third `_M_install_facet` call site | `0x83E6 → 0x758C` | `0xB820 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: effective non-lazy ID pointer slot | `0x4B4AC` | `0x6C4AC` |
+| ID pointer loaded from slot | `0x5066C` | `0x7166C` |
+| Exact nlist symbol at ID pointer | `std::money_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` | same |
+| `r2`: static facet object | `0x4EBA4` | `0x6FBA4` |
+| Exact nlist symbol at facet object | anonymous-namespace `money_put_w` | same |
+| vtable pointer slot → vtable symbol | `0x4B4A0 → 0x4D250` | `0x6C4A0 → 0x6E250` |
+
+### Paired literal arithmetic
+
+- ARMv7: object literal at `0x86B8` contains `0x467D2`; `add r2,pc` at `0x83CE` uses Thumb PC `0x83D2`, giving `r2=0x4EBA4`. Vtable literal `0x86BC` contains `0x430C4`; `add r3,pc` at `0x83D8` uses PC `0x83DC`, giving vtable slot `0x4B4A0`. ID literal `0x86C0` contains `0x430CC`; `add r1,pc` at `0x83DC` uses PC `0x83E0`, giving ID slot `0x4B4AC`.
+- ARMv6: object literal at `0xBBCC` contains `0x643A4`; `add r2,pc` at `0xB7F8` uses PC `0xB800`, giving `r2=0x6FBA4`. Vtable literal `0xBBD0` contains `0x60C8C`; `ldr r3,[pc,r3]` at `0xB80C` uses PC `0xB814`, giving vtable slot `0x6C4A0`. ID literal `0xBBD4` contains `0x60C88`; `ldr r1,[pc,r1]` at `0xB81C` uses PC `0xB824`, giving ID slot `0x6C4AC`.
+
+Both vtable slots are `__nl_symbol_ptr` entries to the matching `std::money_put<wchar_t,ostreambuf_iterator<wchar_t>>` vtable; both ID slots are `__nl_symbol_ptr` entries to the matching `money_put<wchar_t>::id` symbol.
+
+**Confirmed boundary:** pair23 is `money_put_w` under `money_put<wchar_t>::id`, the wide counterpart to pair9's narrow `money_put_c`. Pairs 24–28 remain open. No earlier constructor/lifecycle edge is asserted here.
