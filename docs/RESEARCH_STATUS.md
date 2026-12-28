@@ -1,3 +1,10 @@
+## Clean iostream startup resolves classic narrow ctype lookup to empty index 27 — 2026-12-28
+
+- In the `ios_base::Init` path, the first three `basic_streambuf<char>::C2` constructors run before any narrow ostream/istream C1. The first streambuf's embedded default `std::locale()` calls `_S_initialize()` and triggers `_S_initialize_once()`, building `c_locale_impl` via `_Impl(2)` before `basic_ios<char>::init` reaches `_M_cache_locale`.
+- The 28 `_M_install_facet` calls contain 27 distinct ID objects: pair1/raw1 and pair12/raw13 reuse the same `std::time_put<char>::id`. From the zero-initialized `_S_refcount`, the distinct IDs receive indices 0–26 in installation order; public `std::ctype<char>::id` is not among them.
+- On the first `has_facet<ctype<char>>` in the clean startup path, public `ctype<char>::id` receives index27. The classic facet table bound is28, but slot27 is still null, so `has_facet` returns false and `basic_ios<char>::_M_cache_locale` skips `use_facet`.
+- This result is confirmed for the isolated iPhoneOS 4.3 dylib startup path. An application-specific global constructor which runs before its `ios_base::Init` and allocates other locale IDs could shift the shared counter; the consuming application Mach-O was not part of this audit.
+
 ## libstdc++ DSO initializer boundary — no automatic iostream Init — 2026-12-28
 
 - The exact __DATA,__mod_init_func section contains nine entries in both ARM slices. They initialize internal mutex/free-list state, the two moneypunct::intl flags and __cxa exception state.
