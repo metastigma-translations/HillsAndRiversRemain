@@ -1848,3 +1848,22 @@ The eleventh direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_I
 The caller loads `time_get_c` into `r2`, installs the `time_get<char,istreambuf_iterator<char>>` vtable pointer (`vtable + 8`), and obtains the ID through the paired non-lazy pointer slot immediately before `_M_install_facet`.
 
 **Confirmed boundary:** pair 11 is `time_get_c` under `time_get<char>::id`, with the matching class vtable in both slices. It is not the public ctype ID or the preceding `timepunct` ID. Pairs 12–28 remain open.
+
+## Exact `_Impl` facet-install pair 12 — `messages_c` under `messages<char>::id` (2026-12-28)
+
+The twelfth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `messages_c` under `std::messages<char>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Twelfth `_M_install_facet` call site | `0x8222 → 0x758C` | `0xB530 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B3F8` | `0x6C3F8` |
+| ID pointer loaded from slot | `0x505E8` | `0x715E8` |
+| Exact nlist symbol at ID pointer | `std::messages<char>::id` | same |
+| `r2`: static facet object | `0x4E630` | `0x6F630` |
+| Exact nlist symbol at facet object | anonymous-namespace `messages_c` | same |
+| preceding constructor call in C2 | `0x8236 → 0x1CE18` | `0xB550 → 0x29BD0` |
+
+The constructor-call setup creates the static `messages_c` object at the computed address and passes scalar argument `1`; the caller retains that same object pointer for the subsequent `_M_install_facet` call. The ID is fetched through the corresponding non-lazy pointer slot immediately before installation.
+
+**Confirmed boundary:** pair 12 registers `messages_c` under `std::messages<char>::id`. This is not a registration under public `std::ctype<char>::id`, and no reuse of `ctype_c` occurs at this call. Pairs 13–28 remain open.

@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 12 is `messages_c` under `messages<char>::id` — 2026-12-28
+
+- Pair 12 (`0x8222` V7 / `0xB530` V6) passes static `messages_c` (`0x4E630` / `0x6F630`) under `std::messages<char>::id` (`0x505E8` / `0x715E8`).
+- ID slots are V7 `0x4B3F8` and V6 `0x6C3F8`. Preceding constructor calls: V7 `0x8236→0x1CE18`, V6 `0xB550→0x29BD0`, with scalar argument `1`. Full paired details are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: attribute pair 13 (`0x824A` V7 / `0xB56C` V6); do not repeat pairs 1–12.
+
 ## `_Impl` facet-install pair 11 is `time_get_c` under `time_get<char>::id` — 2026-12-28
 
 - Pair 11 (`0x81FA` V7 / `0xB4F8` V6) passes static `time_get_c` (`0x4E620` / `0x6F620`) under `std::time_get<char,istreambuf_iterator<char>>::id` (`0x505E4` / `0x715E4`).
