@@ -1,3 +1,9 @@
+## Locale replacement path separated from classic initialization — 2026-12-28
+
+- In both slices, `_M_replace_categories` calls `_M_replace_category`, which calls `_M_replace_facet`: V7 `0x942E→0x8AD0→0x77B8→0x7780`; V6 `0xCFD4→0xC184→0xA4F0→0xA490`. The chain belongs to the named-locale `_Impl(const char*,size_t)` C1 constructor.
+- Static `_S_initialize_once()` constructs `c_locale_impl` with `_Impl(2)`, assigns `_S_classic/_S_global`, and constructs `c_locale`; it does not call category replacement.
+- Next: compare actual lazy `id::_M_id()` indices for `time_put<char>::id` and public `ctype<char>::id` in both slices. Different ID addresses alone do not prove different table indices; do not conclude that the classic ctype slot is absent until the numeric indices are compared.
+
 ## Classic-locale accessor and cache-table boundary — 2026-12-28
 
 - std::locale::classic() on ARMv7 (0x878C) and ARMv6 (0xBCC8) calls _S_initialize() and returns static c_locale (0x4E288 / 0x6F288); it performs no further facet installation.
