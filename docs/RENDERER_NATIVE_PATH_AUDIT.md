@@ -2269,3 +2269,31 @@ The exact std::locale::classic() body performs no independent facet construction
 The returned address matches the static c_locale object already constructed by _S_initialize_once() from c_locale_impl (0x4E274 / 0x6F274). The classic accessor itself has no call to _Impl::_M_install_facet, _Impl::_M_install_cache, or any ctype constructor after _S_initialize().
 
 **Confirmed boundary:** classic() is an accessor for the preconstructed static c_locale object, not a second facet-registration route. Any public ctype<char>::id installation must occur during construction of c_locale_impl or through a different caller/path outside classic().
+
+
+## Exact _Impl::_M_install_cache is a separate cache-table writer, not a facet installer (2026-12-28)
+
+The exact ARMv7 _Impl::_M_install_cache body at 0x79BC and ARMv6 body at 0xA82C both read the cache-table pointer from _Impl+0x0C and index it with the third argument (r2). If the selected slot is empty, the method increments the cache object's reference count at cache+4 and writes that cache pointer to _Impl+0x0C + 4*index. If a slot is already occupied, it follows the existing cache object's reference path. Neither slice reads nor writes the facet-pointer table at _Impl+0x04, and this method receives an already computed numeric index rather than a std::locale::id pointer.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| _Impl::_M_install_cache entry | 0x79BC | 0xA82C |
+| read cache table pointer | ldr r3,[r1,#0x0C] at 0x7A0A | ldr r3,[r1,#0x0C] at 0xA8A4 |
+| read indexed cache slot | 0x7A0E | 0xA8AC |
+| increment cache object's +4 refcount when slot empty | 0x7A28–0x7A4E | 0xA8E0–0xA924 |
+| write cache pointer into indexed cache slot | str r2,[r0,r3] at 0x7A56 | str r1,[r0,r3] at 0xA930 |
+
+The caller scan and paired disassembly identify the six uses in each architecture as the template cache helpers, not ctype initialization:
+ 
+| Cache helper | ARMv7 call → _M_install_cache | ARMv6 call → _M_install_cache |
+|---|---:|---:|
+| __use_cache<moneypunct_cache<char,true>> | 0x255F6 | 0x36AB0 |
+| __use_cache<moneypunct_cache<char,false>> | 0x256F2 | 0x36C3C |
+| __use_cache<numpunct_cache<char>> | 0x257EE | 0x36DC0 |
+| __use_cache<moneypunct_cache<wchar_t,true>> | 0x3AFD2 | 0x56DCC |
+| __use_cache<moneypunct_cache<wchar_t,false>> | 0x3B0CE | 0x56F50 |
+| __use_cache<numpunct_cache<wchar_t>> | 0x3B1CC | 0x570D4 |
+
+Each caller first obtains an index from the locale-id helper, tests the corresponding slot in _Impl+0x0C, creates/populates the relevant numeric or monetary cache only when empty, and then passes (Impl, cache pointer, index) to _M_install_cache. The three narrow and three wide cache specializations are confirmed by the exact nlist names and call PCs in both slices.
+
+**Confirmed boundary:** _M_install_cache cannot explain an installation under public std::ctype<char>::id. Its destination is the separate _Impl+0x0C cache table, and its six observed call families are numpunct/moneypunct cache providers. The facet registry remains _Impl+0x04 and is changed by _M_install_facet / _M_replace_facet.
