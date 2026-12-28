@@ -2297,3 +2297,25 @@ The caller scan and paired disassembly identify the six uses in each architectur
 Each caller first obtains an index from the locale-id helper, tests the corresponding slot in _Impl+0x0C, creates/populates the relevant numeric or monetary cache only when empty, and then passes (Impl, cache pointer, index) to _M_install_cache. The three narrow and three wide cache specializations are confirmed by the exact nlist names and call PCs in both slices.
 
 **Confirmed boundary:** _M_install_cache cannot explain an installation under public std::ctype<char>::id. Its destination is the separate _Impl+0x0C cache table, and its six observed call families are numpunct/moneypunct cache providers. The facet registry remains _Impl+0x04 and is changed by _M_install_facet / _M_replace_facet.
+
+
+## Exact locale replacement call graph is a named-locale path, not part of classic initialization (2026-12-28)
+
+The exact paired ARMv6/ARMv7 call graph separates the facet replacement helpers from the static classic-locale initialization:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `_Impl::_M_replace_facet` entry | `0x7780` | `0xA490` |
+| direct call from `_Impl::_M_replace_category` | `0x77C8 → 0x7780` | `0xA510 → 0xA490` |
+| `_Impl::_M_replace_category` entry | `0x77B8` | `0xA4F0` |
+| direct call from `_Impl::_M_replace_categories` | `0x8B14 → 0x77B8` | `0xC1F4 → 0xA4F0` |
+| `_Impl::_M_replace_categories` entry | `0x8AD0` | `0xC184` |
+| direct call from named-locale C1 constructor | `0x942E → 0x8AD0` | `0xCFD4 → 0xC184` |
+| named-locale `_Impl(const char*,size_t)` C1 entry | `0x93A8` | `0xCF0C` |
+| named-locale `_Impl(const char*,size_t)` C2 entry | `0x8BB8` | `0xC2E0` |
+
+The reverse path is direct in both slices: category replacement iterates its category ID list and dispatches each selected ID through `_M_replace_facet`. The named-locale C1 wrapper first calls its C2 body (`0x93AC → 0x8BB8` V7; `0xD1A8 → 0xC2E0` V6), then calls `_M_replace_categories` with its category-selection arguments.
+
+By contrast, static classic initialization is a separate chain already confirmed in this audit: `_S_initialize_once()` calls `_Impl(unsigned long)` C1 with `this=c_locale_impl` and argument `2` (`0x872C → 0x8714` V7; `0xBC44 → 0xBC28` V6), then stores that same implementation into `_S_classic` and `_S_global`, and finally constructs the static `c_locale` wrapper from the implementation. It does not call `_M_replace_categories`, `_M_replace_category`, or `_M_replace_facet` on this initialization path.
+
+**Confirmed boundary:** category replacement is available to named-locale construction, but the verified initial `c_locale_impl` construction does not execute this replacement chain. This path therefore cannot yet explain the public narrow ctype lookup in the classic implementation. The next discriminator is whether the distinct `time_put<char>::id` and public `ctype<char>::id` objects resolve to the same numeric `id::_M_id()` index.
