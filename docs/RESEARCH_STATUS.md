@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 18 is `num_put_w` under `num_put<wchar_t>::id` — 2026-12-28
+
+- Pair 18 (`0x830E` V7 / `0xB6B4` V6) passes static `num_put_w` (`0x4EB70` / `0x6FB70`) under `std::num_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` (`0x50678` / `0x71678`).
+- ID slots are V7 `0x4B3E0` and V6 `0x6C3E0`; object literals and exact nlist names are recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. No constructor/lifecycle edge is inferred.
+- This is the wide counterpart to pair4's narrow `num_put_c`. Next: pair19 (`0x8332` V7 / `0xB6F0` V6).
+
 ## `_Impl` facet-install pair 17 is `num_get_w` under `num_get<wchar_t>::id` — 2026-12-28
 
 - Pair 17 (`0x82EC` V7 / `0xB67C` V6) passes static `num_get_w` (`0x4EB68` / `0x6FB68`) under `std::num_get<wchar_t,istreambuf_iterator<wchar_t>>::id` (`0x50674` / `0x71674`).

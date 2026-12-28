@@ -1964,3 +1964,21 @@ The seventeenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 
 The actual installer arguments resolve independently from the paired PC-relative object literal (`0x866C` V7 / `0xBB80` V6) and ID slot (`0x4B4B4` V7 / `0x6C4B4` V6). This entry records the observed object and ID; the object's earlier constructor/lifecycle edge is not assigned without a separate call-path proof.
 
 **Confirmed boundary:** pair17 is the wide-character `num_get_w` under `num_get<wchar_t>::id`, distinct from pair3's narrow `num_get_c` under `num_get<char>::id`. Pairs 18–28 remain open.
+
+## Exact `_Impl` facet-install pair 18 — `num_put_w` under `num_put<wchar_t>::id` (2026-12-28)
+
+The eighteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `num_put_w` under `std::num_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Eighteenth `_M_install_facet` call site | `0x830E → 0x758C` | `0xB6B4 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B3E0` | `0x6C3E0` |
+| ID pointer loaded from slot | `0x50678` | `0x71678` |
+| Exact nlist symbol at ID pointer | `std::num_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` | same |
+| `r2`: static facet object | `0x4EB70` | `0x6FB70` |
+| Exact nlist symbol at facet object | anonymous-namespace `num_put_w` | same |
+
+The object and ID are resolved from the paired PC-relative object literal (`0x8678` V7 / `0xBB8C` V6) and ID slot (`0x4B3E0` V7 / `0x6C3E0` V6). This call's argument mapping is directly visible at the installer; no constructor/lifecycle edge is inferred here.
+
+**Confirmed boundary:** pair18 is `num_put_w` under `num_put<wchar_t>::id`, distinct from pair4's narrow `num_put_c` under `num_put<char>::id`. Pairs 19–28 remain open.
