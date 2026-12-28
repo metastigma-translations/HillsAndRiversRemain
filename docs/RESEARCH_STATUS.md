@@ -1,3 +1,11 @@
+## Consuming game Mach-O confirms first app initializer constructs ios_base::Init — 2026-12-28
+
+- The original game universal Mach-O was recovered from the already-supplied Library ZIP and SHA-256 verified: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`, 4,047,536 bytes.
+- In both slices the first `__mod_init_func` entry is `__GLOBAL__I__Z24IsDeviceOSVersionContainP8NSString` (V7 `0xFF47C→0x34A4`; V6 `0x10147C→0x3D10`). Its static-init body directly calls `ios_base::Init::C1` (V7 `0x3478`; V6 `0x3CE0`) with the TU-local `__ioinit` object as `r0` (V7 `0x104ED0`; V6 `0x106ED0`) and registers its destructor through `__cxa_atexit`.
+- The app `__mod_init_func` contains 127 entries; there are 126 `ios_base::Init::C1` callsites per slice. The first initializer starts the standard iostream bootstrap before the remaining app module initializers. App symbol tables do not import locale ID/query helpers directly; Objective-C metadata contains no exact `+load` or `+initialize` method.
+- **Confirmed app-local order:** no later app C++ global initializer can allocate a locale ID before the first `ios_base::Init` call. The first streambuf default locale triggers classic construction before `basic_ios<char>::init`; thus the app-local clean-path `ctype<char>::id` index is 27 and classic slot27 remains empty.
+- **Open external boundary:** system framework/runtime images loaded before the app initializer array are not in the reduced archive and were not analyzed. The exact libstdc++ DSO init table is closed and does not allocate IDs or create streams; do not generalize beyond audited app/dylib code.
+
 ## Clean iostream startup resolves classic narrow ctype lookup to empty index 27 — 2026-12-28
 
 - In the `ios_base::Init` path, the first three `basic_streambuf<char>::C2` constructors run before any narrow ostream/istream C1. The first streambuf's embedded default `std::locale()` calls `_S_initialize()` and triggers `_S_initialize_once()`, building `c_locale_impl` via `_Impl(2)` before `basic_ios<char>::init` reaches `_M_cache_locale`.
