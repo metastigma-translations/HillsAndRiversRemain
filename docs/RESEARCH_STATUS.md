@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 14 is `ctype_w` under `ctype<wchar_t>::id` — 2026-12-28
+
+- Pair 14 (`0x826E` V7 / `0xB5A8` V6) passes static `ctype_w` (`0x4E640` / `0x6F640`) under `std::ctype<wchar_t>::id` (`0x4F41C` / `0x7041C`).
+- ID slots are V7 `0x4B400` and V6 `0x6C400`. Preceding constructor calls: V7 `0x825C→0x46A4`, V6 `0xB58C→0x5AD4`, with scalar argument `1`. Exact literal and symbol evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This is the wide-character facet and does not populate `std::ctype<char>::id`. Next: pair 15 (`0x8292` V7 / `0xB5E4` V6).
+
 ## `_Impl` facet-install pair 13 is `messages_c` under `messages<char>::id` — 2026-12-28
 
 - Pair 13 (`0x824A` V7 / `0xB56C` V6) passes static `messages_c` (`0x4E630` / `0x6F630`) under `std::messages<char>::id` (`0x505E8` / `0x715E8`).

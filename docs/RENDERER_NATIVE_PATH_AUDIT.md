@@ -1889,3 +1889,22 @@ The thirteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `
 The constructor-call setup computes the object address from the exact literal at V7 `0x8644` / V6 `0xBB58`, stores the pointer in `[sp+0x1C]`, and invokes the object constructor with argument `1`. The installer then reloads the same saved object pointer into `r2` and loads `messages<char>::id` through the corresponding non-lazy pointer slot.
 
 **Confirmed boundary:** pair13 is `messages_c` under `std::messages<char>::id`. Pair12 is separately corrected to `time_put_c` under `std::time_put<char>::id`; the two calls are adjacent but distinct. Pairs 14–28 remain open.
+
+## Exact `_Impl` facet-install pair 14 — `ctype_w` under `ctype<wchar_t>::id` (2026-12-28)
+
+The fourteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers the static anonymous-namespace `ctype_w` object under the distinct public `std::ctype<wchar_t>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Fourteenth `_M_install_facet` call site | `0x826E → 0x758C` | `0xB5A8 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B400` | `0x6C400` |
+| ID pointer loaded from slot | `0x4F41C` | `0x7041C` |
+| Exact nlist symbol at ID pointer | `std::ctype<wchar_t>::id` | same |
+| `r2`: static facet object | `0x4E640` | `0x6F640` |
+| Exact nlist symbol at facet object | anonymous-namespace `ctype_w` | same |
+| preceding constructor call in C2 | `0x825C → 0x46A4` | `0xB58C → 0x5AD4` |
+
+The constructor-call setup computes the `ctype_w` object address from the paired PC-relative literal, passes the object in `r0`, and supplies scalar argument `1` in `r1`. The subsequent `_M_install_facet` call loads `std::ctype<wchar_t>::id` through the corresponding non-lazy pointer slot.
+
+**Confirmed boundary:** pair14 registers `ctype_w` under `ctype<wchar_t>::id`, not under the public narrow-character `std::ctype<char>::id` (`0x4F418` / `0x70418`). This is the first attributed wide-character ctype registration in the current constructor census. Pairs 15–28 remain open.
