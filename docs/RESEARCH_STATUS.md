@@ -1,3 +1,10 @@
+## Ctype query-helper ID arguments corrected — 2026-12-28
+
+- V7 `0x44B6` / V6 `0x580C` is the `_M_id()` call inside `use_facet<ctype<wchar_t>>`; its `r0` ID object is public `ctype<wchar_t>::id` (`0x4F41C / 0x7041C`).
+- V7 `0x44D2` / V6 `0x5838` is the `_M_id()` call inside `use_facet<ctype<char>>`; its `r0` ID object is public `ctype<char>::id` (`0x4F418 / 0x70418`).
+- Correction: these are query-helper callsites, not ctype constructor callsites. Exact literals, PC rules and nlist names are recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Next: scan direct callers of both helpers and all other `_M_id()` callsites to establish whether public ctype ID can be reached before/during `_S_initialize_once()` / `_Impl(2)` construction.
+
 ## Named-locale ctype path and lazy-ID index follow-up — 2026-12-28
 
 - The named `std::locale(const char*)` constructor reaches `_Impl(const char*,size_t)`; its first facet allocation constructs `std::ctype<char>` and calls `_M_install_facet` with public `std::ctype<char>::id` (`0x4F418 / 0x70418`) in ARMv7/ARMv6.
