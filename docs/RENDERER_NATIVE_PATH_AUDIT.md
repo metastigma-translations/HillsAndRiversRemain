@@ -2020,3 +2020,22 @@ The twentieth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_
 The constructor-call setup computes the object address from the paired PC-relative literal, stores it at `[sp+0x08]`, and invokes the constructor with the previously saved pointer at `[sp+0x64]` plus scalar argument `1`. The installer then reloads the same saved object into `r2` and loads the wide false-specialization ID through its non-lazy pointer slot.
 
 **Confirmed boundary:** pair20 is the wide false-specialization `moneypunct_wf` under `moneypunct<wchar_t,false>::id`, distinct from pair6's narrow `moneypunct_cf` under `moneypunct<char,false>::id`. Pairs 21–28 remain open.
+
+## Exact `_Impl` facet-install pair 21 — `moneypunct_wt` under `moneypunct<wchar_t,true>::id` (2026-12-28)
+
+The twenty-first direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `moneypunct_wt` under `std::moneypunct<wchar_t,true>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Twenty-first `_M_install_facet` call site | `0x83A2 → 0x758C` | `0xB7B0 → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B3C0` | `0x6C3C0` |
+| ID pointer loaded from slot | `0x50664` | `0x71664` |
+| Exact nlist symbol at ID pointer | `std::moneypunct<wchar_t,true>::id` | same |
+| `r2`: static facet object | `0x4EB84` | `0x6FB84` |
+| Exact nlist symbol at facet object | anonymous-namespace `moneypunct_wt` | same |
+| preceding constructor call in C2 | `0x8390 → 0x33344` | `0xB794 → 0x4AC28` |
+
+The constructor-call setup computes the object address from the paired PC-relative literal, stores it at `[sp+0x04]`, and invokes the constructor with the previously saved pointer at `[sp+0x68]` plus scalar argument `1`. The installer then reloads the same saved object pointer into `r2` and loads the wide true-specialization ID through its non-lazy slot.
+
+**Confirmed boundary:** pair21 is `moneypunct_wt` under `moneypunct<wchar_t,true>::id`, distinct from pair7's narrow `moneypunct_ct` under `moneypunct<char,true>::id`. Together with pair20, both wide `moneypunct<wchar_t,bool>` specializations are now attributed. Pairs 22–28 remain open.

@@ -1,5 +1,11 @@
 # Research status
 
+## `_Impl` facet-install pair 21 is `moneypunct_wt` under `moneypunct<wchar_t,true>::id` — 2026-12-28
+
+- Pair 21 (`0x83A2` V7 / `0xB7B0` V6) passes static `moneypunct_wt` (`0x4EB84` / `0x6FB84`) under `std::moneypunct<wchar_t,true>::id` (`0x50664` / `0x71664`).
+- ID slots are V7 `0x4B3C0` and V6 `0x6C3C0`. Preceding constructor calls: V7 `0x8390→0x33344`, V6 `0xB794→0x4AC28`; the saved pointer argument is preserved as `[sp+0x68]` without renaming. Exact literal and symbol evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Together with pair20, both wide `moneypunct<wchar_t,bool>` specializations are confirmed. Next: pair22 (`0x83C4` V7 / `0xB7E8` V6).
+
 ## `_Impl` facet-install pair 20 is `moneypunct_wf` under `moneypunct<wchar_t,false>::id` — 2026-12-28
 
 - Pair 20 (`0x836A` V7 / `0xB750` V6) passes static `moneypunct_wf` (`0x4EB90` / `0x6FB90`) under `std::moneypunct<wchar_t,false>::id` (`0x50660` / `0x71660`).
