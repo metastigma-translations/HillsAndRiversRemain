@@ -2367,3 +2367,28 @@ The exact `locale::id::_M_id()` entries are V7 `0x74DC` and V6 `0xA020`. The met
 The public `std::ctype<char>::id` object (`0x4F418 / 0x70418`) and `std::time_put<char>::id` (`0x505E0 / 0x715E0`) are separate, zero-initialized common symbols; the common storage ranges are V7 `0x4F310–0x50604` and V6 `0x70310–0x71604`. Different addresses plus zero initialization show that the values begin independently, but do not by themselves establish the actual numeric indices assigned at runtime. The direct `_M_id()` call sites include calls within ctype constructor code as well as installer/replacement/query code; their argument provenance and execution order relative to pair1 still need to be resolved before writing numeric values.
 
 **Open — follow the current HANDOFF:** recover the exact `r0` ID-object argument at every `_M_id()` call that can execute before/during the static `_Impl(unsigned long)` construction, especially the calls in the ctype constructor at V7 `0x44B6 / 0x44D2` and V6 `0x580C / 0x5838`. Then model the first-use sequence from the zeroed global counter to obtain the numeric indices for `time_put<char>::id` and public `ctype<char>::id` in both slices. Do not equate distinct pointer addresses with distinct final index values until the allocation sequence is proven.
+
+
+## Correction and exact arguments at the four ctype use_facet `_M_id()` callsites (2026-12-28)
+
+The current handoff labels V7 `0x44B6 / 0x44D2` and V6 `0x580C / 0x5838` as “ctype-constructor callsites”. Exact nlist names and paired instruction boundaries show that this wording is incorrect: these calls are inside the two `std::use_facet<ctype<...>>` template helpers, not inside either ctype constructor body.
+
+| Helper / operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `use_facet<ctype<wchar_t>>` helper entry | `0x44AC` | `0x57F8` |
+| `_M_id()` call inside wide helper | `0x44B6 → 0x74DC` | `0x580C → 0xA020` |
+| ID argument formed in `r0` | `0x4F41C` | `0x7041C` |
+| exact ID nlist | `std::ctype<wchar_t>::id` | same |
+| `use_facet<ctype<char>>` helper entry | `0x44C8` | `0x5824` |
+| `_M_id()` call inside narrow helper | `0x44D2 → 0x74DC` | `0x5838 → 0xA020` |
+| ID argument formed in `r0` | `0x4F418` | `0x70418` |
+| exact ID nlist | `std::ctype<char>::id` | same |
+
+### Exact PC-relative address derivation
+
+- ARMv7 wide helper: `ldr r0,[pc,#16]` at `0x44B2` reads literal `0x44C4=0x0004AF64`; `add r0,pc` at `0x44B4` uses Thumb PC `0x44B8`, yielding `0x4F41C`. The following BL at `0x44B6` calls `id::_M_id()`.
+- ARMv7 narrow helper: `ldr r0,[pc,#16]` at `0x44CE` reads literal `0x44E0=0x0004AF44`; `add r0,pc` at `0x44D0` uses Thumb PC `0x44D4`, yielding `0x4F418`. The following BL at `0x44D2` calls `id::_M_id()`.
+- ARMv6 wide helper: `ldr r0,[pc,#0x14]` at `0x5804` reads literal `0x5820=0x0006AC0C`; `add r0,pc,r0` at `0x5808` uses ARM PC `0x5810`, yielding `0x7041C`. The following BL at `0x580C` calls `id::_M_id()`.
+- ARMv6 narrow helper: `ldr r0,[pc,#0x14]` at `0x5830` reads literal `0x584C=0x0006ABDC`; `add r0,pc,r0` at `0x5834` uses ARM PC `0x583C`, yielding `0x70418`. The following BL at `0x5838` calls `id::_M_id()`.
+
+**Confirmed correction:** these four sites pass the public wide/narrow ctype ID objects to `_M_id()`, but they belong to the query helpers. Their existence alone does not establish that either helper executes during `_S_initialize_once()` or while `_Impl(2)` builds `c_locale_impl`. The next proof step is the exact direct caller/call-graph scan for these two helpers and the other `_M_id()` sites in the initialization window.
