@@ -2533,3 +2533,43 @@ The apparently contradictory first install of a `ctype<char>` object does not ch
 **Confirmed for the clean iPhoneOS 4.3 dylib startup path:** the DSO's nine `__mod_init_func` entries do not call `id::_M_id()`, initialize `ios_base::Init`, create standard streams or query ctype. When an application enters the standard `ios_base::Init` path, the first narrow streambuf's default locale subobject triggers `_S_initialize_once()` and completes `_Impl(2)` before `basic_ios<char>::init` runs the first ctype query. Under that verified order, public `ctype<char>::id` receives index27, and the classic implementation's slot27 is empty.
 
 **Open external boundary:** the consuming application binary was not included in this SDK dylib analysis. An application-specific global constructor which runs before its `ios_base::Init` and explicitly allocates other locale IDs could advance the shared counter first. Do not generalize the numeric index27 to every arbitrary embedding process until that executable's initializer order is checked. The exact dylib's own module initializer table and the internally verified `ios_base::Init` route do not introduce such an earlier ID use.
+
+
+## Consuming game Mach-O confirms app-level ios_base::Init runs in the first module initializer (2026-12-28)
+
+The supplied project Library archive was already inventoried in `docs/SOURCE_MATERIALS.md`; it contains the original universal game executable. It was materialized read-only for this check and verified against the recorded identity:
+
+- Bundle executable: `Payload/国破れて山河.app/国破れて山河`
+- Size: `4,047,536` bytes
+- SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`
+- Universal Mach-O slices: ARMv6 and ARMv7
+- The analyzed executable is the same one recorded in `docs/SOURCE_MATERIALS.md`; the original archive was not modified.
+
+### First application module initializer, both slices
+
+The app's `__DATA,__mod_init_func` section is `0x1FC` bytes in both slices, exactly 127 four-byte entries. The first entry in the array is the same translation-unit initializer in each slice:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `__mod_init_func` section start | `0xFF47C` | `0x10147C` |
+| first initializer pointer | `0x34A4` | `0x3D10` |
+| initializer symbol | `__GLOBAL__I__Z24IsDeviceOSVersionContainP8NSString` | same |
+| static-initialization body | `0x3454` | `0x3CBC` |
+| direct `ios_base::Init::C1` call | `0x3478 → app stub 0xF2818` | `0x3CE0 → app stub 0xF4818` |
+| argument `r0`: this `__ioinit` object | `0x104ED0` | `0x106ED0` |
+| `__cxa_atexit` destructor registration | `0x3490 → 0xF28CC` | `0x3CF8 → 0xF48CC` |
+
+The first initializer wrapper passes `(1,0xFFFF)` to `__Z41__static_initialization_and_destruction_0ii`. That body resolves the object address and calls the imported `std::ios_base::Init::C1` constructor:
+
+- ARMv7: `ldr r1,[pc,#0x20]` at `0x3470` reads literal `0x3498=0x00101A54`; `add r0,pc,r1` at `0x3474` uses ARM PC `0x347C`, giving `r0=0x00104ED0`. The app's exact local symbol at that address is `__ZStL8__ioinit`.
+- ARMv6: `ldr r1,[pc,#0x24]` at `0x3CD8` reads literal `0x3D04=0x001031EC`; `add r0,pc,r1` at `0x3CDC` uses ARM PC `0x3CE4`, giving `r0=0x00106ED0`. The app's exact local symbol at that address is `__ZStL8__ioinit`.
+
+The following `__cxa_atexit` call registers `ios_base::Init::D1` for the same object. This is a real app-level global `ios_base::Init` object, not just a reference to the constructor stub.
+
+The app's disassembly has 126 direct `ios_base::Init::C1` callsites in each slice. The first one is in the first `__mod_init_func` entry; all other app module-initializer entries occur later in that array. The executable's Objective-C metadata contains no exact method named `load` or `initialize`; the sole `load` prefix match is the unrelated instance method `loadSe`. The app symbol table also has no undefined references to `locale::id::_M_id`, `has_facet`, `use_facet`, `ctype<char>::id`, or locale replacement helpers; its relevant undefined libstdc++ imports are `ios_base::Init::C1/D1` and ostream insertion helpers.
+
+### Result and remaining external boundary
+
+**Confirmed for this game's own C++/Objective-C initialization:** the first app `__mod_init_func` entry constructs its TU-local `__ioinit` by calling `ios_base::Init::C1`. That call starts the previously traced library path: the first `basic_streambuf<char>` default locale constructs `c_locale_impl` through `_S_initialize_once()` / `_Impl(2)` before `basic_ios<char>::init` performs the first `ctype<char>` query. The game's later app-level C++ global initializers therefore cannot allocate a locale ID before this first app `ios_base::Init` call. For this verified app-owned startup sequence, the public `ctype<char>::id` first-use index remains 27 and classic facet slot 27 remains null.
+
+**Open system-dependency boundary:** the executable links Foundation, UIKit, OpenGLES, QuartzCore, AudioToolbox, CoreGraphics, OpenAL, StoreKit, SystemConfiguration, `libstdc++.6.dylib`, `libgcc_s.1.dylib`, `libSystem.B.dylib`, `libobjc.A.dylib`, and CoreFoundation. Those system framework/runtime Mach-O images are not included in the supplied reduced archive. Their own pre-app initializers are not audited here. The exact `libstdc++` DSO initializer table has already been checked and contains no `ios_base::Init`, `id::_M_id()`, or stream-cache bootstrap. Do not silently generalize the app-local result to arbitrary code in unaudited dependency images.
