@@ -10,14 +10,14 @@
 - Handoff-labelled pair26 (`0x8462` V7 / `0xB8F0` V6) passes static `time_put_w` (`0x4EBC8` / `0x6FBC8`) under `std::time_put<wchar_t,ostreambuf_iterator<wchar_t>>::id` (`0x50680` / `0x71680`).
 - ID slots are V7 `0x4B49C` and V6 `0x6C49C`; vtable slots `0x4B4A8` / `0x6C4A8` resolve to the matching wide `time_put` vtable. Derived vptrs are `0x4D1B4` / `0x6E1B4`. Exact paired literal arithmetic and nlist names are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
 - No separate constructor call is present in the immediate setup; the exact writes from `[sp+0x30]`, scalar `1`, and `vtable+8` are retained without assigning a semantic name to the saved pointer.
-- In the raw 28-call census this is installer ordinal27. Next contiguous/final call: `0x8486` V7 / `0xB92C` V6. Raw row4 (`0x8072` / `0xB2BC`) remains Open for separate attribution.
+- In the raw 28-call census this is installer ordinal27. Next contiguous/final call: `0x8486` V7 / `0xB92C` V6. At this earlier pair26 checkpoint, raw row4 (`0x8072` / `0xB2BC`) remained Open; it is now attributed in the latest correction above.
 
 ## `_Impl` facet-install pair 25 is `time_get_w` under `time_get<wchar_t>::id` — 2026-12-28
 
 - Handoff-labelled pair25 (`0x8440` V7 / `0xB8B8` V6) passes static `time_get_w` (`0x4EBC0` / `0x6FBC0`) under `std::time_get<wchar_t,istreambuf_iterator<wchar_t>>::id` (`0x50684` / `0x71684`).
 - ID slots are V7 `0x4B3B4` and V6 `0x6C3B4`. Vtable slots `0x4B488` / `0x6C488` resolve to the matching wide `time_get` vtable; derived vptrs are `0x4D178` / `0x6E178`. Exact paired literal arithmetic and nlist names are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
 - No separate constructor call is present in the immediate setup; the exact writes from `[sp+0x30]`, scalar `1`, and `vtable+8` are retained without assigning a semantic name to the saved pointer.
-- In the raw 28-call census this is installer ordinal26. The next contiguous calls are `0x8462` / `0xB8F0` and `0x8486` / `0xB92C`. A separate earlier direct installer at raw row4 (`0x8072` / `0xB2BC`) was omitted from detailed attribution and remains **Open**; existing historical pair labels must not be silently renumbered.
+- In the raw 28-call census this is installer ordinal26. The next contiguous calls are `0x8462` / `0xB8F0` and `0x8486` / `0xB92C`. A separate earlier direct installer at raw row4 (`0x8072` / `0xB2BC`) had been omitted from detailed attribution at this checkpoint; the latest correction above now attributes it without renumbering historical labels.
 
 # Research status
 
