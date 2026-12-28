@@ -2688,3 +2688,32 @@ The sole `libSystem.B.dylib` initializer is V6 0x1280 / V7 Thumb 0x1421 (functio
 - **Confirmed for the inspected Foundation body:** `+load` reads environment flags and configures runtime diagnostic/platform flags; no direct C++ mangled imports or locale-ID query is present.
 - **Confirmed for the inspected libSystem binary:** no libstdc++ dependency or direct C++ locale imports; this rules out a direct route in the image itself, not arbitrary behavior in every transitive system component.
 - **Open:** the SDK image UUIDs are not yet matched against the exact runtime images loaded on the target device. UIKit/OpenGLES/CoreGraphics/OpenAL direct and private/transitive dependency closure is incomplete; the CoreGraphics Mach-O and private system components remain the next inventory items. The indirect behavior of all CoreFoundation APIs called by Foundation's +load is not exhaustively audited. Do not promote the current bounded negative findings to a whole-process guarantee.
+
+## CoreGraphics framework Mach-O inventory — 2026-12-28
+
+Pinned source remains `EachAndOther/Legacy-iOS-SDKs` commit `f188cd4e635c290c8a041ce857981c3d1baebdc9`.
+
+| Slice | CPU/subtype | UUID | Slice file offset / size | `LC_ID_DYLIB` |
+|---|---|---|---|---|
+| ARMv6 | `0x0C / 0x06` | `ab0aeb3ff5013a5cbcd93c47e6a93407` | `0x1000 / 1,952,288` | `/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics`, current 600.0.0 / compat 64.0.0 |
+| ARMv7 | `0x0C / 0x09` | `65f6c8701b563542820a26b0dfc4f6a4` | `0x1DDE00 / 1,528,496` | same install name and version tuple |
+
+File size is 3,544,491 bytes; Git blob SHA-1 is `d12b86826267bab43d7d718f15eacfe42ad1a894`.
+
+The load-command and section-table scan of both slices found:
+- no `__mod_init_func`;
+- no Objective-C `__objc_nlclslist`, `__objc_nlcatlist`, `__objc_classlist` or `__objc_catlist` sections;
+- no undefined Itanium C++ imports and no `ios_base::Init`, `std::locale::id::_M_id`, `has_facet`, `use_facet` or ctype-ID symbols.
+
+Both architectures have the same direct load dependencies:
+1. `/usr/lib/libz.1.dylib`
+2. `/usr/lib/libicucore.A.dylib`
+3. `/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation`
+4. `/usr/lib/libgcc_s.1.dylib`
+5. `/usr/lib/libSystem.B.dylib`
+
+The 262-entry undefined-symbol table contains CF locale API references such as `_CFLocaleCopyCurrent`, `_CFLocaleCreate`, `_CFLocaleGetSystem`, `_CFLocaleGetValue`, `_kCFLocaleLanguageCode` and ICU's `_uloc_getLocaleForLCID`. These are CoreFoundation/ICU C APIs, not Itanium C++ libstdc++ locale facet-ID routines. No Objective-C non-lazy load-method list is present in this CoreGraphics image.
+
+**Confirmed, both slices:** this CoreGraphics candidate has neither a C/C++ module-initializer section nor Objective-C class/category metadata lists, and has no direct C++ locale import. Its direct dependency closure is exactly the five libraries listed above.
+
+**Open:** this does not exclude initializers or callbacks in CoreFoundation, ICU, zlib, `libSystem`'s private dependencies or other images loaded transitively. As with the preceding SDK candidates, these UUIDs are not yet matched against the target device's exact loaded images.
