@@ -3,7 +3,7 @@
 - Handoff-labelled pair27 (raw census ordinal28; V7 `0x8486` / V6 `0xB92C`) registers static `messages_w` (`0x4EBD0` / `0x6FBD0`) under `std::messages<wchar_t>::id` (`0x50688` / `0x71688`).
 - Its C1 constructor calls are V7 `0x8474→0x32950`, V6 `0xB910→0x49E08`; each delegates to C2 (`0x327C8` / `0x49BD0`). C2 installs the exact `std::messages<wchar_t>` vtable from slots `0x4B210` / `0x6C210`, yielding derived vptrs `0x4D2F0` / `0x6E2F0`.
 - ID slots are V7 `0x4B38C` and V6 `0x6C38C`. Exact paired literal arithmetic and nlist symbols are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- The contiguous tail of the 28-call census is now fully attributed through raw row28. Next: reconcile raw row4, V7 `0x8072` / V6 `0xB2BC`, an independent direct installer that remains Open.
+- All 28 direct `_M_install_facet` calls in the exact iPhoneOS 4.3 `_Impl` constructor are now attributed in ARMv6/ARMv7. Raw row3 (`0x8040 / 0xB278`) is `numpunct_c` under `numpunct<char>::id`; raw row4 (`0x8072 / 0xB2BC`) is `num_get_c` under `num_get<char>::id`. The old detailed pair3 note was corrected; historical labels pair4 onward remain one lower than raw census ordinals. Next: resolve why the 28-call `_Impl` census does not register public `std::ctype<char>::id` (`0x4F418 / 0x70418`) and trace the separate classic-locale initialization path without repeating already saved helper traces.
 
 ## `_Impl` facet-install pair 26 is `time_put_w` under `time_put<wchar_t>::id` — 2026-12-28
 
@@ -20,6 +20,13 @@
 - In the raw 28-call census this is installer ordinal26. The next contiguous calls are `0x8462` / `0xB8F0` and `0x8486` / `0xB92C`. A separate earlier direct installer at raw row4 (`0x8072` / `0xB2BC`) was omitted from detailed attribution and remains **Open**; existing historical pair labels must not be silently renumbered.
 
 # Research status
+
+## Raw census row4 is `num_get_c` under `num_get<char>::id` — 2026-12-28
+
+- Direct installer call V7 `0x8072` / V6 `0xB2BC` passes `num_get_c` (`0x4E5C8` / `0x6F5C8`) under `std::num_get<char,istreambuf_iterator<char>>::id` (`0x505D4` / `0x715D4`).
+- Effective ID slots are `0x4B4B0` / `0x6C4B0`; vtable slots resolve `std::locale::facet` base vtable and then the matching `std::num_get<char>` vtable, yielding derived vptrs `0x4C6B0` / `0x6D6B0`. Full literal and nlist evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- This corrects the former pair3 attribution: raw row3 is `numpunct_c` under `numpunct<char>::id`; raw row4 is a separate `num_get_c` registration. All 28 raw installer rows are now attributed.
+
 
 ## `_Impl` facet-install pair 24 is `timepunct_w` under `__timepunct<wchar_t>::id` — 2026-12-28
 
@@ -67,7 +74,7 @@
 
 - Pair 17 (`0x82EC` V7 / `0xB67C` V6) passes static `num_get_w` (`0x4EB68` / `0x6FB68`) under `std::num_get<wchar_t,istreambuf_iterator<wchar_t>>::id` (`0x50674` / `0x71674`).
 - ID slots are V7 `0x4B4B4` and V6 `0x6C4B4`; paired object/ID literal evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. The object's earlier constructor/lifecycle edge remains open rather than inferred.
-- This is the wide counterpart to pair3's narrow `num_get_c`. Next: pair18 (`0x830E` V7 / `0xB6B4` V6).
+- This is the wide counterpart to raw census row4's narrow `num_get_c`. Next: pair18 (`0x830E` V7 / `0xB6B4` V6).
 
 ## `_Impl` facet-install pair 16 is `numpunct_w` under `numpunct<wchar_t>::id` — 2026-12-28
 
@@ -142,22 +149,22 @@
 - ID slots are V7 `0x4B410` and V6 `0x6C410`. The preceding constructor-call sites are V7 `0x80AE→0x1CA44`, V6 `0xB314→0x29660`, with argument `1`; see `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
 - Next: attribute pair 6 (`0x8102` V7 / `0xB390` V6); do not repeat pairs 1–5.
 
-## `_Impl` facet-install pair 4 is `num_put_c` under `num_put<char>::id` — 2026-12-28
+## Historical facet-install pair 4 (raw census ordinal5) is `num_put_c` under `num_put<char>::id` — 2026-12-28
 
-- Pair 4 (`0x809A` V7 / `0xB2F4` V6) passes static `num_put_c` (`0x4E5D0` / `0x6F5D0`) under `std::num_put<char,ostreambuf_iterator<char>>::id` (`0x505D8` / `0x715D8`).
+- Historical pair4 (`0x809A` V7 / `0xB2F4` V6; raw ordinal5) passes static `num_put_c` (`0x4E5D0` / `0x6F5D0`) under `std::num_put<char,ostreambuf_iterator<char>>::id` (`0x505D8` / `0x715D8`).
 - ID slots are V7 `0x4B3DC` and V6 `0x6C3DC`; vtable slots resolve to `std::num_put<char,ostreambuf_iterator<char>>` in both slices. Exact instruction/slot evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- Next: attribute pair 5 (`0x80C2` V7 / `0xB330` V6) independently; do not repeat pairs 1–4.
+- Historical labels from pair4 onward are one lower than raw census ordinals because raw row4 was omitted from the original detailed sequence; it is now separately attributed as `num_get_c` under `num_get<char>::id`.
 
-## `_Impl` facet-install pair 3 is `num_get_c` under `num_get<char>::id` — 2026-12-28
+## `_Impl` facet-install pair 3 is `numpunct_c` under `numpunct<char>::id` — corrected 2026-12-28
 
-- Pair 3 (`0x8040` V7 / `0xB278` V6) passes the static `num_get_c` object (`0x4E5C8` / `0x6F5C8`) to `_M_install_facet` under `std::num_get<char,istreambuf_iterator<char>>::id` (`0x505D4` / `0x715D4`).
-- ID slots are V7 `0x4B4B0` and V6 `0x6C4B0`; the exact nlist symbol at both loaded targets is the `num_get<char>::id`. This is not the public ctype ID. Paired argument/vtable setup is recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- Next: attribute pair 4 (`0x8072` V7 / `0xB2BC` V6) by recovering `r1` ID and `r2` object; do not repeat pairs 1–3.
+- Raw census row3 (historical pair3; `0x8040` V7 / `0xB278` V6) passes static `numpunct_c` (`0x4E5BC` / `0x6F5BC`) under `std::numpunct<char>::id` (`0x505D0` / `0x715D0`).
+- Preceding C2 constructor calls are V7 `0x802C→0x1D4B4` and V6 `0xB25C→0x2A548`, both `std::numpunct<char>::numpunct(__numpunct_cache<char>*,unsigned long)`; C2 installs the matching numpunct vtable and derived vptrs `0x4C868` / `0x6D868`. Full literal and symbol evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- The previously misattributed `num_get_c` tuple belongs to the separate raw census row4 at `0x8072 / 0xB2BC`, documented independently below.
 
 ## Exact iPhoneOS 4.3 `_Impl(unsigned long)` installation call-site census — 2026-12-28
 
 - The complete C2 bodies in the pinned 4.3 dylib contain exactly 28 direct `_M_install_facet` BL call sites in ARMv7 and 28 in ARMv6, in matching order. Full paired PC list and binary/blob identity are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- Pairs 1–2 are already attributed: `ctype_c` → `time_put<char>::id`, and `codecvt_c` → `codecvt<char>::id`. The remaining 26 calls are not yet attributed; no conclusion about the public `ctype<char>::id` slot is made from the count alone.
+- Pairs 1–2 remain confirmed: `ctype_c` → `time_put<char>::id`, and `codecvt_c` → `codecvt<char>::id`. All remaining direct calls are now attributed, including corrected raw row3 `numpunct_c` and raw row4 `num_get_c`; no one of the 28 calls supplies public `ctype<char>::id`.
 - Next: decode `r1` ID and `r2` facet arguments for pairs 3–28; start with `0x8040` V7 / `0xB278` V6. Do not repeat the first two registrations or public ctype query-helper traces.
 
 ## ctype query helpers use the public ctype ID, not the first install's time_put ID — 2026-12-28
