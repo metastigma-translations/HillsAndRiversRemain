@@ -1,3 +1,11 @@
+## CoreGraphics iOS 4.3 Mach-O has no initializer or Objective-C load lists — 2026-12-28
+
+- Pinned binary: `System/Library/Frameworks/CoreGraphics.framework/CoreGraphics`, blob `d12b86826267bab43d7d718f15eacfe42ad1a894`, 3,544,491 bytes.
+- ARMv6 UUID `ab0aeb3ff5013a5cbcd93c47e6a93407`; ARMv7 UUID `65f6c8701b563542820a26b0dfc4f6a4`. Both install names use current 600.0.0 / compatibility 64.0.0.
+- Both slices have no `__mod_init_func`, no Objective-C class/category (including non-lazy) sections, and no direct Itanium C++ imports or libstdc++ locale-ID helpers.
+- Direct dependencies: libz, libicucore, CoreFoundation, libgcc_s, libSystem. The undefined-symbol table contains CFLocale/ICU C APIs, not std::locale facet IDs.
+- **Confirmed:** this CoreGraphics SDK candidate has no direct pre-initializer C++/Objective-C load route. **Open:** its transitive dependencies and exact SDK-vs-device UUID identity remain unclosed.
+
 ## Dyld state-45 callback runs Objective-C +load before image initializers — 2026-12-28
 
 - Pinned iPhoneOS 4.3 SDK dyld executable `usr/lib/dyld` (blob `4e00d5710638ce5c8bca2559633fc94a55a2df4c`, ARMv6 UUID `052095a806f33890bdeea9f444024d7b`, ARMv7 UUID `bb9bfc7d242331d29a79adf7ef7aaa18`) identifies `ImageLoader::recursiveInitialization` in both slices.
