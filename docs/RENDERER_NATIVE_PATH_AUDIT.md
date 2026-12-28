@@ -1946,3 +1946,21 @@ The sixteenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_
 The constructor-call setup places `numpunct_w` in `r0` and supplies the existing locale-related pointer saved at `[sp+0x60]` in `r1`; the call at V7 `0x82B8` / V6 `0xB628` returns before the installer reloads the same static object into `r2`. The exact meaning of the saved second pointer is not renamed here.
 
 **Confirmed boundary:** pair16 registers the wide-character `numpunct_w` under `numpunct<wchar_t>::id`; it does not use or populate the narrow `numpunct<char>::id`. Pairs 17–28 remain open.
+
+## Exact `_Impl` facet-install pair 17 — `num_get_w` under `num_get<wchar_t>::id` (2026-12-28)
+
+The seventeenth direct `_Impl::_M_install_facet` call in the exact iPhoneOS 4.3 `_Impl::_Impl(unsigned long)` C2 body registers static `num_get_w` under `std::num_get<wchar_t,istreambuf_iterator<wchar_t>>::id` in both native slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Seventeenth `_M_install_facet` call site | `0x82EC → 0x758C` | `0xB67C → 0xA14C` |
+| `r0`: target `_Impl*` | `[sp+0x44]` | `[sp+0x44]` |
+| `r1`: non-lazy ID pointer slot | `0x4B4B4` | `0x6C4B4` |
+| ID pointer loaded from slot | `0x50674` | `0x71674` |
+| Exact nlist symbol at ID pointer | `std::num_get<wchar_t,istreambuf_iterator<wchar_t>>::id` | same |
+| `r2`: static facet object | `0x4EB68` | `0x6FB68` |
+| Exact nlist symbol at facet object | anonymous-namespace `num_get_w` | same |
+
+The actual installer arguments resolve independently from the paired PC-relative object literal (`0x866C` V7 / `0xBB80` V6) and ID slot (`0x4B4B4` V7 / `0x6C4B4` V6). This entry records the observed object and ID; the object's earlier constructor/lifecycle edge is not assigned without a separate call-path proof.
+
+**Confirmed boundary:** pair17 is the wide-character `num_get_w` under `num_get<wchar_t>::id`, distinct from pair3's narrow `num_get_c` under `num_get<char>::id`. Pairs 18–28 remain open.
