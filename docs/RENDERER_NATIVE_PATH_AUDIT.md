@@ -4714,3 +4714,85 @@ The first call's register setup is explicit: r0=&_eagl_mutex, r1=0 (NULL). If pt
 **Confirmed, paired ARMv6/ARMv7:** _eagl_init establishes this once-only EAGL synchronization/TLS substrate when an EAGLSharegroup init path reaches it. The callback does not call Block APIs, Objective-C registration, or any image initializer; it initializes a pthread mutex and a per-thread context-key destructor. This is separate from dyld image initialization and separate from the later dlopen/dlsym engine discovery.
 
 **Next trace:** resolve the CFBundle lookup string, constructed engine path, dlopen flags, and all dlsym symbol names/indirect calls with the paired instruction and literal-pool addresses.
+
+
+### OpenGLES resolves and invokes the GLEngine bundle API, then loads the MBX EGL interface — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The API-time path from _eagl_init was decoded against the exact V6 ARM / V7 Thumb instructions, literal pools, __cstring, __const and __cfstring sections.
+
+#### Bundle path and GLEngine dlopen
+
+The first CoreFoundation lookup is CFBundleGetBundleWithIdentifier:
+- V6 call PC 0x7290 passes CFString object 0x11420; V7 call PC 0x5490 passes CFString object 0xF420.
+- The paired __cfstring records point to the cstring "com.apple.opengles" (V6 payload 0x10CF8; V7 payload 0xECF8).
+
+The code then follows the returned bundle URL through CFBundleCopyBundleURL, CFURLCopyAbsoluteURL, CFURLCopyFileSystemPath and CFStringGetCString into a local path buffer. It appends the exact suffix by calling strlcat:
+- V6 PC 0x7314: r0=local path buffer, r1=0x10D0C ("/GLEngine.bundle/GLEngine"), r2=1024.
+- V7 PC 0x54F2: r0=local path buffer, r1=0xED0C (same suffix), r2=1024.
+
+The following dlopen call is:
+- V6 ARM BL PC 0x7320; r0=the constructed path, r1=5.
+- V7 Thumb BLX PC 0x54FA; r0=the constructed path, r1=5.
+
+The pinned iPhoneOS 4.3 usr/include/dlfcn.h defines RTLD_LAZY=0x1 and RTLD_LOCAL=0x4, so flag value 5 is exactly **RTLD_LAZY | RTLD_LOCAL** (not RTLD_NOW or RTLD_GLOBAL). The returned handle is stored in image data for the subsequent symbol lookups.
+
+#### GLEngine initialization symbol and its 18-entry GLI dispatch table
+
+The first dlsym resolves "gliInitializeLibrary":
+- V6: BL PC 0x7340, r1 resolves to cstring 0x10D28.
+- V7: Thumb BLX PC 0x550C, r1 resolves to cstring 0xED28.
+The returned function pointer is checked and then invoked indirectly:
+- V6: BLX r6 at PC 0x73E8.
+- V7: BLX r5 at PC 0x5580.
+
+After that initialization call, a second dlsym callsite runs in a loop over an exact 18-entry name table in __const. The table begins at V6 0x10DC0 / V7 0xEDC0. Each name slot is 0x20 bytes, the loop increments the string pointer by 32 bytes and the destination function-pointer slot by 4 bytes, and it stops after 18 entries (576 bytes of names). The dlsym callsite is V6 PC 0x7414 / V7 PC 0x559E. It looks up each name against the saved GLEngine handle and writes the result into the 18-slot function table. A missing required pointer follows the failure path and closes the opened image.
+
+The 18 names in order, identical in both slices:
+
+| Index | Symbol |
+|---:|---|
+| 0 | gliChoosePixelFormat |
+| 1 | gliDestroyPixelFormat |
+| 2 | gliQueryRendererInfo |
+| 3 | gliDestroyRendererInfo |
+| 4 | gliCreateContext |
+| 5 | gliCreateContextWithShared |
+| 6 | gliDestroyContext |
+| 7 | gliAttachDrawable |
+| 8 | gliAttachDrawableWithOptions |
+| 9 | gliSwapBuffers |
+| 10 | gliSetInteger |
+| 11 | gliGetInteger |
+| 12 | gliGetAttribute |
+| 13 | gliSetAttribute |
+| 14 | gliCopyAttributes |
+| 15 | gliGetVersion |
+| 16 | gliBindViewES |
+| 17 | gliPresentViewES |
+
+The name table addresses are V6 0x10DC0 through 0x10FE0 and V7 0xEDC0 through 0xEFE0, at 0x20-byte intervals.
+
+#### IOKit accelerator discovery and the MBX EGL interface bundle
+
+The same _eagl_init path performs two early IOServiceMatching lookups using the literal service names:
+- "IOAcceleratorES": V6 PC 0x7370; V7 PC 0x5532.
+- "IOAcceleratorES_A0": V6 PC 0x7398; V7 PC 0x5546.
+
+A later IOMasterPort / IOServiceMatching / IOServiceGetMatchingServices / IOIteratorNext sequence queries "AppleMBXDevice":
+- IOServiceMatching call: V6 PC 0x74AC; V7 PC 0x5602.
+- literal: V6 cstring 0x10D40; V7 cstring 0xED40.
+
+It then uses the OpenGLES bundle itself to locate the separate MBX engine bundle:
+- CFBundleGetBundleWithIdentifier again receives CFString "com.apple.opengles": V6 PC 0x74F4; V7 PC 0x563A.
+- CFBundleCopyResourceURL receives CFString "MBXGLEngine" (V6 CFString object 0x11430 / V7 0xF430), type CFString "bundle" (0x11440 / 0xF440), and a NULL subdirectory: V6 PC 0x7514; V7 PC 0x5650.
+- CFBundleCreate creates that resource bundle: V6 PC 0x7540; V7 PC 0x566E.
+- CFBundleGetDataPointerForName receives CFString "GLESGetEGLInterface" (V6 CFString object 0x11450 / V7 0xF450): V6 PC 0x7568; V7 PC 0x5686.
+- The returned interface function pointer is checked and invoked indirectly: V6 BLX r4 at PC 0x7574; V7 BLX r0 at PC 0x569C.
+
+The four paired CFString objects are in the OpenGLES __DATA,__cfstring section:
+- V6: 0x11420 com.apple.opengles; 0x11430 MBXGLEngine; 0x11440 bundle; 0x11450 GLESGetEGLInterface.
+- V7: 0xF420, 0xF430, 0xF440, 0xF450 respectively.
+
+**Confirmed, paired ARMv6/ARMv7:** _eagl_init does not merely import dlopen/dlsym. Once reached from EAGLSharegroup initialization, it constructs a bundle-relative GLEngine path, opens it with RTLD_LAZY|RTLD_LOCAL, calls gliInitializeLibrary, resolves an 18-entry GLI function table, queries IOKit accelerator services, then resolves/calls GLESGetEGLInterface from the MBXGLEngine.bundle resource. This remains an API-time path within the inspected OpenGLES image; the image itself has no loader initializer. Higher-level/cross-image callers of EAGLSharegroup construction are still Open.
+
+**Open / next:** trace _eagl_dealloc and any paired gliTerminateLibrary/dlclose use so the lifetime/teardown side is attributed separately; do not assume the unload string is used by this initialization body.
