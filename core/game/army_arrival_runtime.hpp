@@ -17,6 +17,8 @@ enum class ArmyArrivalStatus {
     waiting_for_existing_battle,
     get_base_path_required,
     route_relay_required,
+    route_relay_prepared,
+    route_relay_started,
     event_check_not_dispatched,
     invalid_army_slot,
     invalid_army_owner,
@@ -26,6 +28,10 @@ enum class ArmyArrivalStatus {
     invalid_existing_attacker,
     unknown_team_index,
     invalid_important_base,
+    route_speed_timer_unavailable,
+    route_chain_unavailable,
+    route_speed_update_failed,
+    route_dispatch_unavailable,
     invalid_path_direction,
     unknown_direction_reservation,
     route_release_failed,
@@ -33,6 +39,21 @@ enum class ArmyArrivalStatus {
     merge_failed,
     army_init_failed,
     progress_commit_failed
+};
+
+struct ArmyArrivalEventCheckRequest {
+    std::int32_t eventType{2};
+    std::int32_t selector{0};
+    std::int32_t argument3{0};
+    std::int32_t argument4{0};
+};
+
+struct ArmyArrivalRouteAnimationRequest {
+    std::size_t armySlot{0};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t targetBaseIndex{-1};
+    std::int32_t direction{-1};
+    std::int32_t ownerStateIndex{-1};
 };
 
 struct ArmyArrivalResult {
@@ -44,13 +65,19 @@ struct ArmyArrivalResult {
     std::int32_t existingAttackerStateIndex{-1};
     std::int32_t importantBaseIndex{-1};
     std::optional<std::int32_t> requestedRelayDirection{};
+    std::optional<ArmyArrivalEventCheckRequest> routeStartEventCheck{};
+    std::optional<ArmyArrivalRouteAnimationRequest> routeAnimation{};
     bool routeReservationReleased{false};
+    bool routeRelayPrepared{false};
+    bool dispatchAccountingCommitted{false};
     bool armyInitialized{false};
 
     [[nodiscard]] bool completed() const noexcept {
         return status == ArmyArrivalStatus::battle_started ||
             status == ArmyArrivalStatus::merged_into_target ||
-            status == ArmyArrivalStatus::waiting_for_existing_battle;
+            status == ArmyArrivalStatus::waiting_for_existing_battle ||
+            status == ArmyArrivalStatus::route_relay_prepared ||
+            status == ArmyArrivalStatus::route_relay_started;
     }
 
     [[nodiscard]] explicit operator bool() const noexcept {
@@ -96,9 +123,10 @@ enum class AllianceStatus {
 // ArmyArrival. For an AI army whose +0x04 important-base field is neither -1
 // nor the reached target, the caller must also supply GetBasePath's result.
 // nullopt means GetBasePath has not been evaluated; -1 means no path exists.
-// A valid free route direction is returned as route_relay_required because
-// the complete native SetArmyMove presentation/event service is a separate
-// runtime owner and must not be silently approximated here.
+// A valid free route direction starts the next native SetArmyMove route.
+ // The returned EventCheck(2,0,sourceBase,0) must be dispatched by the engine
+ // before commitArmyDispatch() is applied; the route animation is returned as
+ // an explicit presentation request.
 [[nodiscard]] inline ArmyArrivalResult resolveArmyArrival(
     MapRouteRuntime& mapRuntime,
     std::size_t armySlot,
@@ -208,11 +236,84 @@ enum class AllianceStatus {
                     return result;
                 }
                 if (!*reserved) {
-                    result.status = ArmyArrivalStatus::route_relay_required;
+                    MapRouteRuntime staged = mapRuntime;
+                    const auto released = staged.completeRouteSegment(armySlot);
+                    if (!released.has_value() ||
+                        *released != ArmyRouteOperationStatus::success) {
+                        result.status = ArmyArrivalStatus::route_release_failed;
+                        return result;
+                    }
+
+                    auto relayWords = staged.armyRecordRawWords(armySlot);
+                    if (!relayWords.has_value()) {
+                        result.status = ArmyArrivalStatus::invalid_army_slot;
+                        return result;
+                    }
+                    // ArmyArrival promotes the reached target to ARMY_DATA
+                    // +0x0C before calling SetArmyMove(index,direction,true).
+                    (*relayWords)[3] = targetBaseIndex;
+                    if (!staged.restoreArmyRecordRawWords(armySlot, *relayWords)) {
+                        result.status = ArmyArrivalStatus::progress_commit_failed;
+                        return result;
+                    }
+
+                    const auto route = staged.issueRouteSegment(armySlot, direction);
+                    if (!route.has_value() ||
+                        route->status != ArmyRouteOperationStatus::success) {
+                        result.status = ArmyArrivalStatus::invalid_path_direction;
+                        return result;
+                    }
+
+                    const auto chain = staged.findChainDirection(
+                        targetBaseIndex, route->nextBaseIndex);
+                    if (chain.status != ChainDirectionStatus::found ||
+                        !chain.direction.has_value() ||
+                        !staged.setArmyChainIndex(
+                            armySlot, static_cast<std::int32_t>(*chain.direction))) {
+                        result.status = ArmyArrivalStatus::route_chain_unavailable;
+                        return result;
+                    }
+
+                    const auto speedTimer =
+                        staged.stateDataRuntime().processPassEffectCounter(
+                            armyOwner, 0u);
+                    if (!speedTimer.has_value()) {
+                        result.status = ArmyArrivalStatus::route_speed_timer_unavailable;
+                        return result;
+                    }
+                    const auto speed = staged.updateArmySpeed(
+                        armySlot, *speedTimer, true);
+                    if (!speed) {
+                        result.status = ArmyArrivalStatus::route_speed_update_failed;
+                        return result;
+                    }
+
+                    // SetArmyMove emits EventCheck(2,0,source,0) before
+                    // subtracting the army from that source's dispatch pool.
+                    if (!staged.baseDispatchPool(targetBaseIndex, armyOwner).has_value()) {
+                        result.status = ArmyArrivalStatus::route_dispatch_unavailable;
+                        return result;
+                    }
+
+                    result.routeReservationReleased = true;
+                    result.routeRelayPrepared = true;
+                    result.requestedRelayDirection = direction;
+                    result.routeStartEventCheck = ArmyArrivalEventCheckRequest{
+                        2, 0, targetBaseIndex, 0
+                    };
+                    result.routeAnimation = ArmyArrivalRouteAnimationRequest{
+                        armySlot,
+                        targetBaseIndex,
+                        route->nextBaseIndex,
+                        direction,
+                        armyOwner
+                    };
+                    result.status = ArmyArrivalStatus::route_relay_prepared;
+                    mapRuntime = std::move(staged);
                     return result;
                 }
-                // A missing route or a direction already occupied by this
-                // faction follows the native fallback-to-merge path.
+                // A direction already reserved by this faction follows the
+                // native fallback-to-merge path.
             }
             shouldMerge = true;
         }
