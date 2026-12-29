@@ -1,3 +1,11 @@
+## libsystem_dnssd has no automatic initializer or C++/locale import surface — 2026-12-29
+
+- Pinned iPhoneOS4.3 /usr/lib/system/libsystem_dnssd.dylib: universal Mach-O 90,816 bytes; blob SHA-1 d1192a1778e16a72b6f21ba9ed0b4f6641975b67; V6 UUID ae5699f9b74334ed851285c403719cb6; V7 UUID c7cfe523e2d73521abc01587313ef730.
+- Both slices depend on libgcc_s.1.dylib and libSystem.B.dylib and have no __mod_init_func, __mod_term_func or __objc_* sections.
+- Both slices have 55 undefined symbols (identical names). They include Block/dispatch, pthread mutex, Mach IPC, socket and memory helpers, but no Itanium-mangled C++/locale/ctype/stream/rune imports, no setlocale/_loadlocale and no named C++ ctype-ID resolver.
+- **Confirmed:** this image contributes no automatic constructor or Objective-C load callback; its Block/dispatch dependencies serve explicit DNS-SD APIs. No direct C++/locale/rune route is present in its imports.
+- **Open / next:** inspect /usr/lib/system/libsystem_network.dylib in ARMv6/ARMv7 for module initializers, Objective-C surfaces and C++/locale/rune dependencies. Cross-image calls into explicit DNS-SD APIs during another image's startup remain unproven. Retain the dyld/libdyld helper-table runtime mismatch and device UUID matching as Open. Full import census and UUIDs: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 ## libsystem_info's C rune calls are confined to DNS/resolver and user-validation helpers — 2026-12-29
 
 - The __DefaultRuneLocale non-lazy pointer cell is V6 0x2B084 and V7 0x1E084. Three duplicated local ___istype functions in each architecture compute that cell, load the rune-locale pointer, index its runetype table at structure offset +0x34, and fall back to ___maskrune for non-ASCII input. Exact instruction PCs/literal offsets: docs/RENDERER_NATIVE_PATH_AUDIT.md.
