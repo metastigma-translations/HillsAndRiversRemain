@@ -3154,3 +3154,53 @@ The seven external targets resolve through the image's import stubs; ___keymgr_i
 
 **Open / next:** inspect the exact SDK target /usr/lib/system/libsystem_c.dylib in both ARM slices and trace ___libc_init plus its static initializers for setlocale, locale/ctype state, or further initializer callbacks. The remaining re-exported system libraries and exact SDK-vs-device UUID matching remain Open.
 
+
+
+## libSystem umbrella initializer and libsystem_c locale-key path — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9. Images examined: iPhoneOS4.3.sdk/usr/lib/libSystem.B.dylib (universal Mach-O 631,232 bytes) and iPhoneOS4.3.sdk/usr/lib/system/libsystem_c.dylib.
+
+### libSystem.B.dylib entry
+
+Both ARM slices have exactly one __mod_init_func pointer, and no __objc_* sections:
+- ARMv6: one pointer to 0x1280, exactly the start of __text.
+- ARMv7: raw Thumb pointer 0x1421, target 0x1420, exactly the start of __text.
+
+The section is one pointer (4 bytes) in each slice. The image is an umbrella that re-exports the lower system libraries, including libsystem_c; its own initializer makes the early bootstrap calls rather than providing the C library implementations itself.
+
+The initializer's verified call sequence is the same in both architectures:
+1. __libkernel_init
+2. _bootstrap_init
+3. _mach_init
+4. _pthread_init
+5. ___libc_init
+6. local ___keymgr_initializer
+7. __dyld_initializer
+8. _libdispatch_init
+
+The targets were resolved against the image's __picsymbolstub4 / indirect-symbol table, not inferred from proximity. No direct C++ mangled call, stream constructor, locale facet resolver or ctype-ID address appears in this initializer body. The important next edge is the explicit call into ___libc_init in libsystem_c.
+
+### libsystem_c.dylib: ___libc_init and ___xlocale_init
+
+The libsystem_c image itself has no __mod_init_func and no __objc_* startup sections. Nevertheless, libSystem calls its exported ___libc_init directly:
+- ARMv6 ___libc_init: 0x33F8.
+- ARMv7 ___libc_init: 0x3874.
+
+The ___libc_init body contains seven direct internal calls in each architecture. Their resolved target addresses are:
+- ARMv6: 0x6BB0C, 0x1D25C, 0x6B300, 0x5EAA0, 0x1C654, 0x69368, 0x6A520.
+- ARMv7: 0x69D78, 0x1D34C, 0x692E0, 0x5CA78, 0x1C8D8, 0x6671C, 0x68BA8.
+
+One of these is confirmed as ___xlocale_init:
+- ARMv6: 0x5EAA0.
+- ARMv7: 0x5CA78.
+
+The ___xlocale_init routine is short (V6 0x5EAA0–0x5EAD0; V7 0x5CA78–0x5CAAC). Its body checks the locale-specific pthread-key state and calls the pthread key initialization helper; it does not call setlocale, a C++ std::locale/ios_base routine, a stream constructor, has_facet/use_facet, or a ctype facet-ID resolver. This is a per-thread locale-state key setup, not evidence that std::ctype<char>::id has been assigned.
+
+The C library also contains a __DATA,__constrw section whose leading bytes are the ASCII RuneMagic signature. This is locale/rune data, not a table of executable constructor pointers. Do not treat the section name as a module-init list: the actual __mod_init_func section is absent from libsystem_c.
+
+### Bounded result and remaining edge
+
+**Confirmed:** libSystem does run a real pre-application initializer. It bootstraps libkernel, bootstrap, Mach, pthread, libc, keymgr, dyld and libdispatch. The libc initialization path reaches ___xlocale_init, which establishes pthread-specific locale state but does not directly assign or resolve std::ctype<char>::id.
+
+**Open:** six other ___libc_init callees remain unclassified in the paired disassembly (V6 0x6BB0C / 0x1D25C / 0x6B300 / 0x1C654 / 0x69368 / 0x6A520; V7 0x69D78 / 0x1D34C / 0x692E0 / 0x1C8D8 / 0x6671C / 0x68BA8). Trace these before claiming the complete C runtime bootstrap is clear of locale/ctype-ID work. Also keep other earlier-loaded system images and SDK-vs-device UUID matching Open.
+
