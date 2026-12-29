@@ -4154,3 +4154,75 @@ The image's undefined imports relevant to its public asynchronous API are blocks
 
 **Open / next:** trace `_DNSServiceSetDispatchQueue` and its paired block-invoke helpers in both slices, then follow any callers to establish exactly when the dispatch source/read event machinery is attached. Keep that API-time callback path distinct from image-load initialization. Exact callback PCs, ownership and state writes remain to be recorded in the next bounded checkpoint.
 
+
+
+## libsystem_dnssd installs read-source blocks only when DNSServiceSetDispatchQueue is explicitly invoked — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned provider: `iPhoneOS4.3.sdk/usr/lib/system/libsystem_dnssd.dylib`, identity and load-surface census in the preceding section. The following trace maps the public dispatch-queue API to its blocks and lifecycle. The paired caller image `libsystem_network.dylib` is the separately pinned SDK binary recorded above (universal SHA-1 `4fccfb839c68d114dbbedb38685ca37d0aa29211`).
+
+### _DNSServiceSetDispatchQueue creates a read source and attaches two stack blocks
+
+Public entry extents:
+- V6 `_DNSServiceSetDispatchQueue`: `0x1C0C–0x1D80`.
+- V7 `_DNSServiceSetDispatchQueue`: `0x1558–0x163C`.
+
+Both variants obtain the socket through `_DNSServiceRefSockFD`, check the DNSServiceRef's existing dispatch-source / queue fields, then create and install the source only when the explicit API call reaches the setup path. The source and queue are stored in the DNSServiceRef:
+- `ref+0x38`: dispatch read-source pointer (V6 store PC `0x1CA8`; V7 `0x15A8`).
+- `ref+0x3C`: supplied dispatch queue pointer (V6 store PC `0x1CCC`; V7 `0x15BC`).
+
+The imported source type and block class resolve through non-lazy pointer slots:
+- V6 `__nl_symbol_ptr` `0x8008` → `__dispatch_source_type_read`; `0x800C` → `__NSConcreteStackBlock`.
+- V7 `__nl_symbol_ptr` `0x6008` → `__dispatch_source_type_read`; `0x600C` → `__NSConcreteStackBlock`.
+
+Paired direct calls in the API body:
+
+| Operation | ARMv6 PC | ARMv7 PC |
+|---|---:|---:|
+| obtain socket via `_DNSServiceRefSockFD` | `0x1C24` | `0x1566` |
+| create `dispatch_source_type_read` source | `0x1CA0` | `0x15A4` |
+| install read event handler block | `0x1D00` | `0x15D8` |
+| install cancel handler block | `0x1D34` | `0x15F6` |
+| resume source | `0x1D3C` | `0x15FC` |
+
+The event block uses descriptor `___block_descriptor_tmp_1.106` at V6 `0x80E4` / V7 `0x60E4`; the cancel block uses `___block_descriptor_tmp_2.108` at V6 `0x80EC` / V7 `0x60EC`. The two blocks' invoke targets are in the same image.
+
+### Event block calls DNSServiceProcessResult; cancel block closes the captured socket
+
+Read event block:
+- V6 `___DNSServiceSetDispatchQueue_block_invoke_1`: `0x4B3C–0x4B44`. It loads the captured DNSServiceRef from `block+0x14` at `0x4B3C`, then tail-branches to `_DNSServiceProcessResult` at `0x472C` (branch at `0x4B40`).
+- V7 `___DNSServiceSetDispatchQueue_block_invoke_1`: `0x33D4–0x33E0`. It loads the captured DNSServiceRef from `block+0x14` at `0x33D8`, then BL-calls `_DNSServiceProcessResult` at `0x33DA`; the callee begins at `0x3134`.
+
+Cancel block:
+- V6 `___DNSServiceSetDispatchQueue_block_invoke_2`: `0x1D80–0x1D94`. It loads the captured socket fd from `block+0x14` at `0x1D88`, then calls `_close$NOCANCEL` at `0x1D8C`.
+- V7 `___DNSServiceSetDispatchQueue_block_invoke_2`: `0x163C–0x1648`. It loads the captured fd from `block+0x14` at `0x1640`, then BLX-calls `_close$NOCANCEL` at `0x1642`.
+
+The V6 block literal layout stores the DNSServiceRef capture at stack `sp+0x2C` while the event block base is `sp+0x18`, i.e. block offset `+0x14). The cancel block is based at `sp` and stores its captured fd at `sp+0x14). The corresponding V7 block bodies load the same `+0x14` field.
+
+### Source lifetime is tied to DNSServiceRef deallocation and result processing
+
+`_DNSServiceRefDeallocate` cancels and releases the stored read source when present:
+- V6 source-cancel PC `0x3A74`; `_dispatch_release` PC `0x3A7C`.
+- V7 source-cancel PC `0x28F4`; `_dispatch_release` PC `0x28FA`.
+
+`_DNSServiceProcessResult` also cancels/releases the source on its error/terminal branches:
+- V6 cancel/release pairs at PCs `0x4850/0x4858` and `0x492C/0x4934`.
+- V7 pairs at `0x31DA/0x31E0` and `0x3266/0x326C`.
+
+When no dispatch source is attached, the deallocation path closes the socket directly; when a source has been installed, the cancel block owns the deferred close. This matches the stored source/queue fields and captured-fd cancel handler.
+
+### External caller chain proves this is explicit DNS/TCP API work
+
+A complete direct BL/BLX scan of the paired `libsystem_network.dylib` images resolves calls to the `_DNSServiceSetDispatchQueue` import stub:
+- V6 stub `0x2AD8`: callers `_tcp_connection_resolve_srv_result` at PC `0x1EF8`, and `___tcp_connection_start_block_invoke_1` at `0x234C`.
+- V7 stub `0x1AD8`: callers `_tcp_connection_resolve_srv_result` at `0x139A`, and `___tcp_connection_start_block_invoke_1` at `0x1622`.
+
+The start block is submitted by the explicit TCP connection start API; the second caller is the subsequent SRV lookup result path. The DNS-SD dispatch source is therefore attached as part of explicit DNS/network activity. There are no direct internal callers of `_DNSServiceSetDispatchQueue` inside `libsystem_dnssd.dylib` itself.
+
+### Result and remaining boundary
+
+**Confirmed, paired ARMv6/ARMv7:** `_DNSServiceSetDispatchQueue` creates a read dispatch source, stores it at DNSServiceRef `+0x38), stores the supplied queue at `+0x3C), installs an event block which calls `_DNSServiceProcessResult`, installs a cancel block which closes the captured socket fd, and resumes the source. Deallocation/result processing cancels and releases that source. The direct cross-image callers are the explicit TCP-start/DNS-SRV resolution callbacks in `libsystem_network`; this is not a module-load constructor or startup initializer.
+
+This result is bounded to the pinned SDK images' own call graph and the identified cross-image API callsites. Other images may independently invoke the public DNS-SD API, but the SDK pair's own initialization sections contain no automatic source registration.
+
+**Open / next:** continue the single libSystem re-export audit with `iPhoneOS4.3.sdk/usr/lib/system/libdnsinfo.dylib`, paired ARMv6/ARMv7. Check binary identity, dependencies, `__mod_init_func` / Objective-C load surfaces and C++/locale/rune imports; trace any genuine image-load callbacks rather than treating DNS or resolver APIs as constructors.
+
