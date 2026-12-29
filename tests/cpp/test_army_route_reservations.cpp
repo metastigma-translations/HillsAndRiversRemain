@@ -62,7 +62,7 @@ bool testSetArmyMoveResetsDocumentedAuxiliaryWords() {
     game::BaseDirectionReservationTable reservations{};
     game::ArmyRouteState army{};
     army.ownerStateIndex = 2;
-    army.sourceOwnerAffiliation = 3;
+    army.importantBaseIndex = 3;
     army.soldierCount = 55;
     army.sourceBaseIndex = 7;
     army.setChainIndex(6);
@@ -91,7 +91,7 @@ bool testSetArmyMoveResetsDocumentedAuxiliaryWords() {
         && expect(army.movementVisualState == 2,
                   "SetArmyMove initially passes owner to SetArmyAnim")
         && expect(army.chainIndex == 6
-                      && army.sourceOwnerAffiliation == 3
+                      && army.importantBaseIndex == 3
                       && army.soldierCount == 55,
                   "route setup preserves caller-supplied chain and send fields")
         && expect(reservations[7].isReserved(2, 2) ==
@@ -108,7 +108,7 @@ bool testSetArmyMoveWithoutReservationAppliesCommonSetupOnly() {
     game::BaseDirectionReservationTable reservations{};
     game::ArmyRouteState army{};
     army.ownerStateIndex = 2;
-    army.sourceOwnerAffiliation = 3;
+    army.importantBaseIndex = 3;
     army.soldierCount = 55;
     army.sourceBaseIndex = 7;
     army.setChainIndex(6);
@@ -136,7 +136,7 @@ bool testSetArmyMoveWithoutReservationAppliesCommonSetupOnly() {
                       && army.movementVisualState == 2,
                   "reserve=false setup performs the shared auxiliary field and visual writes")
         && expect(army.chainIndex == 6
-                      && army.sourceOwnerAffiliation == 3
+                      && army.importantBaseIndex == 3
                       && army.soldierCount == 55,
                   "reserve=false setup preserves caller-owned chain and dispatch fields")
         && expect(reservations[7].rawMasks() == masksBefore
