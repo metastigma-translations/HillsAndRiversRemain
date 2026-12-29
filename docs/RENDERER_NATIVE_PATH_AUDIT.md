@@ -2765,3 +2765,28 @@ AppSupport's ordinary Objective-C class/category lists are not the non-lazy `__o
 **Confirmed:** IOKit and IOMobileFramebuffer have no own C/C++ initializer or Objective-C class/category metadata lists. AppSupport has ordinary class/category metadata but no non-lazy lists and no module initializer. No direct C++ locale-ID route is imported by these images.
 
 **Open:** IOMobileFramebuffer adds private CoreSurface to the graph; AppSupport also adds sqlite3, Security, SystemConfiguration and ICU. Those images and the other UIKit dependencies remain to be checked. SDK UUIDs remain candidates rather than proven target-device identities.
+
+
+## Private CoreSurface framework Mach-O — 2026-12-29
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9. Exact image: `iPhoneOS4.3.sdk/System/Library/PrivateFrameworks/CoreSurface.framework/CoreSurface`.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / slice size | `LC_ID_DYLIB` |
+|---|---|---|---|---|
+| ARMv6 | `0x0C / 0x06` | `c687b1ec5b6f332783d0980dbaeb7ad7` | `0x1000 / 22,688` | `/System/Library/PrivateFrameworks/CoreSurface.framework/CoreSurface` |
+| ARMv7 | `0x0C / 0x09` | `7b83cd757da73e6e826693c29296d3fa` | `0x7000 / 22,688` | same install name |
+
+The complete universal file is 51,360 bytes; Git blob SHA-1 is `9d338629b9013eb60946e53c073d0ce73feb0664`. Both slices have 14 load commands and the same eight-section layout: `__TEXT,__text`, `__picsymbolstub4`, `__stub_helper`, `__cstring`, plus `__DATA,__nl_symbol_ptr`, `__la_symbol_ptr`, `__cfstring` and `__const`. Neither slice contains `__mod_init_func`, any Objective-C class/category list (ordinary or non-lazy), or an Objective-C metadata section.
+
+Both architectures have the same four direct dylib dependencies:
+
+1. `/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation`
+2. `/System/Library/PrivateFrameworks/IOSurface.framework/IOSurface`
+3. `/usr/lib/libgcc_s.1.dylib`
+4. `/usr/lib/libSystem.B.dylib`
+
+The dynamic symbol table records 53 undefined symbols in each slice. The names resolve to CoreFoundation dictionary/retain APIs, IOSurface and IOSurfaceAccelerator C APIs, CF constant-string/allocator/boolean data, `kIOSurfaceCoreSurfaceLegacy`, and `dyld_stub_binder`. The two architecture tables match; neither contains an Itanium-mangled C++ import or direct `ios_base::Init`, `std::locale::id::_M_id`, `has_facet`, `use_facet` or ctype-ID helper.
+
+**Confirmed, both ARM slices:** this CoreSurface SDK image contributes no own C/C++ module initializer and no Objective-C class/category registration or early `+load` list. Its import table has no direct C++ locale/facet route. The load-command dependency on IOSurface and CoreFoundation is not, by itself, evidence that either API calls the libstdc++ lazy-ID machinery.
+
+**Open:** this is a bounded negative result for the CoreSurface image only. CoreFoundation/IOSurface indirect callback behavior and exact SDK UUID identity against the target device's loaded images remain separate questions. The remaining graph still includes CoreTelephony, Security, SystemConfiguration, sqlite3, liblockdown and other UIKit/system dependencies.
