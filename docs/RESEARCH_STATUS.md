@@ -1,10 +1,19 @@
+## libsystem_dnssd dispatch source is installed by the explicit DNSServiceSetDispatchQueue API — 2026-12-29
+
+- _DNSServiceSetDispatchQueue extents: V6 0x1C0C–0x1D80; V7 0x1558–0x163C. It obtains the socket via _DNSServiceRefSockFD, creates a dispatch_source_type_read source (V6 PC 0x1CA0; V7 0x15A4), stores it in DNSServiceRef +0x38, stores the supplied queue in +0x3C (V6 store PCs 0x1CA8/0x1CCC; V7 0x15A8/0x15BC), installs an event handler (0x1D00 / 0x15D8), a cancel handler (0x1D34 / 0x15F6), and resumes the source (0x1D3C / 0x15FC). Read-source and stack-block symbol slots: V6 0x8008 / 0x800C; V7 0x6008 / 0x600C.
+- Event block captures DNSServiceRef at block+0x14 and calls _DNSServiceProcessResult: V6 block 0x4B3C–0x4B44 tail-branches to 0x472C; V7 block 0x33D4–0x33E0 calls ProcessResult at PC 0x33DA (callee 0x3134). Cancel block captures fd at +0x14 and calls _close$NOCANCEL: V6 PC 0x1D8C; V7 PC 0x1642.
+- _DNSServiceRefDeallocate cancels/releases the stored source (V6 PCs 0x3A74/0x3A7C; V7 0x28F4/0x28FA); _DNSServiceProcessResult also cancels/releases it on terminal/error paths (V6 0x4850/0x4858 and 0x492C/0x4934; V7 0x31DA/0x31E0 and 0x3266/0x326C).
+- Paired external callers in libsystem_network: V6 _tcp_connection_resolve_srv_result PC 0x1EF8 and ___tcp_connection_start_block_invoke_1 PC 0x234C through stub 0x2AD8; V7 callers 0x139A and 0x1622 through stub 0x1AD8. The dispatch source is therefore attached during explicit DNS/TCP activity, not at image load. No direct internal callers occur within libsystem_dnssd itself.
+- **Confirmed:** this is API-time DNS-SD callback/source setup. It is not a constructor or load-time initializer; full source/block ownership, pointer slots and PCs are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open / next:** continue the single libSystem re-export audit with /usr/lib/system/libdnsinfo.dylib (paired ARMv6/ARMv7), checking image identity, dependencies, module initializer/Objective-C load surfaces and C++/locale/rune imports. Keep exact device-runtime UUID matching and dyld/libdyld sHelpers runtime mismatch Open.
+
 ## libsystem_dnssd has no automatic initializer or C++/locale imports — 2026-12-29
 
 - Pinned iPhoneOS4.3 /usr/lib/system/libsystem_dnssd.dylib: universal Mach-O 90,816 bytes; blob SHA-1 d1192a1778e16a72b6f21ba9ed0b4f6641975b67; V6 offset 0x1000, size 45,824, UUID ae5699f9b74334ed851285c403719cb6; V7 offset 0xD000, size 37,568, UUID c7cfe523e2d73521abc01587313ef730.
 - Both slices depend directly only on libgcc_s.1.dylib and libSystem.B.dylib, have 55 undefined nlist entries, and have no __mod_init_func, __mod_term_func, __objc_* sections or LC_ROUTINES.
 - No Itanium C++ ABI, locale/ctype/rune, or Objective-C runtime undefined imports are present. Dispatch/block imports (__NSConcreteStackBlock, _dispatch_source_type_read, _dispatch_source_create, set_event_handler, set_cancel_handler, cancel, resume, release) belong to the DNS-SD API's asynchronous operations, not a Mach-O initializer.
 - **Confirmed:** this image contributes no automatic module initializer or Objective-C load callback and no direct C++/locale/rune import path. This result is bounded to its own sections, undefined symbols and direct load-command dependencies.
-- **Open / next:** trace _DNSServiceSetDispatchQueue and both block-invoke helpers in paired ARMv6/ARMv7, then follow direct callers to establish exactly when the dispatch-source/read callback machinery is attached. Keep exact device-runtime UUID matching and dyld/libdyld sHelpers runtime mismatch Open. Full per-slice census: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Confirmed later in this status:** _DNSServiceSetDispatchQueue creates a read dispatch source and event/cancel blocks only during explicit DNS-SD/TCP operations. Paired external callers in libsystem_network are mapped. The active next image is libdnsinfo.dylib; see top section and technical audit for exact callback/lifetime PCs.
 
 ## libsystem_info: C rune consumers and lazy API-driven SI/TSD initialization — 2026-12-29
 
