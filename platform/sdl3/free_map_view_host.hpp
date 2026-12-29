@@ -758,7 +758,7 @@ private:
         if (name.has_value()) {
             std::snprintf(resolved, sizeof(resolved),
                 "Numeric name id: %d (status %d). Message dictionary lookup is not connected.",
-                name->finalNameId, static_cast<int>(name->status));
+                name->finalNameId, static_cast<int>(name->rawLookup.status));
         } else {
             std::snprintf(resolved, sizeof(resolved),
                 "Numeric name id unavailable for current EventText record.");
