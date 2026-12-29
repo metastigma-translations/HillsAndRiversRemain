@@ -1177,3 +1177,11 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Afterwards it CFReleases the retained _mbx_engine_bundle (V6 global 0x1150C, V7 0xF50C), clears the bundle and an unnamed adjacent data slot (V6 0x114C8, V7 0xF4C8), clears the initialized flag and unlocks the mutex.
 - **Confirmed:** this is a real symmetric engine teardown path reached via final EAGLSharegroup deallocation, not a Mach-O initializer. The string gliTerminateLibrary is actually resolved via dlsym, invoked, and followed by dlclose.
 - **Open / next:** _eagl_ctx_tls_destroy performs an objc_msgSend (V6 PC 0x7044, V7 0x5300), but its selector is not yet resolved. Determine the exact selector reference before assigning a name; then continue the cross-image EAGLSharegroup caller graph. Full per-slice addresses and guard evidence are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## OpenGLES TLS destructor selector resolved as release — paired ARMv6/ARMv7 (2026-12-29)
+
+- V6 _eagl_ctx_tls_destroy: the literal at 0x704C is 0xA2E0; the indexed LDR at PC 0x7040 uses ARM PC 0x7048 and reaches __objc_selrefs slot 0x11328. That slot contains pointer 0x10A42, whose cstring is release.
+- V7: literal at 0x5308 is 0xA028; ADD PC at 0x52FC uses PC 0x5300 and reaches __objc_selrefs slot 0xF328. That slot contains 0xEA42, whose cstring is release.
+- The objc_msgSend call is V6 PC 0x7044 / V7 PC 0x5300. Both implementations first load r0 from [r0], then send selector release.
+- **Confirmed:** the pthread TLS destructor releases the object pointer in the first word of its TLS payload. The payload's type and relationship to EAGLContext remain Open; _eagl_ctx_tls_set stores the same r4 value into two keys, including private _eagl_pkey and fixed key 30, and those key roles need direct caller/argument analysis.
