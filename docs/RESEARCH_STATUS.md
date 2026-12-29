@@ -1399,3 +1399,12 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - HotPlug follows the same registration pair: QuartzCore passes hotplug_callback as r1 and this as r2 (V6 API call PC 0xB36D0, callback pointer resolves to 0xB348C; V7 call PC 0x7F998, Thumb pointer 0x7F7F9). IOMobileFramebuffer stores callback/info in wrapper+0x10C/+0x110; HotPlugNotifyFunc reloads them and passes info in r3 (V6 callback dispatch at 0x248C/0x24AC/0x24B4; V7 0x1920/0x192E/0x1938); QuartzCore hotplug_callback moves r3 to r0 (V6 0xB3494; V7 0x7F7FC).
 - **Confirmed:** the previously open callback context is the actual IOMFBServer object. The full VSync callback → render_for_time → primary virtual slot3 → set_next_update path is proven in both ARM slices, not inferred from the callback symbol name.
 - **Open / next:** trace set_next_update's timer scheduling and the timer callback created in thread_body, including ownership, fire-date update, callback arguments and re-arm/stop paths.
+
+
+## IOMFBServer thread_body creates a 100-year no-op CFRunLoopTimer sentinel — paired ARMv6/ARMv7 (2026-12-29)
+
+- null_timer is a one-instruction no-op in both slices: V6 BX LR at 0xB3448 (0xE12FFF1E); V7 BX LR at 0x7F7BC (0x4770), followed by padding NOP.
+- Both slices use the same binary64 constant 0x41E77F03C0000000 = 3,153,600,000 seconds. thread_body computes fire date CFAbsoluteTimeGetCurrent()+100 years, and passes the same 100-year value as interval. Flags=0, order=0, callout=null_timer, context=NULL. CFRunLoopTimerCreate PCs V6 0xB3520 / V7 0x7F86C.
+- thread_body stores current runloop at +0xC0 (V6 0xB34E0 / V7 0x7F836), keeps the timer local, adds it to the runloop (V6 0xB3540 / V7 0x7F884), calls CFRunLoopRun (V6 0xB3554 / V7 0x7F894), then removes timer (V6 0xB356C / V7 0x7F8A6), CFReleases it (V6 0xB3574 / V7 0x7F8AC), clears +0xC0/+0x74 (V6 0xB357C/0xB3580; V7 0x7F8B2/0x7F8B6).
+- **Confirmed:** this thread-body CFRunLoopTimer is a far-future no-op sentinel, not the per-frame Server::timer_callback used by the Render callback queue. **Inferred purpose:** keeping the event loop continuously sourced; the binary proves timer construction and lifetime, not the design comment.
+- **Open / next:** resolve the real frame callback scheduling in IOMFBServer::set_next_update and Server::set_next_update, including CallbackBehavior=3, the fire-date clamp and callback re-arm/stop conditions.
