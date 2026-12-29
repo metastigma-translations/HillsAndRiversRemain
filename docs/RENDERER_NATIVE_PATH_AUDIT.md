@@ -3898,3 +3898,93 @@ The earlier explicit _tcp_connection_set_preparesocket / _tcp_connection_set_pre
 
 **Next:** continue the single libSystem re-export audit with /usr/lib/system/libsystem_sandbox.dylib (ARMv6/ARMv7), checking its module-initializer and Objective-C load surfaces plus C++/locale/rune imports. Do not expand TCP runtime behavior beyond this bounded API-time path without evidence of a startup caller.
 
+
+
+## libsystem_network TCP queue, block and dispatch-source setup is API-time — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned image: `iPhoneOS4.3.sdk/usr/lib/system/libsystem_network.dylib`, from `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`.
+- Universal Mach-O: 47,168 bytes; blob SHA-1 `4fccfb839c68d114dbbedb38685ca37d0aa29211`.
+- ARMv6 UUID `52bafe18513a3da1b773410e0bdce71e`; ARMv7 UUID `39bf0f48bd8539169a77f8f61cdcd4c9`.
+- Both slices have no `__mod_init_func`, no `__mod_term_func` and no `__objc_*` sections. The earlier section/import census confirms 47 undefined symbols and no direct C++/locale/rune import surface.
+
+### Public create and setter entry points do not register sources
+
+The following public API symbols are external `N_SECT` symbols in both slices. The complete direct-call scan over each image's `__text` produced these internal caller results:
+
+| Entry point | ARMv6 range / internal caller | ARMv7 range / internal caller |
+|---|---|---|
+| `_tcp_connection_create_with_service` | `0x1B00–0x1B84`; no direct internal caller | `0x10B8–0x1130`; no direct internal caller |
+| `_tcp_connection_create_with_hostname` | `0x1BF0–0x1C14`; no direct internal caller | `0x1178–0x118C`; no direct internal caller |
+| `_tcp_connection_start` | `0x1C3C–0x1CA8`; no direct internal caller | `0x11A8–0x11EC`; no direct internal caller |
+| `_tcp_connection_set_preparesocket_f` | `0x17BC–0x181C`; no direct internal caller | `0x0EA0–0x0EDC`; no direct internal caller |
+| `_tcp_connection_set_preparesocket` | `0x178C–0x17BC`; sole direct caller is `_tcp_connection_set_preparesocket_f` at PC `0x1804` | `0x0E84–0x0EA0`; sole direct caller is `_tcp_connection_set_preparesocket_f` at PC `0x0EC6` |
+
+`_tcp_connection_create_with_hostname` is a short wrapper around `_tcp_connection_create`: V6 call PC `0x1C04` → `0x1B84`; V7 PC `0x1182` → `0x1130`. The shared `_tcp_connection_create` path calls `_tcp_connection_allocate` and then `_dispatch_retain` (V6 PCs `0x1BD0`, `0x1BE8`; V7 `0x1160`, `0x1172`). `_tcp_connection_create_with_service` likewise calls `_tcp_connection_allocate` then `_dispatch_retain` (V6 `0x1B68`, `0x1B7C`; V7 `0x111A`, `0x1128`). These constructors do not call `dispatch_source_create`.
+
+### Allocation creates a dispatch queue and attaches its context/finalizer
+
+The shared `_tcp_connection_allocate` function builds a queue label, creates a dispatch queue with null attributes, stores that queue in the connection object at `+0x24`, installs the connection as queue context, and installs `_tcp_connection_free` as queue finalizer:
+
+| Operation | ARMv6 PC / target | ARMv7 PC / target |
+|---|---|---|
+| `_dispatch_queue_create` | `0x1AB0` → stub `0x2B58` | `0x105A` → stub `0x1B58` |
+| `_dispatch_set_context` | `0x1AC4` → stub `0x2B98` | `0x1066` → stub `0x1B98` |
+| `_dispatch_set_finalizer_f` | `0x1AD4` → stub `0x2BA8` | `0x1070` → stub `0x1BA8` |
+
+The three paired stub entries resolve through the `__picsymbolstub4` indirect-symbol table to the exact imports above. This is queue ownership/finalizer setup, not a dispatch source registration.
+
+### The preparesocket _f API builds a stack block; the setter copies/replaces it
+
+`_tcp_connection_set_preparesocket_f` constructs a stack block, with:
+- `__NSConcreteStackBlock` loaded through `__nl_symbol_ptr` V6 `0x300C` / V7 `0x200C`;
+- block invoke function V6 `___tcp_connection_set_preparesocket_f_block_invoke_1` at `0x11EC`, V7 at `0x0AE0`;
+- descriptor `___block_descriptor_tmp_7.74` at V6 `0x3120` / V7 `0x2120`;
+- captured input `r1` stored at block `+0x14`, and captured callback pointer `r2` at block `+0x18`.
+
+The invoke body loads the callback pointer from `block+0x18`, loads the captured value from `block+0x14`, and calls the former with the latter as `r0` (V6 BLX-register PC `0x11FC`; V7 `0x0AEA`). The stack block is passed to `_tcp_connection_set_preparesocket` (V6 PC `0x1804`; V7 `0x0EC6`).
+
+The setter reads the previously installed block from connection `+0x20`, calls `__Block_copy` for the supplied block, stores the copied result at connection `+0x20`, and calls `__Block_release` on the previous block when non-null:
+- V6: `__Block_copy` PC `0x17A0` → stub `0x2AE8`; `__Block_release` PC `0x17B4` → stub `0x2AF8`.
+- V7: `__Block_copy` PC `0x0E8E` → stub `0x1AE8`; `__Block_release` PC `0x0E98` → stub `0x1AF8`.
+
+Thus the `_f` convenience API wraps the caller-supplied context/function pair in a stack block, and the setter copies it into the connection-owned slot. This path does not create or register a dispatch source.
+
+### Explicit start schedules DNS/address work; completion creates write and timer sources
+
+`_tcp_connection_start` retains the connection's queue and submits a stack block via `_dispatch_async`:
+- V6: `_dispatch_retain` PC `0x1C50`; `_dispatch_async` PC `0x1C90`; block invoke `___tcp_connection_start_block_invoke_1` at `0x2268`.
+- V7: `_dispatch_retain` PC `0x11B2`; `_dispatch_async` PC `0x11D6`; block invoke `___tcp_connection_start_block_invoke_1` at `0x15A0`.
+
+That start block performs the API-time resolution work (V6 `getaddrinfo` at PC `0x22D4`, `DNSServiceResolve` `0x2338`, `DNSServiceSetDispatchQueue` `0x234C`, then resolver callbacks; V7 `getaddrinfo` `0x15D6`, `DNSServiceResolve` `0x1616`, `DNSServiceSetDispatchQueue` `0x1622`, then resolver callbacks). The DNS/name-result and retry path feeds `_tcp_connection_start_next_address`, then `_tcp_connection_start_address`; V6 direct call PC `0x1FC4`, V7 `0x13F4`. `_tcp_connection_start_address` creates the socket and schedules its own address block on the connection queue.
+
+The actual dispatch-source installation is in `_tcp_connection_prepare_complete`, called directly from `_tcp_connection_start_address` (V6 PC `0x28AC`; V7 `0x198E`) and from `___tcp_connection_start_address_block_invoke_2` (V6 PC `0x2A6C`; V7 `0x1A7E`). Its paired ranges are V6 `0x24D8–0x27F8` and V7 `0x1718–0x1928`.
+
+| Runtime setup | ARMv6 call PC → import | ARMv7 call PC → import |
+|---|---|---|
+| Create socket write source | `0x2588` → `_dispatch_source_create` | `0x178E` → `_dispatch_source_create` |
+| Install write event handler | `0x25DC` → `_dispatch_source_set_event_handler` | `0x17C2` → `_dispatch_source_set_event_handler` |
+| Install write cancel handler | `0x2610` → `_dispatch_source_set_cancel_handler` | `0x17E0` → `_dispatch_source_set_cancel_handler` |
+| Cancel/release write source on error branch | `0x262C` / `0x2634` | `0x17F2` / `0x17F8` |
+| Create timer source | `0x2654` → `_dispatch_source_create` | `0x180C` → `_dispatch_source_create` |
+| Calculate timer deadline | `0x26A4` → `_dispatch_time` | `0x1834` → `_dispatch_time` |
+| Set timer parameters | `0x26C4` → `_dispatch_source_set_timer` | `0x184E` → `_dispatch_source_set_timer` |
+| Install timer event handler | `0x2704` → `_dispatch_source_set_event_handler` | `0x1872` → `_dispatch_source_set_event_handler` |
+| Resume the two sources | `0x270C`, `0x2714` → `_dispatch_resume` | `0x1878`, `0x187E` → `_dispatch_resume` |
+
+The source-type pointers are independently resolved from the indirect-symbol table, not inferred from zero/raw pointer words:
+- V6 `__nl_symbol_ptr` `0x3008` → `__dispatch_source_type_write`; `0x3010` → `__dispatch_source_type_timer`.
+- V7 `__nl_symbol_ptr` `0x2008` → `__dispatch_source_type_write`; `0x2010` → `__dispatch_source_type_timer`.
+
+The associated block invoke functions also resolve in both slices:
+- Write-source event handler: `___tcp_connection_prepare_complete_block_invoke_1`, V6 `0x2920` / V7 `0x19D8`; body checks socket completion using `getsockopt` / `getpeername`, then routes address-stop/next-address/notify-complete work.
+- Write-source cancel handler: `___tcp_connection_prepare_complete_block_invoke_2`, V6 `0x14A4` / V7 `0x0CB4`; body closes the captured socket.
+- Timer event handler: `___tcp_connection_prepare_complete_block_invoke_3`, V6 `0x28E0` / V7 `0x19B4`; body cancels/releases the source and advances to the next address.
+
+### Reachability / startup boundary
+
+**Confirmed, paired ARMv6/ARMv7:** the public create and preparesocket APIs have no direct internal callsite other than the documented hostname→create and `_f`→setter wrapper edges. The public `_tcp_connection_start` entry has no direct internal caller in this image. The queue is created by `_tcp_connection_allocate`; socket write/timer sources are created later by `_tcp_connection_prepare_complete` in the address-connect completion path. The source callback blocks are constructed and registered at those API/runtime operation sites, not in an image constructor.
+
+The pinned image contains no `__mod_init_func` or Objective-C load section, so this library has no own load-time initializer path that creates these queues/sources or installs the preparesocket block. The conclusion is intentionally bounded to this image's own initializer/call graph; it does not rule out a different image explicitly calling one of these public APIs from its own constructor.
+
+**Open / next:** continue the single libSystem re-export audit with `iPhoneOS4.3.sdk/usr/lib/system/libsystem_sandbox.dylib`, paired ARMv6/ARMv7. Check image identity, dependencies, `__mod_init_func` / Objective-C load surfaces and C++/locale/rune import boundary. Keep exact device-runtime UUID matching and the dyld/libdyld helper-table mismatch Open.
+
