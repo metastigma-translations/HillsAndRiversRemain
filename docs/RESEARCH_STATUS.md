@@ -1343,3 +1343,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - No other direct in-image BL/Thumb BL caller of Server::set_next_update was found; virtual, callback and cross-image paths are not excluded.
 - **Confirmed:** the direct wrapper chain is IOMFBServer::set_next_update → Server::set_next_update → Render::Server::add_callback(timer_callback, Server context).
 - **Open / next:** resolve the IOMFBServer wrapper arguments and its callers; establish whether its timing inputs originate from an IOMFB display-link path or another update scheduler. Do not equate import/symbol presence with a concrete registration path.
+
+
+## IOMFBServer timer registration is gated by display enabled state and +0xC4 — paired ARMv6/ARMv7 (2026-12-29)
+
+- IOMFBServer::set_next_update obtains the display pointer from this+0x34 and calls IOMFBDisplay::is_enabled via vptr+0x24: V6 LDR/BLX PCs 0x12094/0x12098; V7 0xC434/0xC436. The IOMFBDisplay vtable slot is confirmed at V6 table 0xF94C0 slot 9 (entry 0x12180) and V7 table 0xBA82C slot 9 (Thumb entry 0xC4DD).
+- If the call returns zero, scheduling is skipped: V6 CMP/BEQ at 0x1209C/0x120A0; V7 CBZ at 0xC438.
+- If display is enabled, it next reads this+0xC4 and skips scheduling when nonzero: V6 LDR/CMP/BNE PCs 0x120A4/0x120A8/0x120AC; V7 LDR/CBNZ PCs 0xC43A/0xC43E.
+- Only when display is enabled and +0xC4 is zero does it delegate to Server::set_next_update: V6 PC 0x120C4; V7 PC 0xC44A. IOMFBServer overrides the Server vtable slot +0x0C (V6 IOMFBServer vtable 0xF959C slot 3; V7 0xBA908 slot 3).
+- **Confirmed:** timer registration through this wrapper is conditional on IOMFBDisplay::is_enabled and a zero +0xC4 field. The latter field remains unnamed.
+- **Open / next:** identify the virtual caller of IOMFBServer::set_next_update at slot +0x0C and resolve +0xC4; then inspect add_callback behavior 3 and callback queue lifecycle.
