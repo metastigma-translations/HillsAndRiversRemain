@@ -5022,3 +5022,51 @@ Paired undefined-symbol census:
 **Confirmed, paired ARMv6/ARMv7:** the direct EAGLContext/EAGLSharegroup Objective-C bridge is in QuartzCore, not UIKit. UIKit has a CAEAGLLayer API surface, but the inspected UIKit binary does not directly import the EAGLContext or EAGLSharegroup classes. This is an image-level import conclusion; it does not exclude reflection, dynamic lookup or calls through another framework.
 
 **Open / next:** resolve _CAEAGLContextCreate's exact Objective-C class receiver, selector refs and arguments from its ARMv6/ARMv7 PC-relative class/selector references and dyld binding data. Then continue the upstream M2Display / WindowServer constructor caller graph; do not infer global startup ordering from imports alone.
+
+
+### CAEAGLContextCreate builds the EAGLContext via initWithAPI:properties — paired ARMv6/ARMv7 classref/selector and caller trace (2026-12-29)
+
+The dyld bind stream identifies the exact Objective-C class-reference cells used by the QuartzCore factory:
+| Imported class | ARMv6 bind/classref cell | ARMv7 bind/classref cell |
+|---|---:|---:|
+| NSMutableDictionary | 0xF5BD8 | 0xB6BB8 |
+| EAGLSharegroup | 0xF5BD4 | 0xB6BB4 |
+| EAGLContext | 0xF5BDC | 0xB6BBC |
+
+The selector references in the same QuartzCore image resolve as follows:
+| Selector | ARMv6 __objc_selrefs slot | ARMv7 __objc_selrefs slot |
+|---|---:|---:|
+| alloc | 0xF5508 | 0xB64E8 |
+| init | 0xF5504 | 0xB64E4 |
+| setObject:forKey: | 0xF5500 | 0xB64E0 |
+| initWithAPI:properties: | 0xF54FC | 0xB64DC |
+| release | 0xF54F8 | 0xB64D8 |
+
+Inside _CAEAGLContextCreate (V6 extent [0x47280,0x47374); V7 [0x31EF8,0x31FB0)), the actual Objective-C message sequence is:
+
+| Step | Operation | ARMv6 call PC | ARMv7 call PC |
+|---:|---|---:|---:|
+| 1 | +[NSMutableDictionary alloc] | 0x472A8 | 0x31F12 |
+| 2 | -[NSMutableDictionary init] | 0x472B4 | 0x31F1C |
+| 3 | -[NSMutableDictionary setObject:forKey:] (first property) | 0x472E0 | 0x31F3A |
+| 4 | -[NSMutableDictionary setObject:forKey:] (optional second property) | 0x47304 | 0x31F52 |
+| 5 | +[EAGLContext alloc] | 0x47314 | 0x31F5E |
+| 6 | -[EAGLContext initWithAPI:properties:] | 0x47328 | 0x31F6C |
+| 7 | -[NSMutableDictionary release] | 0x4733C | 0x31F7A |
+
+The second dictionary insertion is conditional on the factory's original second argument:
+- V6 saves input r1 to r8 at 0x4728C, compares r8 with zero at 0x472E4 and skips the second setObject:forKey: call when it is null (branch at 0x472E8).
+- V7 saves input r1 to r8 at 0x31F00, compares r8 with zero at 0x31F3E and branches around the second insertion when null (0x31F42).
+
+On the final initWithAPI:properties: call, the first factory argument is passed as init argument r2, and the constructed dictionary is passed as r3:
+- V6: r2=r10 (saved original r0) and r3=r5 (dictionary) at call PC 0x47328.
+- V7: r2=r10 (saved original r0) and r3=r5 at call PC 0x31F6C.
+
+The one direct in-image caller of _CAEAGLContextCreate is Display::eagl_context(unsigned), already recorded above. Its cache-miss call arguments are explicitly:
+- V6 at BL PC 0x26D54: r0 is the method's saved unsigned argument; r1 is zero because the method loaded its null cached context from this+0x60.
+- V7 at Thumb BL PC 0x1AE0A: r0 is the saved unsigned argument; r1 is likewise zero from the null cached-context field.
+After the factory returns, the caller stores the new context at this+0x60 and the unsigned argument at this+0x64 (V6 stores at PCs 0x26D58 / 0x26D60; V7 at 0x1AE0E / 0x1AE12).
+
+**Confirmed, paired ARMv6/ARMv7:** QuartzCore's cache-miss Display factory path calls _CAEAGLContextCreate(unsigned, NULL). That factory creates a mutable properties dictionary, conditionally inserts a second property only when the optional second argument is non-null, allocates EAGLContext, invokes initWithAPI:properties: with the original unsigned argument and dictionary, releases the temporary dictionary and returns the initialized context. The caller's unsigned argument is forwarded unchanged; this trace does not independently assign a public EAGL API enum name to it.
+
+**Open / next:** verify what EAGLContext's initWithAPI:properties: does when this dictionary lacks a sharegroup property, and whether that path creates EAGLSharegroup and reaches its initWithAPI: method (the only direct _eagl_init caller). Then return to the higher-level constructors/callers of M2Display and WindowServer renderer objects.
