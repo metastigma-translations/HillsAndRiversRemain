@@ -4038,3 +4038,101 @@ This result is bounded to the pinned SDK image's own sections, undefined symbols
 
 **Open / next:** continue the single libSystem re-export audit with the next system image iPhoneOS4.3.sdk/usr/lib/system/libsystem_info.dylib, in ARMv6/ARMv7. Check binary identity, dependencies, module initializer/Objective-C load surfaces and C++/locale/rune imports. Keep exact device-runtime UUID matching and the dyld/libdyld helper-table runtime mismatch Open.
 
+
+
+## libsystem_info uses C rune tables and lazy API-driven module/TSD initialization, not an image constructor — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned image: `iPhoneOS4.3.sdk/usr/lib/system/libsystem_info.dylib`, from `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`.
+- Universal Mach-O: 429,088 bytes; blob SHA-1 `9b4e77a6feb653475bb45997b796afe1ed50a283`.
+- ARMv6: slice offset `0x1000`, size 236,832, UUID `4f6432d37d1c3c59a9fa964499304461`.
+- ARMv7: slice offset `0x3C000`, size 183,328, UUID `48016be86e3f3cd9aeee1c6590e1ac6f`.
+- Both slices depend directly only on `/usr/lib/libgcc_s.1.dylib` and `/usr/lib/libSystem.B.dylib`; each has 183 undefined nlist entries.
+- Neither slice contains `__mod_init_func`, `__mod_term_func` or any `__objc_*` section. No Itanium C++ ABI undefined imports are present.
+
+### C rune/ctype imports are real, but are not the C++ std::ctype facet
+
+Both slices have the same three undefined rune imports:
+`__DefaultRuneLocale`, `___maskrune`, `___tolower`.
+There are no undefined C++ ABI imports, and this image has no direct `setlocale`, `ios_base`, stream, or mangled `std::ctype<char>::id` reference.
+
+The non-lazy pointer to `__DefaultRuneLocale` is resolved through the indirect-symbol table:
+- V6 `__DATA,__nl_symbol_ptr` slot VA `0x2B084`.
+- V7 `__DATA,__nl_symbol_ptr` slot VA `0x1E084`.
+
+The C classification helper `___istype` reads that pointer in both slices and falls back to `___maskrune`:
+- V6 `___istype`: `0x12A4–0x12E8`; GOT-relative pointer load/dereference at PCs `0x12B4–0x12C4`, `___maskrune` call at `0x12D4`.
+- V7 `___istype`: `0x1600–0x1630`; GOT-slot formation/use at PCs `0x160A–0x1616`, `___maskrune` call at `0x1620`.
+
+Two further concrete C-rune call paths:
+- `_mklower`: V6 `0x147C–0x14B4`, calls `___istype` at `0x1494` and `___tolower` at `0x14A4`; V7 `0x1744–0x1768`, calls at `0x1754` and `0x175C`.
+- `___ivaliduser_sa`: V6 `0x24478–0x247C8`, calls `___maskrune` at `0x2454C` and `___tolower` at `0x24564`; V7 `0x185C4–0x18818`, calls at `0x18656` and `0x18664`.
+
+**Confirmed distinction:** libsystem_info consumes the C library's rune table and private rune helpers for C character classification/case conversion. That is not a C++ locale facet construction, does not assign `std::ctype<char>::id`, and does not establish a path into libstdc++'s lazy facet-ID machinery.
+
+### Four built-in SI modules are registered in a data table and lazily initialized on lookup
+
+Both slices contain a four-entry static module table in `__DATA,__data`. Each record is 12 bytes: module-name pointer, initializer function pointer, cached module-instance pointer. The third word is initially zero for all four entries.
+
+| Order / name | V6 table record | V6 initializer | V7 table record | V7 initializer |
+|---:|---:|---:|---:|---:|
+| 1 / search | `0x2B7E0` | `0x14EB0` | `0x1E7E0` | `0x0E831` (Thumb entry; body `0x0E830`) |
+| 2 / cache | `0x2B7EC` | `0x09BB4` | `0x1E7EC` | `0x072C5` (Thumb entry; body `0x072C4`) |
+| 3 / file | `0x2B7F8` | `0x0A098` | `0x1E7F8` | `0x07619` (Thumb entry; body `0x07618`) |
+| 4 / mdns | `0x2B804` | `0x133AC` | `0x1E804` | `0x0D589` (Thumb entry; body `0x0D588`) |
+
+The corresponding module-name strings resolve exactly to `search`, `cache`, `file`, and `mdns`:
+- V6 string VAs: `0x2938C`, `0x296F4`, `0x296FC`, `0x299D4`.
+- V7 string VAs: `0x1C38C`, `0x1C6F4`, `0x1C6FC`, `0x1C9D4`.
+
+The table iteration and lazy initializer call are explicit in `_si_module_with_name`:
+- V6 function extent `0x18F8C–0x19124`. It steps the table by 12 bytes (including `ADD r4,#12` at PC `0x18FBC)), reads the cached instance at `[record+8]`, and if null loads the initializer at `[record+4]` and calls it with `BLX r3` at PC `0x18FE4`. A non-null returned module instance is stored back at `[record+8]` (PC `0x18FEC`).
+- V7 function extent `0x111C0–0x112C4`. It steps the table by 12 bytes (`ADD r4,#12` at PC `0x111D8)), reads `[record+8]` at PC `0x111EA), loads the initializer pointer from `[record+4]` at `0x111F0`, calls it with `BLX r3` at PC `0x111F2`, and stores a non-null result back into the instance slot at PC `0x111F6`.
+
+Thus the four `_si_module_static_*` functions are function pointers in an ordinary module registry; they are not entries in a Mach-O initializer section. They are executed only when the corresponding module name is requested and its cached instance has not yet been created. Their own `dispatch_once` guards then execute the associated block callback at most once.
+
+### What the four lazy module callbacks do
+
+The four wrapper functions call `_dispatch_once` at:
+- V6: cache `0x9BD8`, file `0xA0BC`, mdns `0x133D0`, search `0x14ED4`.
+- V7: cache `0x72D8`, file `0x762C`, mdns `0xD59C`, search `0xE844`.
+
+The callback bodies are:
+- Cache: `___si_module_static_cache_block_invoke_1`, V6 `0x9B74–0x9BB4`, V7 `0x729C–0x72C4`; direct calls to `_strdup` and `_calloc`.
+- File: `___si_module_static_file_block_invoke_1`, V6 `0x9C48–0x9C70`, V7 `0x7338–0x7354`; direct call to `_strdup`.
+- mDNS: `___si_module_static_mdns_block_invoke_1`, V6 `0x13338–0x133AC`, V7 `0xD534–0xD588`; direct calls to `_strdup`, `_pthread_atfork`, and `_getenv`.
+- Search: `___si_module_static_search_block_invoke_1`, V6 `0x14BCC–0x14EB0`, V7 `0xE648–0xE830`; builds category module configuration, opens/reads/parses its search configuration, compares tokens, and frees/closes the temporary input.
+
+The search callback calls `_si_module_config_modules_for_category` twice:
+- V6 call PCs `0x14C18`, `0x14E30`.
+- V7 call PCs `0xE676`, `0xE7BA`.
+That helper calls `_si_module_with_name` (V6 PC `0x14B5C`; V7 PC `0xE600`) to resolve modules required by each category.
+
+The normal API route is visible through `_si_search`:
+- V6 `_si_search` extent `0xF46C–0xF4A4`, calls `_si_module_with_name` at PC `0xF490`.
+- V7 `_si_search` extent `0xAB60–0xAB8C`, calls `_si_module_with_name` at PC `0xAB70`.
+This function is called by explicit system-information APIs such as passwd/group/host/network/service/protocol/RPC/filesystem lookups. The module registry callback therefore belongs to lookup-time work. The image has no load constructor which eagerly walks the four-entry registry.
+
+### Separate lazy per-thread data key
+
+libsystem_info also has its own, independent lazy TSD path for list/item helpers:
+- V6 `_LI_get_thread_info`: `0x19124–0x192A4`; `pthread_once` call at `0x19144`.
+- V7 `_LI_get_thread_info`: `0x112C4–0x113B0`; `pthread_once` call at `0x112D6`.
+
+The once callback is `__LI_data_init`:
+- V6 callback body `0x19304–0x19344`; `pthread_key_create` call at `0x1931C`.
+- V7 callback body `0x113F0–0x11418`; `pthread_key_create` call at `0x113FC`.
+
+The key is stored at `__info_key` (V6 `0x2C1A0`; V7 `0x1F1A0`), its destructor is `__LI_data_free` (V6 `0x1936C`; V7 `0x11430`), and the success flag is `__info_key_ok` (V6 `0x2C19C`; V7 `0x1F19C`). The once-control word `__info_key_initialized` is in `__data` at V6 `0x2B81C` / V7 `0x1E81C`, initially `0x30B1BCBA`. Direct callers of `_LI_get_thread_info` are only the list/item helpers:
+- V6 call PCs `0x192B0`, `0x192DC`, `0x192F4`, `0x19350`.
+- V7 call PCs `0x113B6`, `0x113D4`, `0x113E4`, `0x1141E`.
+
+This pthread key is created when those list/item APIs first need thread data; it is not an image constructor and is distinct from both C locale TSD key 10 and C++ `std::ctype<char>::id`.
+
+### Result and remaining boundary
+
+**Confirmed, paired ARMv6/ARMv7:** libsystem_info has no automatic image initializer, no Objective-C load section and no C++ ABI import surface. It genuinely consumes C rune data and helpers via `___istype`, `___maskrune` and `___tolower`. Its four built-in SI module factories are invoked through the `_si_module_with_name` data-table callback only on API lookup, and guarded by per-module `dispatch_once`; its thread-specific key is separately created through `pthread_once` from list/item APIs. None of these is a load-time C++ locale-facet initializer, and none assigns `std::ctype<char>::id`.
+
+This is a bounded result for this image's own sections, import surface and direct call graph. It does not claim that a different image could never invoke a system-information API from one of its own constructors. The exact device-runtime UUID match and the existing dyld/libdyld `sHelpers` ABI mismatch remain **Open**.
+
+**Open / next:** continue the single libSystem re-export audit with the next pinned system image `iPhoneOS4.3.sdk/usr/lib/system/libsystem_dnssd.dylib`, paired ARMv6/ARMv7. Check binary identity, dependencies, `__mod_init_func` / Objective-C load surfaces and C++/locale/rune import boundary; trace any genuine image-load callbacks rather than treating lazy DNS/API work as constructors.
+
