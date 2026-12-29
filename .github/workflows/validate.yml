@@ -145,6 +145,13 @@ jobs:
           -o /tmp/test_script_event_predicates
       - name: Run native Script event predicate tests
         run: /tmp/test_script_event_predicates
+      - name: Build native map event geometry tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_native_map_event_geometry.cpp
+          -o /tmp/test_native_map_event_geometry
+      - name: Run native map event geometry tests
+        run: /tmp/test_native_map_event_geometry
       - name: Build native Sally mode runtime state tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
