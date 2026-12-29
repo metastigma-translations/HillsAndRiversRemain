@@ -5070,3 +5070,24 @@ After the factory returns, the caller stores the new context at this+0x60 and th
 **Confirmed, paired ARMv6/ARMv7:** QuartzCore's cache-miss Display factory path calls _CAEAGLContextCreate(unsigned, NULL). That factory creates a mutable properties dictionary, conditionally inserts a second property only when the optional second argument is non-null, allocates EAGLContext, invokes initWithAPI:properties: with the original unsigned argument and dictionary, releases the temporary dictionary and returns the initialized context. The caller's unsigned argument is forwarded unchanged; this trace does not independently assign a public EAGL API enum name to it.
 
 **Open / next:** verify what EAGLContext's initWithAPI:properties: does when this dictionary lacks a sharegroup property, and whether that path creates EAGLSharegroup and reaches its initWithAPI: method (the only direct _eagl_init caller). Then return to the higher-level constructors/callers of M2Display and WindowServer renderer objects.
+
+
+### CAEAGLContextCreate Objective-C message sequence and classref slots — ARMv6 first confirmed pass (2026-12-29)
+
+Exact function extent in the ARMv6 slice: _CAEAGLContextCreate [0x47280, 0x47374). The instruction stream uses Objective-C class-reference slots and selector references, rather than a C++ factory call.
+
+| Operation | Call PC | Selector reference | Receiver / argument evidence |
+|---|---:|---:|---|
+| First class alloc | 0x472A4 | __objc_selrefs slot 0xF5508 = alloc | class-reference slot 0xF5BD8 |
+| Initialize allocated properties object | 0x472B4 | __objc_selrefs slot 0xF5504 = init | result of preceding alloc |
+| Insert first property | 0x472E0 | __objc_selrefs slot 0xF5500 = setObject:forKey: | properties object; two values loaded through constant-pointer slots 0xEF24C and 0xEF250 |
+| Insert optional property | 0x47304 | same __objc_selrefs slot 0xF5500 | conditional on the incoming r8 value being non-null |
+| Second class alloc | 0x47314 | __objc_selrefs slot 0xF5508 = alloc | class-reference slot 0xF5BDC |
+| Initialize backend object | 0x47328 | __objc_selrefs slot 0xF54FC = initWithAPI:properties: | r2 receives the API value preserved in r10; r3 receives the populated properties object in r5 |
+| Release temporary properties object | 0x4733C | __objc_selrefs slot 0xF54F8 = release | receiver is the properties object retained in r5 |
+
+The first class reference is read from the __objc_classrefs slot at 0xF5BD8; the second is read from the adjacent slot at 0xF5BDC. Their final class-symbol identities must be taken from the dyld bind/rebase data, not inferred solely from the selectors. The confirmed call sequence is: allocate/init a properties container, populate one required key/value pair and an optional second pair, allocate the object at the second classref, call initWithAPI:properties: with the original API argument and populated properties object, then release the temporary properties container.
+
+**Confirmed, ARMv6:** the exact selector sequence, classref slot addresses, call PCs, two constant-pointer slots and init arguments above are read from the instruction stream and __objc_selrefs. **Inferred only:** the first classref is a mutable properties-container class because it receives alloc/init and setObject:forKey:; the second is the backend class because it receives initWithAPI:properties:. These names remain provisional until the classref slots are matched to exact dyld bind symbols.
+
+**Open / next:** finish the ARMv7 parallel selector/callsite map and resolve both ARMv6/ARMv7 __objc_classrefs slots 0xF5BD8 / 0xF5BDC and their V7 counterparts against the exact dyld bind data. Also resolve the two __const indirections at 0xEF24C / 0xEF250 to their CFString/key/value identities before naming the property fields.
