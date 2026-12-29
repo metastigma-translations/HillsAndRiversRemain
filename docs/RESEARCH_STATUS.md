@@ -1326,3 +1326,12 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - This is the same vtable slot previously mapped to Server::render_update and overridden by EAGLServer. For an EAGLServer receiver, the call enters EAGLServer::render_update, which calls renderer() at V7 PC 0x7BBB6; renderer() requests Display::eagl_context with the saved API and creates/caches GLESContext.
 - **Confirmed:** a timer-driven render pass reaches virtual render_update and, for an EAGLServer receiver, the EAGL renderer/context path. The earlier GLEngine loader can therefore be reached from this render path if the Display's API cache is still empty. This does not yet establish timer registration time or which concrete receiver is active on a given device.
 - **Open / next:** locate timer_callback registration/scheduling, interval and owner lifetime; trace the Server container iteration in render_for_time to identify how the EAGLServer receiver enters that loop. Exact paired PCs and call flow are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## WindowServer::Server::set_next_update queues timer_callback through Render::Server::add_callback — paired ARMv6/ARMv7 (2026-12-29)
+
+- set_next_update extents: V6 [0x1218C,0x12228); V7 [0xC4E8,0xC564).
+- The callback pointer is formed from PC-relative literals: V6 LDR PC 0x121F4 reads 0x66C and ADD PC 0x12200 computes 0x12874; V7 LDR PC 0xC53A reads 0x0453 and ADD PC 0xC542 computes Thumb pointer 0xC999 (body 0xC998).
+- Both functions pass CallbackBehavior value 3 and the Server instance as opaque callback context, then invoke Render::Server::add_callback: V6 ARM BL PC 0x12208 → 0x12228; V7 Thumb BL PC 0xC546 → 0xC564.
+- **Confirmed:** the WindowServer timer callback is entered through the Render::Server callback queue, not through a CFRunLoopTimer/dispatch source at this registration site. The numeric behavior 3 remains semantically unnamed.
+- **Open / next:** trace all set_next_update callers; inspect add_callback behavior 3, time/deadline calculation, cancellation and ownership/removal. Exact argument/pointer arithmetic is in docs/RENDERER_NATIVE_PATH_AUDIT.md.
