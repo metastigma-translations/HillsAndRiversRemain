@@ -5701,3 +5701,40 @@ The notify dispatchers load these fields:
 **Confirmed, paired ARMv6/ARMv7:** QuartzCore passes its IOMFBServer* as the callback info argument to both VSync and HotPlug registration APIs. The pinned IOMobileFramebuffer binary stores the supplied function and info pointers in distinct fields and its notification dispatchers pass the stored context to those callback functions. For VSync, the context is demonstrably the this pointer used by Server::render_for_time, whose primary slot 3 resolves to IOMFBServer::set_next_update. This closes the prior Open question about the primary virtual receiver's concrete type.
 
 **Open / next:** trace the timer scheduling action inside IOMFBServer::set_next_update and the matching timer callback created by IOMFBServer::thread_body; record the exact guard, timer ownership, fire-date update, callback arguments and re-arm/stop paths in both slices.
+
+
+## IOMFBServer thread_body owns a 100-year no-op CFRunLoopTimer sentinel — paired ARMv6/ARMv7 trace (2026-12-29)
+
+This CFRunLoopTimer is distinct from the real per-frame scheduling callback registered by Server::set_next_update through CA::Render::Server::add_callback.
+
+### The timer callback is a no-op
+
+- ARMv6 callback symbol target null_timer at 0xB3448 contains exactly one instruction: BX LR (0xE12FFF1E).
+- ARMv7 callback target null_timer at 0x7F7BC contains exactly one instruction: BX LR (0x4770), followed by an alignment NOP (0xBF00).
+- The CFRunLoopTimerContext info argument is zero in both thread_body implementations (r6=0 stored at stack +0x10); the callout does not inspect it.
+
+### The fire date and interval are both 100 years
+
+Both ARM slices load the same IEEE-754 double constant:
+- V6 literal words at 0xB359C/0xB35A0: low/high 0xC0000000 / 0x41E77F03.
+- V7 literal words at 0x7F8D0/0x7F8D4: low/high 0xC0000000 / 0x41E77F03.
+- Interpreted as little-endian IEEE-754 binary64, the value is exactly 3,153,600,000 seconds (100 years as represented by this constant).
+
+The setup sequence:
+- V6 calls CFAbsoluteTimeGetCurrent at PC 0xB34E4, loads the 100-year double into d7 with VLDR at 0xB34E8, moves current time into d6, adds d7=d6+d7 at 0xB3518, and moves that sum into r1:r2 at 0xB351C. It passes 0xC0000000 in r3 and the high word 0x41E77F03 in the first stack argument at [sp].
+- V7 calls CFAbsoluteTimeGetCurrent in the corresponding setup path, loads the same double into d6, moves current time into d7, adds d7=d6+d7, and moves the sum into r1:r2 before CFRunLoopTimerCreate at Thumb BL PC 0x7F86C. It passes the same interval double split across r3 and [sp].
+- Remaining CFRunLoopTimerCreate arguments are flags=0, order=0, callout=null_timer, context=NULL. The callout pointer is formed from the PC-relative negative literal:
+  - V6 LDR literal at 0xB34EC reads 0xFFFFFF48 at 0xB35A8; ADD at 0xB34F8 uses PC 0xB3500 and yields 0xB3448.
+  - V7 LDR literal at 0x7F842 reads 0xFFFFFE6D at 0x7F8DC; ADD at 0x7F84C uses PC 0x7F850 and yields Thumb pointer 0x7F7BD (body 0x7F7BC).
+- CFRunLoopTimerCreate is called at V6 PC 0xB3520 / V7 Thumb PC 0x7F86C.
+
+**Confirmed, paired ARMv6/ARMv7:** thread_body creates a timer with fire date CFAbsoluteTimeGetCurrent()+3,153,600,000 and repeating interval 3,153,600,000, flags/order zero, null_timer callout and null context. The callback body does nothing. This is not the callback used for Server::set_next_update.
+
+### Local ownership and run-loop lifetime
+
+- thread_body obtains the current run loop and stores it in this+0xC0 (V6 store PC 0xB34E0; V7 STR.W PC 0x7F836).
+- It keeps the created CFRunLoopTimer in a local callee-saved register (V6 r5; V7 r5), adds it to the saved run loop (V6 CFRunLoopAddTimer BL PC 0xB3540; V7 Thumb BL PC 0x7F884), then calls CFRunLoopRun (V6 PC 0xB3554; V7 PC 0x7F894).
+- On return from CFRunLoopRun it removes the same timer from the same run loop (V6 CFRunLoopRemoveTimer PC 0xB356C; V7 PC 0x7F8A6), CFReleases the timer (V6 PC 0xB3574; V7 PC 0x7F8AC), clears this+0xC0 and this+0x74 (V6 STR PCs 0xB357C / 0xB3580; V7 STR.W PCs 0x7F8B2 / 0x7F8B6), signals the condition and unlocks.
+- **Inferred purpose:** the far-future repeating no-op timer is a run-loop sentinel/keepalive, while the actual frame-timing callback uses the separate CA::Render callback queue described below. The binary proves its interval, no-op callout and lifetime; it does not contain a source comment naming the design intent.
+
+**Open / next:** finish the exact IOMFBServer::set_next_update guard/re-arm path and the base Server::set_next_update deadline clamp. Confirm how its CallbackBehavior=3 entry is queued, what deadline is passed to Server::timer_callback, and what conditions stop or re-arm that callback.
