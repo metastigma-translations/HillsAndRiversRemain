@@ -5006,3 +5006,19 @@ The corresponding symbol starts are:
 This establishes that the display-enumeration helper is entered from CADisplay class API methods, not by a direct branch from a QuartzCore image initializer. QuartzCore has no LC_ROUTINES or __mod_init_func and no Objective-C non-lazy +load lists in these slices. This direct-call census does not exclude an external image calling one of these public class methods from its own initializer, nor indirect function-pointer entry into ensure_displays; those remain separate questions.
 
 **Confirmed, paired ARMv6/ARMv7:** all direct in-image BL callers of ensure_displays are +[CADisplay displays], +[CADisplay TVOutDisplay] and +[CADisplay mainDisplay]. This gives a concrete API boundary for display discovery. Next trace the helper's display enumeration/open sequence and its indirect calls to the selected display subclass.
+
+
+## UIKit does not import EAGLContext; QuartzCore owns the direct EAGL bridge — paired ARMv6/ARMv7 SDK comparison (2026-12-29)
+
+Exact binaries at pinned Legacy-iOS-SDKs revision f188cd4e635c290c8a041ce857981c3d1baebdc9:
+
+- UIKit blob SHA-1 9b10242c905fc667de23345b5ba834d3dc6a8cbd, 13,249,248 bytes; V6/V7 UUIDs bb84547dcc87306e9e1498d86089c366 / c271b78464d93cb7bf28c6e49df293ba.
+- QuartzCore blob SHA-1 a8dc8391038b515d398331256134269caddb13e1, 2,542,352 bytes; V6/V7 UUIDs b23a609740f532a1aead857043161498 / ef9632c9781f3101916b65e9faae1579.
+
+Paired undefined-symbol census:
+- UIKit's only EAGL-family direct class import is _OBJC_CLASS_$_CAEAGLLayer. It has no direct undefined imports for _OBJC_CLASS_$_EAGLContext or _OBJC_CLASS_$_EAGLSharegroup in either slice, and no direct OpenGLES dependency.
+- QuartzCore directly imports _OBJC_CLASS_$_EAGLContext, _OBJC_CLASS_$_EAGLSharegroup, _kEAGLContextPropertyAccelerated and _kEAGLContextPropertySharegroup in both slices. It directly depends on OpenGLES and defines the CAEAGL bridge functions _CAEAGLContextCreate and _CAEAGLSharegroupCreate.
+
+**Confirmed, paired ARMv6/ARMv7:** the direct EAGLContext/EAGLSharegroup Objective-C bridge is in QuartzCore, not UIKit. UIKit has a CAEAGLLayer API surface, but the inspected UIKit binary does not directly import the EAGLContext or EAGLSharegroup classes. This is an image-level import conclusion; it does not exclude reflection, dynamic lookup or calls through another framework.
+
+**Open / next:** resolve _CAEAGLContextCreate's exact Objective-C class receiver, selector refs and arguments from its ARMv6/ARMv7 PC-relative class/selector references and dyld binding data. Then continue the upstream M2Display / WindowServer constructor caller graph; do not infer global startup ordering from imports alone.
