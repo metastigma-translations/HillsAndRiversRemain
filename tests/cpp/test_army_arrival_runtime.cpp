@@ -249,6 +249,57 @@ bool testEngineKeepsUnrelatedGameA800Selector() {
                   "ArmyInit does not clear a Game +0xA800 value for another row");
 }
 
+struct EmptyScriptEventPredicateHost final
+    : script::ScriptEventPredicateHost {
+    [[nodiscard]] std::optional<bool> isEventAppearing(
+        std::size_t,
+        const script::ScriptEventDescriptorState&) const override {
+        return true;
+    }
+
+    [[nodiscard]] std::optional<bool> checkOtherEventPredicate(
+        std::size_t,
+        const script::ScriptEventDescriptorState&,
+        const script::ScriptEventCheckRequest&) const override {
+        return true;
+    }
+};
+
+bool testMovementDispatchesEventChecksBeforeArmyArrival() {
+    engine::GameEngineRuntime runtime(makeMap(0), 1);
+    if (!expect(configureArrivingArmy(runtime.mapRuntime())
+                    && runtime.mapRuntime().setBaseDispatchPool(8, 2, 60),
+                "engine-owned hostile arrival is configured")) return false;
+    runtime.restoreNativeScriptEventSnapshot(
+        script::ScriptEventRuntimeSnapshot{});
+    EmptyScriptEventPredicateHost predicates;
+
+    const auto result = runtime.runBattleFuncMovementAndArrivals(
+        false, predicates);
+    const auto* target = runtime.mapRuntime().baseRuntime().base(8);
+    const auto army = runtime.mapRuntime().armyRecordRawWords(0);
+    return expect(static_cast<bool>(result),
+                  "the engine executes movement, EventCheck and ArmyArrival")
+        && expect(result.movement.eventCheckCount == 2
+                      && result.eventCheckCount == 2,
+                  "one common type-3 check and one arrival type-2 check are run")
+        && expect(result.movement.eventChecks[0].eventType == 3
+                      && result.movement.eventChecks[0].selector == 0
+                      && result.movement.eventChecks[1].eventType == 2
+                      && result.movement.eventChecks[1].selector == 2
+                      && result.movement.eventChecks[1].argument3 == 8,
+                  "EventCheck(3,0,army,0) precedes EventCheck(2,2,target,0)")
+        && expect(result.arrivalCount == 1
+                      && result.arrivals[0].status ==
+                         game::ArmyArrivalStatus::battle_started,
+                  "ArmyArrival runs only after its arrival EventCheck returns")
+        && expect(target != nullptr
+                      && target->battleAttackerStateIndex ==
+                         std::optional<std::int32_t>{2}
+                      && army.has_value() && (*army)[0] == -1,
+                  "the battle handoff and ArmyInit commit into engine-owned tables");
+}
+
 } // namespace
 
 int main() {
@@ -261,7 +312,8 @@ int main() {
         && testAiImportantBaseRequiresGetBasePathWithoutMutation()
         && testAiMissingPathFallsBackToMergeAndFreePathRequestsRelay()
         && testEngineClearsGameA800OnlyWhenArmyInitMatches()
-        && testEngineKeepsUnrelatedGameA800Selector();
+        && testEngineKeepsUnrelatedGameA800Selector()
+        && testMovementDispatchesEventChecksBeforeArmyArrival();
     if (passed) {
         std::cout << "All ArmyArrival runtime tests passed\n";
     }
