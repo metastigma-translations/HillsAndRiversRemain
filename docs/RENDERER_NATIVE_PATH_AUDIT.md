@@ -3100,3 +3100,57 @@ The only direct dependency in both slices is /usr/lib/libSystem.B.dylib. The und
 
 **Open:** libSystem.B.dylib is the next common runtime layer; its umbrella/re-export and actual initializer behavior must be checked separately. Exact SDK-vs-device UUID identity remains Open.
 
+
+
+## libSystem.B.dylib umbrella initializer and libc handoff — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, path iPhoneOS4.3.sdk/usr/lib/libSystem.B.dylib. This is a complete universal Mach-O image, not a text linker stub: 631,232 bytes; Git blob SHA-1 430d0f42111821fbb95b095d37f1e7a0293249d2.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv6 | 0x0C / 0x06 | 4f0e30bd1b4232378b86c802a246b31f | 0x1000 / 328,288 | /usr/lib/libSystem.B.dylib |
+| ARMv7 | 0x0C / 0x09 | 33dcf9a403ae3fd5971d6030ada2fcab | 0x52000 / 295,360 | same install name |
+
+Both slices have 26 load commands and 12 sections. The section-name layout is identical: __TEXT has __text, __picsymbolstub4, __stub_helper, __cstring and __const; __DATA has __nl_symbol_ptr, __la_symbol_ptr, __mod_init_func, __data, __const, __bss and __common. There is one __mod_init_func pointer per slice and no __mod_term_func, no __objc_* section and no LC_ROUTINES command.
+
+The image has no LC_LOAD_DYLIB dependency commands. Instead, it exposes 16 LC_REEXPORT_DYLIB entries in both slices:
+1. /usr/lib/system/libcache.dylib
+2. /usr/lib/system/libcopyfile.dylib
+3. /usr/lib/system/libdispatch.dylib
+4. /usr/lib/system/libdnsinfo.dylib
+5. /usr/lib/system/libdyld.dylib
+6. /usr/lib/system/liblaunch.dylib
+7. /usr/lib/system/libmacho.dylib
+8. /usr/lib/system/libnotify.dylib
+9. /usr/lib/system/libremovefile.dylib
+10. /usr/lib/system/libsystem_blocks.dylib
+11. /usr/lib/system/libsystem_c.dylib
+12. /usr/lib/system/libsystem_dnssd.dylib
+13. /usr/lib/system/libsystem_info.dylib
+14. /usr/lib/system/libsystem_kernel.dylib
+15. /usr/lib/system/libsystem_network.dylib
+16. /usr/lib/system/libsystem_sandbox.dylib
+
+The init-table pointers are:
+- ARMv6: raw 0x1280, target 0x1280, symbol _libSystem_initializer. The next defined function is ___keymgr_initializer at 0x1368; the initializer body occupies 0xE8 bytes.
+- ARMv7: raw 0x1421, Thumb target 0x1420, symbol _libSystem_initializer. The next defined function is ___keymgr_initializer at 0x14C4; the initializer body occupies 0xA4 bytes.
+
+The paired instruction-level calls, in execution order, are:
+
+| Operation | ARMv6 call PC / target | ARMv7 call PC / target |
+|---|---|---|
+| __libkernel_init | 0x1300 → 0x3516C | 0x146C → 0x2D174 |
+| _bootstrap_init | 0x1304 → 0x351BC | 0x1470 → 0x2D1C4 |
+| _mach_init | 0x1308 → 0x3521C | 0x1474 → 0x2D224 |
+| _pthread_init | 0x130C → 0x3527C | 0x1478 → 0x2D284 |
+| ___libc_init | 0x1330 → 0x350BC | 0x148C → 0x2D0C4 |
+| ___keymgr_initializer | 0x1334 → 0x1368 | 0x1490 → 0x14C4 |
+| __dyld_initializer | 0x1338 → 0x3512C | 0x1494 → 0x2D134 |
+| _libdispatch_init | 0x133C → 0x3520C | 0x1498 → 0x2D214 |
+
+The seven external targets resolve through the image's import stubs; ___keymgr_initializer is an internal direct call. The 45 undefined-symbol names include these low-level startup imports and pthread/mach/fork helpers. There are no Itanium-mangled C++ imports, no libstdc++ dependency, no locale/ctype/ios_base/streambuf/has_facet/use_facet helper imports, and no Objective-C metadata section.
+
+**Confirmed, both ARM slices:** libSystem is a real umbrella Mach-O with a single early initializer. That initializer first brings up libkernel/bootstrap/mach/pthread services, then calls the imported ___libc_init, followed by keymgr, dyld and libdispatch initializers. It has no direct C++/locale route itself. The call to ___libc_init is an actual instruction-level edge into the re-exported libsystem_c layer, not a conclusion inferred from the umbrella load-command list.
+
+**Open / next:** inspect the exact SDK target /usr/lib/system/libsystem_c.dylib in both ARM slices and trace ___libc_init plus its static initializers for setlocale, locale/ctype state, or further initializer callbacks. The remaining re-exported system libraries and exact SDK-vs-device UUID matching remain Open.
+
