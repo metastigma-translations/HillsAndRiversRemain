@@ -5957,3 +5957,50 @@ The callback also resets the stored VSync deadline to positive infinity before e
 This prepares the saved-deadline comparison for a new finite next-update request.
 
 **Confirmed, paired ARMv6/ARMv7:** reaching the third VSync callback disables notifications and sets +0xD4 to zero. The callback then enters render_for_time and clears the previous deadline to +infinity. If render_for_time follows its normal path and reaches the +0x0C scheduling dispatch, IOMFBServer::set_next_update can re-enable notifications and set +0xD4 back to 3 when it receives a qualifying finite earlier deadline. If the +0x70 bit-2 early-exit path is taken, the scheduling dispatch is skipped and +0xD4 remains zero. The exact semantic name/owner of the +0x70 bit and any additional conditions on the normal scheduling path remain Open; this trace does not call the bit “paused” or “disabled”.
+
+
+## WindowServer Server+0x70 bit 2 is the shutdown latch — paired ARMv6/ARMv7 access census (2026-12-29)
+
+The byte at base WindowServer::Server + 0x70 is a flags byte. Its bit 2 is the shutdown latch used to make shutdown idempotent and to block further scheduled rendering.
+
+### The writer is Server::shutdown
+
+In both slices, Server::shutdown preserves the other flag bits, tests bit 2, and sets bit 2 if it was previously clear:
+
+| Operation | ARMv6 | ARMv7 |
+|---|---:|---:|
+| Load byte [this+0x70] | LDRB PC 0xB602C, base r5=this | LDRB.W PC 0x80DB6, base r5=this |
+| Shift right by 2 / test bit 2 | MOV LSR PC 0xB6030; ANDS #1 PC 0xB6034 | LSRS PC 0x80DBA; TST #1 PC 0x80DBC |
+| If already set, skip the write | BNE PC 0xB6038 | BNE PC 0x80DC0 |
+| Preserve byte and OR bit 2 | ORR r3,r2,#4 PC 0xB603C | ORR.W r3,r2,#4 PC 0x80DC2 |
+| Store [this+0x70] | STRB PC 0xB6044, base r5=this | STRB.W PC 0x80DC8, base r5=this |
+
+The initial value is preserved by ORing 0x04 into the original loaded byte. This is not a full-byte assignment and does not clear neighboring flags. The already-set branch prevents a second write and allows the shutdown path to proceed without repeating its one-time transition.
+
+### The consumers use the same bit
+
+- Server::render_for_time tests bit 2 before its normal +0x0C scheduling dispatch: V6 LDRB/MOV-LSR/ANDS/BEQ at PCs 0x128DC/0x128E0/0x128E4/0x128E8; V7 LDRB.W/LSRS/TST/BEQ at 0xC9E4/0xC9E8/0xC9EA/0xC9EE. Set means take the alternate helper/early epilogue path and do not dispatch the normal next-update virtual call.
+- Server D0 checks the same byte and bit before its conditional shutdown path: V6 LDRB/TST/conditional branch at 0xB7310/0xB7314/0xB7318; V7 at 0x8172A/0x8172E/0x81732.
+- Server D2 repeats the same guard: V6 0xB73FC/0xB7400/0xB7404; V7 0x817B6/0x817BA/0x817BE.
+- Server::context_created reads the same byte but tests bit 0, not bit 2: V6 LDRB/TST at 0xB719C/0xB71A0; V7 at 0x81B6A/0x81B6E. It is therefore a different flag in the same byte.
+
+### Neighboring blanked state is bit 1 and preserves the shutdown latch
+
+Server::set_blanked reads the same byte and tests bit 1:
+- V6: LDRB PC 0x1EBC0; MOV LSR #1 at 0x1EBC4; ANDS #1 at 0x1EBC8. If the requested bool differs, it clears mask 0x02 from the original byte (BIC at 0x1EBD8), inserts the new bool into bit 1 (ORR at 0x1EBDC), and stores the result at 0x1EBE0.
+- V7: LDRB.W PC 0x15724; LSRS #1 at 0x15728; TST #1 at 0x1572A. Its update sequence clears mask 0x02 (BIC.W at 0x15734), inserts the shifted input in bit 1 (ORR.W at 0x15738), and stores at 0x1573C.
+
+The update operates from the original loaded byte, masks only bit 1, and therefore preserves bit 2. This independently distinguishes the blanked flag from the shutdown latch.
+
+### Exact-offset write/reader result
+
+The paired immediate-offset scan for Server/IOMFBServer functions found:
+- The only direct byte store to base Server+0x70 that sets bit 2 is Server::shutdown at V6 PC 0xB6044 / V7 PC 0x80DC8.
+- Server::set_blanked is the other direct byte writer, but its read-modify-write changes only bit 1.
+- render_for_time and both Server destructors read/test bit 2; context_created reads/tests bit 0.
+- render_context_layer also has byte accesses at +0x70, but its base operand is SP (the function's stack frame), not the Server this pointer; those are not Server+0x70 field accesses.
+- The complete immediate-offset access scan found no direct clear of bit 2 in either __text slice. Indirect/bulk aliases are not ruled out solely by this instruction-form scan.
+
+**Confirmed, paired ARMv6/ARMv7:** Server+0x70 is a flags byte; bit 2 is set once by Server::shutdown, tested by render_for_time and both base destructors, and preserved by the independent bit-1 update in set_blanked. This identifies the previously unnamed render_for_time early-exit gate as the shutdown latch. It is not labelled “pause”, “blanked” or a renderer mode.
+
+**Open:** establish the IOMFBServer-specific teardown order around this base shutdown latch, its VSync CFRunLoopSource at +0xC4, and the +0xD4 notification countdown. In particular, determine whether destructor or shutdown dispatches remove_vsync_source and whether any indirect cleanup path resets +0xD4.
