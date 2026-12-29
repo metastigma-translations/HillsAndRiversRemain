@@ -3988,3 +3988,53 @@ The pinned image contains no `__mod_init_func` or Objective-C load section, so t
 
 **Open / next:** continue the single libSystem re-export audit with `iPhoneOS4.3.sdk/usr/lib/system/libsystem_sandbox.dylib`, paired ARMv6/ARMv7. Check image identity, dependencies, `__mod_init_func` / Objective-C load surfaces and C++/locale/rune import boundary. Keep exact device-runtime UUID matching and the dyld/libdyld helper-table mismatch Open.
 
+
+
+## libsystem_sandbox has no image-load initializer; sandbox initialization is reached through explicit API wrappers — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned image: iPhoneOS4.3.sdk/usr/lib/system/libsystem_sandbox.dylib, from EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9.
+- Universal Mach-O: 30,896 bytes; blob SHA-1 944a171a97f18720376271349126a5dad015a317.
+- ARMv6 slice: offset 0x1000, size 14,528, UUID 596d0e229a4436c5a16cb3c4e2fa4d6f.
+- ARMv7 slice: offset 0x5000, size 10,416, UUID f47c01d627853b328e088b3fdd08e87d.
+
+### Image/load boundary and dependency/import census
+
+Both slices contain 12 load commands and the same two direct dependencies: /usr/lib/libgcc_s.1.dylib and /usr/lib/libSystem.B.dylib. Neither slice has __mod_init_func, __mod_term_func, any __objc_* section, or LC_ROUTINES. The section inventory is identical in shape between slices (__text, __picsymbolstub4, __stub_helper, __cstring, two __const sections, __nl_symbol_ptr, __la_symbol_ptr, __data).
+
+Both slices have exactly 12 undefined nlist entries, with identical names:
+___error, ___sandbox_ms, ___strcpy_chk, _asprintf, _dlclose, _dlerror, _dlopen, _dlsym, _free, _malloc, _strerror, dyld_stub_binder.
+There are no Itanium-mangled C++ imports, locale/ctype/ios_base/stream/rune helpers, or Objective-C runtime imports. The complete defined/exported surface consists of the sandbox API functions and profile/version constants; no hidden C++ initializer symbol appears in the 35-entry nlist.
+
+**Confirmed, both slices:** this image contributes no automatic module initializer, no Objective-C load surface, and no direct C++/locale/rune import path. The dynamic loader APIs are imported by the explicit sandbox initialization helper, not by a module constructor.
+
+### _sandbox_init_internal is reached only from the public initialization wrappers
+
+The local helper _sandbox_init_internal is at:
+- V6 ARM body 0x1578.
+- V7 Thumb body 0x0820.
+
+A complete direct BL/BLX scan of the image shows exactly three direct callers in each slice, each a public sandbox initialization API wrapper:
+
+| Wrapper | Wrapper entry | Direct call PC → target |
+|---|---:|---|
+| _sandbox_init_with_extensions | V6 0x1C58 | V6 0x1C74 → 0x1578 |
+| _sandbox_init_with_parameters | V6 0x1C80 | V6 0x1C9C → 0x1578 |
+| _sandbox_init | V6 0x1CA8 | V6 0x1CC4 → 0x1578 |
+| _sandbox_init_with_extensions | V7 0x0C7C | V7 0x0C8A → 0x0820 |
+| _sandbox_init_with_parameters | V7 0x0C94 | V7 0x0CAA → 0x0820 |
+| _sandbox_init | V7 0x0CB4 | V7 0x0CC6 → 0x0820 |
+
+The helper body performs dynamic lookup of the sandbox service: it calls _dlopen, _dlerror, _asprintf, and multiple _dlsym lookups; on failure it formats errors using ___error / _strerror, and has a later _dlclose cleanup branch. Its repeated calls are all inside this explicit API helper's extent:
+- V6 _sandbox_init_internal 0x1578–0x1C58.
+- V7 _sandbox_init_internal 0x0820–0x0C7C.
+
+The other sandbox APIs are distinct explicit operations: extension release/consume/issue, _sandbox_note, _sandbox_check, and error cleanup. Their own direct calls are to ___sandbox_ms, malloc/free and error helpers, not to the loader-init helper. Do not equate the name _sandbox_init_internal with an automatic image initializer: it is a local function called only by the three exported initialization wrappers listed above.
+
+### Result and remaining boundary
+
+**Confirmed, paired ARMv6/ARMv7:** libsystem_sandbox.dylib has no image-load constructor or Objective-C load callback. Its sandbox service-loading path is entered only when a caller invokes _sandbox_init, _sandbox_init_with_parameters, or _sandbox_init_with_extensions. The image has no direct C++/locale/rune import or initializer surface.
+
+This result is bounded to the pinned SDK image's own sections, undefined symbols and direct call graph. It does not claim that no other image can explicitly invoke a sandbox API from its own constructor, and it does not establish that the SDK UUIDs match a particular device runtime.
+
+**Open / next:** continue the single libSystem re-export audit with the next system image iPhoneOS4.3.sdk/usr/lib/system/libsystem_info.dylib, in ARMv6/ARMv7. Check binary identity, dependencies, module initializer/Objective-C load surfaces and C++/locale/rune imports. Keep exact device-runtime UUID matching and the dyld/libdyld helper-table runtime mismatch Open.
+
