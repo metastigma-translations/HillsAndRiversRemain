@@ -1256,3 +1256,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - The table entries are called indirectly (V6 BLX r3 PC 0xD6544; V7 BLX r3 PC 0x97F7A); the loop advances the pointer by 4 and stops on a null table entry. A null callback result skips that entry's setup. The function also calls Server::attach_contexts (V6 PC 0xD659C; V7 PC 0x97FBA).
 - **Confirmed:** this is the architecture-specific dispatch mechanism that tries the available display-open implementations. It does not identify which candidate succeeds on a device.
 - **Open / next:** find the actual selector/caller of -[CAWindowServer _detectDisplays] and trace CAWindowServer instance construction; no direct BL caller was found in the complete text scan. Detailed table entries and loop PCs are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## CAWindowServer display detection is run from its dispatch_once_f singleton callback — paired ARMv6/ARMv7 (2026-12-29)
+
+- +[CAWindowServer server] checks the global singleton and invokes _dispatch_once_f: V6 BL PC 0xD6758 with once storage 0xFAB70; V7 Thumb BLX PC 0x980EC with once storage 0xBBE4C.
+- The once callback is __ZL18shared_server_initv: V6 0xD6778; V7 0x9810C (Thumb pointer 0x9810D).
+- The callback calls Render::Server::register_name/start (V6 PCs 0xD6788/0xD678C; V7 0x98116/0x9811A), then CAWindowServer alloc (V6 0xD67A4; V7 0x9812C), _init (V6 0xD67B4; V7 0x98138), stores the singleton (V6 0xD67C0; V7 0x98142), and calls _detectDisplays (V6 0xD67C4; V7 0x98144).
+- Selector refs: _init V6 0xF5BB8 / V7 0xB6B98; _detectDisplays V6 0xF5BB4 / V7 0xB6B94.
+- **Confirmed:** _detectDisplays and its open_funcs loop are part of the dispatch_once_f singleton initialization path, not an image initializer. The first caller of +[CAWindowServer server] is not yet identified, so this still does not establish whether an external image initializer triggers it during process startup.
+- **Open / next:** find the first caller of +[CAWindowServer server]; then link M2TVOutDisplay/M2CLCDDisplay open callbacks to the M2Display constructor and its Display::eagl_context call. Exact per-architecture callsites are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
