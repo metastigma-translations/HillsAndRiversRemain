@@ -1,10 +1,18 @@
+## libsystem_network has no automatic initializer or C++/locale import surface — 2026-12-29
+
+- Pinned iPhoneOS4.3 /usr/lib/system/libsystem_network.dylib: universal Mach-O 47,168 bytes; blob SHA-1 4fccfb839c68d114dbbedb38685ca37d0aa29211; V6 UUID 52bafe18513a3da1b773410e0bdce71e; V7 UUID 39bf0f48bd8539169a77f8f61cdcd4c9.
+- Both slices depend on libdispatch, libdyld, libsystem_blocks, libsystem_c, libsystem_dnssd, libsystem_info and libsystem_kernel; neither has __mod_init_func, __mod_term_func or __objc_* sections.
+- Both have 47 undefined symbols (identical names): DNS-SD, Block copy/release, dispatch queue/source/timer, getaddrinfo/freeaddrinfo, socket/connect/recv/send/setsockopt and memory/string helpers. No C++ ABI, std::locale/ios_base/stream/ctype facet, __DefaultRuneLocale/___maskrune/___tolower, setlocale or _loadlocale imports.
+- **Confirmed:** this image contributes no automatic constructor/Objective-C load callback and no direct C++/locale/rune import path. Its dispatch/Blocks/DNS-SD dependencies support explicit networking API operations.
+- **Open / next:** trace the local TCP connection creation functions and their block/callback setup just far enough to confirm the setup is API-time, not registered at image load. Then continue the re-export audit with libsystem_sandbox.dylib. Keep the dyld/libdyld helper-table runtime mismatch and device UUID matching Open. Full UUIDs, dependencies and import census: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 ## libsystem_dnssd has no automatic initializer or C++/locale import surface — 2026-12-29
 
 - Pinned iPhoneOS4.3 /usr/lib/system/libsystem_dnssd.dylib: universal Mach-O 90,816 bytes; blob SHA-1 d1192a1778e16a72b6f21ba9ed0b4f6641975b67; V6 UUID ae5699f9b74334ed851285c403719cb6; V7 UUID c7cfe523e2d73521abc01587313ef730.
 - Both slices depend on libgcc_s.1.dylib and libSystem.B.dylib and have no __mod_init_func, __mod_term_func or __objc_* sections.
 - Both slices have 55 undefined symbols (identical names). They include Block/dispatch, pthread mutex, Mach IPC, socket and memory helpers, but no Itanium-mangled C++/locale/ctype/stream/rune imports, no setlocale/_loadlocale and no named C++ ctype-ID resolver.
 - **Confirmed:** this image contributes no automatic constructor or Objective-C load callback; its Block/dispatch dependencies serve explicit DNS-SD APIs. No direct C++/locale/rune route is present in its imports.
-- **Open / next:** inspect /usr/lib/system/libsystem_network.dylib in ARMv6/ARMv7 for module initializers, Objective-C surfaces and C++/locale/rune dependencies. Cross-image calls into explicit DNS-SD APIs during another image's startup remain unproven. Retain the dyld/libdyld helper-table runtime mismatch and device UUID matching as Open. Full import census and UUIDs: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Confirmed later in this status:** libsystem_network has no module initializer or ObjC load surface, and its 47 imports contain no C++/locale/rune path. The current bounded follow-up is to inspect its local TCP connection creation functions and block/callback setup for API-time versus load-time registration; see the top section.
 
 ## libsystem_info's C rune calls are confined to DNS/resolver and user-validation helpers — 2026-12-29
 
