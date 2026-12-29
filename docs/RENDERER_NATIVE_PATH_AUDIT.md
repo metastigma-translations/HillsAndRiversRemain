@@ -3051,7 +3051,7 @@ The undefined-symbol table contains 118 entries in ARMv7 and 141 in ARMv6. It ha
 
 **Confirmed, both ARM slices:** ICU directly loads libstdc++ and uses a limited C++ ABI for RTTI/allocation, but contributes no own C/C++ module initializer, Objective-C early class/category registration, termination callback or LC_ROUTINES initializer. No direct ctype/locale-ID helper is imported. Therefore its mere libstdc++ dependency does not add another pre-app constructor path; libstdc++'s own nine module initializers are the runtime startup work already traced above.
 
-**Open:** later runtime calls into ICU (including its _setlocale usage) by other initializers remain outside this no-constructor result. AppSupport and liblockdown call paths, remaining system images and exact SDK-vs-device UUID identity remain Open.
+**Open:** ordinary later API-time ICU calls and indirect function-pointer routes from images not yet traced remain outside this no-constructor result. The CoreFoundation `LC_ROUTINES` path has now been checked separately below. AppSupport/liblockdown paths, remaining system images and exact SDK-vs-device UUID identity remain Open.
 
 
 
@@ -4512,3 +4512,35 @@ Follow-up to the paired dyld order trace above: inspected the actual `CoreFounda
 - Thus the actual CoreFoundation state-45 `NSObject +load` work is Objective-C runtime metadata inspection/installation; the process Block RR callbacks are installed later by the image routine. This is consistent with the dyld per-image ordering already established and supplies no evidence that CoreFoundation's `+load` depends on preinstalled Block ownership callbacks.
 
 **Confirmed, paired ARMv6/ARMv7:** CoreFoundation's own `+load` precedes `___CFInitialize`, but its resolved indirect call targets are Objective-C metadata APIs and do not touch the Block setup setter. The setup call remains in the subsequent `LC_ROUTINES` path. Exact device-runtime UUID matching remains Open.
+
+
+### Locale/rune imports are API-time helpers, not an ICU image initializer — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The undefined imports are not enough to establish startup execution. The direct caller and argument trace gives the following bounded result:
+
+| API | ARMv6 callsite / caller | ARMv7 callsite / caller | Proven arguments / effect |
+|---|---|---|---|
+| `_setlocale` | `0x20708`, private helper `0x206F4` | `0x20200`, private helper `0x201E4` | `r1=0` (NULL); queries current category, does not set a new locale |
+| `_nl_langinfo` | `0x207E2`, `_uprv_getDefaultCodepage@0x207A4` | `0x202CE`, `_uprv_getDefaultCodepage@0x20290` | `r0=0`, which is `CODESET` in the pinned `langinfo.h`; reads current codeset |
+| `___maskrune` | `0x16C16`, `_uplug_getPluginFile@0x16BEC`; `0x483BA`, `_uloc_openKeywordList@0x48312` | `0x16550`, `_uplug_getPluginFile@0x16524`; `0x48760`, `_uloc_openKeywordList@0x486BC` | character classification inside plugin-path / locale-keyword APIs |
+| `___toupper` | `0xC7EA6`, `_ucol_findReorderingEntry` | `0xC7482`, `_ucol_findReorderingEntry` | character normalization inside collation lookup |
+| `_mbstowcs` / `_wcstombs` | `_u_strToWCS` / `_u_strFromWCS` | `_u_strToWCS` / `_u_strFromWCS` | explicit wide/multibyte conversion APIs, not image-load code |
+
+The shared private ICU helper containing the `_setlocale` call is not a continuation of the adjacent exported `_u_versionFromUString` symbol; that nearest-symbol attribution was a symbol-range artefact. Its direct callers are:
+- `_uprv_getDefaultLocaleID`: V6 BL at `0x15B6`, V7 BL at `0x1216`, with `r0=6`. The pinned `locale.h` defines `LC_MESSAGES=6`.
+- `_uprv_getDefaultCodepage`: V6 BL at `0x207CC`, V7 BL at `0x202B4`, with `r0=2`. The pinned `locale.h` defines `LC_CTYPE=2`.
+
+Inside the shared helper, V6 PC `0x20706` and V7 PC `0x201FE` set `r1=0` immediately before the `_setlocale` call. Therefore the exact operations are `setlocale(LC_MESSAGES, NULL)` and `setlocale(LC_CTYPE, NULL)`: current-locale queries, not changes to process locale. The code then compares/falls back to environment values such as `LC_ALL` / category-specific values / `LANG`.
+
+For the default-codepage path, `_uprv_getDefaultCodepage` calls `_nl_langinfo` on the uncached path with `r0=0`; pinned `langinfo.h` defines `CODESET=0`. It then caches/uses the returned codeset name. Its direct caller is `_ucnv_getDefaultName` (V6 PC `0x329DE`, V7 PC `0x324A6`), a default-converter API path, not a Mach-O initializer.
+
+### CoreFoundation's own early initializer does not enter ICU's locale/default-codepage APIs
+
+The earlier CoreFoundation trace gives this image-routine sequence:
+- `___CFInitialize` calls `___CFOAInitialize`, `___CFStringInitializeSystemEncoding`, then `___CFMakeNSBlockClasses` (paired call PCs already listed above).
+- `___CFStringInitializeSystemEncoding` calls `_CFStringGetSystemEncoding` (V6 PC `0x825E0`, V7 PC `0x7F664`).
+- `_CFStringGetSystemEncoding` makes calls to the CF-local `_CFStringEncodingGetConverter` wrapper and `___CFSetCharToUniCharFunc`; it does not branch to ICU imports.
+- The converter wrapper itself calls CoreFoundation's own `___CFGetConverter`: V6 BLX at `0x36F0` → `0x89FB0`; V7 BLX at `0x38B8` → `0x86FC8`. A full direct-ICU-stub and indirect-BLX scan of both `___CFGetConverter` bodies finds no ICU call target.
+- The paired CoreFoundation scan also finds no direct ICU import callsite in `___CFOAInitialize`, `___CFInitialize` or `___CFStringInitializeSystemEncoding`. Its other ICU callsites belong to separate public/API paths such as date formatting, time-zone lookup, locale component operations, number formatting and tokenization.
+
+**Confirmed, paired ARMv6/ARMv7:** ICU has no own loader initializer; its rune/locale imports are reached by explicit ICU APIs. The two observed `_setlocale` calls query `LC_MESSAGES` / `LC_CTYPE` with NULL locale, and `_nl_langinfo(CODESET)` reads the current codeset. The CoreFoundation image initializer's system-encoding setup resolves through CF's internal `___CFGetConverter` and does not enter ICU's default-locale/default-codepage APIs or any direct ICU import stub. This closes the proposed `CoreFoundation LC_ROUTINES → ICU setlocale/default-codepage` edge for the exact inspected path, not every possible later or indirect call in the process.
