@@ -125,7 +125,7 @@ bool testArrivalJoinsExistingBattleWhenAlliedWithAttacker() {
     game::MapState map = makeMap(0);
     game::MapRouteRuntime runtime(map, 1);
     if (!expect(configureArrivingArmy(runtime)
-                    && runtime.baseRuntime().setBattleAttackerStateIndex(8, 2)
+                    && runtime.setBattleAttackerStateIndex(8, 2)
                     && runtime.setBaseSoldierSlot(8, 2, 9)
                     && runtime.setBaseDispatchPool(8, 2, 40),
                 "active battle is assigned to the arriving army's state")) return false;
