@@ -2621,7 +2621,7 @@ Source repository: `EachAndOther/Legacy-iOS-SDKs`, commit `f188cd4e635c290c8a041
 
 | Image | SDK blob SHA-1 | ARMv6 UUID | ARMv7 UUID | Relevant function |
 |---|---|---|---|---|
-| `usr/lib/dyld` (472,808 bytes) | `4e00d5710638ce5c8bca2559633fc94a55a2df4c` | `052095a806f33890bdeea9f444024d7b` | `bb9bfc7d242331d29a79adf7ef7aaa18` | `ImageLoader::recursiveInitialization` |
+| `usr/lib/dyld` (465,056 bytes) | `4e00d5710638ce5c8bca2559633fc94a55a2df4c` | `052095a806f33890bdeea9f444024d7b` | `bb9bfc7d242331d29a79adf7ef7aaa18` | `ImageLoader::recursiveInitialization` |
 | `usr/lib/system/libdyld.dylib` (42,880 bytes) | `de169454d0c7ec08a0130e19e8d6672bd107afd5` | from the pinned SDK binary | from the pinned SDK binary | `_dyld_register_image_state_change_handler` |
 | `usr/lib/libobjc.A.dylib` (2,287,808 bytes) | `4c1097dfe511c70f5446bc2a296858ae290a2297` | `8e441dd98af23222976ef3dfb358f8bd` | `6b51e76fde9f381bb7b3bc5badbfee3a` | `__objc_init` |
 | `usr/lib/libSystem.B.dylib` (641,754 bytes) | `430d0f42111821fbb95b095d37f1e7a0293249d2` | `4f0e30bd1b4232378b86c802a246b31f` | `33dcf9a403ae3fd5971d6030ada2fcab` | `_libSystem_initializer` |
@@ -4439,3 +4439,58 @@ CoreFoundation also has one `__objc_nlcatlist` entry for an `NSObject` category.
 **Confirmed, paired ARMv6/ARMv7:** CoreFoundation automatically configures the Blocks runtime's retain/release callbacks as part of its loader-managed image initialization. The call reaches `__Block_use_RR` with `_sendRetain` and `_sendRelease`; it is not dependent on an application later calling a public Block API. This is the first confirmed automatic caller for the three Block setup functions in the audited early image closure. The inspected CoreFoundation path configures RR only; it does not use the GC or GC5 setters.
 
 **Open / next:** trace the exact image-initialization ordering for `LC_ROUTINES` relative to the Objective-C `+load` callbacks and `__mod_init_func` processing in this pinned dyld. Preserve the distinction between the guaranteed loader routine ordering stated in `mach-o/loader.h` and any ordering among separate callback classes not yet established. Exact device-runtime UUID matching remains Open.
+
+
+## dyld orders Objective-C +load before LC_ROUTINES, then __mod_init_func — paired ARMv6/ARMv7 proof (2026-12-29)
+
+Pinned source: `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`, path `iPhoneOS4.3.sdk/usr/lib/dyld`.
+- Exact Git blob SHA-1: `4e00d5710638ce5c8bca2559633fc94a55a2df4c`; independently recomputed Git blob SHA-1 matches. Exact file length is **465,056 bytes** (corrects the earlier 472,808-byte table value).
+- ARMv6 slice: file offset `0x1000`, size `229,424`, UUID `052095a806f33890bdeea9f444024d7b`.
+- ARMv7 slice: file offset `0x3A000`, size `227,488`, UUID `bb9bfc7d242331d29a79adf7ef7aaa18`.
+
+### 1. Objective-C state-45 notification happens before the image initializer virtual method
+
+The previously traced `libobjc.__objc_init` registers a single-image handler at numeric state `0x2D` (45). That callback enters `_load_images` → `_prepare_load_methods` / `_call_load_methods`, which processes class/category `+load` methods.
+
+The pinned dyld symbol table identifies `ImageLoader::recursiveInitialization` at V6 `0x2FE0A33C` and V7 `0x2FE0A5BC`. After recursively initializing dependencies, both bodies set state 45, notify the image-state handlers, and only then make the virtual call at `ImageLoader + 0x120`:
+- V6: state 45 is prepared at image-relative offsets `0xA420/0xA426`; callback argument `r0=45` at `0xA42C`; the notification call is at `0xA432`; the initializer virtual call is at `0xA442`.
+- V7: state 45 is prepared at `0xA69C/0xA6A0`; callback argument `r0=45` at `0xA69E`; the notification call is at `0xA6AC`; the initializer virtual call is at `0xA6BA`.
+
+The `ImageLoaderMachO` vtable independently identifies that virtual slot as `ImageLoaderMachO::doInitialization`:
+- V6 vtable `__ZTV16ImageLoaderMachO` at `0x2FE277BC`; address point `0x2FE277C4`; slot `addressPoint + 0x120 = 0x2FE278E4` contains Thumb pointer `0x2FE0C8D9`, targeting `doInitialization@0x2FE0C8D8`.
+- V7 vtable at `0x2FE267BC`; address point `0x2FE267C4`; slot `0x2FE268E4` contains Thumb pointer `0x2FE0C921`, targeting `doInitialization@0x2FE0C920`.
+
+Therefore the state-45 Objective-C callback, including `+load` dispatch, completes before the current image's `doInitialization` method begins. The same recursive path later sets state 50 and sends the state-50 notification only after the initializer method returns (V6 image-relative offsets `0xA446–0xA454`; V7 `0xA6BE–0xA6CC`).
+
+### 2. doInitialization calls LC_ROUTINES before __mod_init_func
+
+The paired `ImageLoaderMachO::doInitialization` bodies make two direct calls, in this order:
+
+| Phase | ARMv6 | ARMv7 |
+|---|---|---|
+| `doInitialization` entry | `0x2FE0C8D8` | `0x2FE0C920` |
+| first direct call: `doImageInit` | PC `0x2FE0C8E0` → `0x2FE0C7DC` | PC `0x2FE0C928` → `0x2FE0C81C` |
+| second direct call: `doModInitFunctions` | PC `0x2FE0C8E8` → `0x2FE0C684` | PC `0x2FE0C930` → `0x2FE0C6C8` |
+
+`doImageInit` is the image-level routine phase for `LC_ROUTINES`; `doModInitFunctions` walks the `S_MOD_INIT_FUNC_POINTERS` / `__mod_init_func` section. The pinned `mach-o/loader.h` comment for `struct routines_command` separately specifies that the dynamic linker calls the routine before modules are used and before the library's module-initialization routines. The binary call order agrees with that contract.
+
+### Resulting per-image order
+
+**Confirmed, paired ARMv6/ARMv7:**
+
+`dependency initializers` → `state 45 notification / Objective-C +load` → `LC_ROUTINES (doImageInit)` → `__mod_init_func (doModInitFunctions)` → `state 50 notification`.
+
+This is the relative order for a Mach-O image as it is recursively initialized; absent phases are simply skipped. It is not inferred from the public header's C++-constructor guarantee: the state-45-before-virtual-call edge is established by `recursiveInitialization`, the virtual slot is resolved through the concrete `ImageLoaderMachO` vtable, and the two initializer phases are ordered by direct calls in `doInitialization`.
+
+### Applying the order to CoreFoundation's Block setup
+
+The pinned CoreFoundation image has one `__objc_nlcatlist` entry: a category named `NSObject`. Its class-method list contains `load` (V6 IMP `0x26456`, V7 IMP `0x25328`) and `initialize`. Thus its `+load` is processed during the CoreFoundation state-45 callback, **before** its `LC_ROUTINES` entry `___CFInitialize` runs.
+
+CoreFoundation has no `__mod_init_func`; its actual relevant sequence is therefore:
+1. its `NSObject` category `+load` callback;
+2. `LC_ROUTINES.init_address` → `___CFInitialize`;
+3. `___CFInitialize` → `___CFMakeNSBlockClasses` → `__Block_use_RR` with `_sendRetain` / `_sendRelease`.
+
+Foundation directly depends on CoreFoundation in both slices. Because dyld recursively initializes dependencies first, CoreFoundation's state-45 callback and `___CFInitialize` complete before Foundation's own state-45 `NSObject +load` callback.
+
+**Conclusion:** the Block retain/release setup is automatic during CoreFoundation's image initialization, but it does **not** precede CoreFoundation's own Objective-C `+load`; it follows that callback. It does precede any Foundation `+load` and any app `__mod_init_func` reached after Foundation's dependency chain. Exact device-runtime UUID matching remains Open; the sequence above is confirmed for the pinned iPhoneOS 4.3 SDK dyld and paired ARM slices.
