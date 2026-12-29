@@ -5379,7 +5379,7 @@ bool testExpressionSelector3ChangedTeamRoutesForeignGarrisonFromFirstOccupiedNei
                   "friendly existing attack marker is cleared and returned as an AttackAnimation erase request")
         && expect(army != nullptr
                       && army->ownerStateIndex == 1
-                      && army->sourceOwnerAffiliation == -1
+                      && army->importantBaseIndex == -1
                       && army->soldierCount == 30
                       && army->sourceBaseIndex == 6
                       && army->direction == 2
@@ -5423,7 +5423,7 @@ bool testExpressionSelector3BranchAAllocatesWithoutRouteWhenNoOccupiedNeighbor()
                       && result.routeAnimationRequests.empty()
                       && army != nullptr
                       && army->ownerStateIndex == 1
-                      && army->sourceOwnerAffiliation == -1
+                      && army->importantBaseIndex == -1
                       && army->soldierCount == 12
                       && army->sourceBaseIndex == -1
                       && base != nullptr
@@ -5470,7 +5470,7 @@ bool testExpressionSelector3BranchBUsesEnteredStateAndSetBattleDataHandoff() {
                   "SetBattle data fields reflect the prior zero then native dispatch subtraction")
         && expect(army != nullptr
                       && army->ownerStateIndex == -1
-                      && army->sourceOwnerAffiliation == -1
+                      && army->importantBaseIndex == -1
                       && army->soldierCount == 0
                       && army->nextBaseIndex == 20
                       && result.matchArmyIndexA800After ==
@@ -5573,7 +5573,7 @@ bool testExpressionSelector3SallyProvisionalArmyIsMergedAndInitialized() {
                   "Sally provisional ArmyInit clears mode and the matching canonical Game +0xA800 selector before the next army allocation")
         && expect(provisional != nullptr
                       && provisional->ownerStateIndex == -1
-                      && provisional->sourceOwnerAffiliation == -1
+                      && provisional->importantBaseIndex == -1
                       && provisional->soldierCount == 0
                       && provisional->sourceBaseIndex == 4
                       && base != nullptr
@@ -5734,7 +5734,7 @@ bool testExpressionSelector3BranchBHandlesMultipleEnteredCandidatesInStateOrder(
                   "sequential SetBattle calls debit each candidate garrison and leave the final attacker marker on state 3")
         && expect(army != nullptr
                       && army->ownerStateIndex == -1
-                      && army->sourceOwnerAffiliation == -1
+                      && army->importantBaseIndex == -1
                       && army->soldierCount == 0
                       && army->nextBaseIndex == 20
                       && runtime.stateDataRuntime().teamIndex(1) ==
@@ -5805,7 +5805,7 @@ bool testExpressionSelector3BranchBFiltersChangedSameTeamAndEmptyCandidates() {
                   "changed-state, same-team and zero-garrison candidates are left untouched while state 3 receives the SetBattle marker and dispatch debit")
         && expect(army != nullptr
                       && army->ownerStateIndex == -1
-                      && army->sourceOwnerAffiliation == -1
+                      && army->importantBaseIndex == -1
                       && army->soldierCount == 0
                       && army->nextBaseIndex == 20
                       && runtime.stateDataRuntime().teamIndex(0) ==
@@ -5877,7 +5877,7 @@ bool testExpressionSelector3BranchBSkipsPositiveCandidateWithoutEnteredMaskBit()
                   "mask-clear state 2 retains its garrison and dispatch while entered state 3 receives the SetBattle debit")
         && expect(army != nullptr
                       && army->ownerStateIndex == -1
-                      && army->sourceOwnerAffiliation == -1
+                      && army->importantBaseIndex == -1
                       && army->soldierCount == 0
                       && army->nextBaseIndex == 20
                       && runtime.stateDataRuntime().teamIndex(1) ==
