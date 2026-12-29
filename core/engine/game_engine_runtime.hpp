@@ -5,6 +5,7 @@
 
 #include "../game/map_route_runtime.hpp"
 #include "../game/battle_func_movement_pass.hpp"
+#include "../game/army_arrival_runtime.hpp"
 #include "../battle/native_mt19937.hpp"
 #include "../game/battle_runtime.hpp"
 #include "../game/game_suspend_result_tier_history_projection.hpp"
@@ -397,6 +398,27 @@ public:
         bool networkIsServer) {
         return game::runBattleFuncMovementPass(
             mapRuntime_, state_.dialogExceptionValue, networkIsServer);
+    }
+
+    // Complete one arrival only after EventCheck(2,2,targetBase,0) has
+    // returned. ArmyInit's Game +0xA800 side effect is owned here, alongside
+    // the map-table operation that resets ARMY_DATA +0/+4/+8.
+    [[nodiscard]] game::ArmyArrivalResult resolveArmyArrival(
+        std::size_t armySlot,
+        bool arrivalEventCheckDispatched,
+        std::optional<std::int32_t> getBasePathDirection = std::nullopt) {
+        game::ArmyArrivalResult result = game::resolveArmyArrival(
+            mapRuntime_, armySlot, arrivalEventCheckDispatched,
+            getBasePathDirection);
+        if (result.armyInitialized) {
+            auto fields = bombItemRuntimeState_.rawFields();
+            if (fields.matchArmyIndex.has_value() &&
+                *fields.matchArmyIndex == static_cast<std::int32_t>(armySlot)) {
+                fields.matchArmyIndex = -1;
+                bombItemRuntimeState_.restoreRawFields(fields);
+            }
+        }
+        return result;
     }
 
     // Apply an already calculated DamageCalculate round against this engine's
