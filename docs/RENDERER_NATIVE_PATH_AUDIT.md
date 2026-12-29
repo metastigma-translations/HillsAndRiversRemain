@@ -3006,3 +3006,26 @@ Each slice has 345 undefined symbols. Neither table contains Itanium-mangled C++
 
 **Open:** its CoreFoundation indirect behavior remains outside this image-level check. The remaining graph includes sqlite3, AppSupport, liblockdown and other system images; exact SDK-vs-device UUID identity remains Open.
 
+
+
+## libsqlite3.dylib startup/dependency image — paired ARMv6/ARMv7 check (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, path iPhoneOS4.3.sdk/usr/lib/libsqlite3.dylib. Complete universal Mach-O file is 884,912 bytes; Git blob SHA-1 7b4ab683160c9baf61512268990ccdd0ce3a9bbd.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv6 | 0x0C / 0x06 | 561f3469373535b88723584b6415443c | 0x2000 / 508,784 | /usr/lib/libsqlite3.dylib |
+| ARMv7 | 0x0C / 0x09 | 8a41cc6a6d9332308bc415d27577fd24 | 0x80000 / 360,624 | same install name |
+
+Both slices have 12 load commands and 10 sections. The section-name layout is identical: __TEXT has __text, __picsymbolstub4, __stub_helper, __cstring and __const; __DATA has __nl_symbol_ptr, __la_symbol_ptr, __data, __const and __bss. Neither slice has __mod_init_func, __mod_term_func or any __objc_* section.
+
+Direct dependencies are identical in both slices:
+1. /usr/lib/libgcc_s.1.dylib
+2. /usr/lib/libSystem.B.dylib
+
+Each slice has 89 undefined symbols. Neither table contains Itanium-mangled C++ imports, locale/ctype/ios_base/streambuf helpers, or a libstdc++ load dependency. There are no Objective-C metadata sections. The undefined imports are C runtime support only; the database engine's exported sqlite3 API does not create an initializer/import path to the C++ standard library.
+
+**Confirmed, both ARM slices:** this sqlite3 SDK image contributes no own C/C++ module initializer, no Objective-C class/category registration or termination callback, no direct C++/libstdc++ dependency, and no direct ctype/locale-ID helper import.
+
+**Open:** this image-level result does not exclude application calls into sqlite3 during some other image's initializer, but the sqlite3 DSO itself has no early C++ route. The remaining graph includes AppSupport's ICU dependency, liblockdown and other system images; exact SDK-vs-device UUID identity remains Open.
+
