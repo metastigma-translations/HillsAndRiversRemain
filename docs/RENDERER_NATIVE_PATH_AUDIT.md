@@ -3585,3 +3585,81 @@ These entries are now confirmed as the dyld executable's complete five-slot modu
 
 **Open / next:** disassemble the five dyld __mod_init_func targets in both ARM slices and record direct calls plus data writes. In particular, check whether any target mutates libdyld sHelpers or reaches locale/ctype/rune/ios_base/stream initialization. In the same bounded pass, reconcile the version-8 sHelpers / zero callback-slot discrepancy against the runtime image pairing; do not treat the later source snapshot as proof of the SDK runtime.
 
+
+
+## dyld's five __mod_init_func entries: vector statics, stack guard and emergency mutex — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned executable: iPhoneOS4.3.sdk/usr/lib/dyld from EachAndOther/Legacy-iOS-SDKs revision f188cd4e635c290c8a041ce857981c3d1baebdc9. Universal Mach-O 465,056 bytes; SHA-1 4e00d5710638ce5c8bca2559633fc94a55a2df4c; ARMv6 UUID 052095a806f33890bdeea9f444024d7b (slice offset 0x1000, size 229,424); ARMv7 UUID bb9bfc7d242331d29a79adf7ef7aaa18 (offset 0x3A000, size 227,488).
+
+### Complete __mod_init_func list
+
+The __DATA,__mod_init_func section is 0x14 bytes in both slices. Its five raw entries resolve as follows:
+
+| Order | ARMv6 raw → target | ARMv6 initializer | ARMv7 raw → target | ARMv7 initializer |
+|---:|---|---|---|---|
+| 1 | 0x2FE07A25 → 0x2FE07A24 | __GLOBAL__I__Z30coresymbolication_unload_imageP25CSCppDyldSharedMemoryPagePK11ImageLoader | 0x2FE07D05 → 0x2FE07D04 | same |
+| 2 | 0x2FE0950D → 0x2FE0950C | __GLOBAL__I__Z20addImagesToAllImagesjPK15dyld_image_info | 0x2FE097BD → 0x2FE097BC | same |
+| 3 | 0x2FE095DD → 0x2FE095DC | ___guard_setup | 0x2FE0988D → 0x2FE0988C | same |
+| 4 | 0x2FE0BF81 → 0x2FE0BF80 | __GLOBAL__I__ZN11ImageLoader27fgImagesUsedFromSharedCacheE | 0x2FE0BFC1 → 0x2FE0BFC0 | same |
+| 5 | 0x2FE18BA0 → 0x2FE18BA0 | __GLOBAL__I__ZN12_GLOBAL__N_115emergency_mutexE (A32) | 0x2FE18D9D → 0x2FE18D9C | same (Thumb) |
+
+The first four entries use Thumb code in both architecture slices. Entry 5 is ARM-state in V6 and Thumb in V7.
+
+### Three per-translation-unit C++ static initializers
+
+The three __GLOBAL__ wrappers for CoreSymbolication, dyld image-info storage, and ImageLoader shared-cache storage each call a TU-local function with the same mangled name __Z41__static_initialization_and_destruction_0ii. These are distinct functions at different addresses, not one shared routine:
+
+| Translation unit | ARMv6 helper extent | ARMv7 helper extent | Direct calls in each helper |
+|---|---|---|---|
+| CoreSymbolication / dyld image state | 0x2FE078AC–0x2FE07A24 (376 B) | 0x2FE07B8C–0x2FE07D04 (376 B) | 9 × ___cxa_atexit |
+| dyld image-info lists | 0x2FE094B0–0x2FE0950C (92 B) | 0x2FE09760–0x2FE097BC (92 B) | 2 × ___cxa_atexit |
+| ImageLoader shared-cache lists | 0x2FE0BF24–0x2FE0BF80 (92 B) | 0x2FE0BF64–0x2FE0BFC0 (92 B) | 2 × ___cxa_atexit |
+
+Each __cxa_atexit call is made with r1=0 and the dyld image-header handle in r2 (0x2FE00000 in the decoded SDK mapping). Before registration, the helper zeroes the static object's first three pointer-sized fields. The r0 destructor target and r3 object address resolve to these exact pairs:
+
+| Static object | Destructor wrapper | ARMv6 cxa_atexit PC | ARMv7 cxa_atexit PC |
+|---|---|---:|---:|
+| dyld::sAllImages | ___tcf_0 | 0x2FE078D8 | 0x2FE07BBA |
+| dyld::sImageRoots | ___tcf_1 | 0x2FE078EE | 0x2FE07BD0 |
+| dyld::sImageFilesNeedingTermination | ___tcf_2 | 0x2FE07904 | 0x2FE07BE6 |
+| dyld::sImageFilesNeedingDOFUnregistration | ___tcf_3 | 0x2FE0791A | 0x2FE07BFC |
+| dyld::sAddImageCallbacks | ___tcf_4 | 0x2FE07930 | 0x2FE07C12 |
+| dyld::sRemoveImageCallbacks | ___tcf_5 | 0x2FE07946 | 0x2FE07C28 |
+| dyld::sSingleHandlers | ___tcf_6 | 0x2FE07976 | 0x2FE07C56 |
+| dyld::sBatchHandlers | ___tcf_7 | 0x2FE079A8 | 0x2FE07C8A |
+| dyld::sDylibOverrides | ___tcf_8 | 0x2FE079BE | 0x2FE07CA2 |
+
+The second TU registers the two image-info vectors:
+- dyld's sImageInfos: destructor ___tcf_0; cxa_atexit PC V6 0x2FE094D8 / V7 0x2FE0978A.
+- dyld's sImageUUIDs: destructor ___tcf_1; cxa_atexit PC V6 0x2FE094EE / V7 0x2FE097A0.
+
+The third TU registers:
+- ImageLoader::fgDynamicImageReExports: destructor ___tcf_0; cxa_atexit PC V6 0x2FE0BF4C / V7 0x2FE0BF8E.
+- ImageLoader::fgInterposingTuples: destructor ___tcf_1; cxa_atexit PC V6 0x2FE0BF62 / V7 0x2FE0BFA4.
+
+These are real C++ global initializers and destructor registrations, but the identified objects are dyld/ImageLoader container state. The traced helper bodies' direct calls are the ___cxa_atexit registrations; the vector default state is initialized inline by zeroing the three pointer fields. No locale, ctype, rune, ios_base, stream, or std::ctype<char>::id resolver call is present in these helper bodies.
+
+### ___guard_setup
+
+The third mod-init entry is ___guard_setup (V6 0x2FE095DC–0x2FE09678; V7 0x2FE0988C–0x2FE09918). Its traced direct calls include _strncmp (V6 PC 0x2FE095EC; V7 PC 0x2FE0989C) and _arc4random (V6 PC 0x2FE0965A; V7 PC 0x2FE098FC); this is stack-guard setup. No locale/ctype/rune or C++ facet call appears in the body. Keep its file/syscall fallback details separate from the C++ static-initializer analysis.
+
+### emergency_mutex constructor and indirect function-pointer resolution
+
+The fifth initializer reaches the per-TU static helper with arguments r0=1 and r1=0xFFFF. Its indirect function pointer resolves through dyld's __nl_symbol_ptr:
+- ARMv6: slot VA 0x2FE270B4 contains 0x2FE189B0, symbol __ZN9__gnu_cxx7__mutexC2Ev.
+- ARMv7: slot VA 0x2FE260B4 contains Thumb pointer 0x2FE18C51, body symbol __ZN9__gnu_cxx7__mutexC2Ev at 0x2FE18C50.
+
+The constructor receives the global emergency_mutex object:
+- ARMv6 object symbol __ZN12_GLOBAL__N_115emergency_mutexE at 0x2FE4E964.
+- ARMv7 same symbol at 0x2FE4D964.
+
+The constructor body is V6 0x2FE189B0–0x2FE18A20 (112 bytes, ARM state) and V7 0x2FE18C50–0x2FE18C94 (68 bytes, Thumb). Both bodies copy an initialized mutex state into the global object and make no direct function calls. The separate __gnu_cxx::__mutex::lock / unlock methods later call _pthread_mutex_lock / _pthread_mutex_unlock respectively and throw on failure; those are not called by the early constructor.
+
+### Result and remaining boundary
+
+**Confirmed, both slices:** dyld's complete five-entry module initializer table establishes C++ startup for its own vector/list state and emergency mutex, plus stack-guard setup. The only direct C++ runtime registration calls in the three vector TUs are ___cxa_atexit; their exact globals and destructor wrappers are mapped above. The emergency mutex constructor is called indirectly and resolved to __gnu_cxx::__mutexC2Ev. None of the five initializer paths writes the libdyld sHelpers table, calls setlocale/xlocale, accesses rune/ctype state, invokes ios_base/stream initialization, or assigns/resolves std::ctype<char>::id.
+
+This result does **not** make a global negative claim about all of dyld, all image callbacks, or other system libraries. In particular, libdyld's version-8 sHelpers table still has zero at +0x2C (0x2080) and +0x30 (0x2084), while dyld's registerThreadHelpers attempts to call those slots for version>4. None of the five dyld module initializer paths above accounts for filling them. The mismatch between the pinned SDK libdyld/dyld pair and the runtime helper ABI remains **Open**.
+
+**Open / next:** trace libSystem's next initializer target _libdispatch_init in its actual provider image, both ARM slices, and determine whether its early state or callbacks touch TLS helpers, locale/rune/ctype state, or the libdyld sHelpers slots. Keep exact device-runtime UUID matching for dyld/libdyld Open; do not infer runtime compatibility from the SDK archive alone.
+
