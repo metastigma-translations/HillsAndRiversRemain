@@ -1090,3 +1090,12 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Foundation directly depends on CoreFoundation in both slices. Dependency recursion completes CoreFoundation initialization (including its RR callback setup) before Foundation's own state-45 `NSObject +load` callback.
 - **Confirmed:** CoreFoundation's Block RR setup occurs after CoreFoundation's own `+load`, but before Foundation `+load` and before the app's later `__mod_init_func`. Do not flatten these per-image phases into a global ordering detached from the dependency graph.
 - **Open:** exact device-runtime UUID matching remains unresolved. Detailed call PCs, vtable slots, category method list, image identities and corrected size are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+
+
+## CoreFoundation pre-routine NSObject +load does not use Block setup — paired ARMv6/ARMv7 trace (2026-12-29)
+
+- CoreFoundation's only `__objc_nlcatlist` entry is an `NSObject` category; its class-method list includes `load` (V6 IMP `0x26457`, V7 `0x25329`). The paired `+load` function bodies contain 33 (V6) and 31 (V7) indirect Thumb BLX callsites.
+- The complete indirect call target census resolves those callsites to Objective-C metadata APIs: `_objc_lookUpClass`, `_object_getClass`, `_protocol_copyMethodDescriptionList`, `_class_getInstanceMethod`, `_class_getClassMethod`, `_method_getName`, `_method_getImplementation`, `_method_getTypeEncoding`, `_class_addMethod`, `_class_replaceMethod`, `_class_addProtocol`, and `_free`.
+- None of those call targets is a Block runtime helper. In particular, `+load` does not call `__Block_copy`, `__Block_release`, or `__Block_use_RR`. The unique direct `__Block_use_RR` callsite in the entire CoreFoundation image remains the BLX in `___CFMakeNSBlockClasses` (V6 PC `0xBE41A`; V7 `0xB99CE`), reached from `___CFInitialize` only through `LC_ROUTINES`.
+- **Confirmed:** CoreFoundation's own `+load` precedes its `LC_ROUTINES` setter but is limited to Objective-C class/method/protocol metadata operations; it does not depend on preinstalled Block RR callbacks. The setup runs afterwards in `___CFInitialize`.
+- **Open / next:** inspect `libicucore.A.dylib`, a direct CoreFoundation dependency initialized before CoreFoundation's state-45 callback and `LC_ROUTINES`, for its initializer/ObjC surfaces and any locale/rune or C++ ABI activity. Keep device-runtime UUID matching open. Detailed callsite-to-stub mappings are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
