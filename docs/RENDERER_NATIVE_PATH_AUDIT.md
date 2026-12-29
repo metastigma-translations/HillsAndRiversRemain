@@ -3663,3 +3663,53 @@ This result does **not** make a global negative claim about all of dyld, all ima
 
 **Open / next:** trace libSystem's next initializer target _libdispatch_init in its actual provider image, both ARM slices, and determine whether its early state or callbacks touch TLS helpers, locale/rune/ctype state, or the libdyld sHelpers slots. Keep exact device-runtime UUID matching for dyld/libdyld Open; do not infer runtime compatibility from the SDK archive alone.
 
+
+
+## libdispatch _libdispatch_init registers three static pthread TSD destructor slots — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs revision f188cd4e635c290c8a041ce857981c3d1baebdc9.
+- Image: iPhoneOS4.3.sdk/usr/lib/system/libdispatch.dylib; universal Mach-O 170,448 bytes; blob SHA-1 34f4411670891597bce0989fcc6f1854d8131239.
+- ARMv6 UUID 6bfd5efd048e37198b83dbdcf7c78fd6 (slice offset 0x1A000, size 63,952).
+- ARMv7 UUID 9a0511ad5ebc3db898f1f49ed1a73d34 (slice offset 0x1000, size 99,184).
+- Both slices have no __mod_init_func section. Direct dylib dependencies are /usr/lib/libgcc_s.1.dylib and /usr/lib/libSystem.B.dylib.
+
+### Exact libSystem-to-libdispatch entry
+
+libSystem.B.dylib's _libSystem_initializer calls _libdispatch_init last, after __dyld_initializer:
+- ARMv6 libSystem stub 0x3520C, lazy pointer 0x480F8; indirect-symbol table resolves the import name to _libdispatch_init.
+- ARMv7 stub 0x2D214, lazy pointer 0x400F8; indirect-symbol table resolves the same import.
+- The libdispatch ARMv6 export is a direct function at VA 0x2F68.
+- The ARMv7 export is a resolver symbol: export-trie flags 0x10 (EXPORT_SYMBOL_FLAGS_STUB_AND_RESOLVER), stub VA 0xC728 and resolver entry VA 0xB701 (Thumb body 0xB700). The resolver loads two implementation pointers from data cells 0xF4D4 and 0xF4D8: 0x2D51 (_libdispatch_init$VARIANT$mp) and 0x7E8D (_libdispatch_init$VARIANT$up). It reads a byte at fixed VA 0x40000021 and tests bit 0x80; when the bit is clear it returns the mp pointer, and when set it returns the up pointer. The meaning of this flag and the exact device runtime mapping are left Open; both implementations are traced below.
+
+### Three static pthread keys registered by every _libdispatch_init implementation
+
+All three implementations call the import _pthread_key_init_np exactly three times, with r0 equal to 0x14, 0x15 and 0x16 (decimal 20, 21, 22). This is not pthread_key_create: the private helper installs a destructor callback for a preassigned/static TSD key.
+- ARMv6 _libdispatch_init extent 0x2F68–0x2FF8 (144 bytes); calls via the _pthread_key_init_np stub at 0x922C occur at PCs 0x2F7C, 0x2F8C and 0x2F9C.
+- ARMv7 _libdispatch_init$VARIANT$mp extent 0x2D50–0x2DD8 (136 bytes); calls via stub 0xC888 occur at PCs 0x2D5A, 0x2D66 and 0x2D70.
+- ARMv7 _libdispatch_init$VARIANT$up extent 0x7E8C–0x7F14 (136 bytes); calls via stub 0xC888 occur at PCs 0x7E96, 0x7EA2 and 0x7EAC.
+- The stub-to-import mapping is taken from each slice's __picsymbolstub4 LC_DYSYMTAB indirect-symbol table: V6 stub 0x922C -> _pthread_key_init_np (stub index 54); V7 stub 0xC888 -> _pthread_key_init_np (stub index 112).
+
+The exact second argument (r1, destructor callback) for each static key is:
+
+| Architecture / variant | Key 0x14 (20) | Key 0x15 (21) | Key 0x16 (22) |
+|---|---|---|---|
+| ARMv6 | __dispatch_queue_cleanup, body 0x3E48 | _dispatch_release, pointer 0x5FA0 obtained from __nl_symbol_ptr slot 0xA044 | __dispatch_cache_cleanup, body 0x1D18 |
+| ARMv7 mp | __dispatch_queue_cleanup, body 0x2DD8 | NULL (static data word at 0xE2A8 is zero) | __dispatch_cache_cleanup, body 0x1288 |
+| ARMv7 up | __dispatch_queue_cleanup, body 0x7F14 | _dispatch_release$VARIANT$up, Thumb pointer 0x8D41 / body 0x8D40 (static data word at 0xF224) | __dispatch_cache_cleanup, body 0x63B0 |
+
+The V6 key-21 pointer calculation is PC-relative: at 0x2F88, LDR r1,[pc,r1] uses PC=0x2F90 and r1=0x70B4, so it reads the non-lazy symbol pointer at 0xA044. That slot contains 0x5FA0, which matches the _dispatch_release nlist symbol. Do not confuse this with the nearby __cstring range.
+
+The callbacks above are merely **registered** during _libdispatch_init. Their later invocation belongs to per-thread cleanup when the corresponding TSD value is destroyed; the initializer does not invoke them at registration time.
+
+### _pthread_key_init_np provider and effect
+
+The exact provider is iPhoneOS4.3.sdk/usr/lib/system/libsystem_c.dylib (previously identified blob SHA-1 9441b388a5666afd54b01a950b77649e40b7fb5e):
+- ARMv6 _pthread_key_init_np: 0x60E70–0x60F34 (196 bytes). It saves r0 as the key and r1 as the destructor pointer, checks the static key range, takes the TSD lock (direct OSSpinLockLock at PC 0x60EBC -> 0x6A3FC), writes the key's registration marker and destructor pointer (the callback word is stored at the slot's +4 offset after an 8-byte key-stride), updates the maximum registered key when needed, unlocks at PC 0x60F04 -> 0x6A438, and returns zero. Invalid/out-of-range keys return 0x16.
+- ARMv7 _pthread_key_init_np: 0x5EBF0–0x5EC6C (124 bytes). The paired body performs the same bounds checks, lock-protected static TSD destructor-table update and success/error return; its two lock helper calls are BLX sites at PCs 0x5EC1A and 0x5EC42.
+
+Thus the libdispatch startup path populates reserved TSD destructor entries 20–22. It does not create dynamic keys with pthread_key_create. The C-locale key registration in ___xlocale_init (key 10, callback ___xlocale_release) is another use of this same helper, but it remains a separate key and separate initialization path.
+
+**Confirmed, both architectures:** libdispatch has no module initializer of its own; its single explicit early entry from libSystem registers three fixed pthread TSD cleanup slots and then writes dispatch state. The only direct calls in the traced entry variants are the three _pthread_key_init_np calls. The traced entry bodies and key-registration helper contain no direct setlocale/xlocale, rune/ctype, ios_base/stream or std::ctype<char>::id call/reference. This is a bounded negative result for these exact early bodies, not for later per-thread cleanup callbacks or the rest of the system-image closure.
+
+**Open / next:** determine the meaning of the fixed ARMv7 resolver flag byte at 0x40000021 and match the actual device libdispatch UUID/variant; keep the dyld/libdyld helper-table zero-slot discrepancy open. Next inspect libSystem's re-exported /usr/lib/system/libsystem_blocks.dylib (also used to satisfy Block runtime imports) for its own module initializer and early C++/locale side effects. Exact provider PCs, symbols, resolver pointers and TSD callback values are listed above.
+
