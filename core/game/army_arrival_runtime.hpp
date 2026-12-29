@@ -28,6 +28,7 @@ enum class ArmyArrivalStatus {
     invalid_existing_attacker,
     unknown_team_index,
     invalid_important_base,
+    get_base_path_failed,
     route_speed_timer_unavailable,
     route_chain_unavailable,
     route_speed_update_failed,
