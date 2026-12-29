@@ -5610,3 +5610,41 @@ The primary IOMFBServer address points and their derived implementations are alr
 **Confirmed, paired ARMv6/ARMv7:** the VSync callback forwards its opaque callback context as this to Server::render_for_time. That base method dispatches primary virtual slot 3 on the same object. When that callback context is an IOMFBServer-derived receiver, the resolved implementation is IOMFBServer::set_next_update, whose guard checks display enabled and the VSync source at +0xC4 before scheduling the timer. This is the primary vtable caller path; the earlier finish_update_ call was unrelated CommandStream dispatch.
 
 **Open / next:** identify where the VSync callback's info/callback-context pointer is bound to the concrete IOMFBServer or derived MBXServer/EAGLServer object. Trace the registration/setup path or the source context construction; do not infer the context type solely from the static callback's class-qualified symbol.
+
+
+## IOMFBServer +0xC8 is the separate HotPlug CFRunLoopSourceRef — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The parallel hotplug path gives a second source field with an independently demonstrated producer/consumer lifecycle.
+
+### add_hotplug_source produces and stores the HotPlug source
+
+ARMv6 IOMFBServer::add_hotplug_source [0xB3668,0xB36FC):
+- Reads this+0xC8 at PC 0xB3670 and returns when already non-null.
+- Uses the associated IOMFBDisplay pointer at this+0x34. It checks the display through its vtable slot +0x1C (BLX PC 0xB368C), then tests the returned display/framebuffer state byte at offset 0x1BA.
+- Calls IOMFBServer::add_runloop_source (BL PC 0xB36B0).
+- Resolves the framebuffer through the same display vtable slot +0x1C (BLX PC 0xB36C0).
+- Calls _IOMobileFramebufferEnableHotPlugDetectNotifications (BL PC 0xB36D0).
+- Resolves the framebuffer again through display vtable slot +0x1C (BLX PC 0xB36E0), calls _IOMobileFramebufferGetHotPlugRunLoopSource (BL PC 0xB36E4), and stores its result at this+0xC8 (STR PC 0xB36EC).
+
+ARMv7 IOMFBServer::add_hotplug_source [0x7F960,0x7F9B8):
+- Reads this+0xC8 at Thumb PC 0x7F964 and returns if already non-null (CBNZ PC 0x7F96A).
+- Uses the associated display at this+0x34; display vtable slot +0x1C is called at PC 0x7F972, then the path tests the display's byte flag at offset 0x1BA.
+- Calls IOMFBServer::add_runloop_source (Thumb BL PC 0x7F986).
+- Calls the display vtable slot +0x1C again (BLX PC 0x7F990), then _IOMobileFramebufferEnableHotPlugDetectNotifications (Thumb BL PC 0x7F998).
+- Calls the display vtable slot +0x1C again (BLX PC 0x7F9A2), calls _IOMobileFramebufferGetHotPlugRunLoopSource (Thumb BL PC 0x7F9A4), and stores the returned r0 at this+0xC8 (STR.W PC 0x7F9AA).
+
+### remove_hotplug_source unregisters and clears the same source
+
+ARMv6 IOMFBServer::remove_hotplug_source [0xB35FC,0xB3668):
+- Reads this+0xC8 at PC 0xB3604 and returns if null.
+- Calls the display vtable slot +0x1C (BLX PC 0xB3620) and checks the result; when the framebuffer remains available it resolves the framebuffer again (BLX PC 0xB3638) and calls _IOMobileFramebufferDisableHotPlugDetectNotifications (BL PC 0xB363C).
+- Loads run loop this+0xC0 and source this+0xC8 at PCs 0xB3644 / 0xB3648, resolves the run-loop mode, calls _CFRunLoopRemoveSource (BL PC 0xB3654), then clears this+0xC8 (STR PC 0xB365C).
+
+ARMv7 IOMFBServer::remove_hotplug_source [0x7F91C,0x7F960):
+- Reads this+0xC8 at PC 0x7F920 and returns if null.
+- Uses display vtable slot +0x1C (BLX PC 0x7F92E); when the framebuffer remains available, resolves it again (BLX PC 0x7F938) and calls _IOMobileFramebufferDisableHotPlugDetectNotifications (Thumb BL PC 0x7F93A).
+- Loads run loop this+0xC0 and source this+0xC8 (LDR.W PCs 0x7F940 / 0x7F944), resolves the run-loop mode, calls _CFRunLoopRemoveSource (Thumb BL PC 0x7F94E), then clears this+0xC8 (STR.W PC 0x7F954).
+
+**Confirmed, paired ARMv6/ARMv7:** IOMFBServer +0xC8 stores the HotPlug CFRunLoopSourceRef returned by _IOMobileFramebufferGetHotPlugRunLoopSource; +0xC0 is the run loop used for CFRunLoopRemoveSource. The notification enable/disable pair is _IOMobileFramebufferEnableHotPlugDetectNotifications / _IOMobileFramebufferDisableHotPlugDetectNotifications. Thus the server owns two distinct sources: HotPlug +0xC8 and VSync +0xC4, registered against the shared run loop.
+
+**Open / next:** inspect IOMFBServer::hotplug_callback and vsync_callback prologues and trace the callback-context construction/binding. The source getters themselves do not show where the opaque callback info pointer becomes a server object.
