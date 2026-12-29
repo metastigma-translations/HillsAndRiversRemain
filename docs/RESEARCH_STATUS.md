@@ -1135,3 +1135,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - OpenAL has 93 undefined imports and directly depends on CoreFoundation, AudioToolbox, libstdc++, libgcc_s and libSystem. It imports C rune helpers and C++ ABI / exception / allocation helpers, but has no loader initializer or dispatch/Block API imports; imports alone are not constructor evidence.
 - **Confirmed:** neither renderer/audio framework itself contributes a dyld-managed initializer or non-lazy Objective-C `+load` list. The one OpenGLES class-list entry is ordinary metadata. Exact dependencies, sections and UUIDs are recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
 - **Open / next:** trace OpenGLES dynamic-loader and `pthread_once` sites with exact callers, arguments and both architecture addresses; determine whether the paths are lazy plugin/renderer selection or reachable from image initialization. Keep OpenAL's C++ and rune surfaces separate until an actual startup caller is demonstrated.
+
+
+## OpenGLES dynamic-loader entry is API-time through EAGLSharegroup initialization — paired ARMv6/ARMv7 callsite (2026-12-29)
+
+- Full direct branch/call scan of both OpenGLES `__text` slices found exactly one direct caller of internal `_eagl_init`: `-[EAGLSharegroup initWithAPI:]`.
+- ARMv6: caller starts `0x6B54`, ARM BL at PC `0x6BFC` → `_eagl_init@0x7200`.
+- ARMv7: caller starts `0x4FAC`, Thumb BL at PC `0x5016` → `_eagl_init@0x5428`.
+- The respective caller extents are `[0x6B54,0x6D48)` / `[0x4FAC,0x5100)`; `_eagl_init` extents are `[0x7200,0x76BC)` / `[0x5428,0x57B0)`.
+- **Confirmed:** OpenGLES' own engine loader entry is reached from ordinary EAGLSharegroup object initialization, not via a Mach-O image initializer; the image has no `LC_ROUTINES`, `__mod_init_func`, `__mod_term_func` or non-lazy ObjC load sections.
+- **Open:** the higher-level callers which create EAGLSharegroups and any cross-image callbacks that could reach this API are not yet exhaustively traced. Next resolve `pthread_once` callback/control arguments and `dlopen/dlsym` strings inside `_eagl_init`. Full exact call PCs are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
