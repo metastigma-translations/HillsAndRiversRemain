@@ -1306,3 +1306,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - EAGLServer::render_update calls renderer() at 0x7BBB6, then Render::render_display at 0x7BBC0 and the base Server::render_update at 0x7BBD6.
 - **Confirmed:** V7's EAGLServer backend reuses the M2Display EAGL context cache; it doesn't introduce a separate EAGLContext allocation path. If no API2 context exists, Display::eagl_context can repeat the QuartzCore factory path when renderer() first runs.
 - **Open / next:** trace all uses of M2Display this+0x1BC and the caller/scheduling of EAGLServer::render_update; server construction does not by itself prove renderer() has run. Full PCs and field propagation are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## M2Display +0x1BC gates the backend; V7 EAGLServer reuses the stored API in renderer() (2026-12-29)
+
+- Direct immediate-offset accesses to M2Display +0x1BC in V6/V7 __text are limited to the M2Display constructor and new_server: V6 writes/reads at PCs 0xB5084/0xB5094/0xB5098/0xB50B8/0xB50C0 and reads/compares at 0xB518C/0xB5190; V7 PCs 0x80390/0x8039E/0x803A2/0x803B4/0x803BA and 0x8044E/0x80452.
+- Backend consumer: V6 value 1 selects MBXServer (allocation 0xB5198, constructor 0xB51AC); V7 value 2 selects EAGLServer (allocation 0x80456, constructor 0x80464). Other values take the generic Server branch.
+- **Confirmed:** +0x1BC is a backend-selection discriminator, but its original member name remains unknown. The direct-offset scan does not rule out register-derived/indirect accesses elsewhere.
+- V7 EAGLServer C2 stores the constructor's r3 API value at this+0xE0 (PC 0x7BC2A). EAGLServer::renderer checks cached GLESContext this+0xDC and, on cache miss, calls Display::eagl_context(display, this+0xE0) at 0x7BB44; it checks API support (0x7BB62), constructs GLESContext (0x7BB76) and caches it (0x7BB7A). render_update calls renderer() at 0x7BBB6.
+- **Confirmed:** the V7 EAGLServer rendering path reuses the M2Display context cache with the API value selected by new_server; it does not allocate an unrelated EAGLContext object.
+- **Open / next:** find the Server base vtable/thread dispatch that invokes EAGLServer::render_update and determine when renderer() runs; continue source/type clues for unnamed +0x1BC without guessing its name. Full PCs are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
