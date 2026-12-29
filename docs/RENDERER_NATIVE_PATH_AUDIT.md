@@ -2899,3 +2899,28 @@ Across these six helper bodies (three per architecture), there is no call to an 
 
 **Open:** this bounds only the startup work in these two pinned SDK images. It does not exclude calls from other earlier-loaded system images, Objective-C callbacks in other dependencies, indirect platform services, or a mismatch between SDK UUIDs and the target device's actual loaded system images. Continue the single dependency-closure workstream through the next unresolved direct dependency, Security.
 
+
+
+## Security.framework startup/dependency image — paired ARMv6/ARMv7 check (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, path iPhoneOS4.3.sdk/System/Library/Frameworks/Security.framework/Security. Complete universal Mach-O file is 847,648 bytes; Git blob SHA-1 b397a886cccc685a0d6b1308fa3a150477f59503.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv6 | 0x0C / 0x06 | 1260177567c53700abbbe799911a331d | 0x1000 / 471,408 | /System/Library/Frameworks/Security.framework/Security |
+| ARMv7 | 0x0C / 0x09 | 6599f42a910b3b31a0e1d98c883d61cb | 0x75000 / 368,416 | same install name |
+
+Both slices have 14 load commands and 12 sections. The section-name layout is identical: __TEXT has __text, __picsymbolstub4, __stub_helper, __const and __cstring; __DATA has __nl_symbol_ptr, __la_symbol_ptr, __data, __const, __cfstring, __bss and __common. Neither slice has __mod_init_func or any __objc_* section (including ordinary or non-lazy class/category lists).
+
+Direct dependencies are identical in both slices:
+1. /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation
+2. /System/Library/Frameworks/IOKit.framework/Versions/A/IOKit
+3. /usr/lib/libgcc_s.1.dylib
+4. /usr/lib/libSystem.B.dylib
+
+Each slice has 206 undefined symbols. The two tables contain no Itanium-mangled C++ imports; Security has no direct libstdc++ load dependency. The imports include CommonCrypto C entry points (_CCCrypt, _CCCryptorCreate/Update/Final/Release, _CCHmac and MD2/MD4/MD5/SHA-family functions), CoreFoundation collection/string/data/property-list/run-loop/stream APIs, IOKit service/connection APIs and ordinary libSystem routines. __DefaultRuneLocale is also imported as a C runtime locale-data symbol; it is not a std::locale facet or C++ ABI import.
+
+**Confirmed, both ARM slices:** this Security SDK image contributes no own C/C++ module initializer, no Objective-C early class/category registration list, no direct C++/libstdc++ dependency, and no direct ctype/locale-ID helper import. Its CFWriteStream imports are CoreFoundation C APIs, not C++ iostream constructors.
+
+**Open:** Security's transitive CoreFoundation/IOKit behavior is not analyzed by this bounded image check. Exact SDK-vs-device UUID identity remains Open; the remaining dependency closure still includes SystemConfiguration, sqlite3, MobileInstallation, AppSupport, liblockdown and other system images.
+
