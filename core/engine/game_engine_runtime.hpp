@@ -4,6 +4,7 @@
 // SDL, graphics, audio and storage belong in adapters; game rules stay in core.
 
 #include "../game/map_route_runtime.hpp"
+#include "../game/battle_func_movement_pass.hpp"
 #include "../battle/native_mt19937.hpp"
 #include "../game/battle_runtime.hpp"
 #include "../game/game_suspend_result_tier_history_projection.hpp"
@@ -386,6 +387,16 @@ public:
     }
     [[nodiscard]] const game::MapRouteRuntime& mapRuntime() const noexcept {
         return mapRuntime_;
+    }
+
+    // One native BattleFunc movement pass using this Game's +0xA7E4 mode
+    // selector and its owned BASE/STATE/ARMY tables. EventCheck, ArmyArrival
+    // and the segment-origin GetArmyPath selection remain ordered outputs for
+    // the Game/process owner to dispatch.
+    [[nodiscard]] game::BattleFuncMovementPassResult runBattleFuncMovementPass(
+        bool networkIsServer) {
+        return game::runBattleFuncMovementPass(
+            mapRuntime_, state_.dialogExceptionValue, networkIsServer);
     }
 
     // Apply an already calculated DamageCalculate round against this engine's
