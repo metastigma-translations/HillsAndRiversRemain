@@ -369,7 +369,7 @@ bool testEngineExecutesAiArrivalAndNextRouteCommitInNativeOrder() {
         && expect(result.movement.eventChecks[0].eventType == 3
                       && result.movement.eventChecks[1].eventType == 2
                       && result.eventChecks[2].status !=
-                         script::ScriptEventCheckStatus::invalid_event_type,
+                         script::ScriptEventCheckStatus::not_found,
                   "the route-start EventCheck follows the arrival EventCheck")
         && expect(result.arrivals[0].status ==
                          game::ArmyArrivalStatus::route_relay_started
