@@ -3536,3 +3536,52 @@ The adjacent exported TLV entry points are also return-only stubs: _dyld_registe
 
 **Open / next:** decode the ARMv6 and ARMv7 LC_DYSYMTAB external/local relocation records affecting libdyld __DATA,__data VA 0x2080 (helper-table +0x2C), identify the exact callback imported or relocated there, then trace that callback and ___Unwind_SjLj_SetThreadKey. Also inspect dyld's __mod_init_func list as a separate early-startup boundary; retain remaining libSystem re-exported images and SDK-vs-device UUID matching as Open.
 
+
+
+## dyld thread-helper lookup is registered, but the pinned libdyld helper slots are zero — paired ARMv6/ARMv7 consistency check (2026-12-29)
+
+Pinned inputs:
+- iPhoneOS 4.3 SDK dyld executable: usr/lib/dyld, universal file 465,056 bytes, blob SHA-1 4e00d5710638ce5c8bca2559633fc94a55a2df4c; ARMv6 UUID 052095a806f33890bdeea9f444024d7b, ARMv7 UUID bb9bfc7d242331d29a79adf7ef7aaa18.
+- iPhoneOS 4.3 SDK libdyld: usr/lib/system/libdyld.dylib, universal file 42,176 bytes, blob SHA-1 de169454d0c7ec08a0130e19e8d6672bd107afd5; ARMv6 UUID 82131c729088313ead186fc36d16fbcd, ARMv7 UUID 41a7b5e5d9983449ab33affed0f635ad.
+
+### The dyld function lookup table does contain the thread-helper registration name
+
+The dyld executable's local data symbol __ZL10dyld_funcs is at V6 VA 0x2FE27494 and V7 VA 0x2FE26494. It is an array of 8-byte {name pointer, implementation pointer} records. In both slices, zero-based entry 15 contains:
+- V6 name pointer 0x2FE2326C -> "__dyld_register_thread_helpers"; implementation pointer 0x2FE081B5 (Thumb entry for function body at 0x2FE081B4).
+- V7 name pointer 0x2FE22304 -> "__dyld_register_thread_helpers"; implementation pointer 0x2FE083E5 (Thumb entry for function body at 0x2FE083E4).
+
+Thus the exact lookup string used by libdyld is present in dyld's function table and maps to the already-traced 60-byte registerThreadHelpers function in both architecture slices. The conditional call in libdyld is not explained by an absent dyld function-table entry.
+
+### Static LibSystemHelpers table has no callback fixup at +0x2C or +0x30
+
+The libdyld local symbol __ZL8sHelpers is the table passed by __dyld_initializer at VA 0x2054 in both slices. Its first word is version 8. The relevant static words are:
+- V6 and V7 VA 0x2080 (table +0x2C): 0x00000000.
+- V6 and V7 VA 0x2084 (table +0x30): 0x00000000.
+
+The slot check is not based only on raw zero bytes:
+- The __DATA,__data section has zero classic section relocations in both slices.
+- LC_DYSYMTAB has extreloff=0/nextrel=0 and locreloff=0/nlocrel=0.
+- LC_DYLD_INFO bind and lazy-bind streams contain no bind for 0x2080 or 0x2084. Lazy binds for _pthread_key_create and _pthread_setspecific instead target the __la_symbol_ptr entries at 0x2024 and 0x203C.
+- The decoded rebase stream skips 0x2080 and 0x2084; neither slot is a rebase location. The stream rebases the nonzero local pointers in sHelpers but leaves these two zero fields untouched.
+
+The dyld registerThreadHelpers body checks the table version against 4, then loads table+0x2C and calls it indirectly without a null check (V6 BLX PC 0x2FE081D8; V7 BLX PC 0x2FE08408). With the raw SDK table's version 8 and zero +0x2C slot, the static libdyld/dyld pair therefore presents an apparent ABI/runtime inconsistency. Do not assert that the call actually completes on-device from these SDK files alone. The table's +0x30 slot is also zero, while the subsequent ___Unwind_SjLj_SetThreadKey helper body loads table+0x30 and calls it indirectly (V6 body 0x2FE08C2A–0x2FE08C58; V7 0x2FE08E5C–0x2FE08E8C; BLX PCs V6 0x2FE08C44, V7 0x2FE08E76). The key setter stores the supplied key in _sThreadChainKey and clears _sStaticThreadChain after the helper call.
+
+Source corroboration only, not a substitute for the SDK bytes: the Apple-FOSS-Mirror dyld source defines LibSystemHelpers version-5 slots as pthread_key_create and pthread_setspecific at offsets +0x2C and +0x30, respectively; its registerThreadHelpers implementation creates the SjLj key and calls __Unwind_SjLj_SetThreadKey. That source snapshot is newer than the pinned SDK binaries, so use it to identify the intended ABI fields, not to assume the runtime values in these binaries.
+
+**Confirmed:** the dyld function table maps __dyld_register_thread_helpers to the traced registerThreadHelpers implementation in both slices; the pinned libdyld table advertises version 8 but has no relocation/bind/rebase for its +0x2C and +0x30 slots, both of which remain zero in the static image. This is a reproducible binary-level inconsistency, not evidence that the callback is null at the actual device runtime. **Open:** determine whether the SDK's dyld and libdyld files are an exact runtime-compatible pair or whether the missing helper fields are supplied by another runtime image/version before the callback executes.
+
+### dyld's own module initializer array is five entries
+
+The dyld __DATA,__mod_init_func section is 0x14 bytes in both slices. Its five raw entries resolve to:
+| Order | ARMv6 target | ARMv6 symbol | ARMv7 target | ARMv7 symbol |
+|---:|---:|---|---:|---|
+| 1 | 0x2FE07A24 | __GLOBAL__I__Z30coresymbolication_unload_imageP25CSCppDyldSharedMemoryPagePK11ImageLoader | 0x2FE07D04 | same |
+| 2 | 0x2FE0950C | __GLOBAL__I__Z20addImagesToAllImagesjPK15dyld_image_info | 0x2FE097BC | same |
+| 3 | 0x2FE095DC | ___guard_setup | 0x2FE0988C | same |
+| 4 | 0x2FE0BF80 | __GLOBAL__I__ZN11ImageLoader27fgImagesUsedFromSharedCacheE | 0x2FE0BFC0 | same |
+| 5 | 0x2FE18BA0 | __GLOBAL__I__ZN12_GLOBAL__N_115emergency_mutexE | 0x2FE18D9C | same |
+
+These entries are now confirmed as the dyld executable's complete five-slot module initializer array, but their bodies/callees have not yet been audited for locale, ctype, or stream initialization. Keep them Open until each paired target is traced.
+
+**Open / next:** disassemble the five dyld __mod_init_func targets in both ARM slices and record direct calls plus data writes. In particular, check whether any target mutates libdyld sHelpers or reaches locale/ctype/rune/ios_base/stream initialization. In the same bounded pass, reconcile the version-8 sHelpers / zero callback-slot discrepancy against the runtime image pairing; do not treat the later source snapshot as proof of the SDK runtime.
+
