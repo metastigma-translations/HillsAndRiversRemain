@@ -3238,16 +3238,16 @@ For the V6 _getenv call at 0x3432, the preceding PC-relative literal sequence re
 ### ___xlocale_init: pthread-key setup, not setlocale or a C++ facet query
 
 The call at order 4 is confirmed in both slices:
-- ARMv6: ___xlocale_init 0x5EAA0–0x5EAD0; BLX at 0x5EABC targets 0x60E70, exact symbol __pthread_key_init_np.
-- ARMv7: ___xlocale_init 0x5CA78–0x5CAAC; BL at 0x5CA98 targets 0x5EBF0, exact symbol __pthread_key_init_np.
+- ARMv6: ___xlocale_init 0x5EAA0–0x5EAD0; BLX at 0x5EABC targets 0x60E70, exact symbol _pthread_key_init_np.
+- ARMv7: ___xlocale_init 0x5CA78–0x5CAAC; BL at 0x5CA98 targets 0x5EBF0, exact symbol _pthread_key_init_np.
 
-The function checks the existing pthread-specific locale-key state, uses __pthread_key_init_np to establish the key when required, stores the resulting key/state and returns. There is no call from either ___xlocale_init body to _setlocale, _loadlocale, std::locale, ios_base::Init, ctype<char>::id, has_facet, use_facet or a C++ stream constructor. This confirms an early C-library per-thread locale-state bootstrap; it does not prove or imply assignment of the separate C++ std::ctype<char>::id object.
+The function checks the existing pthread-specific locale-key state, uses _pthread_key_init_np to establish the key when required, stores the resulting key/state and returns. There is no call from either ___xlocale_init body to _setlocale, _loadlocale, std::locale, ios_base::Init, ctype<char>::id, has_facet, use_facet or a C++ stream constructor. This confirms an early C-library per-thread locale-state bootstrap; it does not prove or imply assignment of the separate C++ std::ctype<char>::id object.
 
 ### Correction to the rune-data label
 
 The earlier wording that called the __constrw prefix an ASCII “RuneMagic” signature was imprecise. In both slices the exact first 12 bytes are `52 75 6E 65 4D 61 67 41 4E 4F 4E 45`, which decode to `RuneMagANONE`. __constrw is read-only locale/rune data, not an executable constructor-pointer section; the Mach-O section table independently confirms that __mod_init_func is absent.
 
-**Confirmed, both ARM slices:** libsystem_c has no own initializer table, Objective-C early-load metadata or C++ ABI imports. It is nevertheless entered before the app initializer array because libSystem's _libSystem_initializer directly calls ___libc_init. That bootstrap calls ___xlocale_init, which establishes pthread-specific C locale state via __pthread_key_init_np but does not call setlocale or a C++ facet/ID resolver.
+**Confirmed, both ARM slices:** libsystem_c has no own initializer table, Objective-C early-load metadata or C++ ABI imports. It is nevertheless entered before the app initializer array because libSystem's _libSystem_initializer directly calls ___libc_init. That bootstrap calls ___xlocale_init, which establishes pthread-specific C locale state via _pthread_key_init_np but does not call setlocale or a C++ facet/ID resolver.
 
 **Open:** the remaining direct ___libc_init callees must still be traced through their smallest relevant bodies/callees, especially the unsymbolized internal targets and the setup helpers, before excluding an indirect C ctype or setlocale route. Other libSystem re-exported libraries and exact SDK-vs-device UUID matching also remain Open.
 
@@ -3285,14 +3285,14 @@ ___xlocale_init computes the address of ___locale_key from a PC-relative literal
 | ___pthread_tsd_first address | 0x84CEC | 0x83E84 |
 | First word in ___pthread_tsd_first | 0x0000000A | 0x0000000A |
 | ___xlocale_release callback pointer | 0x5F41D (Thumb) | 0x5D339 (Thumb) |
-| __pthread_key_init_np target | 0x60E70 | 0x5EBF0 |
+| _pthread_key_init_np target | 0x60E70 | 0x5EBF0 |
 | Call PC from ___xlocale_init | 0x5EABC | 0x5CA98 |
 
-When ___locale_key is still 0xFFFFFFFF, the code follows the ___pthread_tsd_first pointer to its first-word key number (10), stores that key number into ___locale_key, and calls __pthread_key_init_np with the key state and ___xlocale_release callback. The key initializer's own direct calls are lock operations only: V6 0x60EBC → _OSSpinLockLock and 0x60F04 → _OSSpinLockUnlock; V7 0x5EC1A/0x5EC80/0x5ECB2 → __spin_lock and 0x5EC42/0x5ECE6/0x5ECFC → __spin_unlock. It does not call setlocale, _loadlocale, ___global_locale, __CurrentRuneLocale, __DefaultRuneXLocale, C++ std::locale, ios_base::Init, ctype<char>::id, has_facet, use_facet or a stream constructor.
+When ___locale_key is still 0xFFFFFFFF, the code follows the ___pthread_tsd_first pointer to its first-word key number (10), stores that key number into ___locale_key, and calls _pthread_key_init_np with the key state and ___xlocale_release callback. The key initializer's own direct calls are lock operations only: V6 0x60EBC → _OSSpinLockLock and 0x60F04 → _OSSpinLockUnlock; V7 0x5EC1A/0x5EC80/0x5ECB2 → __spin_lock and 0x5EC42/0x5ECE6/0x5ECFC → __spin_unlock. It does not call setlocale, _loadlocale, ___global_locale, __CurrentRuneLocale, __DefaultRuneXLocale, C++ std::locale, ios_base::Init, ctype<char>::id, has_facet, use_facet or a stream constructor.
 
 ### Locale-reference census within the seven bootstrap callees
 
-PC-relative literal-plus-PC references were resolved against both slice symbol tables. Outside ___xlocale_init's explicit ___locale_key / ___pthread_tsd_first accesses, the six other callees reference process argument globals, atfork callback slots, clock service state, ___stack_chk_guard, /dev/urandom strings, malloc_entropy state and environment lookup. No direct reference to ___global_locale, __CurrentRuneLocale, __DefaultRuneXLocale, ___c_locale, or any C++ facet-ID object was found in those six bodies. They also contain no direct call to setlocale, _loadlocale, setrunelocale, __pthread_key_init_np, a C++ locale helper or a C++ stream constructor.
+PC-relative literal-plus-PC references were resolved against both slice symbol tables. Outside ___xlocale_init's explicit ___locale_key / ___pthread_tsd_first accesses, the six other callees reference process argument globals, atfork callback slots, clock service state, ___stack_chk_guard, /dev/urandom strings, malloc_entropy state and environment lookup. No direct reference to ___global_locale, __CurrentRuneLocale, __DefaultRuneXLocale, ___c_locale, or any C++ facet-ID object was found in those six bodies. They also contain no direct call to setlocale, _loadlocale, setrunelocale, _pthread_key_init_np, a C++ locale helper or a C++ stream constructor.
 
 **Confirmed, both ARM slices:** all seven direct ___libc_init callees are now symbol-resolved. The only early locale-specific action in this seven-callee set is creation/registration of the C-library pthread-specific locale key 10 via ___xlocale_init. The other six targets initialize process args, fork hooks, clock/stack-guard/malloc entropy and environment state. This does not assign or resolve std::ctype<char>::id.
 
