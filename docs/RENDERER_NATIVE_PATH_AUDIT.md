@@ -3713,3 +3713,38 @@ Thus the libdispatch startup path populates reserved TSD destructor entries 20�
 
 **Open / next:** determine the meaning of the fixed ARMv7 resolver flag byte at 0x40000021 and match the actual device libdispatch UUID/variant; keep the dyld/libdyld helper-table zero-slot discrepancy open. Next inspect libSystem's re-exported /usr/lib/system/libsystem_blocks.dylib (also used to satisfy Block runtime imports) for its own module initializer and early C++/locale side effects. Exact provider PCs, symbols, resolver pointers and TSD callback values are listed above.
 
+
+
+## libsystem_blocks re-export: no module initializer; Block RR setup is explicit only — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs revision f188cd4e635c290c8a041ce857981c3d1baebdc9.
+- Image: iPhoneOS4.3.sdk/usr/lib/system/libsystem_blocks.dylib; universal Mach-O 35,968 bytes; blob SHA-1 04e6143be358833308e6fa3d304431bed042cd90.
+- ARMv6 UUID e3b784d21f9131bc8239a6cf706d8774 (slice offset 0x1000, size 15,488).
+- ARMv7 UUID ccc041df3de73eafb7a59e74cdb1702b (slice offset 0x5000, size 15,488).
+- Both slices have 13 load commands and 9 sections. Neither has __mod_init_func, __mod_term_func, or any __objc_* load/class/category section.
+- Direct dependencies are /usr/lib/libgcc_s.1.dylib and /usr/lib/libSystem.B.dylib. The undefined-symbol tables contain _OSAtomicCompareAndSwapInt, ___sprintf_chk, _free, _malloc, _memcpy, _memmove, _printf and _sprintf (plus dyld_stub_binder); no C++ mangled, locale, ctype, rune, ios_base or stream imports were found.
+
+### Linkage through libSystem and libdispatch
+
+libSystem.B.dylib has an LC_REEXPORT_DYLIB entry for /usr/lib/system/libsystem_blocks.dylib in both ARM slices. libdispatch.dylib imports __Block_copy and __Block_release in both slices; those symbols are satisfied by the Blocks runtime re-export. This is linkage for ordinary block copy/release operations, not a module initializer edge.
+
+The libSystem _libSystem_initializer call list and the traced _libdispatch_init V6 / V7 mp / V7 up bodies do not call __Block_use_RR, __Block_use_GC, or __Block_use_GC5. libSystem's own undefined-symbol table has no __Block_use_RR import. Thus this explicit Block configuration API is not entered by the early libSystem/libdispatch initializer chain traced here.
+
+### __Block_use_RR is an ordinary explicit callback setter
+
+Exact symbol extents:
+- ARMv6 __Block_use_RR: 0x1040–0x105C (28 bytes, ARM state).
+- ARMv7 __Block_use_RR: 0x143C–0x1454 (24 bytes, Thumb).
+
+It has no call instructions. It stores its two arguments into the global Block retain/release callback slots:
+- r0 -> __Block_retain_object at VA 0x234C (V6 STR at PC 0x1044; V7 STR at PC 0x1440).
+- r1 -> __Block_release_object at VA 0x233C (V6 STR at PC 0x104C; V7 STR at PC 0x1446).
+
+This is an explicit function call that configures the Blocks runtime's ownership callbacks. It is not in __mod_init_func and is not called by the early initializer chain above.
+
+For completeness, __Block_use_GC5 is also an explicit helper that forwards to __Block_use_GC (V6 call PC 0x1030 -> 0x0F3C; V7 call PC 0x142C -> 0x135C). These functions configure alternate Block memory-management callbacks when called; they are not automatic constructors.
+
+**Confirmed, both slices:** libsystem_blocks is loaded/re-exported for the Block runtime but supplies no module initializer, Objective-C load callbacks, C++ imports or early locale/ctype path. Its __Block_use_RR and __Block_use_GC entry points are explicit callback setters, not automatic startup constructors; neither libSystem nor the traced libdispatch initializer calls them. This is a bounded conclusion for libsystem_blocks and the exact early call chain, not for explicit later Block API calls.
+
+**Open / next:** inspect the next libSystem re-exported image /usr/lib/system/libsystem_info.dylib in ARMv6 and ARMv7, enumerate its initializer/ObjC surfaces, dependencies and C++/locale imports, and trace any early initializer that could reach locale/ctype. Keep the dyld/libdyld helper-table mismatch, ARMv7 libdispatch resolver flag meaning, exact device-runtime UUID matching and remaining re-exported system images Open.
+
