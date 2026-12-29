@@ -2,6 +2,7 @@
 
 #include "../../core/engine/game_engine_runtime.hpp"
 #include "../../core/engine/manager_runtime.hpp"
+#include "../../core/battle/native_mt19937.hpp"
 #include "../../core/game/map_navigation.hpp"
 #include "../../core/script/script_event_predicates.hpp"
 #include "../../core/script/script_event_controller.hpp"
@@ -15,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <optional>
 #include <string>
 #include <vector>
@@ -29,9 +31,12 @@ class FreeMapViewHost final : public engine::GameEngineHost,
                               public GamePlatformServices,
                               public script::ScriptEventPredicateHost,
                               public script::ScriptCommandExecutionHost,
-                              public script::ScriptEventControllerServices {
+                              public script::ScriptEventControllerServices,
+                              public script::ScriptCommonRandomHost {
 public:
-    FreeMapViewHost() = default;
+    FreeMapViewHost()
+        : randomSeed_(static_cast<std::uint32_t>(std::time(nullptr))),
+          scriptRandom_(randomSeed_) {}
     FreeMapViewHost(const FreeMapViewHost&) = delete;
     FreeMapViewHost& operator=(const FreeMapViewHost&) = delete;
 
@@ -41,6 +46,9 @@ public:
 
     void attachRuntime(engine::GameEngineRuntime& runtime) {
         runtime_ = &runtime;
+        // Game::Common::Rand and Script::Common::Rand are separate native
+        // translation-unit streams; each static initializer seeds from time(0).
+        runtime.seedGameLocalRandom(randomSeed_);
         // Free Map process selector 9 is the gameplay update. Each SDL frame
         // now advances the owned native army table and dispatches its Script
         // EventCheck/ArmyArrival tail through this same host.
@@ -126,6 +134,15 @@ public:
 
     script::ScriptEventControllerServices* scriptEventControllerServices() override {
         return this;
+    }
+
+    script::ScriptCommonRandomHost* scriptCommonRandomHost() override {
+        return this;
+    }
+
+    [[nodiscard]] std::optional<std::uint32_t>
+    nextScriptMt19937Output() override {
+        return scriptRandom_();
     }
 
     // Existing GameEngineRuntime owns and dispatches the implemented native
@@ -770,6 +787,8 @@ private:
                 : "Script EventText record is active.");
     }
 
+    std::uint32_t randomSeed_{0};
+    battle::NativeMt19937 scriptRandom_{0};
     engine::GameEngineRuntime* runtime_{nullptr};
     SDL_Renderer* renderer_{nullptr};
     std::string lastRendererError_{};
