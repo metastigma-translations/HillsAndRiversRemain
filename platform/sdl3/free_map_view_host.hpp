@@ -33,8 +33,26 @@ public:
         destroyRenderer();
     }
 
-    void attachRuntime(engine::GameEngineRuntime& runtime) noexcept {
+    void attachRuntime(engine::GameEngineRuntime& runtime) {
         runtime_ = &runtime;
+        // Free Map process selector 9 is the gameplay update. Each SDL frame
+        // now advances the owned native army table and dispatches its Script
+        // EventCheck/ArmyArrival tail through this same host.
+        (void)runtime.setProcessSelector(9);
+        (void)runtime.registerProcessHandler(
+            9,
+            [this](engine::GameEngineRuntime& game,
+                   engine::GameEngineHost&) {
+                const auto result =
+                    game.runBattleFuncMovementAndArrivals(false, *this);
+                lastBattleFuncStatus_ =
+                    static_cast<std::int32_t>(result.status);
+                if (!result) {
+                    statusText_ = "Gameplay update requires an unresolved native Script predicate.";
+                    return engine::ProcessHandlerStatus::failed;
+                }
+                return engine::ProcessHandlerStatus::completed;
+            });
     }
 
     [[nodiscard]] bool attachWindow(SDL_Window* window) {
@@ -171,14 +189,31 @@ public:
             clearSelection();
             return;
         }
-        if (event.type == PlatformEventType::key_down) {
-            if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE) {
-                clearSelection();
-            }
+        if (event.type != PlatformEventType::key_down) return;
+
+        if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE) {
+            clearSelection();
+        } else if (event.code == SDLK_UP || event.code == SDLK_KP_PLUS) {
+            adjustSelectedSoldiers(1);
+        } else if (event.code == SDLK_DOWN || event.code == SDLK_KP_MINUS) {
+            adjustSelectedSoldiers(-1);
+        } else if (event.code == SDLK_RETURN ||
+                   event.code == SDLK_KP_ENTER) {
+            commitSelectedRoute();
         }
     }
 
-    void cancelTransientInput() override {}
+    void cancelTransientInput() override {
+        // The native UIKit cancellation path and explicit cancelArmy() remain
+        // distinct. A lost SDL focus cancels only the in-progress Sally gauge.
+        if (manualSendActive_ && runtime_ != nullptr) {
+            (void)runtime_->cancelManualArmySend();
+            manualSendActive_ = false;
+            selectedArmySlot_ = -1;
+            selectedSoldierCount_ = 0;
+            statusText_ = "Army selection cancelled.";
+        }
+    }
 
     void onSurfaceRestored(SDL_Window* window) override {
         // A platform surface may have been recreated after backgrounding.
@@ -260,15 +295,30 @@ private:
             return;
         }
 
-        if (selectedBase_ < 0 || targetBase_ >= 0) {
+        if (selectedBase_ < 0) {
             selectedBase_ = nearestBase;
             targetBase_ = -1;
             routePreviewDirection_ = -1;
+            selectedSoldierCount_ = 0;
+            selectedArmySlot_ = -1;
+            manualSendActive_ = false;
+            if (runtime_ != nullptr) {
+                const auto begun = runtime_->beginManualArmySend(nearestBase);
+                if (begun) {
+                    selectedArmySlot_ = begun.armySlot;
+                    manualSendActive_ = true;
+                    statusText_ = "Source selected. Choose a road, then use Up/Down to select soldiers.";
+                    (void)runtime_->selectManualArmySendAmount(0);
+                } else {
+                    statusText_ = "This base cannot start a Sally send in the current Game state.";
+                }
+            }
             return;
         }
 
         if (nearestBase == selectedBase_) {
-            clearSelection();
+            targetBase_ = -1;
+            routePreviewDirection_ = -1;
             return;
         }
 
@@ -278,12 +328,67 @@ private:
         routePreviewDirection_ = direction.direction.has_value()
             ? static_cast<std::int32_t>(*direction.direction)
             : -1;
+        if (routePreviewDirection_ >= 0) {
+            statusText_ = manualSendActive_
+                ? "Road selected. Use Up/Down to choose soldiers and Enter to send."
+                : "Road selected, but no native Sally send is active for this source.";
+        } else {
+            statusText_ = "The selected bases are not directly connected.";
+        }
     }
 
-    void clearSelection() noexcept {
+    void adjustSelectedSoldiers(std::int32_t delta) {
+        if (!manualSendActive_ || runtime_ == nullptr) return;
+        const std::int32_t requested =
+            std::max(0, selectedSoldierCount_ + delta);
+        const auto selection = runtime_->selectManualArmySendAmount(requested);
+        if (!selection) {
+            statusText_ = "The source has no dispatchable soldiers.";
+            return;
+        }
+        selectedSoldierCount_ = selection.selection.selectedAmount;
+        statusText_ = "Selected " + std::to_string(selectedSoldierCount_) +
+            " soldiers. Press Enter to send.";
+    }
+
+    void commitSelectedRoute() {
+        if (!manualSendActive_ || runtime_ == nullptr ||
+            selectedBase_ < 0 || targetBase_ < 0 ||
+            routePreviewDirection_ < 0) {
+            statusText_ = "Select a valid connected target first.";
+            return;
+        }
+        const auto sent = runtime_->commitManualArmySend(
+            routePreviewDirection_, *this);
+        if (!sent) {
+            statusText_ = "Send rejected by native gameplay gate (status " +
+                std::to_string(static_cast<int>(sent.status)) + ").";
+            return;
+        }
+
+        lastSentArmySlot_ = sent.armySlot;
+        manualSendActive_ = false;
+        selectedArmySlot_ = -1;
+        selectedSoldierCount_ = 0;
+        statusText_ = "Army " + std::to_string(lastSentArmySlot_) +
+            " sent from " + std::to_string(sent.sourceBaseIndex) +
+            " to " + std::to_string(sent.targetBaseIndex) + ".";
         selectedBase_ = -1;
         targetBase_ = -1;
         routePreviewDirection_ = -1;
+    }
+
+    void clearSelection() noexcept {
+        if (manualSendActive_ && runtime_ != nullptr) {
+            (void)runtime_->cancelManualArmySend();
+        }
+        manualSendActive_ = false;
+        selectedArmySlot_ = -1;
+        selectedSoldierCount_ = 0;
+        selectedBase_ = -1;
+        targetBase_ = -1;
+        routePreviewDirection_ = -1;
+        statusText_ = "Selection cleared.";
     }
 
     void drawText(float x, float y, const std::string& value) {
@@ -404,26 +509,38 @@ private:
         (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
         drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
         drawText(18.0F, 29.0F,
-            "Left click: select source / adjacent target   Right click or ESC: clear   Wheel: not mapped");
+            "Click source / target   Up/Down: soldiers   Enter: send   Right click or ESC: cancel");
 
-        char selection[128]{};
+        char selection[256]{};
         if (selectedBase_ < 0) {
             std::snprintf(selection, sizeof(selection),
-                          "Select a base to inspect its road connections.");
+                          "Select a base owned by the active state to start a Sally send.");
         } else if (targetBase_ < 0) {
             std::snprintf(selection, sizeof(selection),
-                          "Source: %d. Select an adjacent base for a route preview.",
-                          selectedBase_);
+                          "Source %d. Select a connected target.", selectedBase_);
         } else if (routePreviewDirection_ >= 0) {
+            const auto garrison = map->baseSoldierSlot(
+                selectedBase_,
+                runtime_ != nullptr &&
+                    runtime_->state().activeStateIndexA7E8.has_value()
+                    ? *runtime_->state().activeStateIndexA7E8 : -1);
+            const auto pool = map->baseDispatchPool(
+                selectedBase_,
+                runtime_ != nullptr &&
+                    runtime_->state().activeStateIndexA7E8.has_value()
+                    ? *runtime_->state().activeStateIndexA7E8 : -1);
             std::snprintf(selection, sizeof(selection),
-                          "Route preview: %d -> %d (direction %d). Garrison/send UI not connected yet.",
-                          selectedBase_, targetBase_, routePreviewDirection_);
+                          "Route %d -> %d dir %d | selected %d | garrison %d | dispatch %d",
+                          selectedBase_, targetBase_, routePreviewDirection_,
+                          selectedSoldierCount_,
+                          garrison.value_or(-1), pool.value_or(-1));
         } else {
             std::snprintf(selection, sizeof(selection),
                           "No direct road: %d -> %d.",
                           selectedBase_, targetBase_);
         }
-        drawText(18.0F, static_cast<float>(height) - 24.0F, selection);
+        drawText(18.0F, static_cast<float>(height) - 42.0F, selection);
+        drawText(18.0F, static_cast<float>(height) - 24.0F, statusText_);
 
         (void)SDL_RenderPresent(renderer_);
     }
@@ -434,6 +551,12 @@ private:
     std::int32_t selectedBase_{-1};
     std::int32_t targetBase_{-1};
     std::int32_t routePreviewDirection_{-1};
+    std::int32_t selectedArmySlot_{-1};
+    std::int32_t lastSentArmySlot_{-1};
+    std::int32_t selectedSoldierCount_{0};
+    std::int32_t lastBattleFuncStatus_{0};
+    bool manualSendActive_{false};
+    std::string statusText_{"Select a base to begin."};
 };
 
 } // namespace hills_and_rivers::platform::sdl3
