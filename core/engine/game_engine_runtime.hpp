@@ -186,7 +186,8 @@ struct SceneUpdateResult {
 enum class BattleFuncExecutionStatus {
     success,
     movement_pass_failed,
-    script_event_check_failed
+    script_event_check_failed,
+    get_base_path_failed
 };
 
 struct BattleFuncExecutionResult {
@@ -194,11 +195,14 @@ struct BattleFuncExecutionResult {
         BattleFuncExecutionStatus::movement_pass_failed};
     game::BattleFuncMovementPassResult movement{};
     std::array<script::ScriptEventCheckResult,
-        2 * game::kNativeArmyDataRecordCount> eventChecks{};
+        3 * game::kNativeArmyDataRecordCount> eventChecks{};
     std::array<game::ArmyArrivalResult,
         game::kNativeArmyDataRecordCount> arrivals{};
+    std::array<game::ArmyArrivalRouteAnimationRequest,
+        game::kNativeArmyDataRecordCount> routeAnimationRequests{};
     std::size_t eventCheckCount{0};
     std::size_t arrivalCount{0};
+    std::size_t routeAnimationCount{0};
     std::optional<std::size_t> failedEventCheckIndex{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
@@ -487,9 +491,61 @@ public:
                     arrival.status == game::ArmyArrivalStatus::merge_failed ||
                     arrival.status == game::ArmyArrivalStatus::army_init_failed ||
                     arrival.status == game::ArmyArrivalStatus::progress_commit_failed ||
-                    arrival.status == game::ArmyArrivalStatus::event_check_not_dispatched) {
+                    arrival.status == game::ArmyArrivalStatus::event_check_not_dispatched ||
+                    arrival.status == game::ArmyArrivalStatus::route_speed_timer_unavailable ||
+                    arrival.status == game::ArmyArrivalStatus::route_chain_unavailable ||
+                    arrival.status == game::ArmyArrivalStatus::route_speed_update_failed ||
+                    arrival.status == game::ArmyArrivalStatus::route_dispatch_unavailable ||
+                    arrival.status == game::ArmyArrivalStatus::route_release_failed ||
+                    arrival.status == game::ArmyArrivalStatus::get_base_path_required) {
                     result.status = BattleFuncExecutionStatus::movement_pass_failed;
                     return result;
+                }
+
+                game::ArmyArrivalResult& completedArrival =
+                    result.arrivals[result.arrivalCount - 1u];
+                if (completedArrival.routeStartEventCheck.has_value()) {
+                    const auto& routeCheck = *completedArrival.routeStartEventCheck;
+                    script::ScriptEventCheckRequest routeRequest{};
+                    routeRequest.eventType = routeCheck.eventType;
+                    routeRequest.descriptorSelector = routeCheck.selector;
+                    routeRequest.predicateValue = routeCheck.argument3;
+                    routeRequest.auxiliaryValue = routeCheck.argument4;
+                    const auto routeEventResult =
+                        runScriptEventCheck(routeRequest, eventHost);
+                    result.eventChecks[result.eventCheckCount++] =
+                        routeEventResult;
+                    const bool routeEventCompleted =
+                        routeEventResult.status ==
+                            script::ScriptEventCheckStatus::reserved_active ||
+                        routeEventResult.status ==
+                            script::ScriptEventCheckStatus::queued ||
+                        routeEventResult.status ==
+                            script::ScriptEventCheckStatus::not_found ||
+                        routeEventResult.status ==
+                            script::ScriptEventCheckStatus::winner_present;
+                    if (!routeEventCompleted) {
+                        result.status =
+                            BattleFuncExecutionStatus::script_event_check_failed;
+                        result.failedEventCheckIndex =
+                            result.movement.eventCheckCount + result.routeAnimationCount;
+                        return result;
+                    }
+
+                    const auto accounting =
+                        mapRuntime_.commitArmyDispatch(movementRequest.armySlot);
+                    if (!accounting.has_value() ||
+                        *accounting != game::ArmyDispatchAccountingStatus::success) {
+                        result.status = BattleFuncExecutionStatus::movement_pass_failed;
+                        return result;
+                    }
+                    completedArrival.dispatchAccountingCommitted = true;
+                    completedArrival.status =
+                        game::ArmyArrivalStatus::route_relay_started;
+                    if (completedArrival.routeAnimation.has_value()) {
+                        result.routeAnimationRequests[result.routeAnimationCount++] =
+                            *completedArrival.routeAnimation;
+                    }
                 }
             }
         }
@@ -505,6 +561,39 @@ public:
         std::size_t armySlot,
         bool arrivalEventCheckDispatched,
         std::optional<std::int32_t> getBasePathDirection = std::nullopt) {
+        const game::ArmyRouteState* army = mapRuntime_.armyRoute(armySlot);
+        if (army == nullptr) {
+            return game::resolveArmyArrival(
+                mapRuntime_, armySlot, arrivalEventCheckDispatched,
+                getBasePathDirection);
+        }
+
+        if (!getBasePathDirection.has_value()) {
+            const auto words = army->rawWords();
+            const std::int32_t importantBase = words[1];
+            const std::int32_t targetBase = words[5];
+            const std::int32_t ownerState = words[0];
+            if (importantBase != -1 && importantBase != targetBase) {
+                const auto path = mapRuntime_.findBasePath(
+                    targetBase, importantBase, ownerState);
+                if (path.status == game::NativeBasePathStatus::found) {
+                    getBasePathDirection = path.direction;
+                    state_.rawWordA890 = path.pathLength;
+                } else if (path.status ==
+                           game::NativeBasePathStatus::no_path) {
+                    getBasePathDirection = -1;
+                } else {
+                    game::ArmyArrivalResult failed{};
+                    failed.armySlot = armySlot;
+                    failed.status = game::ArmyArrivalStatus::get_base_path_failed;
+                    failed.armyOwnerStateIndex = ownerState;
+                    failed.targetBaseIndex = targetBase;
+                    failed.importantBaseIndex = importantBase;
+                    return failed;
+                }
+            }
+        }
+
         game::ArmyArrivalResult result = game::resolveArmyArrival(
             mapRuntime_, armySlot, arrivalEventCheckDispatched,
             getBasePathDirection);
