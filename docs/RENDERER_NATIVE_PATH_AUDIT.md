@@ -6125,3 +6125,75 @@ The worker's sentinel is the previously traced far-future/no-op CFRunLoopTimer. 
 The thread_body function does not access the IOMFBServer VSync countdown at +0xD4. It does not own the VSync-source pointer at +0xC4 beyond allowing the run loop to host it.
 
 **Open / next:** determine source ownership around CFRunLoopAddSource and CFRunLoopRemoveSource: check the pinned CoreFoundation API/header or implementation evidence for whether the run loop retains/releases the source, and compare with any explicit CFRetain/CFRelease in the QuartzCore callers. Do not assign ownership semantics from naming alone.
+
+
+## CoreFoundation CFRunLoop source collections retain CFRunLoopSource values — pinned iOS 4.3 implementation, paired ARMv6/ARMv7 (2026-12-29)
+
+Pinned CoreFoundation binary:
+- SDK archive revision: EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9
+- Mach-O blob SHA-1: c231496fc08ca04e4d22554a1e44ecfbdf22f08c
+- ARMv6 is the first Thumb slice; ARMv7 is the second Thumb slice. Both were decoded as Thumb code.
+Pinned header:
+- CoreFoundation.framework/Headers/CFSet.h, blob SHA-1 3d7767a781295baa2cde98e66a442effb3acd16b.
+
+### CFRunLoopAddSource passes kCFTypeSetCallBacks to the source collections
+
+The callback-table pointer is resolved from the actual PC-relative instructions and __nl_symbol_ptr, not inferred from an external API contract:
+
+| Slice | Literal load / PC-relative calculation | __nl_symbol_ptr cell | Cell value → callback table |
+|---|---|---:|---:|
+| ARMv6 | LDR literal at 0x1DFEC (literal slot 0x1E0A4, value 0xCD29A), then ADD r2,PC at 0x1DFF2 (PC 0x1DFF6) | 0xEB290 | 0x00105CE4 |
+| ARMv7 | LDR literal at 0x1D24E (literal slot 0x1D304, value 0xC9032), then ADD r2,PC at 0x1D252 (PC 0x1D256) | 0xE6288 | 0x00100C74 |
+
+The two callback table objects are in __DATA,__const:
+- V6 kCFTypeSetCallBacks at 0x105CE4: version 0, retain callback pointer 0x7BDBB, release callback pointer 0x7BD8B, then copyDescription/equal/hash callbacks.
+- V7 at 0x100C74: version 0, retain callback pointer 0x78F8D, release callback pointer 0x78F61, then copyDescription/equal/hash callbacks.
+
+The pointer is loaded into r2 immediately before CFSetCreateMutable:
+- V6 first source-set creation: BL at 0x1DFFE; the result is stored at the current run-loop mode +0x3C. A second set is created at 0x1E00A and stored at +0x40.
+- V7 first source-set creation: BL at 0x1D25E; result stored at mode +0x3C. Second set: BL at 0x1D26A; result stored at +0x40.
+
+The original CFRunLoopSourceRef is preserved from the public CFRunLoopAddSource source argument:
+- V6 entry moves r1 to r4 at PC 0x1DED6.
+- V7 entry moves r1 to r4 at PC 0x1D13A.
+
+The function then passes that same r4 source value to CFSetAddValue for both collections:
+- V6: first set +0x3C, BL PC 0x1E03E; second set +0x40, BL PC 0x1E048.
+- V7: first set +0x3C, BL PC 0x1D29E; second set +0x40, BL PC 0x1D2A8.
+
+This ties the callback table to the collections which actually receive the source object. It is not merely a different CFSet used for unrelated run-loop state.
+
+### The callback table's retain/release entries call CFRetain and CFRelease
+
+The CFSet.h definition of CFSetCallBacks explicitly states:
+- retain adds a retain for the set on each value as it is put into the set.
+- release removes the retain previously added for the set when a value is removed.
+- kCFTypeSetCallBacks is the predefined callback structure for sets whose values are CFTypes.
+- CFSetCreateMutable copies and uses the supplied CFSetCallBacks structure; a null retain/release callback would mean no set-owned retain/release.
+
+The implementation of the callback functions in the same pinned binary confirms the actual operations:
+
+| Callback | ARMv6 body / call | ARMv7 body / call |
+|---|---|---|
+| ___CFTypeCollectionRetain | body 0x7BDBA; _CFRetain BL PC 0x7BDC4 | body 0x78F8C; _CFRetain BL PC 0x78F96 |
+| ___CFTypeCollectionRelease | body 0x7BD8A; _CFRelease BL PC 0x7BD94 | body 0x78F60; _CFRelease BL PC 0x78F6A |
+
+**Confirmed, paired ARMv6/ARMv7:** inserting the VSync/hotplug CFRunLoopSource into the run-loop's two internal source CFSet collections causes those collections to retain it using _CFRetain. Removing it from those collections causes the corresponding set release callbacks to call _CFRelease. Thus CFRunLoop owns set-managed references while the source is registered; CFRunLoopAddSource does not need an explicit direct _CFRetain call in its own body to provide that ownership.
+
+### CFRunLoopRemoveSource uses a separate temporary retain while removing
+
+CFRunLoopRemoveSource preserves the source argument in r5 and brackets the collection-removal operation with a temporary retain/release:
+- V6 saves source argument from r1 to r5 at PC 0x1FA42; moves it to r0 and calls _CFRetain at PC 0x1FA88; removes it from the two mode collections via _CFSetRemoveValue at PCs 0x1FA98 and 0x1FAA2; then moves the same saved source to r0 and calls _CFRelease at PC 0x1FB0A.
+- V7 saves source argument from r1 to r5 at PC 0x1EA76; moves it to r0 and calls _CFRetain at PC 0x1EAC0; removes it from the two collections via _CFSetRemoveValue at PCs 0x1EAD2 and 0x1EADA; then calls _CFRelease on the saved source at PC 0x1EB3C.
+
+This temporary retain is distinct from the collection's own retain: it protects the source while the collection entries are removed and their release callbacks run.
+
+### QuartzCore does not add a separate explicit retain/release around its VSync source field
+
+In the previously traced QuartzCore IOMFBServer callsites:
+- add_vsync_source obtains _IOMobileFramebufferGetVSyncRunLoopSource, stores the returned pointer at this+0xC4, then passes it through add_runloop_source → CFRunLoopAddSource. There is no direct CFRetain/CFRelease in these functions.
+- remove_vsync_source disables VSync notifications, calls CFRunLoopRemoveSource(this+0xC0,this+0xC4), and clears this+0xC4. There is no additional direct CFRetain/CFRelease around the field clear.
+
+**Confirmed, paired ARMv6/ARMv7:** the run loop's internal CFSet collections provide the registered source's retain/release ownership. QuartzCore relies on this CFRunLoop registration/removal behavior and does not add an explicit CFRetain/CFRelease at its +0xC4 field callsites.
+
+**Open:** this does not establish whether _IOMobileFramebufferGetVSyncRunLoopSource returns a borrowed reference or an independently owned (+1) reference. The QuartzCore callsites show no balancing CFRelease for a separate returned ownership. Resolve the return convention from the pinned IOMobileFramebuffer binary/header/API evidence before assigning ownership to the +0xC4 storage itself.
