@@ -1,3 +1,11 @@
+## libSystem ___keymgr_initializer registers DWARF2 dyld image hooks — 2026-12-29
+
+- Internal libSystem.B.dylib initializer: ARMv6 ___keymgr_initializer 0x1368–0x13B8; ARMv7 0x14C4–0x14FC. It calls __keymgr_get_and_lock_processwide_ptr and __keymgr_set_and_unlock_processwide_ptr with process-wide key 0x12E, then registers two dyld callbacks.
+- Registered callbacks: _dwarf2_unwind_dyld_add_image_hook (V6 0x13B8; V7 0x14FC) via __dyld_register_func_for_add_image; _dwarf2_unwind_dyld_remove_image_hook (V6 0x33BD8; V7 0x2BCB4) via __dyld_register_func_for_remove_image.
+- The add-image callback allocates a 0x28-byte bookkeeping record with calloc and links it through keymgr process-wide pointer helpers. The remove-image callback removes the record and uses ___cxa_finalize, _dladdr, keymgr lock/unlock helpers, an indirect callback/destructor path, _abort and _free. ___cxa_finalize belongs to image removal, not the early initializer/add-image registration path.
+- **Confirmed:** this is DWARF2 unwind metadata bookkeeping for dyld image add/remove notifications; the initializer and traced add-image callback do not call setlocale, xlocale, rune/ctype initialization, std::locale/ios_base, stream constructors or facet-ID resolvers. Do not treat the remove-image ___cxa_finalize call as an early constructor.
+- **Open / next:** trace the next _libSystem_initializer target, __dyld_initializer (V6 0x3512C; V7 0x2D134), in its actual provider and both ARM slices; _libdispatch_init and the remaining re-exported system-image closure / SDK-vs-device UUID matching remain open. Full exact PCs and callback code are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 ## libsystem_c _pthread_init fully traced before ___libc_init — 2026-12-29
 
 - Pinned iPhoneOS 4.3 libsystem_c image: universal Mach-O 1,416,256 bytes; blob SHA-1 9441b388a5666afd54b01a950b77649e40b7fb5e; V6 UUID 7eff3c4d4a943901aee81beef2b02406; V7 UUID a7077267b6743ed3bbdd86d4380c75d9.
@@ -6,7 +14,7 @@
 - Low-level ___pthread_set_self is four instructions ending in svc #0x80 (V6 VA 0x35DD4; V7 VA 0x34BC8). __pthread_keys_init (V6 0x60E2C; V7 0x5EBBC) compares ___pthread_tsd_first with 1; the actual static value is 10, so it returns without rewriting the TSD range. Static first/start/end/max values are 10/0x100/0x300/10 in both slices.
 - Neither _pthread_init, __pthread_set_self nor __pthread_keys_init directly references ___global_locale, ___locale_key, ___c_locale, __CurrentRuneLocale, __DefaultRuneXLocale or std::ctype<char>::id. The C locale key 10 is used later by ___xlocale_init inside ___libc_init, a distinct later startup step.
 - **Confirmed:** pre-app pthread/TLS startup installs the main thread pointer and uses a statically populated TSD range; it does not allocate or resolve the public C++ ctype facet ID. The earlier overly broad wording that the wrapper always clears the record is corrected: the actual _pthread_init caller provides a non-null record and takes the self-pointer store/syscall path, not the null-input bzero fallback.
-- **Open / next:** inspect the next _libSystem_initializer target after ___libc_init: ___keymgr_initializer (internal libSystem.B.dylib symbol in both slices). Remaining re-exported system images, independent callbacks and exact SDK-vs-device UUID matching remain open.
+- **Confirmed later in this status:** ___keymgr_initializer and both registered DWARF2 image callbacks are now traced; see the top section and docs/RENDERER_NATIVE_PATH_AUDIT.md. The remaining next step is __dyld_initializer.
 
 ## libSystem _bootstrap_init provider identified and traced — 2026-12-29
 
