@@ -1371,3 +1371,12 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - The primary IOMFBServer vtable address points remain distinct: V6 0xF95A4 with slot3 at 0xF95B0 → set_next_update@0x12060; V7 0xBA910 with slot3 at 0xBA91C → set_next_update@0xC418.
 - **Confirmed correction:** do not cite finish_update_ as the timer wrapper's virtual caller. The actual primary-vptr slot-3 caller remains Open.
 - **Open / next:** search the full image specifically for dispatch through the primary IOMFBServer vptr and inspect VSync callback / update scheduler paths. Detailed constructor, secondary-vtable and callsite proof is in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## Primary IOMFBServer set_next_update caller traced through Server::render_for_time — paired ARMv6/ARMv7 (2026-12-29)
+
+- IOMFBServer::vsync_callback loads the callback-context stack argument into r6 (V6 PC 0x26F94, SP+0x84; V7 PC 0x1AFB0, SP+0x7C), moves it into r0 (V6 0x27060; V7 0x1B036) and calls Server::render_for_time (V6 BL 0x2706C; V7 Thumb BL 0x1B03C).
+- Server::render_for_time saves incoming this into r10 (V6 MOV PC 0x128B8; V7 MOV PC 0xC9BE), loads its primary vptr [r10] (V6 0x13024; V7 0xCF8C), loads slot +0x0C into r12 (V6 0x13030; V7 0xCF90), restores r0=this (V6 0x1304C; V7 0xCFAA) and dispatches BLX r12 (V6 0x13050; V7 0xCFB2).
+- Primary IOMFBServer-derived vtables resolve slot3 to IOMFBServer::set_next_update: MBXServer V6 address point 0xF9608, slot3 at 0xF9614 → 0x12060; EAGLServer V7 address point 0xBA2AC, slot3 at 0xBA2B8 → Thumb 0xC419 / body 0xC418.
+- **Confirmed:** this is the primary-vptr virtual caller path for set_next_update, distinct from the secondary CommandStream call in IOMFBDisplay::finish_update_.
+- **Open / next:** bind the callback's opaque info pointer to the actual IOMFBServer/MBXServer/EAGLServer instance by tracing callback/source registration or the IOMFB framebuffer open/setup path. Do not assign a type to the callback context from the static callback symbol name alone.
