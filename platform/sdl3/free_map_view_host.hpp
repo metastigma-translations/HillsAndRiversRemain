@@ -3,6 +3,7 @@
 #include "../../core/engine/game_engine_runtime.hpp"
 #include "../../core/engine/manager_runtime.hpp"
 #include "../../core/game/map_navigation.hpp"
+#include "../../core/script/script_event_predicates.hpp"
 #include "../../core/game/map_route_runtime.hpp"
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
@@ -129,8 +130,17 @@ public:
 
     [[nodiscard]] std::optional<bool> checkOtherEventPredicate(
         std::size_t,
-        const script::ScriptEventDescriptorState&,
-        const script::ScriptEventCheckRequest&) const override {
+        const script::ScriptEventDescriptorState& descriptor,
+        const script::ScriptEventCheckRequest& request) const override {
+        if (runtime_ == nullptr) return std::nullopt;
+        if (request.eventType == 2) {
+            const auto checked = script::evaluateCheckBaseEvent(
+                descriptor, request, runtime_->mapRuntime());
+            return checked.matched;
+        }
+        // CheckAreaEvent(type 3) needs its native getEventPos/chip geometry
+        // and army-event attribution side effects. Keep that branch unresolved
+        // until its runtime projection is connected rather than faking a match.
         return std::nullopt;
     }
 
