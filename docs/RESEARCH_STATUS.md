@@ -1025,3 +1025,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - `libobjc` has one initializer per slice: `__objc_init` (ARMv6 pointer `0x1000`, ARMv7 Thumb pointer `0x1001`). `libSystem` has one: `_libSystem_initializer` (ARMv6 `0x1280`, ARMv7 Thumb `0x1421`).
 - No direct imported C++ symbols for `ios_base::Init`, libstdc++ locale-ID allocation, `has_facet`, or `use_facet` were found in the inspected image symbol tables. Objective-C `+load` execution and transitive callbacks are not ruled out by this import scan.
 - **Open:** match the SDK candidates' UUIDs/build identities to exact on-device/runtime images; trace both found initializer bodies and inspect the remaining app-linked/transitive system dependencies. This does not change the finite Stage 0–3 milestone accounting or playable-port readiness.
+
+
+## libobjc imports Block invocation helpers but not Block ownership/GC setup — 2026-12-29
+
+- Pinned iPhoneOS4.3 `usr/lib/libobjc.A.dylib` blob SHA-1 `4c1097dfe511c70f5446bc2a296858ae290a2297`; binary length **2,287,808 bytes** (corrects the earlier 2,325,939-byte table typo). ARMv6 UUID `8e441dd98af23222976ef3dfb358f8bd`; ARMv7 UUID `6b51e76fde9f381bb7b3bc5badbfee3a`.
+- Both slices have one `__mod_init_func` entry targeting `__objc_init` (V6 pointer `0x1000`, V7 Thumb pointer `0x1001`). Direct dependencies are libstdc++, libgcc_s and libSystem.
+- Exact Block undefined imports in both slices: `__Block_copy`, `__Block_has_signature`, `__Block_release`, `__Block_use_stret`. No imports of `__Block_use_RR`, `__Block_use_GC`, or `__Block_use_GC5`; full-slice byte-string scan also finds none of those three names.
+- Existing paired `__objc_init` trace registers dyld image-state callbacks (V6 PCs `0x1034/0x1048`; V7 `0x1028/0x1036`). The imports do not expose a direct call edge from `libobjc` to the three ownership/GC setup functions.
+- **Confirmed:** `libobjc` uses Block copy/release/signature/stret helpers, but it does not directly import or directly name-call the three Block ownership/GC setup APIs. This closes only the direct `libobjc` edge; other images and synthesized indirect lookups remain open. Exact slice extents, stub VAs and blob verification are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- **Open / next:** inspect Foundation's image-load / Objective-C `+load` path and its direct/indirect references to the three Block setup functions. Preserve the already-proven dyld state-45-before-module-initializer ordering and keep exact device-runtime UUID matching open.
