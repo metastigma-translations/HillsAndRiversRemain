@@ -1,10 +1,19 @@
+## libsystem_network TCP callback/source setup occurs on explicit start/address path — 2026-12-29
+
+- _tcp_connection_create_with_hostname, _tcp_connection_create_with_service, _tcp_connection_create and _tcp_connection_start are external text symbols; _tcp_connection_allocate is the lower allocation helper. Allocation sets up connection context and a serial dispatch queue, not dispatch sources.
+- _tcp_connection_start submits the asynchronous start block. The resolver/address/socket-completion path reaches _tcp_connection_prepare_complete, which creates two dispatch sources, builds stack Block literals and installs event/cancel/timer handlers before resuming the sources.
+- Paired PCs: dispatch_source_create V6 0x2588/0x2654; V7 0x178E/0x180C. Event handler setters V6 0x25DC/0x2704; V7 0x17C2/0x1872. Cancel handler V6 0x2610; V7 0x17E0. Timer setup V6 0x26C4; V7 0x184E. dispatch_resume V6 0x270C/0x2714; V7 0x1878/0x187E.
+- **Confirmed:** this setup occurs after the explicit asynchronous TCP start/address path reaches socket completion; libsystem_network has no module initializer or Objective-C load surface to trigger it automatically. The APIs register stack-block callbacks for later dispatch events; registration itself does not execute those callbacks. No direct locale/rune/ctype, ios_base/stream or std::ctype<char>::id path was found in the traced functions.
+- **Open:** exact ARMv7 stack-block-to-invoke mapping and whether another image explicitly invokes a public TCP start API during its own startup remain unresolved. Keep conclusions local to this API-time path.
+- **Next:** inspect /usr/lib/system/libsystem_sandbox.dylib in ARMv6/ARMv7 for module initializers, Objective-C load surfaces and C++/locale/rune imports. Full PCs and bounded call graph: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 ## libsystem_network has no automatic initializer or C++/locale import surface — 2026-12-29
 
 - Pinned iPhoneOS4.3 /usr/lib/system/libsystem_network.dylib: universal Mach-O 47,168 bytes; blob SHA-1 4fccfb839c68d114dbbedb38685ca37d0aa29211; V6 UUID 52bafe18513a3da1b773410e0bdce71e; V7 UUID 39bf0f48bd8539169a77f8f61cdcd4c9.
 - Both slices depend on libdispatch, libdyld, libsystem_blocks, libsystem_c, libsystem_dnssd, libsystem_info and libsystem_kernel; neither has __mod_init_func, __mod_term_func or __objc_* sections.
 - Both have 47 undefined symbols (identical names): DNS-SD, Block copy/release, dispatch queue/source/timer, getaddrinfo/freeaddrinfo, socket/connect/recv/send/setsockopt and memory/string helpers. No C++ ABI, std::locale/ios_base/stream/ctype facet, __DefaultRuneLocale/___maskrune/___tolower, setlocale or _loadlocale imports.
 - **Confirmed:** this image contributes no automatic constructor/Objective-C load callback and no direct C++/locale/rune import path. Its dispatch/Blocks/DNS-SD dependencies support explicit networking API operations.
-- **Open / next:** trace the local TCP connection creation functions and their block/callback setup just far enough to confirm the setup is API-time, not registered at image load. Then continue the re-export audit with libsystem_sandbox.dylib. Keep the dyld/libdyld helper-table runtime mismatch and device UUID matching Open. Full UUIDs, dependencies and import census: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Confirmed later in this status:** the local TCP creation/start/address path and dispatch-source setup are traced; source/event/cancel/timer callbacks are installed in _tcp_connection_prepare_complete after explicit start, not by an image initializer. Exact V7 stack-block callback mapping and cross-image early API calls remain Open. The next re-export audit target is libsystem_sandbox.dylib.
 
 ## libsystem_dnssd has no automatic initializer or C++/locale import surface — 2026-12-29
 
