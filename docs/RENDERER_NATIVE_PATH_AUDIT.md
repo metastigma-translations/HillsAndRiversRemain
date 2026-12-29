@@ -3187,7 +3187,7 @@ The libsystem_c image itself has no __mod_init_func and no __objc_* startup sect
 - ARMv7 ___libc_init: 0x3874.
 
 The ___libc_init body contains seven direct internal calls in each architecture. Their resolved target addresses are:
-- ARMv6: 0x6BB0C, 0x1D25C, 0x6B300, 0x5EAA0, 0x1C654, 0x69368, 0x6A520.
+- ARMv6: 0x6B3BC, 0x1C9B8, 0x6B1F4, 0x5EAA0, 0x1BF10, 0x69E5C, 0x6AB22.
 - ARMv7: 0x69D78, 0x1D34C, 0x692E0, 0x5CA78, 0x1C8D8, 0x6671C, 0x68BA8.
 
 One of these is confirmed as ___xlocale_init:
@@ -3196,13 +3196,13 @@ One of these is confirmed as ___xlocale_init:
 
 The ___xlocale_init routine is short (V6 0x5EAA0–0x5EAD0; V7 0x5CA78–0x5CAAC). Its body checks the locale-specific pthread-key state and calls the pthread key initialization helper; it does not call setlocale, a C++ std::locale/ios_base routine, a stream constructor, has_facet/use_facet, or a ctype facet-ID resolver. This is a per-thread locale-state key setup, not evidence that std::ctype<char>::id has been assigned.
 
-The C library also contains a __DATA,__constrw section whose leading bytes are the ASCII RuneMagic signature. This is locale/rune data, not a table of executable constructor pointers. Do not treat the section name as a module-init list: the actual __mod_init_func section is absent from libsystem_c.
+The C library also contains a __DATA,__constrw section whose exact first 12 bytes are 52 75 6E 65 4D 61 67 41 4E 4F 4E 45 (ASCII RuneMagANONE). This is locale/rune data, not a table of executable constructor pointers. Do not treat the section name as a module-init list: the actual __mod_init_func section is absent from libsystem_c.
 
 ### Bounded result and remaining edge
 
 **Confirmed:** libSystem does run a real pre-application initializer. It bootstraps libkernel, bootstrap, Mach, pthread, libc, keymgr, dyld and libdispatch. The libc initialization path reaches ___xlocale_init, which establishes pthread-specific locale state but does not directly assign or resolve std::ctype<char>::id.
 
-**Open:** six other ___libc_init callees remain unclassified in the paired disassembly (V6 0x6BB0C / 0x1D25C / 0x6B300 / 0x1C654 / 0x69368 / 0x6A520; V7 0x69D78 / 0x1D34C / 0x692E0 / 0x1C8D8 / 0x6671C / 0x68BA8). Trace these before claiming the complete C runtime bootstrap is clear of locale/ctype-ID work. Also keep other earlier-loaded system images and SDK-vs-device UUID matching Open.
+**Correction / superseded:** the V6 target list above was preliminary and incorrect; use the verified paired call census in the later section. All seven direct ___libc_init callees are now symbol-resolved in both slices and their relevant bodies have been traced. The remaining Open boundary is the broader set of libSystem re-exported images and exact SDK-vs-device UUID matching.
 
 
 
@@ -3224,12 +3224,12 @@ The preceding preliminary note correctly identified seven calls in each architec
 | Order | ARMv6 call PC → target | ARMv7 call PC → target | Resolved target / evidence |
 |---:|---|---|---|
 | 1 | 0x3402 → 0x6B3BC | 0x3886 → 0x69D78 | __program_vars_init |
-| 2 | 0x340C → 0x1C9B8 | 0x3890 → 0x1D34C | internal target; no exact exported nlist name assigned |
+| 2 | 0x340C → 0x1C9B8 | 0x3890 → 0x1D34C | __libc_fork_init |
 | 3 | 0x341A → 0x6B1F4 | 0x389E → 0x692E0 | __init_clock_port |
 | 4 | 0x341E → 0x5EAA0 | 0x38A2 → 0x5CA78 | ___xlocale_init |
 | 5 | 0x3424 → 0x1BF10 | 0x38A8 → 0x1C8D8 | ___guard_setup |
-| 6 | 0x342A → 0x69E5C | 0x38AE → 0x6671C | V6 ___malloc_entropy_setup; V7 internal target with no exact exported nlist name assigned |
-| 7 | 0x3432 → 0x6AB22 | 0x38B6 → 0x68BA8 | V6 _getenv; V7 internal target with no exact exported nlist name assigned |
+| 6 | 0x342A → 0x69E5C | 0x38AE → 0x6671C | ___malloc_entropy_setup |
+| 7 | 0x3432 → 0x6AB22 | 0x38B6 → 0x68BA8 | _getenv |
 
 The ARMv6 ___libc_init body returns at 0x3442; its later neighboring routine begins at 0x3450. In particular, the BL at 0x3462 (target 0x6B34C, ___error) is in that neighboring routine, not in ___libc_init, and must not be added to this call census. The ARMv7 ___libc_init continues past the nlist entry at 0x38AC: it makes the calls at 0x38AE and 0x38B6, then returns at 0x38C8. Truncating the scan at the next nlist symbol would omit these last two real calls.
 
@@ -3251,3 +3251,49 @@ The earlier wording that called the __constrw prefix an ASCII “RuneMagic” si
 
 **Open:** the remaining direct ___libc_init callees must still be traced through their smallest relevant bodies/callees, especially the unsymbolized internal targets and the setup helpers, before excluding an indirect C ctype or setlocale route. Other libSystem re-exported libraries and exact SDK-vs-device UUID matching also remain Open.
 
+
+
+## All seven libsystem_c bootstrap callees resolved — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The seven direct targets from ___libc_init are now resolved by the pinned image's nlist and their bounded function bodies were checked in both slices. This closes the earlier “unsymbolized target” status: V6 0x1C9B8 is __libc_fork_init; V7 0x6671C is ___malloc_entropy_setup; V7 0x68BA8 is _getenv.
+
+| Order | Target | ARMv6 VA | ARMv7 VA | Confirmed role / relevant data |
+|---:|---|---:|---:|---|
+| 1 | __program_vars_init | 0x6B3BC | 0x69D78 | Saves process argument/environment pointers into _NXArgv_pointer, _NXArgc_pointer, _environ_pointer, ___progname_pointer and __mh_execute_header_pointer. V6 globals 0x8C944–0x8C954; V7 0x8BADC–0x8BAEC. No callees. |
+| 2 | __libc_fork_init | 0x1C9B8 | 0x1D34C | Writes the three fork callback slots __libSystem_atfork_prepare / __libSystem_atfork_parent / __libSystem_atfork_child. V6 slots 0x8864C / 0x88650 / 0x88654; V7 0x877E4 / 0x877E8 / 0x877EC. No callees. |
+| 3 | __init_clock_port | 0x6B1F4 | 0x692E0 | Calls host_get_clock_service, semaphore_create and abort; stores _clock_port and _clock_sem (V6 0x84D78 / 0x84D74; V7 0x83F10 / 0x83F0C). |
+| 4 | ___xlocale_init | 0x5EAA0 | 0x5CA78 | Initializes the C-library per-thread locale key; exact paired state/callback evidence below. |
+| 5 | ___guard_setup | 0x1BF10 | 0x1C8D8 | Reads /dev/urandom and seeds ___stack_chk_guard (V6 0x83C18; V7 0x82DB0); uses string/number parsing, open/read/close. |
+| 6 | ___malloc_entropy_setup | 0x69E5C | 0x6671C | Parses the malloc_entropy setting and updates _malloc_entropy (V6 0x84D30; V7 0x83EC8); uses string/number parsing and arc4random. The V7 nlist symbol __malloc_vprintf at 0x66804 is the next function, not part of this initializer callee. |
+| 7 | _getenv | 0x6AB22 | 0x68BA8 | Calls __NSGetEnviron and ___findenv. The V6 caller supplies the string TET_EXECUTE at 0x72F78. |
+
+The setup-specific direct calls were resolved as follows:
+
+- __init_clock_port: V6 PCs 0x6B206 / 0x6B21E / 0x6B226 → host_get_clock_service / semaphore_create / abort; V7 PCs 0x692F2 / 0x69308 / 0x6930E → the same three routines.
+- ___guard_setup: V6 uses strstr, strchr, strlcpy, strtoull, open$NOCANCEL, read$NOCANCEL and close$NOCANCEL at PCs 0x1BF28, 0x1BF34, 0x1BF48, 0x1BF62, 0x1BFA2, 0x1BFB4, 0x1BFBC; V7 the corresponding PCs are 0x1C8F0, 0x1C8FC, 0x1C90E, 0x1C926, 0x1C970, 0x1C984, 0x1C98C.
+- ___malloc_entropy_setup: V6 calls strstr/strchr/strlcpy/strtoull and arc4random at PCs 0x69E6A, 0x69E76, 0x69E8A, 0x69EA4, 0x69EDE, 0x69EE8, 0x69EFA and 0x69F00. V7 equivalents are 0x6672A, 0x66736, 0x6674A, 0x66762, 0x667A8, 0x667B2, 0x667CE and 0x667D4.
+- _getenv: V6 calls __NSGetEnviron at 0x6AB2A then ___findenv at 0x6AB34; V7 calls them at 0x68BB0 and 0x68BBA.
+
+### Exact C locale key state and key registration
+
+___xlocale_init computes the address of ___locale_key from a PC-relative literal in each slice and checks its initial sentinel:
+
+| Item | ARMv6 | ARMv7 |
+|---|---:|---:|
+| ___locale_key address | 0x84CAC | 0x83E44 |
+| Initial value | 0xFFFFFFFF | 0xFFFFFFFF |
+| ___pthread_tsd_first address | 0x84CEC | 0x83E84 |
+| First word in ___pthread_tsd_first | 0x0000000A | 0x0000000A |
+| ___xlocale_release callback pointer | 0x5F41D (Thumb) | 0x5D339 (Thumb) |
+| __pthread_key_init_np target | 0x60E70 | 0x5EBF0 |
+| Call PC from ___xlocale_init | 0x5EABC | 0x5CA98 |
+
+When ___locale_key is still 0xFFFFFFFF, the code follows the ___pthread_tsd_first pointer to its first-word key number (10), stores that key number into ___locale_key, and calls __pthread_key_init_np with the key state and ___xlocale_release callback. The key initializer's own direct calls are lock operations only: V6 0x60EBC → _OSSpinLockLock and 0x60F04 → _OSSpinLockUnlock; V7 0x5EC1A/0x5EC80/0x5ECB2 → __spin_lock and 0x5EC42/0x5ECE6/0x5ECFC → __spin_unlock. It does not call setlocale, _loadlocale, ___global_locale, __CurrentRuneLocale, __DefaultRuneXLocale, C++ std::locale, ios_base::Init, ctype<char>::id, has_facet, use_facet or a stream constructor.
+
+### Locale-reference census within the seven bootstrap callees
+
+PC-relative literal-plus-PC references were resolved against both slice symbol tables. Outside ___xlocale_init's explicit ___locale_key / ___pthread_tsd_first accesses, the six other callees reference process argument globals, atfork callback slots, clock service state, ___stack_chk_guard, /dev/urandom strings, malloc_entropy state and environment lookup. No direct reference to ___global_locale, __CurrentRuneLocale, __DefaultRuneXLocale, ___c_locale, or any C++ facet-ID object was found in those six bodies. They also contain no direct call to setlocale, _loadlocale, setrunelocale, __pthread_key_init_np, a C++ locale helper or a C++ stream constructor.
+
+**Confirmed, both ARM slices:** all seven direct ___libc_init callees are now symbol-resolved. The only early locale-specific action in this seven-callee set is creation/registration of the C-library pthread-specific locale key 10 via ___xlocale_init. The other six targets initialize process args, fork hooks, clock/stack-guard/malloc entropy and environment state. This does not assign or resolve std::ctype<char>::id.
+
+**Open:** this closes the direct ___libc_init callee set, not the whole process startup graph. Other libSystem re-exported system images can have earlier initializers or callbacks; exact SDK-vs-device UUID matching is still Open. Continue with the next direct bootstrap dependency: /usr/lib/system/libsystem_kernel.dylib and its __libkernel_init path.
