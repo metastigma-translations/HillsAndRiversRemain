@@ -3029,3 +3029,27 @@ Each slice has 89 undefined symbols. Neither table contains Itanium-mangled C++ 
 
 **Open:** this image-level result does not exclude application calls into sqlite3 during some other image's initializer, but the sqlite3 DSO itself has no early C++ route. The remaining graph includes AppSupport's ICU dependency, liblockdown and other system images; exact SDK-vs-device UUID identity remains Open.
 
+
+
+## libicucore.A.dylib startup/dependency image — paired ARMv6/ARMv7 check (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, path iPhoneOS4.3.sdk/usr/lib/libicucore.A.dylib. Complete universal Mach-O file is 3,298,416 bytes; Git blob SHA-1 ab98cd5e4469f1dcc83c1f5a51adb1ffacb4d464.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv7 | 0x0C / 0x09 | bada0c2725bb31a483d5adf9aaf1f8df | 0x1000 / 1,638,208 | /usr/lib/libicucore.A.dylib |
+| ARMv6 | 0x0C / 0x06 | 7a3c3c7dc5ac3bb285938bf6f4b9610f | 0x194000 / 1,643,632 | same install name |
+
+Both slices have 13 load commands and 10 sections. Their section-name layout is identical: __TEXT has __text, __picsymbolstub4, __stub_helper, __cstring and __const; __DATA has __nl_symbol_ptr, __la_symbol_ptr, __const, __data and __bss. There is no __mod_init_func, __mod_term_func, __objc_* section or LC_ROUTINES command in either slice.
+
+Direct dependencies are identical in both slices:
+1. /usr/lib/libstdc++.6.dylib
+2. /usr/lib/libgcc_s.1.dylib
+3. /usr/lib/libSystem.B.dylib
+
+The undefined-symbol table contains 118 entries in ARMv7 and 141 in ARMv6. It has a small C++ ABI surface in both slices: __ZTVN10__cxxabiv117__class_type_infoE, __ZTVN10__cxxabiv120__si_class_type_infoE, __ZTVN10__cxxabiv121__vmi_class_type_infoE, __ZdaPv, __ZdlPv and __Znam. These are RTTI vtables and allocation/deallocation operators; there are no direct std::locale, ios_base, ctype, has_facet, use_facet, streambuf, basic_istream or basic_ostream imports. The image also imports _setlocale and __DefaultRuneLocale, both C runtime locale interfaces/data rather than C++ facet-ID symbols.
+
+**Confirmed, both ARM slices:** ICU directly loads libstdc++ and uses a limited C++ ABI for RTTI/allocation, but contributes no own C/C++ module initializer, Objective-C early class/category registration, termination callback or LC_ROUTINES initializer. No direct ctype/locale-ID helper is imported. Therefore its mere libstdc++ dependency does not add another pre-app constructor path; libstdc++'s own nine module initializers are the runtime startup work already traced above.
+
+**Open:** later runtime calls into ICU (including its _setlocale usage) by other initializers remain outside this no-constructor result. AppSupport and liblockdown call paths, remaining system images and exact SDK-vs-device UUID identity remain Open.
+
