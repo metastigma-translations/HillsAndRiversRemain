@@ -5529,3 +5529,38 @@ ARMv7 IOMFBServer::remove_vsync_source [0x13464,0x134A4):
 **Confirmed, paired ARMv6/ARMv7:** IOMFBServer +0xC4 stores the VSync CFRunLoopSourceRef returned by _IOMobileFramebufferGetVSyncRunLoopSource; +0xC0 stores the run-loop reference used to remove it. The source is registered/removed by the matching IOMobileFramebuffer VSync notification enable/disable calls. Therefore the set_next_update guard at +0xC4 tests whether this VSync source is currently installed; it is not an unnamed boolean. This explains the value's lifecycle, but not yet which higher-level caller invokes the virtual set_next_update slot.
 
 **Open / next:** resolve the virtual call at IOMFBDisplay::finish_update_ PC V6 0x26E68 / V7 0x1AEC0, which loads a candidate object from IOMFBDisplay +0x1B4 and dispatches virtual slot 3. Prove the stored object's type and connect it to IOMFBServer::set_next_update.
+
+
+## Correction: IOMFBDisplay +0x1B4 dispatches CommandStream::flush_command_stream, not IOMFBServer::set_next_update — paired ARMv6/ARMv7 (2026-12-29)
+
+The virtual call in IOMFBDisplay::finish_update_ was the wrong candidate for the IOMFBServer timer-registration caller. Its receiver is a secondary CommandStream subobject.
+
+### Constructor stores the secondary subobject, not the primary IOMFBServer object
+
+ARMv6 MBXServer::MBXServer C2:
+- Base IOMFBServer::C2 is called at BL PC 0xB45D0 with the original MBXServer object pointer in r0.
+- The constructor sets a secondary vptr at outer this+0xD8. The calculated address point is 0xF9644 (vtable symbol __ZTVN2CA12WindowServer9MBXServerE at 0xF9600, secondary group after its -0xD8 offset-to-top and typeinfo words).
+- It loads the IOMFBDisplay pointer from outer this+0x34 (PC 0xB4718), forms r0=outer this+0xD8 (ADD PC 0xB471C), and stores that pointer into display+0x1B4 (STR PC 0xB4720).
+
+ARMv7 EAGLServer::EAGLServer C2:
+- Base IOMFBServer::C2 is called at Thumb BL PC 0x7BC24 with the original EAGLServer object pointer in r0.
+- The constructor sets its secondary vptr at outer this+0xD8 to address point 0xBA2F0 (vtable symbol __ZTVN2CA12WindowServer10EAGLServerE at 0xBA2A4; secondary group follows the -0xD8 offset-to-top and typeinfo words).
+- It loads the IOMFBDisplay pointer from outer this+0x34 (PC 0x7BC6A), forms r0=outer this+0xD8 (ADD.W PC 0x7BC6C), and stores it into display+0x1B4 (STR.W PC 0x7BC70).
+
+### The secondary vtable's slot 3 is the CommandStream flush method
+
+The virtual call sites in IOMFBDisplay::finish_update_ are:
+- V6 PC 0x26E68: load pointer from this+0x1B4, load vptr slot +0x0C, BLX.
+- V7 PC 0x1AEC0: same Thumb sequence.
+
+The stored pointer is the CommandStream subobject at outer server this+0xD8, not the primary IOMFBServer subobject:
+- V6 secondary address point 0xF9644; its slot 3 at 0xF9650 contains 0xB4778, the non-virtual thunk __ZThn216_N2CA12WindowServer9MBXServer20flush_command_streamEv.
+- V7 secondary address point 0xBA2F0; its slot 3 at 0xBA2FC contains 0x7BD05, the non-virtual thunk __ZThn216_N2CA12WindowServer10EAGLServer20flush_command_streamEv.
+
+By contrast, the primary IOMFBServer vtable address point is the vtable symbol + 8:
+- V6 IOMFBServer vtable symbol 0xF959C, address point 0xF95A4; virtual slot 3 at address 0xF95B0 points to IOMFBServer::set_next_update@0x12060.
+- V7 IOMFBServer vtable symbol 0xBA908, address point 0xBA910; virtual slot 3 at address 0xBA91C points to IOMFBServer::set_next_update@0xC418.
+
+**Confirmed, paired ARMv6/ARMv7 correction:** IOMFBDisplay::finish_update_ virtual slot-3 call through display+0x1B4 is CommandStream::flush_command_stream. It is not a caller of IOMFBServer::set_next_update. The pointer is explicitly the derived server's secondary subobject at +0xD8.
+
+**Open / next:** resume the full-image search for virtual dispatch through the *primary* IOMFBServer vptr/slot 3 (addresspoint+0x0C), and inspect VSync callback/update paths. Do not reuse the finish_update_ CommandStream call as evidence for timer scheduling.
