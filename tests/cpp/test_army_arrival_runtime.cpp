@@ -320,6 +320,26 @@ bool testEngineKeepsUnrelatedGameA800Selector() {
                   "ArmyInit does not clear a Game +0xA800 value for another row");
 }
 
+bool testEngineSkipsGetBasePathForAnExistingBattle() {
+    game::MapState map = makeMap(0);
+    map.bases[3].baseTypeIndex = -1;
+    map.bases[3].ownerStateIndex = -1;
+    engine::GameEngineRuntime runtime(map, 1);
+    if (!expect(configureArrivingArmy(runtime.mapRuntime(), 3)
+                    && runtime.mapRuntime().setBattleAttackerStateIndex(8, 2)
+                    && runtime.mapRuntime().setBaseSoldierSlot(8, 2, 9)
+                    && runtime.mapRuntime().setBaseDispatchPool(8, 2, 40),
+                "existing battle is configured with an unavailable important base")) {
+        return false;
+    }
+
+    const auto result = runtime.resolveArmyArrival(0, true);
+    return expect(result.status == game::ArmyArrivalStatus::merged_into_target,
+                  "an army allied with the current attacker joins the existing battle")
+        && expect(result.status != game::ArmyArrivalStatus::get_base_path_failed,
+                  "GameEngineRuntime does not run GetBasePath when the target already has a battle");
+}
+
 struct EmptyScriptEventPredicateHost final
     : script::ScriptEventPredicateHost {
     [[nodiscard]] std::optional<bool> isEventAppearing(
@@ -459,6 +479,7 @@ int main() {
         && testAiMissingPathFallsBackToMergeAndFreePathStartsNextSegment()
         && testEngineClearsGameA800OnlyWhenArmyInitMatches()
         && testEngineKeepsUnrelatedGameA800Selector()
+        && testEngineSkipsGetBasePathForAnExistingBattle()
         && testEngineExecutesAiArrivalAndNextRouteCommitInNativeOrder()
         && testMovementDispatchesEventChecksBeforeArmyArrival();
     if (passed) {
