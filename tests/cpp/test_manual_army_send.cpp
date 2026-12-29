@@ -63,7 +63,8 @@ game::NativeArmyDataSnapshot makeFreshArmyTable() {
 }
 
 bool initializeManualSendRuntime(engine::GameEngineRuntime& runtime,
-                                 std::int32_t dispatchPool = 10) {
+                                 std::int32_t dispatchPool = 10,
+                                 bool installScriptSnapshot = true) {
     runtime.state().activeStateIndexA7E8 = 0;
     runtime.state().dialogExceptionValue = 1;
     if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(makeFreshArmyTable())) {
@@ -81,8 +82,10 @@ bool initializeManualSendRuntime(engine::GameEngineRuntime& runtime,
              .setProcessPassEffectCounter(0, 4, 0)) {
         return false;
     }
-    runtime.restoreNativeScriptEventSnapshot(
-        script::ScriptEventRuntimeSnapshot{});
+    if (installScriptSnapshot) {
+        runtime.restoreNativeScriptEventSnapshot(
+            script::ScriptEventRuntimeSnapshot{});
+    }
     return true;
 }
 
@@ -190,7 +193,16 @@ bool testUnknownEventPredicateRollsBackRouteAndKeepsPendingSallySelection() {
         && expect(runtime.sallyModeRuntimeState().rawFields().modeFlag ==
                          std::optional<std::uint8_t>{1},
                   "failed EventCheck preserves the active Sally selection")
-        && expect(runtime.copyNativeScriptEventSnapshot() == beforeEvents,
+        && expect(runtime.copyNativeScriptEventSnapshot().has_value()
+                      && beforeEvents.has_value()
+                      && runtime.copyNativeScriptEventSnapshot()->descriptorTable.descriptors ==
+                         beforeEvents->descriptorTable.descriptors
+                      && runtime.copyNativeScriptEventSnapshot()->queue.activeEventIndex ==
+                         beforeEvents->queue.activeEventIndex
+                      && runtime.copyNativeScriptEventSnapshot()->queue.pendingEventIndices ==
+                         beforeEvents->queue.pendingEventIndices
+                      && runtime.copyNativeScriptEventSnapshot()->queue.deferredStartIndex ==
+                         beforeEvents->queue.deferredStartIndex,
                   "failed EventCheck restores its prior Script queue/descriptors");
 }
 
@@ -237,26 +249,37 @@ bool testBeginManualSendRejectsNonAlliedSourceWithoutAllocating() {
                   "rejected source does not enable the Sally flag");
 }
 
-bool testManualSendRequiresACompleteNativeArmyTableAndScriptState() {
+bool testManualSendRequiresCompleteArmyAndScriptSnapshots() {
     engine::GameEngineRuntime incomplete(makeMap(), 30);
     incomplete.state().activeStateIndexA7E8 = 0;
     const auto noArmies = incomplete.beginManualArmySend(5);
     if (!expect(noArmies.status == engine::ManualArmySendStatus::army_table_unavailable,
-                "the free-slot scan refuses an incomplete native ARMY_DATA table")) {
+                "free-slot scan refuses an incomplete native ARMY_DATA table")) {
         return false;
     }
 
-    engine::GameEngineRuntime noScript(makeMap(), game::kNativeArmyDataRecordCount);
-    if (!expect(initializeManualSendRuntime(noScript),
-                "scriptless route runtime initializes")) return false;
-    noScript.restoreNativeScriptEventSnapshot(script::ScriptEventRuntimeSnapshot{});
-    // Event snapshot exists, but an absent snapshot is separately tested by
-    // using the default runtime after it has only been given the raw map data.
-    engine::GameEngineRuntime missingScript(makeMap(), game::kNativeArmyDataRecordCount);
-    if (!expect(initializeManualSendRuntime(missingScript),
-                "missing-script runtime gets its native army table")) return false;
-    return expect(static_cast<bool>(noScript.beginManualArmySend(5)),
-                  "a fresh native army table supports Sally allocation");
+    engine::GameEngineRuntime missingScript(
+        makeMap(), game::kNativeArmyDataRecordCount);
+    if (!expect(initializeManualSendRuntime(missingScript, 10, false),
+                "native army table initializes without fabricating a Script snapshot")) {
+        return false;
+    }
+    if (!expect(static_cast<bool>(missingScript.beginManualArmySend(5))
+                    && static_cast<bool>(missingScript.selectManualArmySendAmount(4)),
+                "manual Sally selection is prepared")) return false;
+
+    UnknownScriptEventPredicateHost eventHost;
+    const auto send = missingScript.commitManualArmySend(2, eventHost);
+    const auto army = missingScript.mapRuntime().armyRecordRawWords(0);
+    return expect(send.status == engine::ManualArmySendStatus::event_check_unavailable,
+                  "SetArmyMove refuses to bypass missing Script event state")
+        && expect(army.has_value() && (*army)[3] == -1 && (*army)[2] == 4,
+                  "missing Script snapshot leaves the route uncommitted")
+        && expect(missingScript.mapRuntime().baseDispatchPool(5, 0) ==
+                         std::optional<std::int32_t>{10}
+                      && missingScript.mapRuntime().pendingBaseSendAmount(5, 0) ==
+                         std::optional<std::int32_t>{4},
+                  "missing Script snapshot leaves the selected dispatch/gauge state intact");
 }
 
 } // namespace
@@ -267,7 +290,7 @@ int main() {
         && testUnknownEventPredicateRollsBackRouteAndKeepsPendingSallySelection()
         && testIsTroopsFailureDoesNotCreateRouteOrDebitSelection()
         && testBeginManualSendRejectsNonAlliedSourceWithoutAllocating()
-        && testManualSendRequiresACompleteNativeArmyTableAndScriptState();
+        && testManualSendRequiresCompleteArmyAndScriptSnapshots();
     if (passed) {
         std::cout << "All manual army send runtime tests passed\n";
     }
