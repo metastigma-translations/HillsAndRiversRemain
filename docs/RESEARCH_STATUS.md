@@ -1,3 +1,12 @@
+## liblockdown.dylib exact SDK image has no early C++ or Objective-C startup — 2026-12-29
+
+- Resolved the actual pinned SDK file at usr/lib/liblockdown.dylib (not a Lockdown.framework path); complete universal Mach-O 157,712 bytes; blob SHA-1 6c1712a7202bf44c5e3be788e46d7850bef2e12a.
+- ARMv7 UUID 14c89b7346433c1f8675f454531f6ca3 (offset 0x1000, size 71,664); ARMv6 UUID 811f722bd9ce398e80c0eb378107ea99 (offset 0x14000, size 75,792). Both slices have 15 load commands, 12 sections, no __mod_init_func, no __mod_term_func, no __objc_* sections and no LC_ROUTINES.
+- Both undefined-symbol tables contain 136 entries, no Itanium-mangled C++ imports, no locale/ctype/ios_base/streambuf helpers, no setlocale and no direct libstdc++ dependency.
+- Locale-named exports _kLockdownLocaleKey, _kLockdownSupportedLocalesKey and _kLockdownUserSetLocaleKey are static protocol-key data, not facet IDs or initialization routines.
+- **Confirmed:** liblockdown itself adds no early C/C++ initializer, Objective-C +load registration, termination callback or direct ctype/locale-ID route. Direct dependencies are MobileKeyBag, CoreFoundation, Security, libgcc_s and libSystem.
+- **Open / next:** inspect libgcc_s.1.dylib, a direct dependency of libstdc++ and other early system images; indirect calls from other system images and exact SDK-vs-device UUID matching remain open. Full exact identity, section and symbol evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 ## libicucore has a C++ ABI edge but no startup initializer — 2026-12-29
 
 - Pinned iPhoneOS 4.3 image: usr/lib/libicucore.A.dylib, universal Mach-O 3,298,416 bytes; blob SHA-1 ab98cd5e4469f1dcc83c1f5a51adb1ffacb4d464.
