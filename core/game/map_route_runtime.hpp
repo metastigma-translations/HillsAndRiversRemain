@@ -4,6 +4,7 @@
 #include "base_data_native_snapshot.hpp"
 #include "add_soldier_runtime.hpp"
 #include "army_movement_speed.hpp"
+#include "army_path_geometry.hpp"
 #include "base_dispatch_runtime.hpp"
 #include "bomb_item_runtime.hpp"
 #include "sally_mode_runtime_state.hpp"
@@ -3677,6 +3678,39 @@ public:
             return nullptr;
         }
         return &*armyRoutes_[armySlot];
+    }
+
+    // GetArmyPoint(row) using this runtime's native BASE_DATA positions and
+    // ARMY_DATA route/progress words. The common Game +0x08/+0x0C translation
+    // is omitted so points share the same map-local coordinate space as
+    // baseNativePosition(), which is the coordinate space used by the SDL view.
+    [[nodiscard]] NativeArmyPointResult nativeArmyPoint(
+        std::size_t armySlot) const noexcept
+    {
+        const ArmyRouteState* army = armyRoute(armySlot);
+        if (army == nullptr) {
+            NativeArmyPointResult result{};
+            result.status = NativeArmyPathStatus::invalid_source_base;
+            return result;
+        }
+
+        const auto source = baseNativePosition(army->sourceBaseIndex);
+        if (!source.has_value()) {
+            NativeArmyPointResult result{};
+            result.status = NativeArmyPathStatus::invalid_source_base;
+            return result;
+        }
+        const auto target = baseNativePosition(army->nextBaseIndex);
+        if (!target.has_value()) {
+            NativeArmyPointResult result{};
+            result.status = NativeArmyPathStatus::invalid_target_base;
+            return result;
+        }
+
+        return calculateNativeArmyPoint(
+            *army,
+            ArmyPathBasePoint{source->worldX84, source->worldY88},
+            ArmyPathBasePoint{target->worldX84, target->worldY88});
     }
 
     [[nodiscard]] std::optional<ArmyRouteState::RawWords> armyRecordRawWords(
