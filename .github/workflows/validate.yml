@@ -131,6 +131,13 @@ jobs:
           -o /tmp/test_manual_army_send
       - name: Run native manual army send tests
         run: /tmp/test_manual_army_send
+      - name: Build native army path geometry tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_army_path_geometry.cpp
+          -o /tmp/test_army_path_geometry
+      - name: Run native army path geometry tests
+        run: /tmp/test_army_path_geometry
       - name: Build native Sally mode runtime state tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
