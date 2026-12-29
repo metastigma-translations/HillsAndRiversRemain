@@ -1,3 +1,12 @@
+## libsystem_sandbox has no automatic initializer or C++/locale import surface — 2026-12-29
+
+- Pinned iPhoneOS4.3 /usr/lib/system/libsystem_sandbox.dylib: universal Mach-O 30,896 bytes; blob SHA-1 944a171a97f18720376271349126a5dad015a317; V6 UUID 596d0e229a4436c5a16cb3c4e2fa4d6f; V7 UUID f47c01d627853b328e088b3fdd08e87d.
+- Both slices have 12 load commands, direct dependencies only on libgcc_s.1.dylib and libSystem.B.dylib, no __mod_init_func / __mod_term_func / __objc_* sections and no LC_ROUTINES.
+- Both slices have exactly 12 undefined nlist entries (same list): ___error, ___sandbox_ms, ___strcpy_chk, _asprintf, _dlclose, _dlerror, _dlopen, _dlsym, _free, _malloc, _strerror, dyld_stub_binder. No Itanium C++ ABI, locale/ctype/ios_base/stream/rune, or Objective-C runtime imports.
+- _sandbox_init_internal (V6 0x1578–0x1C58; V7 0x0820–0x0C7C) has exactly three direct callers in each slice: _sandbox_init_with_extensions, _sandbox_init_with_parameters and _sandbox_init. Paired caller PCs: V6 0x1C74, 0x1C9C, 0x1CC4; V7 0x0C8A, 0x0CAA, 0x0CC6. The helper uses dlopen/dlsym/dlerror/asprintf for the sandbox service; it is API-reached, not an image constructor.
+- **Confirmed:** this image contributes no automatic module initializer or Objective-C load callback and no direct C++/locale/rune import path. The result is bounded to this image's own sections, undefined symbols and direct caller graph.
+- **Open / next:** continue the single libSystem re-export audit with /usr/lib/system/libsystem_info.dylib (paired ARMv6/ARMv7), checking image identity, dependencies, module initializer/Objective-C load surfaces and C++/locale/rune imports. Keep exact device-runtime UUID matching and the dyld/libdyld helper-table runtime mismatch Open. Full per-slice sections, symbol census and caller PCs: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 ## libsystem_network TCP callback/source setup occurs on explicit start/address path — 2026-12-29
 
 - _tcp_connection_create_with_hostname, _tcp_connection_create_with_service, _tcp_connection_create and _tcp_connection_start are external text symbols; _tcp_connection_allocate is the lower allocation helper. Allocation sets up connection context and a serial dispatch queue, not dispatch sources.
