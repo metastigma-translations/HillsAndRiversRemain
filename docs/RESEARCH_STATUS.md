@@ -1,3 +1,11 @@
+## libgcc_s.1.dylib has no early initializer or C++ locale route — 2026-12-29
+
+- Pinned iPhoneOS 4.3 image: usr/lib/libgcc_s.1.dylib, universal Mach-O 56,144 bytes; blob SHA-1 efcb18baa85029e063cac6511554b441fce6f8f9.
+- ARMv6 UUID 3fad368231a939018623ab94b13df8f4 (offset 0x1000, size 27,760); ARMv7 UUID a2631ac302f4310dae8367939e16b7c2 (offset 0x8000, size 23,376). Both slices have 11 load commands, 8 sections, no __mod_init_func, no __mod_term_func and no __objc_* sections.
+- Undefined imports: 17 (V6), 16 (V7), no Itanium-mangled C++ imports and no locale/ctype/ios_base/streambuf helpers. No direct libstdc++ dependency.
+- Direct dependency in both slices: libSystem.B.dylib. **Confirmed:** libgcc_s itself adds no early C/C++ initializer, Objective-C +load registration, termination callback or direct ctype/locale-ID route.
+- **Open / next:** inspect libSystem.B.dylib as the common lower runtime layer; the remaining process-wide image/callback closure and SDK-vs-device UUID matching remain open. Full exact identity and section evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 ## liblockdown.dylib exact SDK image has no early C++ or Objective-C startup — 2026-12-29
 
 - Resolved the actual pinned SDK file at usr/lib/liblockdown.dylib (not a Lockdown.framework path); complete universal Mach-O 157,712 bytes; blob SHA-1 6c1712a7202bf44c5e3be788e46d7850bef2e12a.
@@ -5,7 +13,7 @@
 - Both undefined-symbol tables contain 136 entries, no Itanium-mangled C++ imports, no locale/ctype/ios_base/streambuf helpers, no setlocale and no direct libstdc++ dependency.
 - Locale-named exports _kLockdownLocaleKey, _kLockdownSupportedLocalesKey and _kLockdownUserSetLocaleKey are static protocol-key data, not facet IDs or initialization routines.
 - **Confirmed:** liblockdown itself adds no early C/C++ initializer, Objective-C +load registration, termination callback or direct ctype/locale-ID route. Direct dependencies are MobileKeyBag, CoreFoundation, Security, libgcc_s and libSystem.
-- **Open / next:** inspect libgcc_s.1.dylib, a direct dependency of libstdc++ and other early system images; indirect calls from other system images and exact SDK-vs-device UUID matching remain open. Full exact identity, section and symbol evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open / next:** inspect libSystem.B.dylib as the common lower runtime layer; indirect calls from other system images and exact SDK-vs-device UUID matching remain open. Full exact identity, section and symbol evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 ## libicucore has a C++ ABI edge but no startup initializer — 2026-12-29
 
