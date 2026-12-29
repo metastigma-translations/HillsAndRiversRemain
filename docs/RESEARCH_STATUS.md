@@ -1,3 +1,13 @@
+## libsystem_c _pthread_init fully traced before ___libc_init — 2026-12-29
+
+- Pinned iPhoneOS 4.3 libsystem_c image: universal Mach-O 1,416,256 bytes; blob SHA-1 9441b388a5666afd54b01a950b77649e40b7fb5e; V6 UUID 7eff3c4d4a943901aee81beef2b02406; V7 UUID a7077267b6743ed3bbdd86d4380c75d9.
+- _pthread_init exact entries: V6 0x33198; V7 0x32BF8. Its paired call census includes _pthread_attr_init, __pthread_set_self, __pthread_keys_init, __pthread_create, _mig_init, ___bsdthread_register and ___thread_selfid plus Mach/sysctl setup. Full PCs and targets are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- _pthread_init passes the primary __thread record as non-null r0 to __pthread_set_self: V6 record 0x892F4 (PC 0x3326C); V7 record 0x8848C (PC 0x32C8A). The wrapper stores its self pointer at record+0x48 and invokes the low-level thread-pointer setter. Its separate null-input fallback may zero the record under a condition, but that fallback is not taken by _pthread_init.
+- Low-level ___pthread_set_self is four instructions ending in svc #0x80 (V6 VA 0x35DD4; V7 VA 0x34BC8). __pthread_keys_init (V6 0x60E2C; V7 0x5EBBC) compares ___pthread_tsd_first with 1; the actual static value is 10, so it returns without rewriting the TSD range. Static first/start/end/max values are 10/0x100/0x300/10 in both slices.
+- Neither _pthread_init, __pthread_set_self nor __pthread_keys_init directly references ___global_locale, ___locale_key, ___c_locale, __CurrentRuneLocale, __DefaultRuneXLocale or std::ctype<char>::id. The C locale key 10 is used later by ___xlocale_init inside ___libc_init, a distinct later startup step.
+- **Confirmed:** pre-app pthread/TLS startup installs the main thread pointer and uses a statically populated TSD range; it does not allocate or resolve the public C++ ctype facet ID. The earlier overly broad wording that the wrapper always clears the record is corrected: the actual _pthread_init caller provides a non-null record and takes the self-pointer store/syscall path, not the null-input bzero fallback.
+- **Open / next:** inspect the next _libSystem_initializer target after ___libc_init: ___keymgr_initializer (internal libSystem.B.dylib symbol in both slices). Remaining re-exported system images, independent callbacks and exact SDK-vs-device UUID matching remain open.
+
 ## libSystem _bootstrap_init provider identified and traced — 2026-12-29
 
 - Exact provider: iPhoneOS 4.3 /usr/lib/system/liblaunch.dylib, universal Mach-O 96,528 bytes; blob SHA-1 0cd40fe4006923258243a196bcf0a57e83b4cbd2. ARMv6 UUID 2efd5c005dbb31419582046694877654 (offset 0x1000, size 51,584); ARMv7 UUID f5ccc8234aea3ebd9a88bd37f0fa23ae (offset 0xE000, size 39,184).
@@ -5,7 +15,7 @@
 - Exact _bootstrap_init: V6 0x4C40–0x4C6C; V7 0x314C–0x316C. Stub-table mapping resolves calls to _task_self_trap, _task_get_special_port and _abort in both architectures.
 - The function sets TASK_BOOTSTRAP_PORT (literal 4) and passes the current task port plus &_bootstrap_port to task_get_special_port. The output globals are V6 _bootstrap_port 0x914C and V7 0x614C, both zero-initialized. SDK header usr/include/mach/task_special_ports.h confirms TASK_BOOTSTRAP_PORT=4 and task_get_bootstrap_port expands to this task_get_special_port call.
 - Return code zero skips the fatal path and returns normally with the bootstrap port stored; nonzero calls abort. **Confirmed:** this early path initializes the task's Mach bootstrap port only; it has no locale/rune/C++ facet-ID action.
-- **Open / next:** resolve the provider and trace the next libSystem initializer call, _pthread_init, in both ARM slices; remaining re-exported system images and exact SDK-vs-device UUID matching remain open. Full exact instruction, stub, literal and header evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Confirmed later in this status:** the _pthread_init provider and paired call path are now traced; see the top section and docs/RENDERER_NATIVE_PATH_AUDIT.md. This earlier entry records the historical next-step before that trace.
 
 
 ## libSystem umbrella initializer traced to libsystem_c — 2026-12-29
