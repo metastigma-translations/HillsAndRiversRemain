@@ -1225,3 +1225,14 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - QuartzCore exact blob a8dc8391038b515d398331256134269caddb13e1 (2,542,352 bytes; UUIDs b23a609740f532a1aead857043161498 / ef9632c9781f3101916b65e9faae1579) imports EAGLContext, EAGLSharegroup and their property keys and directly depends on OpenGLES.
 - **Confirmed:** the direct EAGL bridge is in QuartzCore, not UIKit. This excludes only direct class imports in these images; reflective or dynamic routes remain possible.
 - **Open / next:** resolve the exact Objective-C class receiver, selectors and argument flow in CAEAGLContextCreate from PC-relative refs/bind data in both slices, then continue the upstream M2Display/WindowServer constructor call graph.
+
+
+## QuartzCore CAEAGLContextCreate constructs EAGLContext from Display::eagl_context — paired ARMv6/ARMv7 trace (2026-12-29)
+
+- Dyld bind/classref cells: NSMutableDictionary V6 0xF5BD8 / V7 0xB6BB8; EAGLContext V6 0xF5BDC / V7 0xB6BBC; EAGLSharegroup V6 0xF5BD4 / V7 0xB6BB4.
+- Exact selector slots: alloc F5508/B64E8; init F5504/B64E4; setObject:forKey: F5500/B64E0; initWithAPI:properties: F54FC/B64DC; release F54F8/B64D8.
+- _CAEAGLContextCreate message sequence: NSMutableDictionary alloc/init (V6 PCs 0x472A8 / 0x472B4; V7 0x31F12 / 0x31F1C); one setObject:forKey: insertion unconditionally (V6 0x472E0; V7 0x31F3A), a second insertion only when original input r1 != 0 (V6 branch at 0x472E8, message at 0x47304; V7 branch at 0x31F42, message at 0x31F52); EAGLContext alloc (V6 0x47314; V7 0x31F5E); initWithAPI:properties: (V6 0x47328; V7 0x31F6C); release temporary dictionary (V6 0x4733C; V7 0x31F7A).
+- The initWithAPI:properties: arguments are original factory r0 in r2 and properties dictionary in r3 (both slices).
+- Display::eagl_context(unsigned) is the only direct in-image factory caller: its cache-miss path calls _CAEAGLContextCreate with r0=the saved unsigned argument and r1=0 (V6 BL PC 0x26D54; V7 Thumb BL PC 0x1AE0A). It caches the returned context at this+0x60 and stores the unsigned value at this+0x64.
+- **Confirmed:** this QuartzCore path creates a real EAGLContext object using the pinned Objective-C API method selector, not merely an opaque C factory. The optional second factory input is null in the Display::eagl_context caller, so the second dictionary insertion is skipped there.
+- **Open / next:** trace EAGLContext initWithAPI:properties: in the OpenGLES image with this incoming null-sharegroup-property dictionary; establish whether it creates EAGLSharegroup, then link that to the already confirmed _eagl_init lazy GLEngine caller. Upstream M2Display/WindowServer construction remains open.
