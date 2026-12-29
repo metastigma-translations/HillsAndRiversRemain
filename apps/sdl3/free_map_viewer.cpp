@@ -1,19 +1,11 @@
-#include "../../core/engine/game_engine_scene.hpp"
-#include "../../core/engine/manager_runtime.hpp"
-#include "../../core/game/map_state.hpp"
-#include "../../core/resources/free_map_scenario.hpp"
+#include "../../platform/sdl3/game_application.hpp"
 #include "../../platform/sdl3/free_map_view_host.hpp"
-#include "../../platform/sdl3/game_application_host.hpp"
-#include "../../platform/sdl3/sdl3_application.hpp"
 
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <filesystem>
-#include <memory>
 #include <string_view>
-#include <utility>
 
 namespace {
 
@@ -48,44 +40,32 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    resources::FreeMapScenario scenario;
-    const auto resourceError = scenario.loadFromFile(
-        std::filesystem::path(argv[1]), mapId);
-    if (!scenario.loaded()) {
-        std::fprintf(stderr, "Could not load Free Map section %zu (error %d)\n",
-            mapId, static_cast<int>(resourceError));
-        return 1;
-    }
-
-    const game::MapStateCopyResult copied = game::copyMapState(scenario);
-    if (!copied) {
-        std::fprintf(stderr, "Could not copy Free Map section %zu (error %d)\n",
-            mapId, static_cast<int>(copied.error));
-        return 1;
-    }
-
-    engine::GameEngineRuntime runtime(copied.state, game::kNativeArmyDataRecordCount);
-    engine::ManagerRuntime manager;
     FreeMapViewHost gameHost;
-    gameHost.attachRuntime(runtime);
-
-    constexpr std::int32_t kGameSceneId = 4;
-    auto gameScene = std::make_shared<engine::GameEngineScene>(
-        runtime, gameHost);
-    if (!manager.registerScene(kGameSceneId, gameScene)) {
-        std::fprintf(stderr, "Could not register the Game scene\n");
+    auto created = GameApplication::createFromFreeMapFile(
+        argv[1], mapId, 4, game::kNativeArmyDataRecordCount,
+        gameHost, gameHost, gameHost);
+    if (!created) {
+        std::fprintf(stderr,
+            "Free Map startup failed (error=%d, resource=%d, map=%d, "
+            "events=%d, event-init=%d, SaveData::Skip=%d)\n",
+            static_cast<int>(created.error),
+            static_cast<int>(created.scenarioError),
+            static_cast<int>(created.mapStateError),
+            static_cast<int>(created.scriptEventError),
+            static_cast<int>(created.scriptEventInitError),
+            static_cast<int>(created.saveDataSkipLoadStatus));
         return 1;
     }
-    manager.setActiveSceneId(kGameSceneId);
 
-    GameApplicationHost applicationHost(manager, gameHost, gameHost);
-    Application application;
+    GameApplication& application = *created.application;
+    gameHost.attachRuntime(application.gameRuntime());
+
     ApplicationConfig config{};
     config.title = "Hills and Rivers Remain - Free Map";
     config.width = 1200;
     config.height = 900;
 
-    if (!application.start(config, applicationHost)) {
+    if (!application.start(config)) {
         std::fprintf(stderr, "SDL3 startup failed: %s\n",
             application.lastError().c_str());
         return 1;
@@ -98,13 +78,12 @@ int main(int argc, char** argv) {
     }
 
     std::printf(
-        "Loaded Free Map section %zu: %zu occupied bases. "
-        "This build renders the native base/road graph and route selection preview.\n",
-        mapId, copied.state.occupiedBaseCount());
+        "Loaded Free Map section %zu through GameApplication. "
+        "Native map events and EventDataInit were processed.\n",
+        mapId);
 
     while (application.iterate()) {
-        // The GameEngineScene update/draw order is driven by Manager through
-        // GameApplicationHost::onFrame().
+        // GameApplicationHost runs Manager -> GameEngineScene -> GameEngineRuntime.
     }
 
     gameHost.destroyRenderer();
