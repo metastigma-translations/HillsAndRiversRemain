@@ -3081,3 +3081,22 @@ The defined data symbols _kLockdownLocaleKey (V7 0x8AA8 / V6 0x9AA8), _kLockdown
 
 **Open:** liblockdown's direct MobileKeyBag, CoreFoundation and Security dependencies are separate images; MobileKeyBag, CoreFoundation and Security have their own bounded image checks recorded above. This result does not exclude other earlier system images calling Lockdown APIs at runtime. Exact SDK-vs-device UUID identity remains Open.
 
+
+
+## libgcc_s.1.dylib exception runtime startup/dependency image — paired ARMv6/ARMv7 check (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, path iPhoneOS4.3.sdk/usr/lib/libgcc_s.1.dylib. Complete universal Mach-O file is 56,144 bytes; Git blob SHA-1 efcb18baa85029e063cac6511554b441fce6f8f9.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv6 | 0x0C / 0x06 | 3fad368231a939018623ab94b13df8f4 | 0x1000 / 27,760 | /usr/lib/libgcc_s.1.dylib |
+| ARMv7 | 0x0C / 0x09 | a2631ac302f4310dae8367939e16b7c2 | 0x8000 / 23,376 | same install name |
+
+Both slices have 11 load commands and 8 sections. __TEXT contains __text, __picsymbolstub4, __stub_helper and __cstring; __DATA contains __nl_symbol_ptr, __la_symbol_ptr, __data and __bss. Neither slice has __mod_init_func, __mod_term_func or any __objc_* section.
+
+The only direct dependency in both slices is /usr/lib/libSystem.B.dylib. The undefined-symbol tables contain 17 entries in ARMv6 and 16 in ARMv7. Neither table contains Itanium-mangled C++ imports or locale/ctype/ios_base/streambuf helpers. There is no direct libstdc++ dependency.
+
+**Confirmed, both ARM slices:** libgcc_s itself contributes no own C/C++ module initializer, no Objective-C early class/category registration, no termination callback, no direct C++/libstdc++ edge, and no direct ctype/locale-ID helper path. Its role in the examined chain is exception/unwind support; its remaining dependency is libSystem.
+
+**Open:** libSystem.B.dylib is the next common runtime layer; its umbrella/re-export and actual initializer behavior must be checked separately. Exact SDK-vs-device UUID identity remains Open.
+
