@@ -4610,3 +4610,57 @@ Pinned source: `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1ba
 - Locale-related imports include `_CFLocaleCopyCurrent`, `_CFLocaleCreate`, `_CFLocaleGetIdentifier`, `_CFLocaleGetValue`, `_CFStringCompareWithOptionsAndLocale`, several `NSLocale` constants/class references, `__DefaultRuneLocale`, `___maskrune` and `___toupper`. There is no `_setlocale` or `_nl_langinfo` import. These imports indicate UIKit's locale-aware API surface, not a loader initializer or static locale constructor.
 
 **Confirmed, paired ARMv6/ARMv7:** UIKit is a large Objective-C image with ordinary class/category metadata and locale-aware API imports, but it has no own `LC_ROUTINES`, C/C++ module-initializer table, terminator table, or non-lazy Objective-C load-method lists. Its C++ ABI surface is limited to allocation/exception helpers, not standard locale/facet or iostream initialization. The ordinary `__objc_classlist`/`__objc_catlist` entries are class metadata, not proof of eager `+load` execution. This is a bounded image-level conclusion; dependencies have their own initialization, and later UIKit API calls or an external image callback can still reach locale-aware methods. Exact SDK-vs-device UUID matching remains Open.
+
+
+## OpenGLES and OpenAL framework images have no own loader initializer — paired ARMv6/ARMv7 baseline (2026-12-29)
+
+Pinned source: `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`. Both binaries were confirmed as actual files in the SDK framework directories, not inferred from framework names.
+
+| Image | Git blob SHA-1 | File bytes | ARMv6 UUID (offset / size) | ARMv7 UUID (offset / size) |
+|---|---|---:|---|---|
+| `OpenGLES.framework/OpenGLES` | `8d3f4ffcfd88e53bc086ee77c52966a43c78b022` | 190,096 | `807c84fb43dc34d48b5cf98c497b876e` (`0x1000 / 96,000`) | `5a76beaeaa013f0cbf16e5cb154598ab` (`0x19000 / 87,696`) |
+| `OpenAL.framework/OpenAL` | `6b61327357f9e387cdb394975ccd8a390adfa8ee` | 289,408 | `d43f3f45d20d3b7a92f8786d0dc9d267` (`0x1000 / 162,624`) | `162722d7da273d649798b27ae0e4458c` (`0x29000 / 121,472`) |
+
+### Initializer and Objective-C load surfaces
+
+| Surface | OpenGLES V6/V7 | OpenAL V6/V7 |
+|---|---|---|
+| `LC_ROUTINES` | absent | absent |
+| `__mod_init_func` | absent | absent |
+| `__mod_term_func` | absent | absent |
+| `__objc_nlclslist` / `__objc_nlcatlist` | absent | absent |
+| ordinary ObjC class/category sections | one `__objc_classlist` pointer (8 bytes); no `__objc_catlist` | no `__objc_*` sections |
+| undefined symbols | 56 | 93 |
+
+OpenGLES' single ordinary class-list pointer does not constitute a non-lazy `+load` list. Neither image contains a dyld-managed C initializer, terminator or Objective-C non-lazy class/category loader list in either architecture. OpenAL's `__dof_OpenAL` section is DTrace metadata, not an initializer section.
+
+### Direct dependency lists (same order in V6 and V7)
+
+OpenGLES:
+1. `/System/Library/Frameworks/OpenGLES.framework/libGFXShared.dylib`
+2. `/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit`
+3. `/System/Library/Frameworks/Foundation.framework/Foundation`
+4. `/System/Library/PrivateFrameworks/IOMobileFramebuffer.framework/IOMobileFramebuffer`
+5. `/System/Library/PrivateFrameworks/IOSurface.framework/IOSurface`
+6. `/usr/lib/libstdc++.6.dylib`
+7. `/usr/lib/libgcc_s.1.dylib`
+8. `/usr/lib/libSystem.B.dylib`
+9. `/usr/lib/libobjc.A.dylib`
+10. `/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation`
+
+OpenAL:
+1. `/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation`
+2. `/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox`
+3. `/usr/lib/libstdc++.6.dylib`
+4. `/usr/lib/libgcc_s.1.dylib`
+5. `/usr/lib/libSystem.B.dylib`
+
+### Import surfaces — classification only at this checkpoint
+
+- OpenGLES has no direct C++ ABI, Block, dispatch, or locale/rune imports. It does import `_dlopen`, `_dlsym`, `_dlclose`, `_pthread_once`, mutex/TLS functions, Objective-C messaging and CoreFoundation string conversion. Those loader and once-only call paths are an API-level surface and are the next bounded trace; their presence alone does not establish that they run during image initialization.
+- OpenAL has no Block/dispatch or dynamic-loader imports. It imports C rune helpers (`__DefaultRuneLocale`, `___maskrune`, `___toupper`) and a small C++ ABI surface: red-black-tree helpers, RTTI vtables/typeinfo, `operator new/delete`, and C++ exception runtime functions. These imports alone do not imply constructor execution; neither slice has a module initializer section or `LC_ROUTINES`.
+- OpenAL's direct AudioToolbox dependency and its audio graph/unit imports belong to its normal audio API. The existence of those imports does not establish audio graph creation at image load.
+
+**Confirmed, paired ARMv6/ARMv7:** neither OpenGLES nor OpenAL contributes its own dyld image initializer, C++ module-initializer table, terminator table or non-lazy Objective-C `+load` list. OpenGLES has an ordinary one-entry ObjC class list only; OpenAL has no ObjC sections. Exact device-runtime UUID matching remains Open.
+
+**Open / next:** resolve OpenGLES' `dlopen/dlsym/dlclose` and `pthread_once` callsites, their actual target names, owner functions and arguments in both slices. Determine whether the path is lazy renderer/plugin selection or can be entered from any initializer. Keep OpenAL C++/rune callsites as API-time unless a real initializer caller is found.
