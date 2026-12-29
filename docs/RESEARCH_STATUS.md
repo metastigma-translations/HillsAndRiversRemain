@@ -1388,3 +1388,14 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - remove_hotplug_source reads +0xC8, resolves the framebuffer through the display vtable, calls _IOMobileFramebufferDisableHotPlugDetectNotifications, loads runloop +0xC0 and source +0xC8, calls _CFRunLoopRemoveSource, and clears +0xC8 (V6 PCs 0xB363C, 0xB3644/0xB3648, 0xB3654, 0xB365C; V7 0x7F93A, 0x7F940/0x7F944, 0x7F94E, 0x7F954).
 - **Confirmed:** +0xC8 is the HotPlug CFRunLoopSourceRef; +0xC4 is the separate VSync CFRunLoopSourceRef; both use the same +0xC0 run loop.
 - **Open / next:** compare the hotplug_callback and vsync_callback prologues and trace callback-info construction/binding; the returned run-loop source alone does not identify the opaque callback context type.
+
+
+## VSync callback context proven to be the concrete IOMFBServer* — paired QuartzCore/IOMobileFramebuffer ARMv6/ARMv7 trace (2026-12-29)
+
+- Pinned IOMobileFramebuffer binary: blob SHA-1 fd3eb5ff2d32c06459a4d711fcea6cfea6b093a9, 61,904 bytes.
+- QuartzCore add_vsync_source passes callback pointer and server object separately: V6 LDR literal 0x73A4 at 0x1FBCC, PC-relative ADD at 0x1FBD4 → vsync_callback@0x26F80, MOV r2,r4 at 0x1FBD0, API BL at 0x1FBD8; V7 literal 0x4E53 at 0x16170, ADD at 0x1614E → Thumb 0x1AFA5 / body 0x1AFA4, MOV r2,r4 at 0x1614C, API BL at 0x16150.
+- IOMobileFramebuffer EnableVSyncNotifications stores r1 callback pointer at wrapper+0xFC and r2 context at +0x100 (V6 STR PCs 0x1EAC / 0x1EA8; V7 0x1546 / 0x154A). Its VsyncNotifyFunc reloads callback from +0xFC and info from +0x100, places info at callback stack argument +0x0C, then indirect-calls it (V6 load/store/call 0x2540/0x2590/0x259C; V7 0x1990/0x19BE/0x19C4).
+- QuartzCore vsync_callback reads that same incoming argument as r6 (V6 PC 0x26F94, [sp+0x84]; V7 PC 0x1AFB0, [sp+0x7C]; both normalize to entry SP+0x0C), then calls Server::render_for_time with r0=r6 (V6 0x2706C; V7 0x1B03C). render_for_time dispatches primary slot3 on that same object, which resolves to IOMFBServer::set_next_update.
+- HotPlug follows the same registration pair: QuartzCore passes hotplug_callback as r1 and this as r2 (V6 API call PC 0xB36D0, callback pointer resolves to 0xB348C; V7 call PC 0x7F998, Thumb pointer 0x7F7F9). IOMobileFramebuffer stores callback/info in wrapper+0x10C/+0x110; HotPlugNotifyFunc reloads them and passes info in r3 (V6 callback dispatch at 0x248C/0x24AC/0x24B4; V7 0x1920/0x192E/0x1938); QuartzCore hotplug_callback moves r3 to r0 (V6 0xB3494; V7 0x7F7FC).
+- **Confirmed:** the previously open callback context is the actual IOMFBServer object. The full VSync callback → render_for_time → primary virtual slot3 → set_next_update path is proven in both ARM slices, not inferred from the callback symbol name.
+- **Open / next:** trace set_next_update's timer scheduling and the timer callback created in thread_body, including ownership, fire-date update, callback arguments and re-arm/stop paths.
