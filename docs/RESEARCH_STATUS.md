@@ -1185,3 +1185,15 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - V7: literal at 0x5308 is 0xA028; ADD PC at 0x52FC uses PC 0x5300 and reaches __objc_selrefs slot 0xF328. That slot contains 0xEA42, whose cstring is release.
 - The objc_msgSend call is V6 PC 0x7044 / V7 PC 0x5300. Both implementations first load r0 from [r0], then send selector release.
 - **Confirmed:** the pthread TLS destructor releases the object pointer in the first word of its TLS payload. The payload's type and relationship to EAGLContext remain Open; _eagl_ctx_tls_set stores the same r4 value into two keys, including private _eagl_pkey and fixed key 30, and those key roles need direct caller/argument analysis.
+
+
+## EAGLContext TLS payload and dual-key ownership model — paired ARMv6/ARMv7 trace (2026-12-29)
+
+- +[EAGLContext setCurrentContext:] receives the public context object in r2/r4, loads its _private ivar at offset 4 via Objective-C metadata offset cell V6 0x11240 / V7 0xF240 (both contain 4), then passes the resulting _EAGLContextPrivate* to _eagl_ctx_tls_set (V6 PC 0x6A18; V7 PC 0x4ECA).
+- The _EAGLContextPrivate type encoding begins with fields EAGLContext object pointer, EAGLSharegroup object pointer, then integer/context state. The private pointer is the TLS payload; it is not the public EAGLContext pointer.
+- _eagl_ctx_tls_set sends that same pointer to two locations: pthread_setspecific(30, privatePtr) (V6 PC 0x7064; V7 0x5316) and pthread_setspecific(*_eagl_pkey, privatePtr) (V6 PC 0x7080; V7 0x5328). _eagl_pkey lives at V6 0x114D4 / V7 0xF4D4 and is created with _eagl_ctx_tls_destroy as its destructor.
+- +[EAGLContext currentContext:] reads raw thread pointer + 0x78 (30 * 4) and returns the first field of that private structure as the public EAGLContext pointer (V6 method starts 0x6A68; V7 0x4F00). Fixed slot 30 is the fast getter path; the private pthread key is the thread-exit destructor path.
+- setCurrentContext compares old and new private pointers, calls _eagl_ctx_tls_set only on change, then retains the new EAGLContext object (V6 objc_msgSend PC 0x6A34; V7 0x4EDA) and releases the previous context from [oldPrivate] (V6 PC 0x6A4C; V7 0x4EE8). Selector references resolve to retain and release respectively.
+- At thread exit _eagl_ctx_tls_destroy dereferences the first field of the private structure and sends release to that EAGLContext object. This matches the explicit retain/release ownership maintained by setCurrentContext.
+- **Confirmed:** the dual-TLS design has distinct roles: fixed TSD slot 30 for currentContext lookup and dynamic _eagl_pkey for automatic thread-exit release. The TLS payload is _EAGLContextPrivate*.
+- **Open / next:** identify the actual framework/application callers which construct EAGLContext or EAGLSharegroup and can therefore reach the OpenGLES lazy GLEngine loader. Full paired ABI and metadata evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
