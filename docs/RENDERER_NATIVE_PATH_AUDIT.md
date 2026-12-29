@@ -4398,3 +4398,44 @@ Block-related undefined imports are limited to:
 **Confirmed, paired ARMv6/ARMv7:** these six remaining `usr/lib/system` leaf images supply no initializer or Objective-C load surface and no direct import/dynamic-loader edge to the three Block ownership/GC setup APIs. `libnotify`'s ordinary Block copy/object assign/dispose imports are API implementation linkage, not setup callbacks. This closes only this six-image subset, not the higher-level framework closure.
 
 **Open / next:** inspect `CoreFoundation.framework/CoreFoundation` next because `libobjc.__read_images` directly resolves `__CFConstantStringClassReference` from it in ARMv6. Then continue the early framework closure and search for actual setup imports/calls, not merely Block usage.
+
+
+## CoreFoundation registers Block retain/release callbacks from its LC_ROUTINES image initializer — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned source: `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`, path `iPhoneOS4.3.sdk/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation`.
+- Exact Git blob SHA-1: `c231496fc08ca04e4d22554a1e44ecfbdf22f08c`; file length **3,937,936 bytes**.
+- ARMv6 slice: file offset `0x1000`, size `1,977,536`, UUID `436c685ea7c73a9daacb0bf51b404074`.
+- ARMv7 slice: file offset `0x1E4000`, size `1,955,472`, UUID `a8444f997111304c9571b3ff974b769c`.
+- Direct dependencies in both slices: `libicucore.A.dylib`, `libobjc.A.dylib`, `libz.1.dylib`, `libgcc_s.1.dylib`, and `libSystem.B.dylib`. CoreFoundation has no `__mod_init_func`, but it does have `LC_ROUTINES` (command `0x11`) in both slices. It imports the Mach-O symbol `__Block_use_RR`; it does not import `__Block_use_GC` or `__Block_use_GC5`.
+- The pinned `iPhoneOS4.3.sdk/usr/include/mach-o/loader.h` comment for `struct routines_command` states that the dynamic linker fully binds the module defining the routine and calls it before any modules are used from the library and before the library's module initialization routines (C++ static constructors). This makes `LC_ROUTINES` a loader-managed image-initialization entry, not a lazy public API path.
+
+### Paired call chain
+
+| Edge | ARMv6 | ARMv7 |
+|---|---|---|
+| `LC_ROUTINES.init_address` | `0x7BE69` (Thumb) | `0x79035` (Thumb) |
+| Target symbol | `___CFInitialize` at `0x7BE68` | `___CFInitialize` at `0x79034` |
+| `___CFInitialize` → `___CFOAInitialize` | Thumb BL at PC `0x7C21C` → `0x7BDE0` | Thumb BL at PC `0x79414` → `0x78FAC` |
+| `___CFInitialize` → `___CFMakeNSBlockClasses` | Thumb BL at PC `0x7C240` → `0xBE33A` | Thumb BL at PC `0x7943A` → `0xB98EC` |
+| `___CFMakeNSBlockClasses` → `__Block_use_RR` | Thumb BLX at PC `0xBE41A` → stub `0xC1AB8` | Thumb BLX at PC `0xB99CE` → stub `0xBCDC8` |
+
+### Callback arguments are the Objective-C retain/release wrappers
+
+The final two setup arguments are not guessed from names or neighboring code; they are reconstructed from the PC-relative literal loads and the following `ADD ..., PC` instructions immediately before the BLX:
+
+| Value passed | ARMv6 | ARMv7 |
+|---|---|---|
+| `r0` (first callback) | `0x1A069` → Thumb entry `_sendRetain` at `0x1A068` | `0x19681` → Thumb entry `_sendRetain` at `0x19680` |
+| `r1` (second callback) | `0x1DDC5` → Thumb entry `_sendRelease` at `0x1DDC4` | `0x1D039` → Thumb entry `_sendRelease` at `0x1D038` |
+
+Literal/add calculations:
+- V6: `LDR r0` reads `0xFFF5BC4F` from VA `0xBE470`; `ADD r0,PC` at `0xBE416` uses PC `0xBE41A`, producing `0x1A069`. `LDR r1` reads `0xFFF5F9A9` from `0xBE474`; `ADD r1,PC` at `0xBE418` uses PC `0xBE41C`, producing `0x1DDC5`.
+- V7: `LDR r0` reads `0xFFF5FCB3` from `0xB9A20`; `ADD r0,PC` at `0xB99CA` uses PC `0xB99CE`, producing `0x19681`. `LDR r1` reads `0xFFF63669` from `0xB9A24`; `ADD r1,PC` at `0xB99CC` uses PC `0xB99D0`, producing `0x1D039`.
+
+The existing paired trace of `libsystem_blocks.dylib::__Block_use_RR` shows that this setter stores r0 into `__Block_retain_object` and r1 into `__Block_release_object`. Thus CoreFoundation supplies `_sendRetain` and `_sendRelease` as the process's Block ownership callbacks. CoreFoundation reaches the setter through its ordinary `libSystem.B.dylib` dependency; libSystem's previously traced re-export of `libsystem_blocks.dylib` provides the Block runtime symbol.
+
+CoreFoundation also has one `__objc_nlcatlist` entry for an `NSObject` category. That is a separate Objective-C load surface; the setup call chain proven here is specifically `LC_ROUTINES` → `___CFInitialize` → `___CFMakeNSBlockClasses` → `__Block_use_RR`, not an inference from the category's existence.
+
+**Confirmed, paired ARMv6/ARMv7:** CoreFoundation automatically configures the Blocks runtime's retain/release callbacks as part of its loader-managed image initialization. The call reaches `__Block_use_RR` with `_sendRetain` and `_sendRelease`; it is not dependent on an application later calling a public Block API. This is the first confirmed automatic caller for the three Block setup functions in the audited early image closure. The inspected CoreFoundation path configures RR only; it does not use the GC or GC5 setters.
+
+**Open / next:** trace the exact image-initialization ordering for `LC_ROUTINES` relative to the Objective-C `+load` callbacks and `__mod_init_func` processing in this pinned dyld. Preserve the distinction between the guaranteed loader routine ordering stated in `mach-o/loader.h` and any ordering among separate callback classes not yet established. Exact device-runtime UUID matching remains Open.
