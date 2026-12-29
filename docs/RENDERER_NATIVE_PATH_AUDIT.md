@@ -2592,7 +2592,7 @@ The architecture tuples are ARMv6 (CPU type `0x0C`, subtype `0x06`) and ARMv7 (C
 | `System/Library/Frameworks/AudioToolbox.framework/AudioToolbox` | 4,260,957 | `60e5fb5bc2898ed9fc346ebf3cc879bc952128cf` | `79db143278753d82a53248ff3a7ac814` / `6619c8c13f8d328e923e797fa8d0df23` | absent in both slices |
 | `System/Library/Frameworks/StoreKit.framework/StoreKit` | 118,911 | `2e417c06f576ac86b20379ebcc0ffa2087374697` | `e6f125b9034c34bfab686294872eabf4` / `0deee3e11c7632aab98ab3c026d41e41` | absent in both slices |
 | `usr/lib/libgcc_s.1.dylib` | 57,081 | `efcb18baa85029e063cac6511554b441fce6f8f9` | `3fad368231a939018623ab94b13df8f4` / `a2631ac302f4310dae8367939e16b7c2` | absent in both slices |
-| `usr/lib/libobjc.A.dylib` | 2,325,939 | `4c1097dfe511c70f5446bc2a296858ae290a2297` | `8e441dd98af23222976ef3dfb358f8bd` / `6b51e76fde9f381bb7b3bc5badbfee3a` | one 4-byte entry per slice |
+| `usr/lib/libobjc.A.dylib` | 2,287,808 | `4c1097dfe511c70f5446bc2a296858ae290a2297` | `8e441dd98af23222976ef3dfb358f8bd` / `6b51e76fde9f381bb7b3bc5badbfee3a` | one 4-byte entry per slice |
 | `usr/lib/libSystem.B.dylib` | 641,754 | `430d0f42111821fbb95b095d37f1e7a0293249d2` | `4f0e30bd1b4232378b86c802a246b31f` / `33dcf9a403ae3fd5971d6030ada2fcab` | one 4-byte entry per slice |
 
 The six inspected framework binaries and `libgcc_s` have no `__mod_init_func` section in either architecture. This is only a statement about their Mach-O C/C++ module-initializer section; it does not exclude Objective-C `+load` processing by `libobjc`.
@@ -2623,7 +2623,7 @@ Source repository: `EachAndOther/Legacy-iOS-SDKs`, commit `f188cd4e635c290c8a041
 |---|---|---|---|---|
 | `usr/lib/dyld` (472,808 bytes) | `4e00d5710638ce5c8bca2559633fc94a55a2df4c` | `052095a806f33890bdeea9f444024d7b` | `bb9bfc7d242331d29a79adf7ef7aaa18` | `ImageLoader::recursiveInitialization` |
 | `usr/lib/system/libdyld.dylib` (42,880 bytes) | `de169454d0c7ec08a0130e19e8d6672bd107afd5` | from the pinned SDK binary | from the pinned SDK binary | `_dyld_register_image_state_change_handler` |
-| `usr/lib/libobjc.A.dylib` (2,325,939 bytes) | `4c1097dfe511c70f5446bc2a296858ae290a2297` | `8e441dd98af23222976ef3dfb358f8bd` | `6b51e76fde9f381bb7b3bc5badbfee3a` | `__objc_init` |
+| `usr/lib/libobjc.A.dylib` (2,287,808 bytes) | `4c1097dfe511c70f5446bc2a296858ae290a2297` | `8e441dd98af23222976ef3dfb358f8bd` | `6b51e76fde9f381bb7b3bc5badbfee3a` | `__objc_init` |
 | `usr/lib/libSystem.B.dylib` (641,754 bytes) | `430d0f42111821fbb95b095d37f1e7a0293249d2` | `4f0e30bd1b4232378b86c802a246b31f` | `33dcf9a403ae3fd5971d6030ada2fcab` | `_libSystem_initializer` |
 | `System/Library/Frameworks/Foundation.framework/Foundation` | `87dd8faf9b169bd3eed3a57a7843943c3b815bff` | `717fe9fa1b893c8bb0b37c8a48ff6754` | `09ff368178c5321c9715b9c8d491d53f` | `+[NSObject(NSObject) load]` |
 
@@ -4318,3 +4318,20 @@ The defined code includes `__Block_use_GC`, `__Block_use_GC5`, `__Block_use_RR`,
 
 **Open / next:** trace the explicit Block runtime setup entry points `__Block_use_RR`, `__Block_use_GC), and `__Block_use_GC5` plus direct in-image callers and their data writes. Establish whether they only configure block memory-management function pointers when explicitly invoked, or whether any hidden path reaches them during the dyld/libSystem image-load phase. Keep the scope on paired ARMv6/ARMv7 and do not infer constructor execution from the function/data symbols alone.
 
+
+
+## libobjc imports Block invocation helpers but not Block ownership/GC setup — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned source: `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`, path `iPhoneOS4.3.sdk/usr/lib/libobjc.A.dylib`.
+- Exact Git blob SHA-1: `4c1097dfe511c70f5446bc2a296858ae290a2297`; independently recomputed Git blob SHA-1 from the fetched bytes matches this value. The exact file length is **2,287,808 bytes**. This corrects the earlier table value 2,325,939 bytes; the fat-slice extents end exactly at byte 2,287,808.
+- ARMv6 slice: file offset `0x1000`, size `1,153,376`, UUID `8e441dd98af23222976ef3dfb358f8bd`.
+- ARMv7 slice: file offset `0x11B000`, size `1,128,640`, UUID `6b51e76fde9f381bb7b3bc5badbfee3a`.
+- Direct dependencies are `/usr/lib/libstdc++.6.dylib`, `/usr/lib/libgcc_s.1.dylib`, and `/usr/lib/libSystem.B.dylib`. There is no direct `libsystem_blocks.dylib` load command; the Block symbols are reached through the existing libSystem re-export path.
+- The only `__mod_init_func` entry in each slice points to `__objc_init`: V6 section VA `0xCB284`, pointer `0x1000`; V7 section VA `0xC5284`, Thumb pointer `0x1001`.
+- The Block-related undefined imports are exactly `__Block_copy`, `__Block_has_signature`, `__Block_release`, and `__Block_use_stret`. Their V6 stubs are `0x1714C`, `0x1715C`, `0x1716C`, `0x1717C`; V7 stubs are `0x1112C`, `0x1113C`, `0x1114C`, `0x1115C`. `__Block_use_stret` is a distinct block stret helper, not one of the ownership/GC configuration setters.
+- Neither architecture imports `__Block_use_RR`, `__Block_use_GC`, or `__Block_use_GC5`. A byte-string scan of each complete slice also finds none of those three symbol names, so there is no literal-name `dlsym` request for them in this image.
+- The previously traced `__objc_init` body registers the dyld image-state callbacks (V6 call PCs `0x1034` and `0x1048`; V7 `0x1028` and `0x1036`). The initializer's Block imports are the four operations above; no import or direct symbol reference provides a call edge to the three setup functions.
+
+**Confirmed, paired ARMv6/ARMv7:** `libobjc.A.dylib` uses ordinary Block copy/release/signature/stret facilities, but it does not directly import or directly name-call `__Block_use_RR`, `__Block_use_GC`, or `__Block_use_GC5`. This closes the proposed direct `libobjc` → Block ownership/GC setup edge; it does not prove that no other image or synthesized indirect lookup can call those APIs.
+
+**Open / next:** check the pinned Foundation image's early Objective-C load path and its direct/indirect references to the three setup APIs. Preserve the dyld state-45-before-module-initializer ordering already established; keep all other images and dynamically synthesized lookup names Open.
