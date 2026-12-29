@@ -96,6 +96,13 @@ jobs:
           -o /tmp/test_army_movement_progress
       - name: Run native army movement progress tests
         run: /tmp/test_army_movement_progress
+      - name: Build native BattleFunc movement pass tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_battle_func_movement_pass.cpp
+          -o /tmp/test_battle_func_movement_pass
+      - name: Run native BattleFunc movement pass tests
+        run: /tmp/test_battle_func_movement_pass
       - name: Build native Sally mode runtime state tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
