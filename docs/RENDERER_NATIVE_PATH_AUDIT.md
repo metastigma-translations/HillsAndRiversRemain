@@ -4373,3 +4373,28 @@ Additional caller-chain check for the pinned `libobjc.A.dylib` blob `4c1097dfe51
 **Confirmed, paired ARMv6/ARMv7:** the only direct `libobjc` `_dlsym` caller located is ARMv6 `__read_images`, and its requested symbol is `__CFConstantStringClassReference`, not a Block setup API. ARMv6's separate `_map_images_nolock` `_dlopen` and ARMv7's lack of a corresponding direct stub branch remain separate observations.
 
 **Open:** an indirect function-pointer call or a synthesized symbol name cannot be excluded solely by the direct branch scan. The known direct `_dlsym` request is now accounted for and does not provide the proposed Block setup path. Continue the caller census outside `libobjc` and Foundation, preserving exact architecture/slice boundaries.
+
+
+## Remaining usr/lib/system leaf images do not contain Block setup initializers or imports — paired ARMv6/ARMv7 census (2026-12-29)
+
+Pinned source: `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`. The six remaining leaf images in `iPhoneOS4.3.sdk/usr/lib/system/` were fetched as complete universal Mach-O blobs and parsed in both ARM slices:
+
+| Image | Bytes / Git blob SHA-1 | ARMv6 UUID | ARMv7 UUID |
+|---|---|---|---|
+| `libcache.dylib` | 66,416 / `3894dba716910efd46eecade3b42cbdc8e34ab9d` | `b4cbcc631dc2382bacb361fa38ed309b` | `d2f7fd2a352b3cd59c564be34b53cf80` |
+| `libcopyfile.dylib` | 79,552 / `6ddb471d177ba9b00924014c7a536a82a1e38ef3` | `bf3bbb42912635d0be7bd646be0e2fd9` | `e57c2b9054b831d9a37119baaa4947cb` |
+| `liblaunch.dylib` | 96,528 / `0cd40fe4006923258243a196bcf0a57e83b4cbd2` | `2efd5c005dbb31419582046694877654` | `f5ccc8234aea3ebd9a88bd37f0fa23ae` |
+| `libmacho.dylib` | 68,208 / `fcab7d186ec117151d574b62f0a5dec4ca251b67` | `be8211230b8e3e5a9f120e55c4484477` | `43311c113a9d3182b7d007129819f029` |
+| `libnotify.dylib` | 97,984 / `38b307dec0c8b7986862e46353f7346c7792127f` | `76b688ed710534c4a015257be705ce55` | `9d7198e91de9386a9e5ea43608a66a57` |
+| `libremovefile.dylib` | 36,192 / `af193d24c632f68921cddeb2d2e9fa029ab38ab4` | `93d0d060a12c3b3d9214654eaa402625` | `e8858a499d663e6a9e3c188521273cc1` |
+
+For all six images, both slices have the same direct dependencies `/usr/lib/libgcc_s.1.dylib` and `/usr/lib/libSystem.B.dylib`. None has `__mod_init_func`, `__mod_term_func`, an Objective-C section, or `LC_ROUTINES`; none imports `__Block_use_RR`, `__Block_use_GC`, or `__Block_use_GC5`; none imports `_dlsym`, `_dlopen`, or `_dlclose`; and the complete-slice byte scans find none of the three setup names.
+
+Block-related undefined imports are limited to:
+- `libcache.dylib`: `__NSConcreteGlobalBlock`.
+- `libnotify.dylib`: `__Block_copy`, `__Block_object_assign`, `__Block_object_dispose`, `__Block_release`, `__NSConcreteGlobalBlock`, `__NSConcreteStackBlock`.
+- The other four images: no Block-related undefined import.
+
+**Confirmed, paired ARMv6/ARMv7:** these six remaining `usr/lib/system` leaf images supply no initializer or Objective-C load surface and no direct import/dynamic-loader edge to the three Block ownership/GC setup APIs. `libnotify`'s ordinary Block copy/object assign/dispose imports are API implementation linkage, not setup callbacks. This closes only this six-image subset, not the higher-level framework closure.
+
+**Open / next:** inspect `CoreFoundation.framework/CoreFoundation` next because `libobjc.__read_images` directly resolves `__CFConstantStringClassReference` from it in ARMv6. Then continue the early framework closure and search for actual setup imports/calls, not merely Block usage.
