@@ -4494,3 +4494,21 @@ CoreFoundation has no `__mod_init_func`; its actual relevant sequence is therefo
 Foundation directly depends on CoreFoundation in both slices. Because dyld recursively initializes dependencies first, CoreFoundation's state-45 callback and `___CFInitialize` complete before Foundation's own state-45 `NSObject +load` callback.
 
 **Conclusion:** the Block retain/release setup is automatic during CoreFoundation's image initialization, but it does **not** precede CoreFoundation's own Objective-C `+load`; it follows that callback. It does precede any Foundation `+load` and any app `__mod_init_func` reached after Foundation's dependency chain. Exact device-runtime UUID matching remains Open; the sequence above is confirmed for the pinned iPhoneOS 4.3 SDK dyld and paired ARM slices.
+
+
+## CoreFoundation NSObject +load is Objective-C metadata work and does not use Block setup before LC_ROUTINES — 2026-12-29
+
+Follow-up to the paired dyld order trace above: inspected the actual `CoreFoundation` non-lazy category method implementation that runs at state 45, before its own `LC_ROUTINES`.
+
+- The sole `__objc_nlcatlist` entry in both slices points to the category named `NSObject`. Its class-method list has 46 entries and includes selector `load`: V6 IMP `0x26457` (function symbol `+[NSObject(NSObject) load]@0x26456`), V7 IMP `0x25329` (symbol `@0x25328`).
+- V6 `+load` extent: `[0x26456, 0x26604)`; V7 extent: `[0x25328, 0x254BC)`. The paired disassembly has 33 and 31 indirect Thumb `BLX` callsites, respectively. Their stub targets resolve to Objective-C class/method/protocol metadata functions:
+  - `_objc_lookUpClass`, `_object_getClass`;
+  - `_protocol_copyMethodDescriptionList`;
+  - `_class_getInstanceMethod`, `_class_getClassMethod`;
+  - `_method_getName`, `_method_getImplementation`, `_method_getTypeEncoding`;
+  - `_class_addMethod`, `_class_replaceMethod`, `_class_addProtocol`;
+  - `_free` (for the copied protocol-method description list).
+- None of those `+load` call targets is a Block runtime stub. In particular, the function does not call `__Block_copy`, `__Block_release`, or `__Block_use_RR`. The unique direct `__Block_use_RR` callsite in the entire CoreFoundation image remains the BLX inside `___CFMakeNSBlockClasses` (V6 PC `0xBE41A`; V7 PC `0xB99CE`), reached only from `___CFInitialize` via `LC_ROUTINES`.
+- Thus the actual CoreFoundation state-45 `NSObject +load` work is Objective-C runtime metadata inspection/installation; the process Block RR callbacks are installed later by the image routine. This is consistent with the dyld per-image ordering already established and supplies no evidence that CoreFoundation's `+load` depends on preinstalled Block ownership callbacks.
+
+**Confirmed, paired ARMv6/ARMv7:** CoreFoundation's own `+load` precedes `___CFInitialize`, but its resolved indirect call targets are Objective-C metadata APIs and do not touch the Block setup setter. The setup call remains in the subsequent `LC_ROUTINES` path. Exact device-runtime UUID matching remains Open.
