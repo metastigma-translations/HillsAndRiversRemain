@@ -5648,3 +5648,56 @@ ARMv7 IOMFBServer::remove_hotplug_source [0x7F91C,0x7F960):
 **Confirmed, paired ARMv6/ARMv7:** IOMFBServer +0xC8 stores the HotPlug CFRunLoopSourceRef returned by _IOMobileFramebufferGetHotPlugRunLoopSource; +0xC0 is the run loop used for CFRunLoopRemoveSource. The notification enable/disable pair is _IOMobileFramebufferEnableHotPlugDetectNotifications / _IOMobileFramebufferDisableHotPlugDetectNotifications. Thus the server owns two distinct sources: HotPlug +0xC8 and VSync +0xC4, registered against the shared run loop.
 
 **Open / next:** inspect IOMFBServer::hotplug_callback and vsync_callback prologues and trace the callback-context construction/binding. The source getters themselves do not show where the opaque callback info pointer becomes a server object.
+
+
+## IOMobileFramebuffer callback dispatch proves VSync/HotPlug info is the IOMFBServer instance — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned iOS 4.3 SDK binary:
+- iPhoneOS4.3.sdk/System/Library/PrivateFrameworks/IOMobileFramebuffer.framework/IOMobileFramebuffer
+- Git blob SHA-1 fd3eb5ff2d32c06459a4d711fcea6cfea6b093a9; 61,904 bytes; contains ARMv6 and ARMv7 slices.
+
+This resolves the callback-context type by following registration storage and the actual notify dispatch in the IOMobileFramebuffer binary, then matching the exact arguments passed by QuartzCore.
+
+### VSync registration: callback pointer + IOMFBServer* are explicitly passed
+
+QuartzCore IOMFBServer::add_vsync_source:
+- ARMv6: display framebuffer getter is called through vtable slot +0x1C at PC 0x1FBC8. At 0x1FBCC, LDR r1,[pc,#0x30] reads literal 0x73A4 at 0x1FC04; MOV r2,r4 at 0x1FBD0 makes r2 the outer IOMFBServer*; ADD r1,pc,r1 at 0x1FBD4 uses ARM PC 0x1FBDC and resolves r1 to 0x26F80, exactly IOMFBServer::vsync_callback. The API call is _IOMobileFramebufferEnableVSyncNotifications at BL PC 0x1FBD8.
+- ARMv7: the display framebuffer getter returns through BLX at PC 0x16148. LDR r1,[PC,#0x24] at 0x1614A reads 0x4E53 from literal 0x16170; MOV r2,r4 at 0x1614C; ADD r1,pc,r1 at 0x1614E uses Thumb PC 0x16152 and resolves r1 to 0x1AFA5 (Thumb pointer to callback body 0x1AFA4). _IOMobileFramebufferEnableVSyncNotifications is called at Thumb BL PC 0x16150.
+
+Therefore, both QuartzCore slices call the API with the three meaningful arguments: framebuffer object in r0, vsync_callback function pointer in r1, and the IOMFBServer object in r2.
+
+IOMobileFramebuffer itself stores those exact values:
+- ARMv6 _IOMobileFramebufferEnableVSyncNotifications at 0x1E8C: stores r2 at framebuffer-wrapper offset +0x100 (STR PC 0x1EA8) and r1 at +0xFC (STR PC 0x1EAC), then submits scalar method selector 9 via _IOConnectCallScalarMethod (BL PC 0x1EF0).
+- ARMv7 function at 0x1538: stores r1 at +0xFC (STR.W PC 0x1546) and r2 at +0x100 (STR.W PC 0x154A), then submits selector 9 (BLX PC 0x1572).
+
+### VSync notify dispatch passes the stored info as the callback's final argument
+
+IOMobileFramebuffer _IOMobileFramebufferVsyncNotifyFunc:
+- ARMv6 at 0x251C: saves framebuffer as r5 and notification payload as r4; loads callback pointer from [r5+0xFC] into r12 at PC 0x2540; loads stored info from [r5+0x100] at PC 0x258C; writes that value to callback stack argument [sp+0x0C] at PC 0x2590; invokes callback with BLX r12 at PC 0x259C.
+- ARMv7 at 0x197C: loads callback pointer from [r5+0xFC] into r12 at PC 0x1990; loads info from [r5+0x100] at PC 0x19BA; stores it at [sp+0x0C] at PC 0x19BE; invokes callback with BLX r12 at PC 0x19C4.
+
+QuartzCore IOMFBServer::vsync_callback reads precisely that incoming stack argument:
+- ARMv6 callback at 0x26F80 loads [sp+0x84] into r6 at PC 0x26F94; its prologue frame allocation makes this incoming callback argument offset SP_entry+0x0C. It later passes r0=r6 to Server::render_for_time at BL PC 0x2706C.
+- ARMv7 callback at 0x1AFA4 loads [sp+0x7C] into r6 at Thumb PC 0x1AFB0; its prologue likewise makes this SP_entry+0x0C. It later passes r0=r6 to Server::render_for_time at Thumb BL PC 0x1B03C.
+
+The exact dataflow is therefore:
+QuartzCore r2=this → IOMobileFramebuffer wrapper +0x100 → _IOMobileFramebufferVsyncNotifyFunc stack argument +0x0C → IOMFBServer::vsync_callback r6 → Server::render_for_time r0/this → primary vtable slot 3 → IOMFBServer::set_next_update.
+
+### HotPlug registration uses the same server context pattern
+
+QuartzCore IOMFBServer::add_hotplug_source passes:
+- ARMv6 callback pointer 0xB348C: literal at 0xB36F8 is 0xFFFFFDB8; ADD r1,pc,r1 at 0xB36CC uses PC 0xB36D4 and resolves to 0xB348C; MOV r2,r4 at 0xB36C8; API call _IOMobileFramebufferEnableHotPlugDetectNotifications at BL PC 0xB36D0.
+- ARMv7 Thumb callback pointer 0x7F7F9 (body 0x7F7F8): literal 0xFFFFFE5F at 0x7F9B4; ADD r1,pc,r1 at 0x7F996 uses PC 0x7F99A and resolves to 0x7F7F9; MOV r2,r4 at 0x7F994; API call at Thumb BL PC 0x7F998.
+
+IOMobileFramebuffer stores the HotPlug function/context pair separately:
+- ARMv6 _IOMobileFramebufferEnableHotPlugDetectNotifications at 0x18E8: stores r2 at +0x110 (PC 0x1904) and r1 at +0x10C (PC 0x1908), then calls _IOConnectCallScalarMethod at 0x194C with selector 21.
+- ARMv7 function at 0x11B4: stores r1 at +0x10C (STR.W 0x11C2) and r2 at +0x110 (STR.W 0x11C6), then submits selector 21 at 0x11EE.
+
+The notify dispatchers load these fields:
+- _IOMobileFramebufferHotPlugNotifyFunc V6 0x2470: callback pointer [+0x10C] at PC 0x248C, info [+0x110] into r3 at 0x24AC, then branches to callback at 0x24B4.
+- V7 0x1910: callback pointer [+0x10C] at 0x1920, info [+0x110] into r3 at 0x192E, then BLX callback at 0x1938.
+- QuartzCore callback bodies move r3 into r0 (V6 IOMFBServer::hotplug_callback PC 0xB3494; V7 0x7F7FC) before dispatching their server-side handler.
+
+**Confirmed, paired ARMv6/ARMv7:** QuartzCore passes its IOMFBServer* as the callback info argument to both VSync and HotPlug registration APIs. The pinned IOMobileFramebuffer binary stores the supplied function and info pointers in distinct fields and its notification dispatchers pass the stored context to those callback functions. For VSync, the context is demonstrably the this pointer used by Server::render_for_time, whose primary slot 3 resolves to IOMFBServer::set_next_update. This closes the prior Open question about the primary virtual receiver's concrete type.
+
+**Open / next:** trace the timer scheduling action inside IOMFBServer::set_next_update and the matching timer callback created by IOMFBServer::thread_body; record the exact guard, timer ownership, fire-date update, callback arguments and re-arm/stop paths in both slices.
