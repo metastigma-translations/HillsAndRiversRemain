@@ -5490,3 +5490,42 @@ The IOMFBServer vtable also confirms its override of the Server::set_next_update
 **Confirmed, paired ARMv6/ARMv7:** IOMFBServer::set_next_update does not unconditionally register a timer callback. It first asks its associated IOMFBDisplay::is_enabled through virtual slot +0x24, then requires this+0xC4 to be zero. Only on that guarded path does it delegate to Server::set_next_update and register the timer_callback. The meaning of the this+0xC4 guard remains Open.
 
 **Open / next:** identify which base-class/render queue path invokes the IOMFBServer virtual set_next_update slot +0x0C, and resolve this+0xC4. Continue by tracing Render::Server::add_callback and its callback behavior 3 handling; do not infer a display-link source solely from the IOMFBDisplay class name.
+
+
+## IOMFBServer +0xC4 is the retained VSync CFRunLoopSourceRef — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The +0xC4 field guarded by IOMFBServer::set_next_update is identified by its producer and consumer, not by a guessed field name.
+
+### add_vsync_source produces and stores the VSync source
+
+ARMv6 IOMFBServer::add_vsync_source [0x1FB7C,0x1FC10):
+- Reads this+0xC4 at PC 0x1FB84 and returns immediately when non-null (CMP 0x1FB8C / conditional return 0x1FB90).
+- Uses the associated IOMFBDisplay at this+0x34; the method checks Display::benchmark_mode before proceeding (BL PC 0x1FB98).
+- Calls _IOMobileFramebufferEnableVSyncNotifications (BL PC 0x1FBD8).
+- Calls _IOMobileFramebufferGetVSyncRunLoopSource (BL PC 0x1FBF0), then stores the returned r0 at this+0xC4 (STR PC 0x1FBF8).
+
+ARMv7 IOMFBServer::add_vsync_source [0x16120,0x1617C):
+- Reads this+0xC4 at Thumb PC 0x16124 and returns if already non-null (CBNZ at 0x1612A).
+- Uses the associated display at this+0x34 and checks Display::benchmark_mode (Thumb BL PC 0x1612E).
+- Enables VSync notifications through the IOMobileFramebuffer import call at Thumb PC 0x16150.
+- Obtains the VSync run-loop source through the IOMobileFramebuffer import call at Thumb PC 0x1615E.
+- Stores the returned r0 at this+0xC4 (STR.W PC 0x16164).
+
+### remove_vsync_source consumes, unregisters and clears the same source
+
+ARMv6 IOMFBServer::remove_vsync_source [0x1B7C0,0x1B82C):
+- Reads this+0xC4 at PC 0x1B7C8 and returns if null.
+- Gets the associated framebuffer from the display at this+0x34 and calls _IOMobileFramebufferDisableVSyncNotifications (BL PC 0x1B800).
+- Loads the run-loop pointer at this+0xC0 and the source pointer at this+0xC4 (LDR PCs 0x1B808 / 0x1B80C).
+- Resolves the run-loop mode through the referenced constant and calls _CFRunLoopRemoveSource (BL PC 0x1B818).
+- Clears this+0xC4 to zero (STR PC 0x1B820).
+
+ARMv7 IOMFBServer::remove_vsync_source [0x13464,0x134A4):
+- Reads this+0xC4 at Thumb PC 0x13468 and returns if null (CBZ 0x1346E).
+- Calls the IOMobileFramebuffer disable-VSync import at Thumb PC 0x13482.
+- Loads this+0xC0 and this+0xC4 (LDR.W PCs 0x13488 / 0x1348C), resolves the run-loop mode and calls _CFRunLoopRemoveSource (Thumb PC 0x13496).
+- Clears this+0xC4 to zero (STR.W PC 0x1349C).
+
+**Confirmed, paired ARMv6/ARMv7:** IOMFBServer +0xC4 stores the VSync CFRunLoopSourceRef returned by _IOMobileFramebufferGetVSyncRunLoopSource; +0xC0 stores the run-loop reference used to remove it. The source is registered/removed by the matching IOMobileFramebuffer VSync notification enable/disable calls. Therefore the set_next_update guard at +0xC4 tests whether this VSync source is currently installed; it is not an unnamed boolean. This explains the value's lifecycle, but not yet which higher-level caller invokes the virtual set_next_update slot.
+
+**Open / next:** resolve the virtual call at IOMFBDisplay::finish_update_ PC V6 0x26E68 / V7 0x1AEC0, which loads a candidate object from IOMFBDisplay +0x1B4 and dispatches virtual slot 3. Prove the stored object's type and connect it to IOMFBServer::set_next_update.
