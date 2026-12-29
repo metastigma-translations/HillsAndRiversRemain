@@ -5880,3 +5880,56 @@ The previously established Server::render_for_time path dispatches primary virtu
 **Confirmed, paired ARMv6/ARMv7:** this closes the Render callback queue's normal re-arm/stop mechanism. Records are one-shot and removed before invocation; render_for_time may submit the next deadline. remove_callback cancels a queued callback/context pair and wakes the thread to recalculate. An empty queue yields an indefinite Mach receive wait. This queue is distinct from the IOMFB VSync CFRunLoopSource stored at +0xC4 and from the 100-year no-op CFRunLoopTimer sentinel in thread_body.
 
 **Open:** the IOMFB-specific +0xD4 state field is still not semantically named; value 3 is observed but its enum/clear/reset lifecycle remains unresolved.
+
+### IOMFBServer +0xD4 is a three-notification VSync countdown, not a boolean or enum flag — paired ARMv6/ARMv7 complete access census (2026-12-29)
+
+A complete immediate-offset memory-access scan of both QuartzCore __text slices found the IOMFBServer-object +0xD4 accesses in the following methods. Other +0xD4 offsets in the image are stack/local or unrelated object accesses; these entries are the ones where the base register is proven to be the IOMFBServer this/callback context.
+
+| State transition / access | ARMv6 | ARMv7 |
+|---|---:|---:|
+| IOMFBServer C2 initializes +0xD4 to zero | STR PC 0xB372C | STR.W PC 0x7F9D2 |
+| add_vsync_source checks +0xD4 before enabling notifications after installing/obtaining the source | LDR PC 0x1FBB0 | LDR.W PC 0x1613C |
+| set_next_update tests +0xD4 before enabling notifications | LDR PC 0x120F4 | LDR.W PC 0xC474 |
+| set_next_update writes countdown value 3 after EnableVSyncNotifications | STR PC 0x12124 | STR.W PC 0xC48E |
+| vsync_callback reads countdown | LDR PC 0x26FB0 | LDR.W PC 0x1AFC0 |
+| vsync_callback decrements and stores countdown | STR PC 0x26FC8 | STR.W PC 0x1AFC8 |
+
+#### Constructor initializes the countdown and separate deadline state
+
+In IOMFBServer::IOMFBServer C2, r4 is the original this pointer (V6 PC 0xB3704 / V7 PC 0x7F9C2). The constructor:
+- writes zero to this+0xD4 (V6 PC 0xB372C; V7 PC 0x7F9D2);
+- initializes the saved binary64 deadline at this+0xCC/+0xD0 to positive infinity (low word zero, high word 0x7FF00000), via V6 stores at 0xB3734/0xB3738 and V7 at 0x7F9DA/0x7F9DE.
+This distinguishes the +0xD4 countdown from the separate +0xCC/+0xD0 VSync deadline value.
+
+#### set_next_update starts a three-notification window
+
+The previously traced finite-earlier-deadline branch calls _IOMobileFramebufferEnableVSyncNotifications with the existing VSync callback and the IOMFBServer this pointer, then stores literal integer 3 at +0xD4:
+- V6: API call PC 0x1211C; store 3 at PC 0x12124.
+- V7: API call PC 0xC488; store 3 at PC 0xC48E.
+
+The callback entry is registered by the IOMobileFramebuffer API with IOMFBServer as callback context. The callback also receives its IOMobileFramebuffer object in r0.
+
+#### Each VSync callback consumes one count and disables notifications when it reaches zero
+
+IOMFBServer::vsync_callback holds the same this+0x78 mutex used by the set_next_update coalescing path:
+- V6 locks at PC 0x26FAC; V7 at 0x1AFBC.
+- It loads this+0xD4 (V6 PC 0x26FB0; V7 PC 0x1AFC0).
+- If the count is zero, it skips the decrement/disable block.
+- If nonzero, it subtracts one and stores the result back to this+0xD4 (V6 SUB/CMP/STR PCs 0x26FC0/0x26FC4/0x26FC8; V7 SUBS/STR.W PCs 0x1AFC2/0x1AFC4/0x1AFC8).
+- If the decremented result is still nonzero, it skips the disable call.
+- If the decremented result becomes zero, it calls _IOMobileFramebufferDisableVSyncNotifications with the original callback framebuffer object from r5:
+  - V6 BL PC 0x26FD4 → stub 0xDE1B8.
+  - V7 Thumb BLX PC 0x1AFD0 → stub 0x9D9D0.
+The pinned dyld indirect-symbol/stub table resolves these exact stubs to _IOMobileFramebufferDisableVSyncNotifications in both slices. It then unlocks this+0x78 (V6 PC 0x26FDC; V7 0x1AFD6) and continues its time calculation/render_for_time path.
+
+The setter's +0xD4 zero test and value-3 store are therefore a countdown protocol:
+- zero means no VSync-notification countdown is currently active;
+- a qualifying earlier deadline enables VSync notifications and arms the count at 3;
+- each delivered VSync callback decrements the count;
+- the third callback changes it from 1 to 0 and disables VSync notifications through the IOMobileFramebuffer API.
+
+add_vsync_source has a matching state check after creating/storing the CFRunLoopSource: if +0xD4 is zero it leaves notification delivery disabled; if nonzero it follows the enable-notification path. remove_vsync_source removes the CFRunLoopSource and disables notifications; the complete direct +0xD4 write census finds no +0xD4 reset there. The only direct writes to the IOMFBServer +0xD4 field in the two inspected __text slices are the constructor's zero initialization, set_next_update's store of 3, and vsync_callback's decrement/store.
+
+**Confirmed, paired ARMv6/ARMv7:** IOMFBServer +0xD4 is a small VSync-notification countdown initialized to zero, armed with value 3 when VSync notifications are enabled for a qualifying update deadline, decremented once per VSync callback, and used to disable notifications when it reaches zero. It is not a boolean and the observed value 3 is a count, not an enum member. This describes the counter's lifecycle; it does not yet prove the higher-level policy reason for choosing a three-callback window or when a later render re-arms it.
+
+**Open / next:** trace the conditional path from vsync_callback through render_for_time to the next set_next_update call, and establish exactly when the countdown is re-armed versus left at zero. Also inspect the IOMFBServer shutdown/destructor and add/remove-vsync source path for any indirect reset or callback-state edge; the immediate-offset census found no additional direct +0xD4 writes.
