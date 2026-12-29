@@ -4,6 +4,7 @@
 #include "../../core/engine/manager_runtime.hpp"
 #include "../../core/game/map_navigation.hpp"
 #include "../../core/script/script_event_predicates.hpp"
+#include "../../core/script/script_event_controller.hpp"
 #include "../../core/game/map_route_runtime.hpp"
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
@@ -24,7 +25,9 @@ namespace hills_and_rivers::platform::sdl3 {
 class FreeMapViewHost final : public engine::GameEngineHost,
                               public engine::ManagerRuntimeHost,
                               public GamePlatformServices,
-                              public script::ScriptEventPredicateHost {
+                              public script::ScriptEventPredicateHost,
+                              public script::ScriptCommandExecutionHost,
+                              public script::ScriptEventControllerServices {
 public:
     FreeMapViewHost() = default;
     FreeMapViewHost(const FreeMapViewHost&) = delete;
@@ -108,6 +111,81 @@ public:
     void drawCurrentScene() override {
         if (renderer_ == nullptr) return;
         drawMap();
+    }
+
+    script::ScriptCommandExecutionHost* scriptCommandExecutionHost() override {
+        return this;
+    }
+
+    script::ScriptEventControllerServices* scriptEventControllerServices() override {
+        return this;
+    }
+
+    // Existing GameEngineRuntime owns and dispatches the implemented native
+    // text/flag/expression/map-fill command hosts. This object is only the
+    // fallback for commands with no connected runtime projection yet.
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t eventIndex,
+        std::int32_t commandIndex,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>&,
+        script::ScriptEventRuntimeSnapshot&) override {
+        lastUnsupportedEvent_ = eventIndex;
+        lastUnsupportedCommand_ = commandIndex;
+        lastUnsupportedOpcode_ = opcode;
+        statusText_ = "Script command " + std::to_string(opcode) +
+            " has no connected runtime handler yet.";
+        return std::nullopt;
+    }
+
+    void endEventScene(script::ScriptEventRuntimeSnapshot&) override {
+        eventSceneEnded_ = true;
+        if (runtime_ != nullptr) {
+            // This SDL application returns to the Free Map gameplay loop after
+            // the native script/endEventScene boundary.
+            runtime_->state().processSelector = 9;
+        }
+        statusText_ = "Script event ended.";
+    }
+
+    void messageFunc(script::ScriptEventRuntimeSnapshot& snapshot) override {
+        if (messageAdvanceRequested_ && snapshot.queue.operationState == 0) {
+            snapshot.queue.operationState = -1;
+            messageAdvanceRequested_ = false;
+            statusText_ = "Dialogue page acknowledged.";
+        }
+        if (runtime_ != nullptr &&
+            runtime_->eventTextRuntime().recordCount() != 0u &&
+            snapshot.queue.operationState == 0) {
+            messageVisible_ = true;
+        } else {
+            messageVisible_ = false;
+        }
+    }
+
+    void selectFunc(script::ScriptEventRuntimeSnapshot&) override {
+        // operation state 36 is a native selection/menu boundary. Keep it
+        // blocked until its menu input/model is connected; never auto-select.
+        selectVisible_ = true;
+        statusText_ = "Native Script selection menu requires its choice UI.";
+    }
+
+    void shakeFunc(script::ScriptEventRuntimeSnapshot&) override {
+        // Camera shake is presentation-only; the current SDL base graph has
+        // no camera transform. Preserve the request for honest UI reporting.
+        ++pendingVisualServiceCount_;
+    }
+    void mapScrollFunc(script::ScriptEventRuntimeSnapshot&) override {
+        ++pendingVisualServiceCount_;
+    }
+    void effectFunc(script::ScriptEventRuntimeSnapshot&) override {
+        ++pendingVisualServiceCount_;
+    }
+    void fadeFunc(script::ScriptEventRuntimeSnapshot&) override {
+        ++pendingVisualServiceCount_;
+    }
+    void toneFunc(script::ScriptEventRuntimeSnapshot&) override {
+        ++pendingVisualServiceCount_;
     }
 
     // Free Map bootstrap already evaluates the native condition categories
@@ -195,6 +273,14 @@ public:
 
     // GamePlatformServices.
     void onPlatformEvent(const PlatformEvent& event) override {
+        if ((event.type == PlatformEventType::mouse_button_down &&
+             event.code == SDL_BUTTON_LEFT) ||
+            event.type == PlatformEventType::touch_down) {
+            if (messageVisible_) {
+                messageAdvanceRequested_ = true;
+                return;
+            }
+        }
         if (event.type == PlatformEventType::mouse_button_down &&
             event.code == SDL_BUTTON_LEFT) {
             selectAt(event.x, event.y);
@@ -224,8 +310,13 @@ public:
         } else if (event.code == SDLK_DOWN || event.code == SDLK_KP_MINUS) {
             adjustSelectedSoldiers(-1);
         } else if (event.code == SDLK_RETURN ||
-                   event.code == SDLK_KP_ENTER) {
-            commitSelectedRoute();
+                   event.code == SDLK_KP_ENTER ||
+                   event.code == SDLK_SPACE) {
+            if (messageVisible_) {
+                messageAdvanceRequested_ = true;
+            } else {
+                commitSelectedRoute();
+            }
         }
     }
 
@@ -622,7 +713,50 @@ private:
         drawText(18.0F, static_cast<float>(height) - 42.0F, selection);
         drawText(18.0F, static_cast<float>(height) - 24.0F, statusText_);
 
+        drawEventTextPanel(width, height);
         (void)SDL_RenderPresent(renderer_);
+    }
+
+    void drawEventTextPanel(int width, int height) {
+        if (runtime_ == nullptr) return;
+        const auto& text = runtime_->eventTextRuntime();
+        if (text.recordCount() == 0u) return;
+
+        const auto cursor = text.currentRecordCursor();
+        if (!cursor.has_value()) return;
+        const auto record = text.record(*cursor);
+        if (!record.has_value()) return;
+
+        const SDL_FRect panel{
+            24.0F, static_cast<float>(height) - 164.0F,
+            static_cast<float>(width) - 48.0F, 112.0F
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 235);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+
+        char raw[192]{};
+        std::snprintf(raw, sizeof(raw),
+            "EventText raw: route=%d messageKey=%d nameKey=%d face=%d",
+            (*record)[0], (*record)[1], (*record)[2], (*record)[3]);
+        drawText(40.0F, static_cast<float>(height) - 142.0F, raw);
+
+        const auto name = text.resolveNameIdAt(*cursor);
+        char resolved[160]{};
+        if (name.has_value()) {
+            std::snprintf(resolved, sizeof(resolved),
+                "Numeric name id: %d (status %d). Message dictionary lookup is not connected.",
+                name->finalNameId, static_cast<int>(name->status));
+        } else {
+            std::snprintf(resolved, sizeof(resolved),
+                "Numeric name id unavailable for current EventText record.");
+        }
+        drawText(40.0F, static_cast<float>(height) - 122.0F, resolved);
+        drawText(40.0F, static_cast<float>(height) - 100.0F,
+            messageVisible_
+                ? "Enter / Space / tap: continue this Script message."
+                : "Script EventText record is active.");
     }
 
     engine::GameEngineRuntime* runtime_{nullptr};
@@ -636,6 +770,14 @@ private:
     std::int32_t selectedSoldierCount_{0};
     std::int32_t lastBattleFuncStatus_{0};
     bool manualSendActive_{false};
+    bool messageVisible_{false};
+    bool messageAdvanceRequested_{false};
+    bool selectVisible_{false};
+    bool eventSceneEnded_{false};
+    std::size_t pendingVisualServiceCount_{0};
+    std::int32_t lastUnsupportedEvent_{-1};
+    std::int32_t lastUnsupportedCommand_{-1};
+    std::int32_t lastUnsupportedOpcode_{-1};
     std::string statusText_{"Select a base to begin."};
 };
 
