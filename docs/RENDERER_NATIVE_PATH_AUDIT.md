@@ -5273,3 +5273,34 @@ If the second call returns null, it conditionally writes 1 to the same field:
 **Confirmed, paired ARMv6/ARMv7:** the M2Display constructor requests EAGL API 2 (OpenGLES2) first. It requests API 1 (OpenGLES1) only when the first call did not set the state field to 2; the exact return/field condition is documented above. If the second call is reached and returns null, it records 1. This is a concrete native API-version selection path from the display constructor into the already traced QuartzCore Display::eagl_context and OpenGLES EAGL object path.
 
 **Open / next:** resolve the state field at this+0x1BC and the Display::eagl_context cache/return semantics before describing the branch as fallback or as two independent context requests. Then trace the V7 EAGLServer constructor's use of the M2Display/context object and connect it to the EAGL renderer path.
+
+
+### Display::eagl_context caches one API and rejects a different API request — corrected M2Display constructor interpretation (2026-12-29)
+
+The exact bodies of QuartzCore Display::eagl_context(unsigned) establish that the per-Display cache stores a single EAGLContext and its API id:
+
+| Slice | Function extent | Cached context field | Cached API field |
+|---|---|---:|---:|
+| ARMv6 | [0x26D34,0x26D80) | this+0x60 | this+0x64 |
+| ARMv7 | [0x1ADFC,0x1AE24) | this+0x60 | this+0x64 |
+
+The cache behavior is:
+1. Load this+0x60. If null, call _CAEAGLContextCreate(requestedAPI, null), save requestedAPI at this+0x64 and returned context at this+0x60, then return that context.
+2. If this+0x60 is already non-null, load this+0x64 and compare it with the requested API.
+3. If the cached API differs, return null without creating or replacing a context.
+4. If the cached API matches, return the existing context pointer.
+
+Paired instruction evidence:
+- V6 loads context at PC 0x26D40, tests it at 0x26D48, and on cache miss calls _CAEAGLContextCreate at 0x26D54; it stores API at 0x26D58 and context at 0x26D60. On cache hit it loads cached API at 0x26D68, compares against the requested value at 0x26D6C, returns null on mismatch through the conditional move at 0x26D70, otherwise returns the cached context.
+- V7 loads context at PC 0x1AE02, tests at 0x1AE06, and on cache miss calls _CAEAGLContextCreate at 0x1AE0A; stores API at 0x1AE0E and context at 0x1AE12. On cache hit it loads cached API at 0x1AE16, compares at 0x1AE18, and returns null on mismatch at 0x1AE1C; otherwise returns the cached context.
+
+This corrects the interpretation of the prior M2Display constructor trace. The constructor:
+- first requests API 2 (OpenGLES2): V6 PC 0xB5088 / V7 PC 0x80396;
+- if that call returns non-null, its state field at this+0x1BC remains zero, so it proceeds to request API 1 (OpenGLES1): V6 PC 0xB50AC / V7 PC 0x803AC;
+- because the per-Display cache is already populated with API 2, the second API 1 call returns null on the cached-API mismatch and does not create an ES1 context;
+- the constructor then writes 1 into this+0x1BC (V6 PC 0xB50B8 / V7 PC 0x803B4).
+If the initial API 2 request returns null, it writes 2 into this+0x1BC (V6 PC 0xB5094 / V7 PC 0x8039E), and the later API 1 request is skipped.
+
+**Confirmed, paired ARMv6/ARMv7:** one Display instance can cache only one EAGLContext at a time; it does not create a second context when asked for a different API after cache initialization. On the observed M2Display constructor path, API 1 is not an ES1 fallback after successful API 2 creation: it is rejected because the cache is already holding API 2. The exact semantic label of this+0x1BC remains Open; the code only proves the numeric writes and branch condition.
+
+**Open / next:** identify all reads/writes of M2Display this+0x1BC to determine its actual meaning; then inspect EAGLServer constructor fields and the server's context usage. Do not label this field as selected API or fallback status until its consumers are traced.
