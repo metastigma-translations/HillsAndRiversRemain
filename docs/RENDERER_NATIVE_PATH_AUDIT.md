@@ -2790,3 +2790,42 @@ The dynamic symbol table records 53 undefined symbols in each slice. The names r
 **Confirmed, both ARM slices:** this CoreSurface SDK image contributes no own C/C++ module initializer and no Objective-C class/category registration or early `+load` list. Its import table has no direct C++ locale/facet route. The load-command dependency on IOSurface and CoreFoundation is not, by itself, evidence that either API calls the libstdc++ lazy-ID machinery.
 
 **Open:** this is a bounded negative result for the CoreSurface image only. CoreFoundation/IOSurface indirect callback behavior and exact SDK UUID identity against the target device's loaded images remain separate questions. The remaining graph still includes CoreTelephony, Security, SystemConfiguration, sqlite3, liblockdown and other UIKit/system dependencies.
+
+
+## CoreTelephony framework initializer inventory — 2026-12-29
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at commit f188cd4e635c290c8a041ce857981c3d1baebdc9. Exact image: iPhoneOS4.3.sdk/System/Library/Frameworks/CoreTelephony.framework/CoreTelephony (public Frameworks path, not PrivateFrameworks).
+
+| Slice | CPU/subtype | UUID | Universal-file offset / slice size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv6 | 0x0C / 0x06 | 45b18e9342903ea2b47ba585c525bd56 | 0x1000 / 560,352 | /System/Library/Frameworks/CoreTelephony.framework/CoreTelephony |
+| ARMv7 | 0x0C / 0x09 | bc7470708aa231fc8e24133b90f9ec32 | 0x8A000 / 555,168 | same install name |
+
+The complete universal file is 1,120,416 bytes; Git blob SHA-1 is 209ad09742ea740dbc2b39fdbbf271505bbdefa8. Both slices have 21 sections and 20 load commands. The sole relevant early-registration section is __DATA,__mod_init_func, size 12 bytes (three function pointers) in each architecture. There are no Objective-C class/category lists, including __objc_nlclslist / __objc_nlcatlist, in either slice.
+
+The three initializer pointers resolve as follows (the low Thumb bit is shown in the raw pointer; target address is even):
+
+| Ordinal | ARMv6 raw pointer → target | ARMv7 raw pointer → target | Defined initializer symbol |
+|---:|---|---|---|
+| 1 | 0x2A761 → 0x2A760 | 0x298E1 → 0x298E0 | __GLOBAL__I__ZN14MmsContentTypeD2Ev |
+| 2 | 0x2DEC9 → 0x2DEC8 | 0x2D165 → 0x2D164 | __GLOBAL__I__ZN11MmsMimePartC2EPKvjPKc |
+| 3 | 0x34C39 → 0x34C38 | 0x33EAD → 0x33EAC | __GLOBAL__I_kMmsParameterNameQ |
+
+Direct dependencies (identical in V6/V7):
+
+1. /usr/lib/libsqlite3.dylib
+2. /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation
+3. /System/Library/PrivateFrameworks/AppSupport.framework/AppSupport
+4. /usr/lib/libobjc.A.dylib
+5. /System/Library/Frameworks/Foundation.framework/Foundation
+6. /System/Library/Frameworks/Security.framework/Security
+7. /System/Library/PrivateFrameworks/MobileInstallation.framework/MobileInstallation
+8. /usr/lib/libstdc++.6.dylib
+9. /usr/lib/libgcc_s.1.dylib
+10. /usr/lib/libSystem.B.dylib
+
+The undefined-symbol tables contain 390 entries in ARMv6 and 374 in ARMv7. Both import C++ string and stream APIs, including std::string construction/copy/append/assign/destruction, basic_istringstream<char>, basic_ostringstream<char>, narrow stream insertion/extraction helpers, allocation/deallocation and exception helpers. Examples include __ZNSsC1EPKcRKSaIcE, __ZNSsC1ERKSs, __ZNSt19basic_istringstreamIcSt11char_traitsIcESaIcEEC1ERKSsSt13_Ios_Openmode, __ZNSt19basic_ostringstreamIcSt11char_traitsIcESaIcEEC1ESt13_Ios_Openmode and __ZSt16__ostream_insertIcSt11char_traitsIcEERSt13basic_ostreamIT_T0_ES6_PKS3_i. The two architectures also import __DefaultRuneLocale; no direct mangled locale-ID / ios_base::Init / has_facet / use_facet / ctype-ID symbol was found in the enumerated undefined-symbol names.
+
+**Confirmed:** CoreTelephony is the first audited dependency in this branch with a non-empty module-initializer table (three entries per slice) and a substantial direct C++ string/stream ABI dependency. Unlike the preceding no-initializer candidates, it requires instruction-level initializer analysis before the early locale-ID question can be bounded.
+
+**Open:** the three initializer bodies have not yet been followed through their helper calls. The C++ import table does not prove that the module initializers themselves invoke streams or allocate locale facet IDs. The image's direct libstdc++ dependency likewise proves load dependency only, not an actual early call path. The ten direct dependencies above expand the remaining graph, notably MobileInstallation and sqlite3. Exact SDK-vs-device UUID identity also remains Open.
