@@ -5564,3 +5564,49 @@ By contrast, the primary IOMFBServer vtable address point is the vtable symbol +
 **Confirmed, paired ARMv6/ARMv7 correction:** IOMFBDisplay::finish_update_ virtual slot-3 call through display+0x1B4 is CommandStream::flush_command_stream. It is not a caller of IOMFBServer::set_next_update. The pointer is explicitly the derived server's secondary subobject at +0xD8.
 
 **Open / next:** resume the full-image search for virtual dispatch through the *primary* IOMFBServer vptr/slot 3 (addresspoint+0x0C), and inspect VSync callback/update paths. Do not reuse the finish_update_ CommandStream call as evidence for timer scheduling.
+
+
+## Server::render_for_time dispatches primary virtual slot 3 from the VSync callback context — paired ARMv6/ARMv7 trace (2026-12-29)
+
+This identifies the real primary-vtable dispatch path after excluding the false IOMFBDisplay::finish_update_ CommandStream call.
+
+### VSync callback forwards its callback context as Server::render_for_time this
+
+ARMv6:
+- IOMFBServer::vsync_callback starts at 0x26F80. It loads the callback's final stack argument into r6 from SP+0x84 at PC 0x26F94.
+- It later passes r0=r6 at PC 0x27060 and directly calls Server::render_for_time at BL PC 0x2706C.
+- The callback therefore uses its opaque callback-context value as the this argument to Server::render_for_time.
+
+ARMv7:
+- IOMFBServer::vsync_callback starts at 0x1AFA4. It loads the callback-context stack argument into r6 at Thumb PC 0x1AFB0 (SP+0x7C).
+- It moves r6 to r0 at PC 0x1B036 and calls Server::render_for_time at Thumb BL PC 0x1B03C.
+- This is the same callback-context to base-method handoff in the Thumb slice.
+
+### Server::render_for_time invokes the primary object's virtual slot 3
+
+ARMv6 Server::render_for_time extent [0x1289C,0x130F4):
+- Saves incoming this from r0 in r10 at PC 0x128B8.
+- Loads the primary vptr from [r10] at PC 0x13024.
+- Loads vtable slot +0x0C into r12 at PC 0x13030.
+- Sets r0=r10 (the same this pointer) at PC 0x1304C.
+- Calls BLX r12 at PC 0x13050.
+
+ARMv7 Server::render_for_time extent [0xC9B0,0xD030):
+- Saves incoming this in r10 at Thumb PC 0xC9BE (MOV r10,r0).
+- Loads the primary vptr from [r10] at Thumb PC 0xCF8C.
+- Loads slot +0x0C into r12 at PC 0xCF90.
+- Sets r0=r10 at Thumb PC 0xCFAA.
+- Calls BLX r12 at Thumb PC 0xCFB2.
+
+This is unambiguously a virtual dispatch through the receiver's primary vptr, slot index 3 (vptr-relative byte offset +0x0C); it is not the secondary CommandStream vtable previously seen in IOMFBDisplay::finish_update_.
+
+### Dynamic IOMFBServer-derived vtables map this slot to set_next_update
+
+The primary IOMFBServer address points and their derived implementations are already independently confirmed:
+- V6 MBXServer primary vtable address point 0xF9608, slot 3 at 0xF9614 → IOMFBServer::set_next_update@0x12060.
+- V7 EAGLServer primary vtable address point 0xBA2AC, slot 3 at 0xBA2B8 → Thumb pointer 0xC419, body IOMFBServer::set_next_update@0xC418.
+- The base IOMFBServer primary vtables have the same slot-3 target in each respective architecture.
+
+**Confirmed, paired ARMv6/ARMv7:** the VSync callback forwards its opaque callback context as this to Server::render_for_time. That base method dispatches primary virtual slot 3 on the same object. When that callback context is an IOMFBServer-derived receiver, the resolved implementation is IOMFBServer::set_next_update, whose guard checks display enabled and the VSync source at +0xC4 before scheduling the timer. This is the primary vtable caller path; the earlier finish_update_ call was unrelated CommandStream dispatch.
+
+**Open / next:** identify where the VSync callback's info/callback-context pointer is bound to the concrete IOMFBServer or derived MBXServer/EAGLServer object. Trace the registration/setup path or the source context construction; do not infer the context type solely from the static callback's class-qualified symbol.
