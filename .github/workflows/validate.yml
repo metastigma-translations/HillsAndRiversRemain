@@ -117,6 +117,13 @@ jobs:
           -o /tmp/test_native_base_path
       - name: Run native GetBasePath tests
         run: /tmp/test_native_base_path
+      - name: Build native IsTroops tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_is_troops.cpp
+          -o /tmp/test_is_troops
+      - name: Run native IsTroops tests
+        run: /tmp/test_is_troops
       - name: Build native Sally mode runtime state tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
