@@ -4136,3 +4136,21 @@ This is a bounded result for this image's own sections, import surface and direc
 
 **Open / next:** continue the single libSystem re-export audit with the next pinned system image `iPhoneOS4.3.sdk/usr/lib/system/libsystem_dnssd.dylib`, paired ARMv6/ARMv7. Check binary identity, dependencies, `__mod_init_func` / Objective-C load surfaces and C++/locale/rune import boundary; trace any genuine image-load callbacks rather than treating lazy DNS/API work as constructors.
 
+
+
+## libsystem_dnssd has no image-load initializer or C++/locale import surface — paired ARMv6/ARMv7 census (2026-12-29)
+
+Pinned image: `iPhoneOS4.3.sdk/usr/lib/system/libsystem_dnssd.dylib`, from `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`.
+- Universal Mach-O: 90,816 bytes; blob SHA-1 `d1192a1778e16a72b6f21ba9ed0b4f6641975b67`.
+- ARMv6 slice: offset `0x1000`, size 45,824, UUID `ae5699f9b74334ed851285c403719cb6`.
+- ARMv7 slice: offset `0xD000`, size 37,568, UUID `c7cfe523e2d73521abc01587313ef730`.
+- Both slices have 12 load commands and the same two direct dependencies: `/usr/lib/libgcc_s.1.dylib` and `/usr/lib/libSystem.B.dylib`.
+- Each slice has 55 undefined nlist entries. Neither slice contains `__mod_init_func`, `__mod_term_func`, any `__objc_*` section or `LC_ROUTINES`.
+- Neither slice imports Itanium C++ ABI symbols, locale/ctype/rune helpers, or Objective-C runtime symbols.
+
+The image's undefined imports relevant to its public asynchronous API are blocks and dispatch primitives: `__NSConcreteStackBlock`, `_dispatch_source_type_read`, `_dispatch_source_create`, `_dispatch_source_set_event_handler`, `_dispatch_source_set_cancel_handler`, `_dispatch_source_cancel`, `_dispatch_resume`, and `_dispatch_release`. It also imports Mach message/port operations and pthread mutex lock/unlock for its DNS-SD transport/operation state.
+
+**Confirmed, paired ARMv6/ARMv7:** this image contributes no automatic module initializer, no Objective-C load callback, and no direct C++/locale/rune import path. The dispatch and blocks imports are used by its DNS-SD API operations, not evidence of an image-load constructor.
+
+**Open / next:** trace `_DNSServiceSetDispatchQueue` and its paired block-invoke helpers in both slices, then follow any callers to establish exactly when the dispatch source/read event machinery is attached. Keep that API-time callback path distinct from image-load initialization. Exact callback PCs, ownership and state writes remain to be recorded in the next bounded checkpoint.
+
