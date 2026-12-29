@@ -5150,3 +5150,36 @@ _eagl_init then performs the already documented pthread_once EAGL mutex/TLS setu
 **Confirmed, paired ARMv6/ARMv7 end-to-end in-image path:** QuartzCore Display::eagl_context(unsigned) on an empty context cache calls _CAEAGLContextCreate(api, NULL). The factory inserts kCFBooleanTrue under kEAGLContextPropertyAccelerated and, because its second argument is null, does not insert kEAGLContextPropertySharegroup. OpenGLES -[EAGLContext initWithAPI:properties:] looks up the absent sharegroup key, allocates a default EAGLSharegroup, and calls its initWithAPI: with the same API value. That method calls _eagl_init, reaching the lazy GLEngine loader. The cross-image framework call path is therefore proven through the display cache-miss method; this is not evidence that the path is run by a Mach-O initializer.
 
 **Open / next:** trace the higher-level construction/dispatch callers of M2Display and WindowServer renderer objects to determine when Display::eagl_context is actually entered. Keep that timing question separate from the now-confirmed QuartzCore → OpenGLES in-image call chain.
+
+
+### CAWindowServer::_detectDisplays walks the architecture-specific display open_funcs table — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The static local table used by -[CAWindowServer _detectDisplays] is not just a symbol inventory: the function invokes its entries indirectly and advances over the pointer array until it reaches a null entry.
+
+| Slice | _detectDisplays range | open_funcs array | First open callback call |
+|---|---|---|---|
+| ARMv6 | [0xD64E4,0xD6638) | 0xFA05C in __const | ARM BLX r3 PC 0xD6544 |
+| ARMv7 | [0x97F3C,0x9802C) | 0xBB368 in __const | Thumb BLX r3 PC 0x97F7A |
+
+Exact 32-bit entries in order:
+
+| Index | ARMv6 target | ARMv7 target |
+|---:|---|---|
+| 0 | 0xAF8D8 — H1CLCDDisplay::open | 0x804E5 — M2CLCDDisplay::open (Thumb entry 0x804E4) |
+| 1 | 0xAF858 — H1TVOutDisplay::open | 0x8048D — M2TVOutDisplay::open (Thumb entry 0x8048C) |
+| 2 | 0xB525C — M2CLCDDisplay::open | 0x7C551 — H3CLCDDisplay::open (Thumb entry 0x7C550) |
+| 3 | 0xB51DC — M2TVOutDisplay::open | 0x7C4ED — H3RGBOutDisplay::open (Thumb entry 0x7C4EC) |
+| 4 | null | 0x7CC3D — H4CLCDDisplay::open (Thumb entry 0x7CC3C) |
+| 5 | null | 0x7CBD5 — H4RGBOutDisplay::open (Thumb entry 0x7CBD4) |
+| 6 | null | null sentinel at 0xBB380 |
+
+V6 table starts at 0xFA05C; its null sentinel is slot 4 at 0xFA06C. V7 starts at 0xBB368; its null sentinel is slot 6 at 0xBB380. The V7 stored function pointers carry the Thumb bit (low bit set); the symbol body addresses are one less than the stored pointers.
+
+The method's iteration is visible in the paired instruction flow:
+- V6 invokes the current callback through BLX r3 at PC 0xD6544. It tests the returned pointer; a null result skips the per-display setup path. The table pointer is advanced by 4 at 0xD6600, the next entry is loaded at 0xD6604, compared with zero at 0xD6608 and the loop branches back to the indirect call at 0xD660C while the entry is non-null.
+- V7 invokes the current callback through BLX r3 at PC 0x97F7A. It tests the returned pointer; a null result skips per-display setup. The table pointer advances by 4 at PC 0x97FF6; the next entry is loaded/tested at 0x97FFA–0x98002, and the loop branches back to the callback site at 0x98004 while the entry is non-null.
+- The method also calls Server::attach_contexts (V6 ARM BL PC 0xD659C; V7 Thumb BL PC 0x97FBA) on the display/server setup path.
+
+**Confirmed, paired ARMv6/ARMv7:** _detectDisplays iterates a compile-time, architecture-specific open callback list. In the V6 slice it tests H1 and M2 display implementations; in the V7 slice it tests M2, H3 and H4 implementations. The callbacks are invoked indirectly in table order, with a null table entry terminating enumeration and a null callback result skipping that entry's setup. This identifies the dispatch mechanism and candidate display implementations; it does not prove which callback succeeds on a particular device or that all display hardware is present.
+
+**Open / next:** identify the Objective-C/C++ path that invokes -[CAWindowServer _detectDisplays] and when its CAWindowServer instance is initialized. The whole table and iteration are inside this method, but a full-text direct BL scan found no direct call instruction to this Objective-C method; resolve its selector/reference and caller rather than assuming it runs during image load.
