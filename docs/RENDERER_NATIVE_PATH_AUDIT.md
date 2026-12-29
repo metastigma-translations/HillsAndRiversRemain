@@ -3342,3 +3342,59 @@ The paired _mach_init_doit bodies perform the following direct calls:
 **Confirmed, both ARM slices:** the early libkernel bootstrap installs MIG reply-port callbacks; _mach_init then obtains task/host ports, sets pthread self state and initializes MIG. Neither __libkernel_init nor _mach_init/_mach_init_doit calls setlocale, xlocale, rune/ctype initialization, a C++ locale/facet resolver or a stream constructor. The libsystem_kernel image itself has no initializer table and no dependency imports that could supply a separate C++ startup path.
 
 **Open / next:** libSystem's next initializer calls _bootstrap_init after __libkernel_init. Its exact implementation and any lower-level IPC/callback path have not yet been traced. Continue with the same pinned libSystem.B.dylib in both ARM slices; keep _pthread_init, remaining re-exported system images and SDK-vs-device UUID matching Open.
+
+
+## liblaunch.dylib provider and exact _bootstrap_init behavior — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, image iPhoneOS4.3.sdk/usr/lib/system/liblaunch.dylib, header iPhoneOS4.3.sdk/usr/include/mach/task_special_ports.h.
+
+### Exact provider image
+
+The call from libSystem.B.dylib's _libSystem_initializer to _bootstrap_init resolves to liblaunch.dylib, not libsystem_kernel.dylib. The exact universal Mach-O file is 96,528 bytes; Git blob SHA-1 0cd40fe4006923258243a196bcf0a57e83b4cbd2.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv6 | 0x0C / 0x06 | 2efd5c005dbb31419582046694877654 | 0x1000 / 51,584 | /usr/lib/system/liblaunch.dylib |
+| ARMv7 | 0x0C / 0x09 | f5ccc8234aea3ebd9a88bd37f0fa23ae | 0xE000 / 39,184 | same install name |
+
+Both slices have 13 load commands and 10 sections: __TEXT __text/__picsymbolstub4/__stub_helper/__cstring/__const and __DATA __nl_symbol_ptr/__la_symbol_ptr/__data/__const/__bss. There is no __mod_init_func, no __mod_term_func, no __objc_* section and no LC_ROUTINES command.
+
+Direct dependencies in both slices:
+1. /usr/lib/libgcc_s.1.dylib
+2. /usr/lib/libSystem.B.dylib
+
+Both slices have 68 undefined symbols. The undefined-symbol tables contain no Itanium-mangled C++ imports and no locale/ctype/rune/setlocale/ios_base/streambuf helpers. There is no direct libstdc++ dependency.
+
+### _bootstrap_init exact calls, arguments and result branch
+
+The nlist resolves the exact provider symbol:
+- ARMv6 _bootstrap_init: VA 0x4C40, function extent 0x4C40–0x4C6C (44 bytes).
+- ARMv7 _bootstrap_init: VA 0x314C, function extent 0x314C–0x316C (32 bytes).
+
+The function's three call targets are resolved from the __picsymbolstub4 section's LC_DYSYMTAB indirect-symbol table, not by nearest-symbol guesswork:
+
+| Operation | ARMv6 PC → stub / import | ARMv7 PC → stub / import |
+|---|---|---|
+| obtain current task's task port | 0x4C48 → 0x8978 / _task_self_trap | 0x3150 → 0x5978 / _task_self_trap |
+| request the task special port | 0x4C58 → 0x8958 / _task_get_special_port | 0x315A → 0x5958 / _task_get_special_port |
+| fatal error path | 0x4C64 → 0x8638 / _abort | 0x3160 → 0x5638 / _abort |
+
+The SDK header defines TASK_BOOTSTRAP_PORT as integer 4, with the comment “Bootstrap environment for task”; its task_get_bootstrap_port(task, port) macro expands to task_get_special_port((task), TASK_BOOTSTRAP_PORT, (port)). The disassembly matches that API exactly:
+
+- ARMv6 sets r1=4 at VA 0x4C50. A PC-relative literal at 0x4C68 contains 0x44F0; the ADD-PC instruction at 0x4C54 resolves the output pointer to VA 0x914C. The nlist identifies VA 0x914C as _bootstrap_port, initially zero.
+- ARMv7 sets r1=4 at VA 0x3156. A PC-relative literal at 0x3168 contains 0x2FF0; the ADD-PC instruction at 0x3158 resolves the output pointer to VA 0x614C. The nlist identifies VA 0x614C as _bootstrap_port, initially zero.
+
+Thus the effective call sequence in both slices is:
+
+1. r0 = task_self_trap() — current task port.
+2. r1 = TASK_BOOTSTRAP_PORT (4).
+3. r2 = &_bootstrap_port (V6 0x914C; V7 0x614C).
+4. task_get_special_port(r0, r1, r2).
+5. If the Mach return code is zero, return normally with _bootstrap_port populated. If nonzero, call abort.
+
+The failure/success split is visible in the function body, not inferred from the symbol name: ARMv6 compares r0 with zero at 0x4C5C and executes an EQ return at 0x4C60; the nonzero fall-through calls abort at 0x4C64. ARMv7's CBZ at 0x315E branches over the abort call to the normal return when r0==0; nonzero falls through to abort at 0x3160.
+
+**Confirmed, both ARM slices:** the early libSystem _bootstrap_init edge initializes the process bootstrap port by asking the current task for TASK_BOOTSTRAP_PORT (flavor 4). The slot is _bootstrap_port (zero-initialized in the image); unsuccessful Mach lookup is fatal. The liblaunch image itself has no module initializer or Objective-C load list, no direct C++/libstdc++ dependency and no direct locale/rune/ctype route.
+
+**Open / next:** the next call in libSystem.B.dylib's initializer is _mach_init (already traced through libsystem_kernel), followed by _pthread_init. Resolve the actual provider of _pthread_init and inspect its paired ARMv6/ARMv7 initialization path, with attention to thread-local state and any callback/locale interaction. Remaining libSystem re-exported images and exact SDK-vs-device UUID matching remain Open.
+
