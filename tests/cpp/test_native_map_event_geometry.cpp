@@ -52,7 +52,7 @@ bool testStageMatrixSelectsTheNativeChipDimensions() {
                       && section36->widthTableIndex == 5
                       && section36->heightTableIndex == 10
                       && section36->width == 41
-                      && section36->height == 33,
+                      && section36->height == 29,
                   "mixed width/height StageMatrix selectors are applied independently");
 }
 
@@ -85,7 +85,7 @@ bool testGetEventPosUsesSignedTruncationForNegativeCoordinates() {
 bool testGetBasePosReturnsZeroForAnOutOfGridCell() {
     auto runtime = makeRuntime();
     const auto event = game::calculateNativeMapEventPosition(runtime, 30, 0);
-    return expect(near(event.x, 0.0F) && near(event.y, 160.0F),
+    return expect(near(event.x, 0.0F) && near(event.y, 0.0F),
                   "getBasePos retains its zero-vector fallback when no grid cell matches");
 }
 
