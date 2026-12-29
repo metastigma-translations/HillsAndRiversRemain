@@ -4987,3 +4987,22 @@ This audit is a caller/callsite result, not a global startup-order claim. The Qu
 Confirmed, paired ARMv6/ARMv7: QuartzCore has one direct in-image caller of CAEAGLContextCreate, Display::eagl_context; that method calls the factory only on a null context cache. Concrete callers of Display::eagl_context include M2Display constructors and WindowServer renderer/flush/swap methods listed above. The OpenGLES loader remains downstream of this QuartzCore factory path, through the already confirmed EAGLContext / EAGLSharegroup initializers.
 
 Open: trace the constructors/callers which create M2Display and the WindowServer renderer objects; separately resolve CAEAGLContextCreate's Objective-C receiver, selector and arguments from its actual classref/selref/GOT locations. Do not label the QuartzCore path universally API-time until constructor reachability is proven.
+
+
+### ensure_displays is reached from CADisplay class APIs — exact paired caller boundary (2026-12-29)
+
+The only direct branch-and-link callers of the local function ensure_displays in the complete QuartzCore __text scan are three Objective-C class methods, in both ARM slices:
+
+| Public class method | ARMv6 call PC | ARMv7 call PC |
+|---|---:|---:|
+| +[CADisplay displays] | ARM BL 0x2F620 | Thumb BL 0x211B8 |
+| +[CADisplay TVOutDisplay] | ARM BL 0xD5630 | Thumb BL 0x974F4 |
+| +[CADisplay mainDisplay] | ARM BL 0xD564C | Thumb BL 0x97508 |
+
+The corresponding symbol starts are:
+- ARMv6: ensure_displays 0x2F634; +[CADisplay displays] 0x2F618; +[CADisplay TVOutDisplay] 0xD5628; +[CADisplay mainDisplay] 0xD5644.
+- ARMv7: ensure_displays 0x211C8; +[CADisplay displays] 0x211B4; +[CADisplay TVOutDisplay] 0x974F0; +[CADisplay mainDisplay] 0x97504.
+
+This establishes that the display-enumeration helper is entered from CADisplay class API methods, not by a direct branch from a QuartzCore image initializer. QuartzCore has no LC_ROUTINES or __mod_init_func and no Objective-C non-lazy +load lists in these slices. This direct-call census does not exclude an external image calling one of these public class methods from its own initializer, nor indirect function-pointer entry into ensure_displays; those remain separate questions.
+
+**Confirmed, paired ARMv6/ARMv7:** all direct in-image BL callers of ensure_displays are +[CADisplay displays], +[CADisplay TVOutDisplay] and +[CADisplay mainDisplay]. This gives a concrete API boundary for display discovery. Next trace the helper's display enumeration/open sequence and its indirect calls to the selected display subclass.
