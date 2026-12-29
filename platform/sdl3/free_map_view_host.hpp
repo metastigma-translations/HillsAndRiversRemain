@@ -129,7 +129,7 @@ public:
     }
 
     [[nodiscard]] std::optional<bool> checkOtherEventPredicate(
-        std::size_t,
+        std::size_t eventIndex,
         const script::ScriptEventDescriptorState& descriptor,
         const script::ScriptEventCheckRequest& request) const override {
         if (runtime_ == nullptr) return std::nullopt;
@@ -138,9 +138,25 @@ public:
                 descriptor, request, runtime_->mapRuntime());
             return checked.matched;
         }
-        // CheckAreaEvent(type 3) needs its native getEventPos/chip geometry
-        // and army-event attribution side effects. Keep that branch unresolved
-        // until its runtime projection is connected rather than faking a match.
+        if (request.eventType == 3) {
+            const auto checked = script::evaluateCheckAreaEvent(
+                eventIndex, descriptor, request, runtime_->mapRuntime(),
+                runtime_->state().mapIndexA7E0);
+            if (!checked.matched.has_value()) return std::nullopt;
+            if (checked.armySlot.has_value() &&
+                checked.armyEventValueWrite.has_value()) {
+                if (!runtime_->mapRuntime().setArmyEventValue(
+                        static_cast<std::size_t>(*checked.armySlot),
+                        *checked.armyEventValueWrite)) {
+                    return std::nullopt;
+                }
+            }
+            if (checked.eventArmyIndexWrite.has_value()) {
+                (void)runtime_->bombItemRuntimeState().setMatchArmyIndex(
+                    *checked.eventArmyIndexWrite);
+            }
+            return checked.matched;
+        }
         return std::nullopt;
     }
 
