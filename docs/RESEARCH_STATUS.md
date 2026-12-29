@@ -1217,3 +1217,11 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Symbol starts: V6 ensure_displays 0x2F634, displays 0x2F618, TVOutDisplay 0xD5628, mainDisplay 0xD5644; V7 ensure_displays 0x211C8, displays 0x211B4, TVOutDisplay 0x974F0, mainDisplay 0x97504.
 - **Confirmed:** the direct in-image caller boundary for display discovery is three CADisplay class API methods. QuartzCore has no LC_ROUTINES/__mod_init_func and no ObjC non-lazy +load lists, and no direct initializer call to ensure_displays was found.
 - **Open:** external images could still call a CADisplay class method from their own initializer; indirect entry is not proven absent. Next trace ensure_displays' internal display enumeration and its indirect dispatch to concrete display subclass open methods. Exact paired call PCs are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## UIKit has no direct EAGLContext/EAGLSharegroup imports; QuartzCore supplies the bridge — paired SDK binary check (2026-12-29)
+
+- UIKit exact blob 9b10242c905fc667de23345b5ba834d3dc6a8cbd (13,249,248 bytes; UUIDs bb84547dcc87306e9e1498d86089c366 / c271b78464d93cb7bf28c6e49df293ba) imports CAEAGLLayer, but no EAGLContext or EAGLSharegroup class.
+- QuartzCore exact blob a8dc8391038b515d398331256134269caddb13e1 (2,542,352 bytes; UUIDs b23a609740f532a1aead857043161498 / ef9632c9781f3101916b65e9faae1579) imports EAGLContext, EAGLSharegroup and their property keys and directly depends on OpenGLES.
+- **Confirmed:** the direct EAGL bridge is in QuartzCore, not UIKit. This excludes only direct class imports in these images; reflective or dynamic routes remain possible.
+- **Open / next:** resolve the exact Objective-C class receiver, selectors and argument flow in CAEAGLContextCreate from PC-relative refs/bind data in both slices, then continue the upstream M2Display/WindowServer constructor call graph.
