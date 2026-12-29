@@ -561,11 +561,15 @@ public:
         std::size_t armySlot,
         bool arrivalEventCheckDispatched,
         std::optional<std::int32_t> getBasePathDirection = std::nullopt) {
+        if (!arrivalEventCheckDispatched) {
+            return game::resolveArmyArrival(
+                mapRuntime_, armySlot, false, getBasePathDirection);
+        }
+
         const game::ArmyRouteState* army = mapRuntime_.armyRoute(armySlot);
         if (army == nullptr) {
             return game::resolveArmyArrival(
-                mapRuntime_, armySlot, arrivalEventCheckDispatched,
-                getBasePathDirection);
+                mapRuntime_, armySlot, true, getBasePathDirection);
         }
 
         if (!getBasePathDirection.has_value()) {
@@ -573,7 +577,24 @@ public:
             const std::int32_t importantBase = words[1];
             const std::int32_t targetBase = words[5];
             const std::int32_t ownerState = words[0];
-            if (importantBase != -1 && importantBase != targetBase) {
+            const game::BaseRuntimeRecord* target =
+                mapRuntime_.baseRuntime().base(targetBase);
+            const bool targetHasNoBattle =
+                target != nullptr &&
+                target->battleAttackerStateIndex.has_value() &&
+                *target->battleAttackerStateIndex == -1;
+            const auto targetAlliance = target != nullptr
+                ? game::army_arrival_detail::isSameOrAllied(
+                    mapRuntime_.stateDataRuntime(),
+                    ownerState,
+                    static_cast<std::int32_t>(target->ownerStateIndex))
+                : game::army_arrival_detail::AllianceStatus::opposed;
+            const bool returnToImportantBase =
+                targetHasNoBattle &&
+                targetAlliance == game::army_arrival_detail::AllianceStatus::allied &&
+                importantBase != -1 &&
+                importantBase != targetBase;
+            if (returnToImportantBase) {
                 const auto path = mapRuntime_.findBasePath(
                     targetBase, importantBase, ownerState);
                 if (path.status == game::NativeBasePathStatus::found) {
