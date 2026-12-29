@@ -5,7 +5,7 @@
 // evaluates the type-2 rectangle and selector-specific predicate.
 
 #include "script_event_runtime.hpp"
-#include "../core/game/map_route_runtime.hpp"
+#include "../game/map_route_runtime.hpp"
 
 #include <cstddef>
 #include <cstdint>
