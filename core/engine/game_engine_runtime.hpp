@@ -210,6 +210,60 @@ struct BattleFuncExecutionResult {
     }
 };
 
+enum class ManualArmySendStatus {
+    success,
+    active_state_unavailable,
+    invalid_source_base,
+    source_not_sally_base,
+    source_team_unavailable,
+    army_table_unavailable,
+    no_free_army_slot,
+    sally_mode_already_active,
+    sally_mode_unavailable,
+    invalid_provisional_army,
+    touch_gauge_failed,
+    invalid_direction,
+    route_not_authorized,
+    no_pending_soldier_selection,
+    main_head_base_unavailable,
+    speed_bonus_timer_unavailable,
+    route_setup_failed,
+    route_chain_unavailable,
+    route_speed_update_failed,
+    event_check_unavailable,
+    event_check_failed,
+    dispatch_commit_failed
+};
+
+struct ManualArmySendResult {
+    ManualArmySendStatus status{ManualArmySendStatus::invalid_source_base};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t activeStateIndex{-1};
+    std::int32_t armySlot{-1};
+    std::int32_t selectedSoldierCount{0};
+    std::int32_t targetBaseIndex{-1};
+    std::int32_t direction{-1};
+    std::int32_t chainIndex{-1};
+    std::int32_t progressLimit{0};
+    std::int32_t segmentSpan{0};
+    bool tutorialStartArmyMoveRequired{false};
+    std::optional<script::ScriptEventCheckResult> routeEventCheck{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ManualArmySendStatus::success;
+    }
+};
+
+struct ManualArmySendSelectionResult {
+    ManualArmySendStatus status{ManualArmySendStatus::touch_gauge_failed};
+    game::TouchGaugeSelectionResult selection{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ManualArmySendStatus::success &&
+            static_cast<bool>(selection);
+    }
+};
+
 struct GameEngineFrameResult {
     SceneUpdateResult update{};
     bool drawCalled{false};
@@ -425,6 +479,282 @@ public:
         bool networkIsServer) {
         return game::runBattleFuncMovementPass(
             mapRuntime_, state_.dialogExceptionValue, networkIsServer);
+    }
+
+    // Begin the native singleTapEnd/Sally selection phase. Only the three
+    // ARMY_DATA words written by the original caller are changed; stale route
+    // and history words from a prior ArmyInit are preserved.
+    [[nodiscard]] ManualArmySendResult beginManualArmySend(
+        std::int32_t selectedBaseIndex) {
+        ManualArmySendResult result{};
+        result.sourceBaseIndex = selectedBaseIndex;
+        if (!state_.activeStateIndexA7E8.has_value()) {
+            result.status = ManualArmySendStatus::active_state_unavailable;
+            return result;
+        }
+        const std::int32_t activeState = *state_.activeStateIndexA7E8;
+        result.activeStateIndex = activeState;
+        if (activeState < 0 ||
+            activeState >= static_cast<std::int32_t>(game::kStateCount) ||
+            selectedBaseIndex < 0 ||
+            selectedBaseIndex >= static_cast<std::int32_t>(game::kBaseCount)) {
+            result.status = ManualArmySendStatus::invalid_source_base;
+            return result;
+        }
+
+        const auto* source = mapRuntime_.baseRuntime().base(selectedBaseIndex);
+        if (source == nullptr || !source->occupied()) {
+            result.status = ManualArmySendStatus::invalid_source_base;
+            return result;
+        }
+
+        const auto& currentSally = sallyModeRuntimeState_.rawFields();
+        if (currentSally.modeFlag.has_value() && *currentSally.modeFlag != 0) {
+            result.status = ManualArmySendStatus::sally_mode_already_active;
+            return result;
+        }
+
+        const auto ownerTeam =
+            mapRuntime_.stateDataRuntime().teamIndex(source->ownerStateIndex);
+        const auto activeTeam =
+            mapRuntime_.stateDataRuntime().teamIndex(activeState);
+        if (source->ownerStateIndex == -1 ||
+            !ownerTeam.has_value() || !activeTeam.has_value()) {
+            result.status = ManualArmySendStatus::source_team_unavailable;
+            return result;
+        }
+        if (*ownerTeam != *activeTeam) {
+            result.status = ManualArmySendStatus::source_not_sally_base;
+            return result;
+        }
+
+        game::NativeArmyDataSnapshot armies{};
+        if (!mapRuntime_.copyNativeArmyDataSnapshot(armies)) {
+            result.status = ManualArmySendStatus::army_table_unavailable;
+            return result;
+        }
+
+        std::int32_t freeSlot = -1;
+        for (std::size_t index = 0; index < armies.size(); ++index) {
+            if (armies[index][0] == -1) {
+                freeSlot = static_cast<std::int32_t>(index);
+                break;
+            }
+        }
+        if (freeSlot < 0) {
+            result.status = ManualArmySendStatus::no_free_army_slot;
+            return result;
+        }
+
+        auto row = armies[static_cast<std::size_t>(freeSlot)];
+        row[0] = activeState;
+        row[1] = -1;
+        row[2] = 0;
+        if (!mapRuntime_.restoreArmyRecordRawWords(
+                static_cast<std::size_t>(freeSlot), row)) {
+            result.status = ManualArmySendStatus::invalid_provisional_army;
+            return result;
+        }
+
+        game::SallyModeRawFields nextSally = currentSally;
+        nextSally.selectedBaseIndex = selectedBaseIndex;
+        nextSally.modeFlag = 1;
+        nextSally.activeStateIndex = activeState;
+        nextSally.provisionalArmyIndex = freeSlot;
+        sallyModeRuntimeState_.restoreRawFields(nextSally);
+
+        result.status = ManualArmySendStatus::success;
+        result.armySlot = freeSlot;
+        return result;
+    }
+
+    // Apply one UI-selected integer to the native touchGauge partition. This
+    // changes the selected base's soldier slot, BASE_DATA +0xA0 and ARMY_DATA
+    // +0x08; it does not yet reserve a road or debit dispatchPool +0x8C.
+    [[nodiscard]] ManualArmySendSelectionResult selectManualArmySendAmount(
+        std::int32_t requestedAmount) noexcept {
+        ManualArmySendSelectionResult result{};
+        const auto& sally = sallyModeRuntimeState_.rawFields();
+        if (!sally.modeFlag.has_value() ||
+            !sally.selectedBaseIndex.has_value() ||
+            !sally.activeStateIndex.has_value() ||
+            !sally.provisionalArmyIndex.has_value()) {
+            result.status = ManualArmySendStatus::sally_mode_unavailable;
+            return result;
+        }
+        if (*sally.modeFlag == 0) {
+            result.status = ManualArmySendStatus::sally_mode_unavailable;
+            return result;
+        }
+        if (*sally.provisionalArmyIndex < 0) {
+            result.status = ManualArmySendStatus::invalid_provisional_army;
+            return result;
+        }
+
+        result.selection = mapRuntime_.applyTouchGaugeSelection(
+            *sally.selectedBaseIndex,
+            *sally.activeStateIndex,
+            static_cast<std::size_t>(*sally.provisionalArmyIndex),
+            requestedAmount);
+        result.status = result.selection
+            ? ManualArmySendStatus::success
+            : ManualArmySendStatus::touch_gauge_failed;
+        return result;
+    }
+
+    // Complete Game::troop(direction) and SetArmyMove(..., reserve=true):
+    // IsTroops -> pending amount -> reserve route -> GetChain/SetArmySpeed ->
+    // EventCheck(2,2,mainHeadBase,state) -> dispatch debit/clear -> +0xA698=0.
+    // The map is staged until EventCheck completes so unknown predicates never
+    // leave a half-created route or debit the source garrison.
+    [[nodiscard]] ManualArmySendResult commitManualArmySend(
+        std::int32_t direction,
+        const script::ScriptEventPredicateHost& eventHost) {
+        ManualArmySendResult result{};
+        result.direction = direction;
+        const auto& sally = sallyModeRuntimeState_.rawFields();
+        if (!sally.modeFlag.has_value() ||
+            !sally.selectedBaseIndex.has_value() ||
+            !sally.activeStateIndex.has_value() ||
+            !sally.provisionalArmyIndex.has_value()) {
+            result.status = ManualArmySendStatus::sally_mode_unavailable;
+            return result;
+        }
+        if (*sally.modeFlag == 0 || *sally.provisionalArmyIndex < 0) {
+            result.status = ManualArmySendStatus::invalid_provisional_army;
+            return result;
+        }
+
+        const std::int32_t sourceBaseIndex = *sally.selectedBaseIndex;
+        const std::int32_t activeState = *sally.activeStateIndex;
+        const std::size_t armySlot =
+            static_cast<std::size_t>(*sally.provisionalArmyIndex);
+        result.sourceBaseIndex = sourceBaseIndex;
+        result.activeStateIndex = activeState;
+        result.armySlot = static_cast<std::int32_t>(armySlot);
+
+        if (direction < 0 ||
+            direction >= static_cast<std::int32_t>(game::kMapDirectionSlotCount)) {
+            result.status = ManualArmySendStatus::invalid_direction;
+            return result;
+        }
+        if (!state_.activeStateIndexA7E8.has_value() ||
+            *state_.activeStateIndexA7E8 != activeState) {
+            result.status = ManualArmySendStatus::active_state_unavailable;
+            return result;
+        }
+
+        const game::IsTroopsResult authorization =
+            mapRuntime_.checkIsTroops(
+                sourceBaseIndex, activeState,
+                *state_.activeStateIndexA7E8, direction, 0);
+        if (!authorization) {
+            result.status = ManualArmySendStatus::route_not_authorized;
+            return result;
+        }
+
+        const auto pending = mapRuntime_.pendingBaseSendAmount(
+            sourceBaseIndex, activeState);
+        if (!pending.has_value() || *pending <= 0) {
+            result.status = ManualArmySendStatus::no_pending_soldier_selection;
+            return result;
+        }
+        result.selectedSoldierCount = *pending;
+
+        const auto mainHeadBase =
+            mapRuntime_.stateDataRuntime().mainHeadBaseIndex(activeState);
+        if (!mainHeadBase.has_value()) {
+            result.status = ManualArmySendStatus::main_head_base_unavailable;
+            return result;
+        }
+        const auto speedTimer =
+            mapRuntime_.stateDataRuntime().processPassEffectCounter(
+                activeState, 0u);
+        if (!speedTimer.has_value()) {
+            result.status = ManualArmySendStatus::speed_bonus_timer_unavailable;
+            return result;
+        }
+
+        const game::BaseRuntimeRecord* source =
+            mapRuntime_.baseRuntime().base(sourceBaseIndex);
+        if (source == nullptr || !source->occupied()) {
+            result.status = ManualArmySendStatus::invalid_source_base;
+            return result;
+        }
+        result.tutorialStartArmyMoveRequired =
+            source->baseTypeIndex == 5;
+
+        game::MapRouteRuntime stagedMap = mapRuntime_;
+        const auto route = stagedMap.issueRouteSegment(armySlot, direction);
+        if (!route.has_value() || !static_cast<bool>(*route)) {
+            result.status = ManualArmySendStatus::route_setup_failed;
+            return result;
+        }
+        result.targetBaseIndex = route->nextBaseIndex;
+
+        const game::ChainDirectionResult chain =
+            stagedMap.findChainDirection(sourceBaseIndex, route->nextBaseIndex);
+        const std::int32_t chainIndex = chain.direction.has_value()
+            ? static_cast<std::int32_t>(*chain.direction)
+            : -1;
+        if (!stagedMap.setArmyChainIndex(armySlot, chainIndex)) {
+            result.status = ManualArmySendStatus::route_chain_unavailable;
+            return result;
+        }
+        result.chainIndex = chainIndex;
+
+        const game::ArmySpeedCalculationResult speed =
+            stagedMap.updateArmySpeed(armySlot, *speedTimer, true);
+        if (!speed) {
+            result.status = ManualArmySendStatus::route_speed_update_failed;
+            return result;
+        }
+        result.progressLimit = speed.progressLimit;
+        result.segmentSpan = speed.segmentSpan;
+
+        if (!scriptEventSnapshot_.has_value()) {
+            result.status = ManualArmySendStatus::event_check_unavailable;
+            return result;
+        }
+
+        const auto previousScriptSnapshot = scriptEventSnapshot_;
+        script::ScriptEventCheckRequest eventRequest{};
+        eventRequest.eventType = 2;
+        eventRequest.descriptorSelector = 2;
+        eventRequest.predicateValue = *mainHeadBase;
+        eventRequest.auxiliaryValue = activeState;
+        const auto eventResult = runScriptEventCheck(eventRequest, eventHost);
+        result.routeEventCheck = eventResult;
+
+        const bool eventCheckCompleted =
+            eventResult.status == script::ScriptEventCheckStatus::reserved_active ||
+            eventResult.status == script::ScriptEventCheckStatus::queued ||
+            eventResult.status == script::ScriptEventCheckStatus::not_found ||
+            eventResult.status == script::ScriptEventCheckStatus::winner_present;
+        if (!eventCheckCompleted) {
+            scriptEventSnapshot_ = previousScriptSnapshot;
+            result.status = ManualArmySendStatus::event_check_failed;
+            return result;
+        }
+
+        const auto dispatch = stagedMap.commitArmyDispatch(armySlot);
+        if (!dispatch.has_value() ||
+            *dispatch != game::ArmyDispatchAccountingStatus::success) {
+            scriptEventSnapshot_ = previousScriptSnapshot;
+            result.status = ManualArmySendStatus::dispatch_commit_failed;
+            return result;
+        }
+
+        mapRuntime_ = std::move(stagedMap);
+        if (!sallyModeRuntimeState_.clearModeFlagAfterManualSend()) {
+            // The mode flag was validated above; retain a guarded failure path
+            // rather than claiming the native Game +0xA698 write occurred.
+            result.status = ManualArmySendStatus::sally_mode_unavailable;
+            return result;
+        }
+
+        result.status = ManualArmySendStatus::success;
+        return result;
     }
 
     // Full native ordering for the modeled BattleFunc movement tail:
