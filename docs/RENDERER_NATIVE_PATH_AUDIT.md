@@ -5337,3 +5337,35 @@ The EAGLServer render_update method [0x7BBAC,0x7BBDC) calls renderer() at PC 0x7
 **Confirmed, paired architecture context:** this EAGLServer implementation exists in the V7 slice (no corresponding EAGLServer symbols in V6). On the M2Display field==2 branch, M2Display::new_server passes value 2 to its constructor; EAGLServer stores that value at this+0xE0; renderer() passes it back as the API argument to Display::eagl_context and wraps the returned EAGLContext in a GLESContext. If the context cache is still empty, this re-enters the already proven QuartzCore → CAEAGLContextCreate → OpenGLES default EAGLSharegroup → _eagl_init/GLEngine path. If an earlier API2 call populated the cache, this later request reuses the same API2 context.
 
 **Open / next:** identify the exact semantic name of M2Display this+0x1BC by tracing all M2Display reads/writes; then determine who calls EAGLServer::render_update and when renderer() first runs. Do not equate server creation with renderer() execution.
+
+
+### M2Display +0x1BC is consumed as a renderer-backend discriminator; V7 EAGLServer reuses the saved API — paired trace (2026-12-29)
+
+A targeted scan of the complete ARMv6 and ARMv7 QuartzCore __text sections for immediate-offset memory instructions touching M2Display's nearby fields found these direct +0x1BC accesses in M2Display-owned functions:
+
+- ARMv6:
+  - constructor initializes this+0x1BC at PC 0xB5084, conditionally writes 2 at 0xB5094, reads at 0xB5098 / 0xB50C0, and conditionally writes 1 at 0xB50B8;
+  - new_server reads this+0x1BC at PC 0xB518C and compares it with 1 at 0xB5190.
+- ARMv7:
+  - constructor initializes this+0x1BC at PC 0x80390, conditionally writes 2 at 0x8039E, reads at 0x803A2 / 0x803BA, and conditionally writes 1 at 0x803B4;
+  - new_server reads this+0x1BC at PC 0x8044E and compares it with 2 at 0x80452.
+
+No other direct immediate-offset +0x1BC accesses owned by M2Display methods were found in either __text slice. This is a bounded instruction-level result; register-derived or indirect field access is not excluded by that exact search.
+
+The value selects the concrete WindowServer backend on the corresponding architecture:
+- V6: value 1 enters the MBXServer allocation/constructor branch (PC 0xB5194 branch gate, allocation at 0xB5198, MBXServer C1 at 0xB51AC); other values enter the generic Server branch.
+- V7: value 2 enters the EAGLServer allocation/constructor branch (PC 0x80452 compare, allocation at 0x80456, EAGLServer C1 at 0x80464); other values enter the generic Server branch.
+
+This field is therefore confirmed as a backend-selection discriminator by its producer and consumer, but the original member name is not recovered and must remain unnamed.
+
+#### V7 EAGLServer carries the selected API into its renderer path
+
+- M2Display::new_server passes the selected value from this+0x1BC in r3 to EAGLServer C1 (V7 PC 0x80464).
+- EAGLServer C2 stores its incoming r3 value at this+0xE0 (V7 PC 0x7BC2A).
+- EAGLServer::renderer checks cached renderer this+0xDC, then reads the display pointer from its inherited object and API from this+0xE0; it calls Display::eagl_context(display, api) at PC 0x7BB44.
+- A non-null EAGLContext is API-checked through GLESContext::supports_api_version at PC 0x7BB62 and passed to GLESContext construction at PC 0x7BB76. The resulting GLESContext is stored at this+0xDC at PC 0x7BB7A.
+- EAGLServer::render_update calls renderer() at PC 0x7BBB6 and then Render::render_display at 0x7BBC0.
+
+**Confirmed, paired architecture context:** M2Display's +0x1BC value is written only by its constructor and read by new_server among the direct M2Display field accesses found; it chooses MBXServer for V6 value 1 and EAGLServer for V7 value 2. On V7, EAGLServer stores that chosen API value at +0xE0 and later re-enters Display::eagl_context with it to obtain the EAGLContext used by GLESContext. The name/semantic origin of +0x1BC and the runtime timing of renderer() remain separate Open questions.
+
+**Open / next:** trace the virtual scheduler/caller of EAGLServer::render_update (likely via the Server base vtable and server thread) and determine when renderer() first runs. Continue searching for a source-level or type-metadata clue for the unnamed +0x1BC field, but do not infer a field name from values 1/2 alone.
