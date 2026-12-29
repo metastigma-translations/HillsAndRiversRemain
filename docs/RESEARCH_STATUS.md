@@ -1,10 +1,12 @@
-## CoreTelephony has three module initializers and a direct C++ stream/string ABI — 2026-12-29
+## CoreTelephony + libstdc++ pre-app startup path traced — 2026-12-29
 
-- Exact pinned SDK image: Frameworks/CoreTelephony.framework/CoreTelephony, universal Mach-O 1,120,416 bytes; blob SHA-1 209ad09742ea740dbc2b39fdbbf271505bbdefa8.
-- ARMv6 UUID 45b18e9342903ea2b47ba585c525bd56; ARMv7 UUID bc7470708aa231fc8e24133b90f9ec32. Each slice has a 12-byte __mod_init_func table with three entries: V6 0x2A760/0x2DEC8/0x34C38; V7 0x298E0/0x2D164/0x33EAC. There are no Objective-C class/category non-lazy lists or ordinary class/category lists.
-- Each slice imports C++ std::string and narrow string-stream APIs and directly loads libstdc++.6.dylib; undefined symbol counts are 390 (V6) and 374 (V7). Exact initializer names, UUIDs, dependencies and import examples are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
-- **Confirmed:** this is the first examined system dependency with three C/C++ module initializers plus direct C++ stream/string ABI use.
-- **Open:** trace all three initializer bodies and their callees in both slices before deciding whether they can allocate locale IDs or construct streams; the imports alone do not prove this. MobileInstallation and sqlite3 expand the unresolved dependency closure.
+- Pinned runtime: iPhoneOS 4.3 libstdc++.6.0.9.dylib, complete universal Mach-O 1,534,928 bytes, blob SHA-1 d07a2c87ebf3df74016d4ec69b32afd74d0621b0; LC_ID_DYLIB is /usr/lib/libstdc++.6.dylib. V7 UUID b2cac408951c3f3c9ba3cf563e54ce81; V6 UUID 1f0b199ef8fd388bbaed3eb6665d5b98.
+- Each libstdc++ slice has nine __mod_init_func entries. Two moneypunct initializers set 24 locale facet-ID guard bytes (12 char / 12 wchar facets). Exact facet names and addresses are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- Public std::ctype<char>::id is a separate zero-fill __DATA,__common object (V7 0x4F418; V6 0x70418). Neither slice contains __ZGVNSt5ctypeIcE2idE, and neither runtime initializer table targets this object. The moneypunct guard initializers do not call locale ID resolvers, stream constructors, has_facet or use_facet.
+- CoreTelephony's three initializers were traced through their static-init helpers in both slices: they construct one GNU hash_map<std::string,...>, one std::string, initialize a static datum and register destructors. None calls istringstream/ostringstream constructors, ios_base::Init, std::locale::id::_M_id, _S_initialize_once, _S_initialize, has_facet/use_facet, or ctype ID. Its stream imports are not executed by those startup helpers.
+- **Confirmed:** the startup code in these two pinned SDK images performs locale guard-byte initialization for 24 other facets but does not assign the public narrow ctype ID in either image. This is a bounded result for libstdc++ + CoreTelephony, not a process-wide exclusion.
+- **Open:** Security, SystemConfiguration, sqlite3, MobileInstallation, AppSupport, liblockdown, other earlier-loaded system images / Objective-C callbacks, and exact SDK-vs-device UUID matching. See the detailed paired ARM trace in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 
 ## UIKit's private CoreSurface dependency inspected — 2026-12-29
 
