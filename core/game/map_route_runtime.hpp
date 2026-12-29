@@ -1504,7 +1504,7 @@ public:
             const std::int32_t currentDistance = distance[currentBaseIndex];
 
             for (std::size_t direction = 0;
-                 direction < kMapDirectionSlotCount;
+                 direction < kDirectionReservationCount;
                  ++direction) {
                 const BaseRuntimeRecord* currentBase =
                     baseRuntime_.base(static_cast<std::int32_t>(currentBaseIndex));
@@ -1561,7 +1561,7 @@ public:
                         map_.bases[static_cast<std::size_t>(startBaseIndex)]
                             .neighborBaseIndices;
                     for (std::size_t startDirection = 0;
-                         startDirection < kMapDirectionSlotCount;
+                         startDirection < kDirectionReservationCount;
                          ++startDirection) {
                         if (startLinks[startDirection] ==
                             static_cast<std::int8_t>(currentBaseIndex)) {
