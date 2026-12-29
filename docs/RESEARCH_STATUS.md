@@ -1266,3 +1266,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Selector refs: _init V6 0xF5BB8 / V7 0xB6B98; _detectDisplays V6 0xF5BB4 / V7 0xB6B94.
 - **Confirmed:** _detectDisplays and its open_funcs loop are part of the dispatch_once_f singleton initialization path, not an image initializer. The first caller of +[CAWindowServer server] is not yet identified, so this still does not establish whether an external image initializer triggers it during process startup.
 - **Open / next:** find the first caller of +[CAWindowServer server]; then link M2TVOutDisplay/M2CLCDDisplay open callbacks to the M2Display constructor and its Display::eagl_context call. Exact per-architecture callsites are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## M2Display virtual new_server selects MBXServer on ARMv6 and EAGLServer on ARMv7 (2026-12-29)
+
+- The _detectDisplays success path loads the returned display object's vtable entry at virtual offset +0x98 and calls it indirectly: V6 BLX r3 PC 0xD6574; V7 Thumb BLX r3 PC 0x97F9C.
+- M2Display vtable symbols: V6 0xF9658, V7 0xBA968. Because two ABI header words precede the address point, raw slot 40 at symbol+0xA0 is virtual offset +0x98. It contains M2Display::new_server: V6 0xB5160; V7 Thumb pointer 0x80431 (body 0x80430).
+- The V6 new_server body calls MBXServer constructor at PC 0xB51AC → 0xB4774, then WindowServer::Server constructor at PC 0xB51C8 → 0xB59B4.
+- The V7 new_server body calls EAGLServer constructor at Thumb PC 0x80464 → 0x7BC90, then WindowServer::Server constructor at PC 0x80478 → 0x80988.
+- **Confirmed:** a successful M2Display callback uses a virtual factory with an architecture-specific backend: MBXServer in V6, EAGLServer in V7. This is not a direct call from the callback loop.
+- **Open / next:** trace the M2Display constructor's two Display::eagl_context calls and the V7 EAGLServer constructor's context use; connect the M2 V7 path to the established OpenGLES default-EAGLSharegroup loader. V6 MBXServer remains a distinct backend. Exact vtable slots and PCs are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
