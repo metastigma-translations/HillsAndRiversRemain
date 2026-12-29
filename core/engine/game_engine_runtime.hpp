@@ -890,6 +890,40 @@ public:
         return result;
     }
 
+    [[nodiscard]] game::ArmyPendingSendCancelStatus
+    cancelManualArmySend() noexcept {
+        const auto& sally = sallyModeRuntimeState_.rawFields();
+        if (!sally.selectedBaseIndex.has_value() ||
+            !sally.activeStateIndex.has_value() ||
+            !sally.provisionalArmyIndex.has_value() ||
+            *sally.provisionalArmyIndex < 0) {
+            return game::ArmyPendingSendCancelStatus::invalid_army_slot;
+        }
+
+        game::MapRouteRuntime stagedMap = mapRuntime_;
+        game::SallyModeRuntimeState stagedSally{};
+        stagedSally.restoreRawFields(sally);
+        const std::size_t armySlot =
+            static_cast<std::size_t>(*sally.provisionalArmyIndex);
+        const auto cancelled = stagedMap.cancelPendingSallyArmySend(
+            *sally.selectedBaseIndex,
+            *sally.activeStateIndex,
+            armySlot,
+            stagedSally);
+        if (cancelled != game::ArmyPendingSendCancelStatus::success) {
+            return cancelled;
+        }
+
+        mapRuntime_ = std::move(stagedMap);
+        sallyModeRuntimeState_.restoreRawFields(stagedSally.rawFields());
+        const auto bombFields = bombItemRuntimeState_.rawFields();
+        if (bombFields.matchArmyIndex.has_value() &&
+            *bombFields.matchArmyIndex == static_cast<std::int32_t>(armySlot)) {
+            (void)bombItemRuntimeState_.setMatchArmyIndex(-1);
+        }
+        return game::ArmyPendingSendCancelStatus::success;
+    }
+
     // Complete one arrival only after EventCheck(2,2,targetBase,0) has
     // returned. ArmyInit's Game +0xA800 side effect is owned here, alongside
     // the map-table operation that resets ARMY_DATA +0/+4/+8.
