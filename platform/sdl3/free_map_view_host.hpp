@@ -108,7 +108,12 @@ public:
     void loadMapTexture() override {}
     void updateStartAnimation() override {}
     void eventCtrl() override {}
-    [[nodiscard]] bool scriptIsRunning() const override { return false; }
+    [[nodiscard]] bool scriptIsRunning() const override {
+        if (runtime_ == nullptr) return false;
+        const auto snapshot = runtime_->copyNativeScriptEventSnapshot();
+        return snapshot.has_value() &&
+            snapshot->queue.activeEventIndex != -1;
+    }
 
     void drawCurrentScene() override {
         if (renderer_ == nullptr) return;
