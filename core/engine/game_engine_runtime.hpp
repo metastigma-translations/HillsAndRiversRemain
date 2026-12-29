@@ -183,6 +183,29 @@ struct SceneUpdateResult {
     ProcessHandlerStatus handlerStatus{ProcessHandlerStatus::not_called};
 };
 
+enum class BattleFuncExecutionStatus {
+    success,
+    movement_pass_failed,
+    script_event_check_failed
+};
+
+struct BattleFuncExecutionResult {
+    BattleFuncExecutionStatus status{
+        BattleFuncExecutionStatus::movement_pass_failed};
+    game::BattleFuncMovementPassResult movement{};
+    std::array<script::ScriptEventCheckResult,
+        2 * game::kNativeArmyDataRecordCount> eventChecks{};
+    std::array<game::ArmyArrivalResult,
+        game::kNativeArmyDataRecordCount> arrivals{};
+    std::size_t eventCheckCount{0};
+    std::size_t arrivalCount{0};
+    std::optional<std::size_t> failedEventCheckIndex{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == BattleFuncExecutionStatus::success;
+    }
+};
+
 struct GameEngineFrameResult {
     SceneUpdateResult update{};
     bool drawCalled{false};
@@ -398,6 +421,81 @@ public:
         bool networkIsServer) {
         return game::runBattleFuncMovementPass(
             mapRuntime_, state_.dialogExceptionValue, networkIsServer);
+    }
+
+    // Full native ordering for the modeled BattleFunc movement tail:
+    // movement -> EventCheck(3,0,army,0) -> EventCheck(2,2,target,0)
+    // -> ArmyArrival(army). EventCheck uses the same engine-owned descriptors,
+    // queue, Game globals and ScriptEvent runtime as ordinary GameScene passes.
+    [[nodiscard]] BattleFuncExecutionResult runBattleFuncMovementAndArrivals(
+        bool networkIsServer,
+        const script::ScriptEventPredicateHost& eventHost) {
+        BattleFuncExecutionResult result{};
+        result.movement = runBattleFuncMovementPass(networkIsServer);
+        if (!result.movement) {
+            result.status = BattleFuncExecutionStatus::movement_pass_failed;
+            return result;
+        }
+
+        for (std::size_t requestIndex = 0;
+             requestIndex < result.movement.eventCheckCount;
+             ++requestIndex) {
+            const auto& movementRequest =
+                result.movement.eventChecks[requestIndex];
+            script::ScriptEventCheckRequest eventRequest{};
+            eventRequest.eventType = movementRequest.eventType;
+            eventRequest.descriptorSelector = movementRequest.selector;
+            eventRequest.predicateValue = movementRequest.argument3;
+            eventRequest.auxiliaryValue = movementRequest.argument4;
+
+            const auto eventResult = runScriptEventCheck(
+                eventRequest, eventHost);
+            result.eventChecks[result.eventCheckCount++] = eventResult;
+
+            // "not_found" and "winner_present" are ordinary completed native
+            // EventCheck outcomes. Unknown predicates, missing state and
+            // queue-full fallbacks are not silently treated as a dispatched
+            // callback because they require a separate native owner.
+            const bool completedEventCheck =
+                eventResult.status == script::ScriptEventCheckStatus::reserved_active ||
+                eventResult.status == script::ScriptEventCheckStatus::queued ||
+                eventResult.status == script::ScriptEventCheckStatus::not_found ||
+                eventResult.status == script::ScriptEventCheckStatus::winner_present;
+            if (!completedEventCheck) {
+                result.status = BattleFuncExecutionStatus::script_event_check_failed;
+                result.failedEventCheckIndex = requestIndex;
+                return result;
+            }
+
+            if (movementRequest.eventType == 2 &&
+                movementRequest.selector == 2) {
+                const auto arrival = resolveArmyArrival(
+                    movementRequest.armySlot, true);
+                result.arrivals[result.arrivalCount++] = arrival;
+                if (arrival.status == game::ArmyArrivalStatus::invalid_army_slot ||
+                    arrival.status == game::ArmyArrivalStatus::invalid_army_owner ||
+                    arrival.status == game::ArmyArrivalStatus::invalid_target_base ||
+                    arrival.status == game::ArmyArrivalStatus::invalid_target_owner ||
+                    arrival.status == game::ArmyArrivalStatus::unknown_target_battle_marker ||
+                    arrival.status == game::ArmyArrivalStatus::invalid_existing_attacker ||
+                    arrival.status == game::ArmyArrivalStatus::unknown_team_index ||
+                    arrival.status == game::ArmyArrivalStatus::invalid_important_base ||
+                    arrival.status == game::ArmyArrivalStatus::invalid_path_direction ||
+                    arrival.status == game::ArmyArrivalStatus::unknown_direction_reservation ||
+                    arrival.status == game::ArmyArrivalStatus::route_release_failed ||
+                    arrival.status == game::ArmyArrivalStatus::battle_handoff_failed ||
+                    arrival.status == game::ArmyArrivalStatus::merge_failed ||
+                    arrival.status == game::ArmyArrivalStatus::army_init_failed ||
+                    arrival.status == game::ArmyArrivalStatus::progress_commit_failed ||
+                    arrival.status == game::ArmyArrivalStatus::event_check_not_dispatched) {
+                    result.status = BattleFuncExecutionStatus::movement_pass_failed;
+                    return result;
+                }
+            }
+        }
+
+        result.status = BattleFuncExecutionStatus::success;
+        return result;
     }
 
     // Complete one arrival only after EventCheck(2,2,targetBase,0) has
