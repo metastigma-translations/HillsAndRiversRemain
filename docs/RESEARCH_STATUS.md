@@ -1,3 +1,12 @@
+## libsystem_c bootstrap confirms pthread-specific locale-key setup, not C++ ctype-ID initialization — 2026-12-29
+
+- Pinned iPhoneOS 4.3 image: usr/lib/system/libsystem_c.dylib, universal Mach-O 1,416,256 bytes; blob SHA-1 9441b388a5666afd54b01a950b77649e40b7fb5e. ARMv6 UUID 7eff3c4d4a943901aee81beef2b02406 (offset 0x1000, size 702,672); ARMv7 UUID a7077267b6743ed3bbdd86d4380c75d9 (offset 0xAE000, size 703,552). Both slices have 12 load commands, 13 sections, no __mod_init_func, no __mod_term_func, no __objc_* sections and no LC_ROUTINES.
+- The only direct dylib dependency is /usr/lib/libSystem.B.dylib. Each slice has 234 undefined imports and no Itanium-mangled C++ imports. The image defines C locale APIs including _setlocale, _loadlocale and ___xlocale_init, but these are not C++ facet-ID APIs.
+- libSystem calls ___libc_init before the application initializer array. The verified ___libc_init body calls seven targets in both slices. Correct call PCs/targets: V6 0x3402→0x6B3BC, 0x340C→0x1C9B8, 0x341A→0x6B1F4, 0x341E→0x5EAA0, 0x3424→0x1BF10, 0x342A→0x69E5C, 0x3432→0x6AB22; V7 0x3886→0x69D78, 0x3890→0x1D34C, 0x389E→0x692E0, 0x38A2→0x5CA78, 0x38A8→0x1C8D8, 0x38AE→0x6671C, 0x38B6→0x68BA8. The earlier V6 target list in the preliminary audit was incorrect and is superseded by this verified census. The V6 _getenv call uses the literal TET_EXECUTE; the V6 ___error call at 0x3462 belongs to the neighboring _setiopolicy_np routine, not ___libc_init.
+- ___libc_init calls ___xlocale_init at V6 0x5EAA0 / V7 0x5CA78. The function calls internal __pthread_key_init_np at V6 0x60E70 (call PC 0x5EABC) / V7 0x5EBF0 (call PC 0x5CA98), establishing pthread-specific locale-key state. It does not call _setlocale, std::locale/ios_base, a stream constructor, has_facet/use_facet or a ctype-ID resolver.
+- **Confirmed:** the libc bootstrap creates per-thread C locale-key state before app initializers but does not directly assign or resolve std::ctype<char>::id. The libsystem_c image itself has no initializer table and no C++ ABI edge.
+- **Open / next:** trace the seven ___libc_init callees through their smallest relevant bodies/callees, especially the unsymbolized internal targets (V6 0x1C9B8; V7 0x1D34C, 0x6671C, 0x68BA8), and verify that none reaches setlocale or ctype/rune initialization. Other libSystem re-exported images and exact SDK-vs-device UUID matching remain open. Full paired disassembly and corrections: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 ## libSystem umbrella initializer traced to libsystem_c — 2026-12-29
 
 - Pinned iPhoneOS 4.3 image: usr/lib/libSystem.B.dylib, complete universal Mach-O 631,232 bytes; blob SHA-1 430d0f42111821fbb95b095d37f1e7a0293249d2. ARMv6 UUID 4f0e30bd1b4232378b86c802a246b31f (offset 0x1000, size 328,288); ARMv7 UUID 33dcf9a403ae3fd5971d6030ada2fcab (offset 0x52000, size 295,360).
@@ -5,7 +14,7 @@
 - libSystem has no LC_LOAD_DYLIB commands; it has 16 LC_REEXPORT_DYLIB entries, including /usr/lib/system/libsystem_c.dylib. The exact full re-export list and paired section tables are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
 - The initializer's confirmed call order in both slices is __libkernel_init → _bootstrap_init → _mach_init → _pthread_init → ___libc_init → ___keymgr_initializer → __dyld_initializer → _libdispatch_init. Paired call PCs/targets: V6 0x1300/1304/1308/130C/1330/1334/1338/133C; V7 0x146C/1470/1474/1478/148C/1490/1494/1498.
 - **Confirmed:** libSystem itself adds no direct C++/ctype/locale-ID call. Its early initializer explicitly enters the re-exported libc layer through ___libc_init; this is the next real code path to audit.
-- **Open / next:** inspect /usr/lib/system/libsystem_c.dylib in both ARM slices and trace ___libc_init, its initializer table and any locale/ctype/setlocale path. Other re-exported system libraries and exact SDK-vs-device UUID matching remain open.
+- **Open / next:** trace the seven ___libc_init callees in libsystem_c through their smallest relevant bodies/callees, with priority on the unsymbolized internal targets; determine whether any reaches setlocale or ctype/rune initialization. Other libSystem re-exported images and exact SDK-vs-device UUID matching remain open.
 
 ## libgcc_s.1.dylib has no early initializer or C++ locale route — 2026-12-29
 
@@ -13,7 +22,7 @@
 - ARMv6 UUID 3fad368231a939018623ab94b13df8f4 (offset 0x1000, size 27,760); ARMv7 UUID a2631ac302f4310dae8367939e16b7c2 (offset 0x8000, size 23,376). Both slices have 11 load commands, 8 sections, no __mod_init_func, no __mod_term_func and no __objc_* sections.
 - Undefined imports: 17 (V6), 16 (V7), no Itanium-mangled C++ imports and no locale/ctype/ios_base/streambuf helpers. No direct libstdc++ dependency.
 - Direct dependency in both slices: libSystem.B.dylib. **Confirmed:** libgcc_s itself adds no early C/C++ initializer, Objective-C +load registration, termination callback or direct ctype/locale-ID route.
-- **Open / next:** trace the libSystem.B.dylib initializer's direct ___libc_init edge through /usr/lib/system/libsystem_c.dylib; the remaining process-wide image/callback closure and SDK-vs-device UUID matching remain open. Full exact identity and section evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open / next:** trace the seven ___libc_init callees in libsystem_c through their smallest relevant bodies/callees; the remaining process-wide image/callback closure and SDK-vs-device UUID matching remain open. Full exact identity and section evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 ## liblockdown.dylib exact SDK image has no early C++ or Objective-C startup — 2026-12-29
 
@@ -22,7 +31,7 @@
 - Both undefined-symbol tables contain 136 entries, no Itanium-mangled C++ imports, no locale/ctype/ios_base/streambuf helpers, no setlocale and no direct libstdc++ dependency.
 - Locale-named exports _kLockdownLocaleKey, _kLockdownSupportedLocalesKey and _kLockdownUserSetLocaleKey are static protocol-key data, not facet IDs or initialization routines.
 - **Confirmed:** liblockdown itself adds no early C/C++ initializer, Objective-C +load registration, termination callback or direct ctype/locale-ID route. Direct dependencies are MobileKeyBag, CoreFoundation, Security, libgcc_s and libSystem.
-- **Open / next:** trace libSystem.B.dylib's ___libc_init edge through /usr/lib/system/libsystem_c.dylib; indirect calls from other system images and exact SDK-vs-device UUID matching remain open. Full exact identity, section and symbol evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open / next:** trace the ___libc_init callees in libsystem_c for indirect locale or ctype paths; indirect calls from other system images and exact SDK-vs-device UUID matching remain open. Full exact identity, section and symbol evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 ## libicucore has a C++ ABI edge but no startup initializer — 2026-12-29
 
