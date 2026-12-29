@@ -196,7 +196,7 @@ bool testInvalidNativeSelectorsAndThresholdsAreRejected() {
         makeArmy(4, 1, 5), sourcePoint, targetPoint);
     const auto badChain = game::calculateNativeArmyPoint(
         makeArmy(1, 4, 5), sourcePoint, targetPoint);
-    const auto badSpan = game::calculateNativeArmyPoint(
+    const auto zeroMiddle = game::calculateNativeArmyPoint(
         makeArmy(1, 1, 5, 10, 5), sourcePoint, targetPoint);
     return expect(badDirection.status ==
                       game::NativeArmyPathStatus::invalid_direction_selector,
@@ -204,9 +204,11 @@ bool testInvalidNativeSelectorsAndThresholdsAreRejected() {
         && expect(badChain.status ==
                       game::NativeArmyPathStatus::invalid_chain_selector,
                   "chain selectors outside 0..3 are rejected")
-        && expect(badSpan.status ==
-                      game::NativeArmyPathStatus::invalid_segment_geometry,
-                  "a zero-length middle segment is rejected instead of divided");
+        && expect(static_cast<bool>(zeroMiddle)
+                      && zeroMiddle.segment ==
+                         game::NativeArmyPathSegment::target_entry
+                      && near(zeroMiddle.progressFraction, 0.0F),
+                  "when the middle interval is empty, native branch order skips it and selects target entry");
 }
 
 } // namespace
