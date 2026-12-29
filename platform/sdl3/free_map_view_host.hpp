@@ -22,7 +22,8 @@ namespace hills_and_rivers::platform::sdl3 {
 // or interpolated army positions. The engine remains the owner of map state.
 class FreeMapViewHost final : public engine::GameEngineHost,
                               public engine::ManagerRuntimeHost,
-                              public GamePlatformServices {
+                              public GamePlatformServices,
+                              public script::ScriptEventPredicateHost {
 public:
     FreeMapViewHost() = default;
     FreeMapViewHost(const FreeMapViewHost&) = delete;
@@ -88,6 +89,56 @@ public:
     void drawCurrentScene() override {
         if (renderer_ == nullptr) return;
         drawMap();
+    }
+
+    // Free Map bootstrap already evaluates the native condition categories
+    // implemented by the Script runtime. This host deliberately leaves
+    // unknown appearance/type-2/type-3 predicates unresolved instead of
+    // guessing a match.
+    script::ScriptEventPredicateHost* scriptEventPredicateHost() override {
+        return this;
+    }
+
+    [[nodiscard]] std::optional<bool> isEventAppearing(
+        std::size_t,
+        const script::ScriptEventDescriptorState& descriptor) const override {
+        if (descriptor.rawDescriptorBytes.has_value() &&
+            (*descriptor.rawDescriptorBytes)[6] == 0u) {
+            return true;
+        }
+        return std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<bool> checkOtherEventPredicate(
+        std::size_t,
+        const script::ScriptEventDescriptorState&,
+        const script::ScriptEventCheckRequest&) const override {
+        return std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<game::NativeArmyDataSnapshot>
+    scriptInitialArmyDataSnapshot() const override {
+        game::NativeArmyDataSnapshot snapshot{};
+        const auto freshRow = game::ArmyRouteState{}.rawWords();
+        for (auto& row : snapshot) row = freshRow;
+        return snapshot;
+    }
+
+    [[nodiscard]] std::optional<game::SallyModeRawFields>
+    scriptInitialSallyModeRawFields() const override {
+        return game::SallyModeRawFields{
+            -1, 0u, 0, -1, -1
+        };
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    scriptInitialEventArmyIndexA800() const override {
+        return -1;
+    }
+
+    [[nodiscard]] std::optional<std::array<bool, 4>>
+    scriptRuinStateFlagsA810() const override {
+        return std::array<bool, 4>{{false, false, false, false}};
     }
 
     // ManagerRuntimeHost.
