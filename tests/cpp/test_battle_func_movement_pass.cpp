@@ -1,4 +1,4 @@
-#include "../../core/game/battle_func_movement_pass.hpp"
+#include "../../core/engine/game_engine_runtime.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -244,6 +244,35 @@ bool testUnknownUnionInputsRejectTheWholePassBeforeMutation() {
                   "preflight failure leaves every army progress word unchanged");
 }
 
+
+bool testGameEngineOwnsMovementPassAndUsesItsModeSelector() {
+    engine::GameEngineRuntime runtime(
+        makeMap(), game::kNativeArmyDataRecordCount);
+    runtime.state().dialogExceptionValue = 1;
+    if (!expect(installArmyTable(runtime.mapRuntime(), makeArmyTable()),
+                "GameEngineRuntime imports the native army table")) return false;
+
+    const auto result = runtime.runBattleFuncMovementPass(false);
+    const auto army = runtime.mapRuntime().armyRecordRawWords(0);
+    return expect(static_cast<bool>(result) && army.has_value() && (*army)[7] == 11,
+                  "GameEngineRuntime advances its owned army table by one native unit");
+}
+
+bool testGameEngineModeFivePausesClientMovement() {
+    engine::GameEngineRuntime runtime(
+        makeMap(), game::kNativeArmyDataRecordCount);
+    runtime.state().dialogExceptionValue = game::kGameNetworkModeSelector;
+    if (!expect(installArmyTable(runtime.mapRuntime(), makeArmyTable()),
+                "network GameEngineRuntime imports the native army table")) return false;
+
+    const auto result = runtime.runBattleFuncMovementPass(false);
+    const auto army = runtime.mapRuntime().armyRecordRawWords(0);
+    return expect(static_cast<bool>(result) && army.has_value() && (*army)[7] == 10,
+                  "GameEngineRuntime's mode-five network client does not advance army progress")
+        && expect(result.networkPausedArmyCount == 1,
+                  "engine facade uses its own native mode field for the server gate");
+}
+
 bool testInactiveAndUnownedArmyRowsAreSkipped() {
     game::MapRouteRuntime runtime(makeMap(), game::kNativeArmyDataRecordCount);
     auto armies = makeArmyTable();
@@ -279,6 +308,8 @@ int main() {
         && testNetworkServerAdvancesAndRequestsArrivalPacket()
         && testNeutralShieldAlsoBlocksHostilePreEntry()
         && testUnknownUnionInputsRejectTheWholePassBeforeMutation()
+        && testGameEngineOwnsMovementPassAndUsesItsModeSelector()
+        && testGameEngineModeFivePausesClientMovement()
         && testInactiveAndUnownedArmyRowsAreSkipped();
     if (passed) {
         std::cout << "All BattleFunc movement-pass tests passed\n";
