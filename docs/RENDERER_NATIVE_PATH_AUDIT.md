@@ -4919,3 +4919,71 @@ At thread exit, the private key's _eagl_ctx_tls_destroy callback loads the same 
 **Confirmed, paired ARMv6/ARMv7:** the TLS value is _EAGLContextPrivate*, not EAGLContext*. Fixed slot 30 backs +[EAGLContext currentContext:], while the dynamically created _eagl_pkey carries the thread-exit release callback. setCurrentContext compares old/new private pointers, installs both slots, retains the new EAGLContext object and releases the previous one; the TLS destructor releases the context still current when the thread exits.
 
 **Open / next:** trace the real cross-image callers of EAGLContext/EAGLSharegroup construction that can enter this OpenGLES API-time loader path. Keep application/framework callers distinct from OpenGLES' own already-closed in-image loader and lifetime code.
+
+
+## QuartzCore WindowServer callers reach the CAEAGL factory through Display::eagl_context — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned image: iPhoneOS4.3.sdk/System/Library/Frameworks/QuartzCore.framework/QuartzCore at EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9. Exact Git blob SHA-1: a8dc8391038b515d398331256134269caddb13e1. Universal file size: 2,542,352 bytes.
+
+| Slice | CPU subtype | UUID | Slice offset | Slice bytes |
+|---|---:|---|---:|---:|
+| ARMv6 | 0x6 | b23a609740f532a1aead857043161498 | 0x1000 | 1,399,008 |
+| ARMv7 | 0x9 | ef9632c9781f3101916b65e9faae1579 | 0x157000 | 1,137,424 |
+
+QuartzCore directly depends on OpenGLES in both slices and imports the EAGLContext / EAGLSharegroup Objective-C classes. It also defines CAEAGL wrapper APIs: CAEAGLContextCreate, CAEAGLSharegroupCreate, CAEAGLContextSetCurrent, CAEAGLContextGetCurrent, CAEAGLContextAttachImage and CAEAGLContextSwapNotification.
+
+### The cache-miss factory edge
+
+The only direct branch-and-link caller of CAEAGLContextCreate found by scanning the complete QuartzCore text section in each slice is CA::WindowServer::Display::eagl_context(unsigned):
+
+| Slice | Display method | Direct factory call |
+|---|---|---|
+| ARMv6 | 0x26D34 | ARM BL PC 0x26D54 → CAEAGLContextCreate 0x47280 |
+| ARMv7 | 0x1ADFC | Thumb BL PC 0x1AE0A → CAEAGLContextCreate 0x31EF8 |
+
+The method reads its cached context field at this+0x60. On the null/cache-miss path it calls CAEAGLContextCreate, stores the returned context at this+0x60, and stores the supplied display identifier at this+0x64. Thus the factory is called only when this Display object has no cached EAGL context.
+
+### Direct callers of Display::eagl_context
+
+A full direct BL scan of QuartzCore __text found these callers in each slice:
+
+ARMv6:
+- CA::WindowServer::MBXServer::gles_context(CA::Render::Update*) at 0xB43CC; ARM BL PC 0xB4534.
+- CA::WindowServer::MBXServer::flush_command_stream() at 0xB4780; ARM BL PC 0xB47C0.
+- CA::WindowServer::MBXServer::add_swap_token(unsigned,unsigned) at 0xB4858; ARM BL PC 0xB48A4.
+- CA::WindowServer::M2Display::M2Display(__CFString const*,unsigned,bool) at 0xB5044; ARM BL PCs 0xB5088 and 0xB50AC.
+
+ARMv7:
+- CA::WindowServer::EAGLServer::renderer() at 0x7BB24; Thumb BL PC 0x7BB44.
+- CA::WindowServer::EAGLServer::flush_command_stream() at 0x7BD0C; Thumb BL PC 0x7BD18.
+- CA::WindowServer::EAGLServer::add_iosurface_accelerator_token(unsigned) at 0x7BD4C; Thumb BL PC 0x7BD5A.
+- CA::WindowServer::EAGLServer::add_swap_token(unsigned,unsigned) at 0x7BD7C; Thumb BL PC 0x7BD90.
+- CA::WindowServer::M2Display::M2Display(__CFString const*,unsigned,bool) at 0x80370; Thumb BL PCs 0x80396 and 0x803AC.
+
+This proves both a WindowServer display-construction path and later EAGL / MBX rendering paths call Display::eagl_context. The M2Display constructor is particularly relevant because it can request the CAEAGL factory while a display object is being constructed. The constructor's own higher-level caller and the timing/source of Display creation have not yet been established here.
+
+### Other CAEAGL wrapper callsites
+
+The same full-text scans found the following direct uses, showing the later rendering lifecycle after a context exists:
+
+ARMv6:
+- CA::OGL::GLESContext::bind_image_impl(...) at 0x222D4 → CAEAGLContextAttachImage, PC 0x22660.
+- CA::OGL::GLESContext::make_buffer_current(...) at 0x26828 → CAEAGLContextSetCurrent, PC 0x26864; CAEAGLContextAttachImage, PC 0x2691C; CAEAGLContextSetCurrent again, PC 0x26A68.
+- CA::OGL::GLESContext::release_display_surface(...) at 0xA847C → CAEAGLContextGetCurrent, PC 0xA84AC; CAEAGLContextSetCurrent, PCs 0xA84C0 and 0xA84E4.
+- CA::WindowServer::MBXServer::flush_command_stream() at 0xB4780 → CAEAGLContextGetCurrent, PC 0xB47CC; CAEAGLContextSetCurrent, PCs 0xB47E0 and 0xB47EC.
+- CA::WindowServer::MBXServer::add_swap_token(...) at 0xB4858 → CAEAGLContextSwapNotification, PC 0xB48D0.
+
+ARMv7:
+- CA::OGL::GLESContext::bind_image_impl(...) at 0x17CB8 → CAEAGLContextAttachImage, PC 0x17F50.
+- CA::OGL::GLESContext::make_buffer_current(...) at 0x1AA34 → CAEAGLContextSetCurrent, PC 0x1AA5A; CAEAGLContextAttachImage, PC 0x1AAE0; CAEAGLContextSetCurrent again, PC 0x1ABE8.
+- CA::OGL::GLESContext::release_display_surface(...) at 0x7A57C → CAEAGLContextGetCurrent, PC 0x7A59A; CAEAGLContextSetCurrent, PCs 0x7A5A6 and 0x7A5BA.
+- CA::WindowServer::EAGLServer::flush_command_stream() at 0x7BD0C → CAEAGLContextGetCurrent, PC 0x7BD20; CAEAGLContextSetCurrent, PCs 0x7BD2C and 0x7BD36.
+- CA::WindowServer::EAGLServer::add_swap_token(...) at 0x7BD7C → CAEAGLContextSwapNotification, PC 0x7BDA8.
+
+### Initializer qualification
+
+This audit is a caller/callsite result, not a global startup-order claim. The QuartzCore load-command/section scan found no LC_ROUTINES, __mod_init_func, __mod_term_func, __objc_nlclslist or __objc_nlcatlist in either slice; it does have ordinary __objc_classlist and __objc_catlist metadata. The direct caller graph above includes M2Display construction and normal WindowServer rendering methods. The call graph alone does not establish when the higher-level code creates those display objects or whether a particular caller is entered from some other image's initializer.
+
+Confirmed, paired ARMv6/ARMv7: QuartzCore has one direct in-image caller of CAEAGLContextCreate, Display::eagl_context; that method calls the factory only on a null context cache. Concrete callers of Display::eagl_context include M2Display constructors and WindowServer renderer/flush/swap methods listed above. The OpenGLES loader remains downstream of this QuartzCore factory path, through the already confirmed EAGLContext / EAGLSharegroup initializers.
+
+Open: trace the constructors/callers which create M2Display and the WindowServer renderer objects; separately resolve CAEAGLContextCreate's Objective-C receiver, selector and arguments from its actual classref/selref/GOT locations. Do not label the QuartzCore path universally API-time until constructor reachability is proven.
