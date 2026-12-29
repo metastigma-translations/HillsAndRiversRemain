@@ -3842,3 +3842,22 @@ The 55-entry sets contain no Itanium-mangled C++ imports, no __DefaultRuneLocale
 
 **Open / next:** other system images may explicitly call DNS-SD functions during their own startup; such cross-image reachability is separate and not established by this image's symbols. Continue the single libSystem re-export audit with /usr/lib/system/libsystem_network.dylib, checking ARMv6/ARMv7 initializer/Objective-C surfaces, C++/locale/rune imports and any direct early callbacks. Keep the known dyld/libdyld helper-table runtime mismatch and device UUID matching Open.
 
+
+
+## libsystem_network has no automatic initializer or C++/locale import surface — paired ARMv6/ARMv7 boundary (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs revision f188cd4e635c290c8a041ce857981c3d1baebdc9.
+- Image: iPhoneOS4.3.sdk/usr/lib/system/libsystem_network.dylib; universal Mach-O 47,168 bytes; Git blob SHA-1 4fccfb839c68d114dbbedb38685ca37d0aa29211.
+- ARMv6 UUID 52bafe18513a3da1b773410e0bdce71e (slice offset 0x1000, size 22,608).
+- ARMv7 UUID 39bf0f48bd8539169a77f8f61cdcd4c9 (slice offset 0x7000, size 18,496).
+- Both slices have 18 load commands and the same seven direct dependencies: libdispatch.dylib, libdyld.dylib, libsystem_blocks.dylib, libsystem_c.dylib, libsystem_dnssd.dylib, libsystem_info.dylib and libsystem_kernel.dylib.
+- Both slices have no __mod_init_func, no __mod_term_func and no __objc_* sections.
+
+### Undefined-symbol boundary
+
+Both ARMv6 and ARMv7 have 47 undefined-symbol entries, identical in names. They include DNS-SD calls (DNSServiceGetAddrInfo, DNSServiceResolve, DNSServiceSetDispatchQueue), Block copy/release, dispatch queue/source/timer APIs, getaddrinfo/freeaddrinfo, socket/connect/recv/send/setsockopt, and memory/string helpers. Neither undefined set contains Itanium-mangled C++ imports, std::locale/ios_base/stream/ctype facet helpers, __DefaultRuneLocale, ___maskrune, ___tolower, setlocale or _loadlocale.
+
+**Confirmed, both slices:** libsystem_network adds no automatic module initializer or Objective-C load callback and has no direct C++/locale/rune import path. Its dispatch/Blocks/DNS-SD dependencies support explicit TCP connection and networking API operations; their presence does not create an automatic constructor. The result is bounded to this image's own initializer and import surface.
+
+**Open / next:** inspect the local TCP connection creation functions and their block/callback setup only far enough to distinguish explicit API-time setup from anything registered at image load; there is no mod-init or ObjC load surface in this image. Then continue the single libSystem re-export audit with /usr/lib/system/libsystem_sandbox.dylib (paired ARMv6/ARMv7), keeping dyld/libdyld helper-table runtime pairing Open.
+
