@@ -1,3 +1,11 @@
+## libsystem_dnssd has no automatic initializer or C++/locale imports — 2026-12-29
+
+- Pinned iPhoneOS4.3 /usr/lib/system/libsystem_dnssd.dylib: universal Mach-O 90,816 bytes; blob SHA-1 d1192a1778e16a72b6f21ba9ed0b4f6641975b67; V6 offset 0x1000, size 45,824, UUID ae5699f9b74334ed851285c403719cb6; V7 offset 0xD000, size 37,568, UUID c7cfe523e2d73521abc01587313ef730.
+- Both slices depend directly only on libgcc_s.1.dylib and libSystem.B.dylib, have 55 undefined nlist entries, and have no __mod_init_func, __mod_term_func, __objc_* sections or LC_ROUTINES.
+- No Itanium C++ ABI, locale/ctype/rune, or Objective-C runtime undefined imports are present. Dispatch/block imports (__NSConcreteStackBlock, _dispatch_source_type_read, _dispatch_source_create, set_event_handler, set_cancel_handler, cancel, resume, release) belong to the DNS-SD API's asynchronous operations, not a Mach-O initializer.
+- **Confirmed:** this image contributes no automatic module initializer or Objective-C load callback and no direct C++/locale/rune import path. This result is bounded to its own sections, undefined symbols and direct load-command dependencies.
+- **Open / next:** trace _DNSServiceSetDispatchQueue and both block-invoke helpers in paired ARMv6/ARMv7, then follow direct callers to establish exactly when the dispatch-source/read callback machinery is attached. Keep exact device-runtime UUID matching and dyld/libdyld sHelpers runtime mismatch Open. Full per-slice census: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 ## libsystem_info: C rune consumers and lazy API-driven SI/TSD initialization — 2026-12-29
 
 - Pinned iPhoneOS4.3 /usr/lib/system/libsystem_info.dylib: universal Mach-O 429,088 bytes; blob SHA-1 9b4e77a6feb653475bb45997b796afe1ed50a283; V6 offset 0x1000, size 236,832, UUID 4f6432d37d1c3c59a9fa964499304461; V7 offset 0x3C000, size 183,328, UUID 48016be86e3f3cd9aeee1c6590e1ac6f. Both depend only on libgcc_s.1.dylib and libSystem.B.dylib, have 183 undefined nlist entries, no __mod_init_func / __mod_term_func / __objc_* sections, and no C++ ABI undefined imports.
@@ -6,7 +14,7 @@
 - These four factories are guarded by dispatch_once and are reached from _si_search or the search module's category-configuration block. _si_search is called by explicit passwd/group/host/network/service/protocol/RPC/filesystem lookup APIs. The four factories are lazy lookup-time module initializers, not Mach-O image constructors. Cache/file callbacks use strdup/calloc; mdns also uses pthread_atfork/getenv; search builds category configuration and parses its search configuration. Exact callback bodies and call PCs: docs/RENDERER_NATIVE_PATH_AUDIT.md.
 - A separate libinfo per-thread key is also lazy: _LI_get_thread_info calls pthread_once (V6 PC 0x19144; V7 0x112D6), whose callback __LI_data_init calls pthread_key_create (V6 PC 0x1931C; V7 0x113FC) with destructor __LI_data_free. The key storage is __info_key (V6 0x2C1A0 / V7 0x1F1A0), success flag __info_key_ok (V6 0x2C19C / V7 0x1F19C), once control __info_key_initialized (V6 0x2B81C / V7 0x1E81C). This is separate from the C locale TSD key 10 and std::ctype<char>::id.
 - **Confirmed:** this image has no automatic image initializer and no C++ ABI imports; it does use the C rune table in selected C-classification helpers and has two independent lazy API/runtime initialization paths (the SI module registry and libinfo TSD key). No path traced here assigns std::ctype<char>::id.
-- **Open / next:** continue the single libSystem re-export audit with /usr/lib/system/libsystem_dnssd.dylib in paired ARMv6/ARMv7, checking identity, dependencies, module initializer/Objective-C load surfaces and C++/locale/rune imports. Keep exact device-runtime UUID matching and dyld/libdyld sHelpers runtime mismatch Open.
+- **Confirmed later in this status:** libsystem_dnssd has no image-load initializer or Objective-C load section and no C++/locale/rune imports. The active next boundary is the API-time DNS-SD dispatch-source callback path; see the top section and technical audit.
 
 ## libsystem_sandbox has no automatic initializer or C++/locale import surface — 2026-12-29
 
