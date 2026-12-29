@@ -1296,3 +1296,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - M2Display calls API2 then, only if its state field this+0x1BC remains zero, requests API1 (V6 PCs 0xB5088/0xB50AC; V7 0x80396/0x803AC). If API2 succeeded, API1 is rejected by the already populated cache and returns null; that path writes 1 to this+0x1BC. If API2 returned null, it writes 2 and skips API1.
 - **Confirmed:** this is not a successful ES1 fallback after ES2. There is one context cache per Display, with a strict API-id match. The meaning of the separate M2Display field this+0x1BC is still Open; only its tested values and branch behavior are established.
 - **Open / next:** trace all accesses to this+0x1BC and inspect EAGLServer constructor/context use. Full cache instructions and exact return paths are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## V7 EAGLServer renderer reacquires Display EAGL context and wraps GLESContext — paired constructor/runtime path (2026-12-29)
+
+- M2Display::new_server checks this+0x1BC against 2 (V7 PC 0x8044E/0x80452). On equality it passes the field as r3 to EAGLServer C1 at PC 0x80464.
+- EAGLServer C2 [0x7BC1C,0x7BC90) calls IOMFBServer C2 at 0x7BC24 and stores incoming r3 at this+0xE0 at 0x7BC2A.
+- EAGLServer::renderer [0x7BB24,0x7BBAC) checks cached renderer this+0xDC, then on cache miss calls Display::eagl_context(display, this+0xE0) at PC 0x7BB44. A non-null EAGLContext is passed into GLESContext creation: supports_api_version at 0x7BB62, GLESContext constructor at 0x7BB76; the resulting GLESContext is stored at this+0xDC.
+- EAGLServer::render_update calls renderer() at 0x7BBB6, then Render::render_display at 0x7BBC0 and the base Server::render_update at 0x7BBD6.
+- **Confirmed:** V7's EAGLServer backend reuses the M2Display EAGL context cache; it doesn't introduce a separate EAGLContext allocation path. If no API2 context exists, Display::eagl_context can repeat the QuartzCore factory path when renderer() first runs.
+- **Open / next:** trace all uses of M2Display this+0x1BC and the caller/scheduling of EAGLServer::render_update; server construction does not by itself prove renderer() has run. Full PCs and field propagation are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
