@@ -4682,3 +4682,35 @@ This is a normal Objective-C object-initialization path, not a Mach-O load hook.
 **Confirmed, paired ARMv6/ARMv7:** `_eagl_init` has exactly one direct in-image caller, `-[EAGLSharegroup initWithAPI:]`, with the call PCs above. This establishes the API-time entry boundary for the OpenGLES image. It does not by itself prove which higher-level caller constructs the sharegroup, nor exclude a different image's initializer explicitly constructing one; those are separate reachability questions.
 
 **Next trace:** resolve the `_eagl_init` entry's `pthread_once` callback/control arguments and its CFBundle-derived `dlopen` path / `dlsym` symbol names. The imported calls are not evidence of execution until a caller reaches this method.
+
+
+### OpenGLES _eagl_init pthread_once callback sets up the EAGL mutex and TLS destructor key — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The only direct _eagl_init caller found above invokes pthread_once before entering the remaining renderer discovery path. The call ABI and once callback are:
+
+| Operation | ARMv6 | ARMv7 |
+|---|---|---|
+| _eagl_init entry | 0x7200 | 0x5428 |
+| pthread_once call | ARM BL PC 0x7228 | Thumb BLX PC 0x5442 |
+| once-control pointer (r0) | 0x114CC | 0xF4CC |
+| initializer callback (r1) | _eagl_init_once@0x70CC | Thumb pointer 0x5365 (_eagl_init_once@0x5364) |
+
+The control word is distinct from the TLS key and mutex storage:
+- _eagl_mutex: V6 0x114D8; V7 0xF4D8.
+- TLS key storage passed to pthread_key_create: V6 0x114D4; V7 0xF4D4.
+
+The one-time callback bodies and their direct imported calls:
+
+| Callback action | ARMv6 | ARMv7 |
+|---|---|---|
+| _eagl_init_once extent | [0x70CC,0x7110) | [0x5364,0x5390) |
+| pthread_mutex_init(&_eagl_mutex, NULL) | ARM BL PC 0x70E0 | Thumb BLX PC 0x536E |
+| check mutex-init result | cmp r0,#0; popne | cbnz r0, return |
+| pthread_key_create(&tlsKey, _eagl_ctx_tls_destroy) | ARM BL PC 0x70FC | Thumb BLX PC 0x537C |
+| TLS destructor function pointer | 0x7030 | Thumb pointer 0x52F5 (_eagl_ctx_tls_destroy@0x52F4) |
+
+The first call's register setup is explicit: r0=&_eagl_mutex, r1=0 (NULL). If pthread_mutex_init reports failure, the callback returns without creating the TLS key. Otherwise the second call receives r0=&tlsKey, r1=_eagl_ctx_tls_destroy.
+
+**Confirmed, paired ARMv6/ARMv7:** _eagl_init establishes this once-only EAGL synchronization/TLS substrate when an EAGLSharegroup init path reaches it. The callback does not call Block APIs, Objective-C registration, or any image initializer; it initializes a pthread mutex and a per-thread context-key destructor. This is separate from dyld image initialization and separate from the later dlopen/dlsym engine discovery.
+
+**Next trace:** resolve the CFBundle lookup string, constructed engine path, dlopen flags, and all dlsym symbol names/indirect calls with the paired instruction and literal-pool addresses.
