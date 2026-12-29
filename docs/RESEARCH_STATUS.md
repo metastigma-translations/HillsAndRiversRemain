@@ -1476,3 +1476,14 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - **Confirmed:** VSync source removal is explicit shutdown work, not destructor fallback. It disables notifications, removes the CFRunLoopSource and clears +0xC4; the separate +0xD4 countdown is not reset by any identified direct teardown path. Base destruction asserts shutdown was performed first.
 - Research scoring remains 17/26 weighted points = 65.4%; this adjacent native-system audit does not complete a finite Stage 0–3 roadmap point and does not change playable-port readiness.
 - **Open / next:** trace IOMFBServer::thread_body: exact publish/clear of +0xC0, condition signalling on +0xA4, and exit after _CFRunLoopStop; then resolve CFRunLoopSource retain/release ownership in add/remove paths. External IOMobileFramebuffer internals remain Open.
+
+
+## IOMFBServer worker publishes and clears +0xC0 under the +0x78/+0xA4 synchronization pair — paired ARMv6/ARMv7 (2026-12-29)
+
+- Worker function extents: V6 IOMFBServer::thread_body [0xB34A0,0xB35B4); V7 [0x7F804,0x7F8E8).
+- Startup: lock this+0x78 (V6 PC 0xB34D4; V7 0x7F82A), call CFRunLoopGetCurrent (V6 0xB34D8; V7 0x7F82E), store returned run loop at this+0xC0 (V6 0xB34E0; V7 0x7F838), create/add far-future sentinel timer, signal condition this+0xA4 (V6 0xB3548; V7 0x7F88A), then unlock (V6 0xB3550; V7 0x7F890) and enter CFRunLoopRun (V6 0xB3554; V7 0x7F894).
+- Exit: after CFRunLoopRun returns, reacquire this+0x78 (V6 0xB355C; V7 0x7F89A), remove/release sentinel timer (V6 CFRunLoopRemoveTimer/CFRelease 0xB356C/0xB3574; V7 0x7F8A6/0x7F8AC), clear this+0xC0 (V6 STR 0xB357C; V7 STR.W 0x7F8B2), clear this+0x74 (V6 0xB3580; V7 0x7F8B6), signal this+0xA4 (V6 0xB3584; V7 0x7F8BA), unlock (V6 0xB358C; V7 0x7F8C0).
+- **Confirmed:** add_runloop_source waits for +0xC0 to become non-null; thread_body publishes it before signalling. shutdown stops the run loop and waits for +0xC0 to become null; thread_body clears +0xC0/+0x74 before signalling the exit condition. The synchronization uses the same mutex +0x78 and condition +0xA4.
+- thread_body contains no +0xD4 access and does not itself manipulate the VSync counter. It runs the sentinel timer and hosts the CFRunLoop sources.
+- Research scoring remains 17/26 = 65.4%; this adjacent native-system audit does not complete a finite Stage 0–3 roadmap point.
+- **Open / next:** establish CFRunLoopSource retain/release ownership for the add/remove path from the pinned SDK API documentation/implementation, and check whether QuartzCore performs any explicit CFRetain/CFRelease outside CFRunLoopAddSource/RemoveSource.
