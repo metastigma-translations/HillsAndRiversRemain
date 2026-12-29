@@ -1247,3 +1247,12 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - That EAGLSharegroup init calls _eagl_init: V6 PC 0x6BFC → 0x7200; V7 PC 0x5016 → 0x5428. From there the previously confirmed lazy GLEngine dlopen/GLI setup runs.
 - **Confirmed:** on the QuartzCore Display::eagl_context(unsigned) cache-miss path, the factory call passes a null sharegroup, OpenGLES creates a default EAGLSharegroup, and the same API init chain reaches _eagl_init / GLEngine loading. This proves an in-image QuartzCore-to-OpenGLES API call chain; it does not prove when the higher-level Display object is constructed or that a dyld initializer invokes it.
 - **Open / next:** trace the upstream constructors and dispatch which create M2Display and WindowServer renderer Display objects, then determine when those call Display::eagl_context. Detailed paired instruction, bind, selector, classref and CFString evidence is in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## CAWindowServer::_detectDisplays dispatches a static open_funcs list — paired ARMv6/ARMv7 (2026-12-29)
+
+- V6 _detectDisplays range [0xD64E4,0xD6638), table 0xFA05C: H1CLCDDisplay::open, H1TVOutDisplay::open, M2CLCDDisplay::open, M2TVOutDisplay::open, then null.
+- V7 _detectDisplays range [0x97F3C,0x9802C), table 0xBB368: M2CLCDDisplay::open, M2TVOutDisplay::open, H3CLCDDisplay::open, H3RGBOutDisplay::open, H4CLCDDisplay::open, H4RGBOutDisplay::open, then null. Thumb pointers carry low bit 1.
+- The table entries are called indirectly (V6 BLX r3 PC 0xD6544; V7 BLX r3 PC 0x97F7A); the loop advances the pointer by 4 and stops on a null table entry. A null callback result skips that entry's setup. The function also calls Server::attach_contexts (V6 PC 0xD659C; V7 PC 0x97FBA).
+- **Confirmed:** this is the architecture-specific dispatch mechanism that tries the available display-open implementations. It does not identify which candidate succeeds on a device.
+- **Open / next:** find the actual selector/caller of -[CAWindowServer _detectDisplays] and trace CAWindowServer instance construction; no direct BL caller was found in the complete text scan. Detailed table entries and loop PCs are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
