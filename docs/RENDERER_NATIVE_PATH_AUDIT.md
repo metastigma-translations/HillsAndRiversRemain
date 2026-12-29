@@ -5223,3 +5223,23 @@ Thus the open_funcs enumeration recorded above is entered from the singleton's o
 **Confirmed, paired ARMv6/ARMv7:** the in-image call chain is +[CAWindowServer server] → dispatch_once_f(&once, ..., shared_server_init) → [CAWindowServer alloc] → [_init] → store singleton → [_detectDisplays]. The display open_funcs table runs as part of this lazy singleton initialization. This is an explicit dispatch_once_f API path, not a Mach-O image initializer. It does not yet identify which external caller first invokes +[CAWindowServer server], so process-start timing remains Open.
 
 **Open / next:** find the in-image/external caller path that first requests +[CAWindowServer server], then connect the M2 open callback to the M2Display constructor and its Display::eagl_context call. Do not equate singleton laziness with "not during process startup": another image may call the API from its own initialization.
+
+
+### M2Display open callback dispatch reaches an architecture-specific virtual server factory — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The virtual call made by -[CAWindowServer _detectDisplays] after a display-open callback succeeds is the M2Display::new_server override when the callback returned an M2Display instance.
+
+- V6: _detectDisplays loads vptr from the returned object and the function pointer at vptr+0x98, then BLX r3 at PC 0xD6574.
+- V7: it performs the equivalent load at [vptr+0x98], then Thumb BLX r3 at PC 0x97F9C.
+- M2Display's vtable symbol is V6 __ZTVN2CA12WindowServer9M2DisplayE at 0xF9658 and V7 at 0xBA968. The vtable's two leading ABI header words precede the address point; raw slot 40 (symbol+0xA0) is therefore virtual offset +0x98 from the object's vptr.
+- That slot points to M2Display::new_server: V6 value 0xB5160; V7 stored Thumb pointer 0x80431, body 0x80430.
+
+The paired M2Display::new_server bodies select different concrete WindowServer renderer classes:
+- ARMv6 new_server [0xB5160,0xB51DC) allocates and invokes MBXServer::MBXServer(IOMFBDisplay*, CFString const*) at BL PC 0xB51AC, target body 0xB4774; it then invokes the WindowServer::Server base constructor at BL PC 0xB51C8, target entry 0xB59B4.
+- ARMv7 new_server [0x80430,0x8048C) allocates and invokes EAGLServer::EAGLServer(IOMFBDisplay*, CFString const*, unsigned) at Thumb BL PC 0x80464, target constructor entry 0x7BC90; it then invokes WindowServer::Server base constructor at Thumb BL PC 0x80478, target entry 0x80988.
+
+This establishes a real architecture-specific renderer-server split in the pinned QuartzCore binaries: after an M2 display-open succeeds, V6 constructs MBXServer while V7 constructs EAGLServer. The vtable and indirect call are the reason the new_server method is reached; it is not called directly by the callback loop.
+
+**Confirmed, paired ARMv6/ARMv7:** _detectDisplays invokes M2Display::new_server through virtual slot +0x98 after a non-null M2 display-open callback result. That override constructs MBXServer in V6 and EAGLServer in V7. This does not yet establish when the EAGLServer path actually succeeds at runtime or whether a particular device selects the M2 callbacks.
+
+**Open / next:** trace M2Display::M2Display's two calls to Display::eagl_context and the EAGLServer constructor's use of the context; determine the exact API arguments and connect the V7 M2 display constructor to the earlier QuartzCore → OpenGLES default EAGLSharegroup → _eagl_init path. Keep V6 MBXServer's separate renderer path distinct.
