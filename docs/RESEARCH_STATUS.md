@@ -1,10 +1,18 @@
+## libsqlite3 has no own initializer or C++ runtime edge — 2026-12-29
+
+- Pinned iPhoneOS 4.3 image: usr/lib/libsqlite3.dylib, universal Mach-O 884,912 bytes; blob SHA-1 7b4ab683160c9baf61512268990ccdd0ce3a9bbd.
+- ARMv6 UUID 561f3469373535b88723584b6415443c (offset 0x2000, size 508,784); ARMv7 UUID 8a41cc6a6d9332308bc415d27577fd24 (offset 0x80000, size 360,624). Both slices have 12 load commands, 10 sections, no __mod_init_func, no __mod_term_func and no __objc_* sections.
+- Both undefined-symbol tables contain 89 entries; no Itanium-mangled C++ imports, no locale/ctype/ios_base/streambuf helpers and no direct libstdc++ dependency.
+- Direct dependencies: libgcc_s and libSystem. **Confirmed:** sqlite3 itself adds no early C/C++ initializer, Objective-C class/category metadata, termination callback or direct ctype/locale-ID route.
+- **Open / next:** inspect libicucore.A.dylib, a direct AppSupport dependency. AppSupport, liblockdown, CoreFoundation indirect behavior, other system images and SDK-vs-device UUID matching remain open. Full exact identity, sections and dependencies: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 ## SystemConfiguration has no own initializer or Objective-C load list — 2026-12-29
 
 - Pinned iPhoneOS 4.3 image: SystemConfiguration.framework/SystemConfiguration, universal Mach-O 724,128 bytes; blob SHA-1 5bcaaadee44b1ada2891c1c6f1c56bd5070ea55b.
 - ARMv6 UUID ab934115d10c3e3cbe3cfbd30e3d2e2f (offset 0x2000, size 396,896); ARMv7 UUID 1d73b8a159363f96bb9c039655c5eae6 (offset 0x64000, size 314,528). Both slices have 13 load commands, 11 sections, no __mod_init_func, no __mod_term_func and no __objc_* sections.
 - Both undefined-symbol tables contain 345 entries, with no Itanium-mangled C++ imports, no direct locale/ctype/ios_base/streambuf helpers and no direct libstdc++ dependency. __DefaultRuneLocale is the only name matched by a broad locale-text filter.
 - Direct dependencies: CoreFoundation, libgcc_s and libSystem. **Confirmed:** SystemConfiguration itself adds no early C/C++ initializer, Objective-C +load list, termination callback or direct ctype/locale-ID route.
-- **Open / next:** inspect sqlite3, an unresolved AppSupport dependency; AppSupport, liblockdown, CoreFoundation indirect behavior, other system images and SDK-vs-device UUID matching remain open. Full exact identity, sections and dependencies: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open / next:** inspect libicucore.A.dylib, a direct AppSupport dependency; AppSupport, liblockdown, CoreFoundation indirect behavior, other system images and SDK-vs-device UUID matching remain open. Full exact identity, sections and dependencies: docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 ## Bom private framework has no initializer; its only lifecycle pointer is termination cleanup — 2026-12-29
 
@@ -13,7 +21,7 @@
 - Each slice has one __mod_term_func pointer to __destroyBufferPool (V6 0x107F → 0x107E; V7 0x1AB1 → 0x1AB0). This is termination cleanup, not pre-app initialization.
 - Undefined imports: 205 (V6), 202 (V7), no Itanium-mangled C++/locale helpers and no direct libstdc++ dependency. CFReadStream/CFWriteStream imports are CoreFoundation C APIs.
 - Direct dependencies: CoreFoundation, libz, libbz2, libgcc_s, libSystem. **Confirmed:** Bom itself adds no early C/C++ initializer, Objective-C +load list or direct ctype/locale-ID route.
-- **Open / next:** proceed to the unresolved SystemConfiguration framework; sqlite3, AppSupport, liblockdown, CoreFoundation/compression transitive behavior and SDK-vs-device UUID matching remain open. Full exact symbol, section and term-pointer evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open / next:** proceed to the unresolved AppSupport ICU dependency; AppSupport, liblockdown, CoreFoundation/compression transitive behavior and SDK-vs-device UUID matching remain open. Full exact symbol, section and term-pointer evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 ## MobileInstallation has no own initializer or Objective-C load list — 2026-12-29
 
@@ -21,7 +29,7 @@
 - ARMv6 UUID 2109c67da49938af85439eaf140a0935 (offset 0x1000, size 29,248); ARMv7 UUID 94b6d6c5d9883175af26764567528127 (offset 0x9000, size 25,136). Both slices have 15 load commands, 11 sections, no __mod_init_func and no __objc_* sections.
 - Both undefined-symbol tables contain 69 entries, no Itanium-mangled C++ imports and no direct locale/ctype/ios_base/streambuf helper. No direct libstdc++ dependency.
 - Direct dependencies: CoreFoundation, private Bom, Security, libgcc_s and libSystem. **Confirmed:** MobileInstallation itself adds no early C/C++ initializer, Objective-C +load list or direct ctype/locale-ID route.
-- **Open / next:** inspect SystemConfiguration.framework/SystemConfiguration in both ARM slices; CoreFoundation/Security transitive behavior, sqlite3, AppSupport, liblockdown, other system images and SDK-vs-device UUID matching remain open. Full exact identity, sections and dependencies: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open / next:** inspect libicucore.A.dylib from AppSupport in both ARM slices; CoreFoundation/Security transitive behavior, AppSupport, liblockdown, other system images and SDK-vs-device UUID matching remain open. Full exact identity, sections and dependencies: docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 ## Security.framework has no own initializer or Objective-C load list — 2026-12-29
 
@@ -29,7 +37,7 @@
 - ARMv6 UUID 1260177567c53700abbbe799911a331d (offset 0x1000, size 471,408); ARMv7 UUID 6599f42a910b3b31a0e1d98c883d61cb (offset 0x75000, size 368,416). Both slices have 14 load commands and 12 sections, with no __mod_init_func and no __objc_* sections.
 - Both slices have 206 undefined imports, no Itanium-mangled C++ imports and no direct libstdc++ dependency. Imports are CoreFoundation/IOKit, CommonCrypto C APIs and libSystem; __DefaultRuneLocale is the only name matched by a broad locale-text filter.
 - **Confirmed:** Security itself adds no early C/C++ initializer, Objective-C +load registration list or direct C++ ctype/locale-ID route in either ARM slice.
-- **Open:** transitive CoreFoundation/IOKit behavior, SystemConfiguration, sqlite3, MobileInstallation, AppSupport, liblockdown, other system images and exact SDK-vs-device UUID matching. Full section/dependency/import evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open:** transitive CoreFoundation/IOKit behavior, AppSupport, liblockdown, other system images and exact SDK-vs-device UUID matching. Full section/dependency/import evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 ## CoreTelephony + libstdc++ pre-app startup path traced — 2026-12-29
 
@@ -38,7 +46,7 @@
 - Public std::ctype<char>::id is a separate zero-fill __DATA,__common object (V7 0x4F418; V6 0x70418). Neither slice contains __ZGVNSt5ctypeIcE2idE, and neither runtime initializer table targets this object. The moneypunct guard initializers do not call locale ID resolvers, stream constructors, has_facet or use_facet.
 - CoreTelephony's three initializers were traced through their static-init helpers in both slices: they construct one GNU hash_map<std::string,...>, one std::string, initialize a static datum and register destructors. None calls istringstream/ostringstream constructors, ios_base::Init, std::locale::id::_M_id, _S_initialize_once, _S_initialize, has_facet/use_facet, or ctype ID. Its stream imports are not executed by those startup helpers.
 - **Confirmed:** the startup code in these two pinned SDK images performs locale guard-byte initialization for 24 other facets but does not assign the public narrow ctype ID in either image. This is a bounded result for libstdc++ + CoreTelephony, not a process-wide exclusion.
-- **Open:** sqlite3, AppSupport, liblockdown, CoreFoundation/IOKit indirect behavior, other earlier-loaded system images / Objective-C callbacks, and exact SDK-vs-device UUID matching. See the detailed paired ARM trace in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open:** AppSupport, liblockdown, CoreFoundation/IOKit indirect behavior, other earlier-loaded system images / Objective-C callbacks, and exact SDK-vs-device UUID matching. See the detailed paired ARM trace in docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 
 ## UIKit's private CoreSurface dependency inspected — 2026-12-29
@@ -47,7 +55,7 @@
 - ARMv6 UUID `c687b1ec5b6f332783d0980dbaeb7ad7`; ARMv7 UUID `7b83cd757da73e6e826693c29296d3fa`. Both slices have no `__mod_init_func`, Objective-C class/category lists (ordinary or non-lazy), or direct C++ locale/facet imports.
 - The 53 undefined imports in each slice are CoreFoundation/IOSurface C APIs plus runtime data/linker symbols. Direct dependencies are CoreFoundation, IOSurface, `libgcc_s` and `libSystem`; exact sections, symbols and offsets are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
 - **Confirmed:** CoreSurface has no own early C/C++ initializer or Objective-C `+load` registration route in either ARM slice.
-- **Open:** sqlite3, AppSupport, liblockdown, the remaining UIKit/system graph and SDK-vs-device UUID matching. This does not exclude indirect behavior in CoreFoundation or IOSurface.
+- **Open:** AppSupport, liblockdown, the remaining UIKit/system graph and SDK-vs-device UUID matching. This does not exclude indirect behavior in CoreFoundation or IOSurface.
 
 ## UIKit's IOKit / IOMobileFramebuffer / AppSupport layer inspected — 2026-12-28
 
