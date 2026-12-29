@@ -1209,3 +1209,11 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - QuartzCore has ordinary Objective-C class/category metadata, but no LC_ROUTINES, __mod_init_func, __mod_term_func, __objc_nlclslist or __objc_nlcatlist in either slice.
 - **Confirmed:** QuartzCore's direct call graph reaches the CAEAGLContext factory through Display::eagl_context on a cache miss. This is a concrete WindowServer-to-OpenGLES edge; it is not merely an import or selector reference.
 - **Open / next:** trace the higher-level callers/dispatch which construct M2Display and WindowServer renderer objects; separately resolve CAEAGLContextCreate's objc_msgSend receiver/selector arguments from actual classrefs/selrefs/GOT values. The binary caller graph alone does not prove whether a higher-level display constructor can be reached from another image's initializer.
+
+
+## QuartzCore ensure_displays is entered from CADisplay class APIs — paired ARMv6/ARMv7 trace (2026-12-29)
+
+- Full QuartzCore __text direct-branch scan found only three direct in-image callers of ensure_displays: +[CADisplay displays] (V6 PC 0x2F620; V7 0x211B8), +[CADisplay TVOutDisplay] (V6 0xD5630; V7 0x974F4), and +[CADisplay mainDisplay] (V6 0xD564C; V7 0x97508).
+- Symbol starts: V6 ensure_displays 0x2F634, displays 0x2F618, TVOutDisplay 0xD5628, mainDisplay 0xD5644; V7 ensure_displays 0x211C8, displays 0x211B4, TVOutDisplay 0x974F0, mainDisplay 0x97504.
+- **Confirmed:** the direct in-image caller boundary for display discovery is three CADisplay class API methods. QuartzCore has no LC_ROUTINES/__mod_init_func and no ObjC non-lazy +load lists, and no direct initializer call to ensure_displays was found.
+- **Open:** external images could still call a CADisplay class method from their own initializer; indirect entry is not proven absent. Next trace ensure_displays' internal display enumeration and its indirect dispatch to concrete display subclass open methods. Exact paired call PCs are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
