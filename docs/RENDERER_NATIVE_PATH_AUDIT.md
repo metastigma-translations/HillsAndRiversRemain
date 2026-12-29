@@ -4796,3 +4796,60 @@ The four paired CFString objects are in the OpenGLES __DATA,__cfstring section:
 **Confirmed, paired ARMv6/ARMv7:** _eagl_init does not merely import dlopen/dlsym. Once reached from EAGLSharegroup initialization, it constructs a bundle-relative GLEngine path, opens it with RTLD_LAZY|RTLD_LOCAL, calls gliInitializeLibrary, resolves an 18-entry GLI function table, queries IOKit accelerator services, then resolves/calls GLESGetEGLInterface from the MBXGLEngine.bundle resource. This remains an API-time path within the inspected OpenGLES image; the image itself has no loader initializer. Higher-level/cross-image callers of EAGLSharegroup construction are still Open.
 
 **Open / next:** trace _eagl_dealloc and any paired gliTerminateLibrary/dlclose use so the lifetime/teardown side is attributed separately; do not assume the unload string is used by this initialization body.
+
+
+### OpenGLES GLI engine teardown runs on final EAGLSharegroup deallocation — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The only direct in-image caller of _eagl_dealloc is the Objective-C deallocator -[EAGLSharegroup dealloc]:
+
+| Slice | Caller | Call instruction | Target |
+|---|---|---|---|
+| ARMv6 | -[EAGLSharegroup dealloc]@0x6D48 | ARM BL PC 0x6DF0 | _eagl_dealloc@0x7110 |
+| ARMv7 | -[EAGLSharegroup dealloc]@0x5100 | Thumb BL PC 0x5158 | _eagl_dealloc@0x5390 |
+
+The paired _eagl_dealloc extents are V6 [0x7110,0x7200) and V7 [0x5390,0x5428). Its first operation is to lock the same global _eagl_mutex initialized by _eagl_init_once; the final operation unlocks that same mutex:
+- V6: pthread_mutex_lock PC 0x7124, pthread_mutex_unlock PC 0x71D0, both with r0=&_eagl_mutex=0x114D8.
+- V7: pthread_mutex_lock PC 0x5398, pthread_mutex_unlock PC 0x53FA, both with r0=&_eagl_mutex=0xF4D8.
+
+#### Plugin reference-count guard
+
+_eagl_init increments the data symbol _eagl_plugin_refcount using OSAtomicAdd32(+1, &refcount):
+- V6 PC 0x7244, refcount 0x11504.
+- V7 PC 0x5454, refcount 0xF504.
+
+_eagl_dealloc performs the paired OSAtomicAdd32(-1, &refcount):
+- V6 PC 0x7134, args r0=-1, r1=&_eagl_plugin_refcount=0x11504.
+- V7 PC 0x53A4, args r0=-1, r1=&_eagl_plugin_refcount=0xF504.
+
+The pinned usr/include/libkern/OSAtomic.h says OSAtomicAdd32 atomically adds the amount and returns the new value. The deallocator compares that returned value to zero and exits the cleanup path when it is nonzero. Therefore engine teardown is deferred until the final plugin/sharegroup reference is released. It also checks the BSS flag _eagl_initialized before entering final cleanup:
+- V6 flag address 0x11508.
+- V7 flag address 0xF508.
+
+#### Final GLI teardown order
+
+When the decremented count reaches zero and _eagl_initialized is set, and the saved GLEngine handle is non-null, the code performs this paired sequence:
+
+| Order | Action | ARMv6 | ARMv7 |
+|---:|---|---|---|
+| 1 | Load the GLI function-table slot at handle-storage + 8; load opaque pixel-format value from 0x114C4 / 0xF4C4; indirect-call slot 1 (gliDestroyPixelFormat) | BLX r3 PC 0x7178 | BLX r3 PC 0x53C4 |
+| 2 | Resolve gliTerminateLibrary using saved GLEngine handle | dlsym PC 0x718C, name cstring 0x10CE4 | dlsym PC 0x53CE, name cstring 0xECE4 |
+| 3 | Invoke the returned termination function pointer | BLX r0 PC 0x7190 | BLX r0 PC 0x53D2 |
+| 4 | Close the GLEngine handle | dlclose PC 0x7198 | dlclose PC 0x53D6 |
+| 5 | Clear the saved GLEngine handle | store PC 0x719C | store PC 0x53DA |
+
+The function-table slot mapping is unambiguous: the table begins at handle-storage + 4; slot 0 is gliChoosePixelFormat, slot 1 at +8 is gliDestroyPixelFormat, as established by the 18-name table recorded above. The opaque value passed to slot 1 is the pointer stored at V6 0x114C4 / V7 0xF4C4; no semantic label for this storage word is assumed here.
+
+After the engine handle path:
+- The function conditionally calls CFRelease on the retained _mbx_engine_bundle global (V6 0x1150C; V7 0xF50C) and clears that global.
+- It clears an additional unnamed data slot at V6 0x114C8 / V7 0xF4C8.
+- It clears _eagl_initialized (V6 0x11508; V7 0xF508) and unlocks _eagl_mutex.
+
+The teardown entry is therefore not a call to gliTerminateLibrary merely because its name appears in __cstring: both disassemblies contain a direct dlsym(handle, "gliTerminateLibrary") call followed by an indirect call of its result and then dlclose(handle).
+
+#### TLS destructor remains a separate ownership path
+
+The pthread key destructor registered by _eagl_init_once is _eagl_ctx_tls_destroy (V6 0x7030, V7 0x52F4). Its body contains one call to objc_msgSend (V6 PC 0x7044; V7 PC 0x5300), while _eagl_ctx_tls_set is called from +[EAGLContext setCurrentContext:] (V6 PC 0x6A18; V7 PC 0x4ECA) and uses pthread_setspecific. The selector passed by the TLS destructor has not yet been conclusively resolved; do not identify it as release without resolving the selector object. No direct in-image BL caller of the registered TLS destructor exists, as expected for a pthread key callback.
+
+**Confirmed, paired ARMv6/ARMv7:** GLI teardown is driven by -[EAGLSharegroup dealloc] through _eagl_dealloc, guarded by a decrement of the named _eagl_plugin_refcount. On the final reference it destroys the stored pixel-format value using GLI slot 1, resolves and invokes gliTerminateLibrary, closes the GLEngine handle, releases the retained MBX bundle, clears state and unlocks _eagl_mutex. This is the symmetric API-time counterpart to the earlier lazy loader path, not an image initializer.
+
+**Open / next:** resolve the objc_msgSend selector used by _eagl_ctx_tls_destroy from its actual selector/data reference; then trace cross-image callers of EAGLSharegroup construction separately from the already-closed in-image loader/teardown paths.
