@@ -29,6 +29,11 @@ game::MapState makeMap(
     map.bases[8].baseTypeIndex = 2;
     map.bases[8].ownerStateIndex =
         static_cast<std::int8_t>(targetOwner);
+    // AI return-to-important-base route: reached base 8 can continue toward 3.
+    map.bases[8].neighborBaseIndices[2] = 3;
+    map.bases[3].baseTypeIndex = 1;
+    map.bases[3].ownerStateIndex = 2;
+    map.bases[3].neighborBaseIndices[1] = 8;
     if (knownTeams) {
         map.rawControlFlagsByte11 = 0x04;
         map.rawPrefix[7] = 10;
@@ -235,7 +240,7 @@ bool testAiImportantBaseRequiresGetBasePathWithoutMutation() {
                   "the path-dependent branch does not release or mutate a route early");
 }
 
-bool testAiMissingPathFallsBackToMergeAndFreePathRequestsRelay() {
+bool testAiMissingPathFallsBackToMergeAndFreePathStartsNextSegment() {
     game::MapRouteRuntime noPath(makeMap(2), 1);
     if (!expect(configureArrivingArmy(noPath, 3),
                 "AI route with no path is configured")) return false;
@@ -244,15 +249,39 @@ bool testAiMissingPathFallsBackToMergeAndFreePathRequestsRelay() {
                 "GetBasePath -1 uses the native merge fallback")) return false;
 
     game::MapRouteRuntime freePath(makeMap(2), 1);
-    if (!expect(configureArrivingArmy(freePath, 3),
-                "AI route with a candidate path is configured")) return false;
+    if (!expect(configureArrivingArmy(freePath, 3)
+                    && freePath.setBaseDispatchPool(8, 2, 60),
+                "AI route with a free next segment and dispatch pool is configured")) {
+        return false;
+    }
     const auto relay = game::resolveArmyArrival(freePath, 0, true, 2);
-    return expect(relay.status == game::ArmyArrivalStatus::route_relay_required
-                      && relay.requestedRelayDirection == std::optional<std::int32_t>{2},
-                  "a valid path direction is surfaced for native SetArmyMove")
+    const auto army = freePath.armyRecordRawWords(0);
+    return expect(relay.status == game::ArmyArrivalStatus::route_relay_prepared
+                      && relay.requestedRelayDirection ==
+                         std::optional<std::int32_t>{2},
+                  "a valid native GetBasePath result starts the next SetArmyMove segment")
+        && expect(relay.routeStartEventCheck.has_value()
+                      && relay.routeStartEventCheck->eventType == 2
+                      && relay.routeStartEventCheck->selector == 0
+                      && relay.routeStartEventCheck->argument3 == 8,
+                  "the next route emits EventCheck(2,0,newSource,0)")
+        && expect(relay.routeAnimation.has_value()
+                      && relay.routeAnimation->sourceBaseIndex == 8
+                      && relay.routeAnimation->targetBaseIndex == 3
+                      && relay.routeAnimation->direction == 2,
+                  "SetArmyMove returns the source/target/direction animation request")
+        && expect(army.has_value() && (*army)[3] == 8 && (*army)[4] == 2
+                      && (*army)[5] == 3 && (*army)[6] == 2 && (*army)[7] == 0,
+                  "the row now owns the next source, target, chain and reset progress")
         && expect(freePath.isDirectionReserved(5, 1, 2) ==
+                         std::optional<bool>{false}
+                      && freePath.isDirectionReserved(8, 2, 2) ==
                          std::optional<bool>{true},
-                  "the relay request has not mutated the old route reservation");
+                  "the old route is released and the new route reserved")
+        && expect(freePath.baseDispatchPool(8, 2) ==
+                         std::optional<std::int32_t>{60}
+                      && !relay.dispatchAccountingCommitted,
+                  "dispatch debit is deferred until the route EventCheck returns");
 }
 
 bool testEngineClearsGameA800OnlyWhenArmyInitMatches() {
@@ -306,6 +335,63 @@ struct EmptyScriptEventPredicateHost final
         return true;
     }
 };
+
+bool testEngineExecutesAiArrivalAndNextRouteCommitInNativeOrder() {
+    engine::GameEngineRuntime runtime(
+        makeMap(2), game::kNativeArmyDataRecordCount);
+    if (!expect(configureArrivingArmyCompleteTable(
+                    runtime.mapRuntime(), 3)
+                    && runtime.mapRuntime().setBaseDispatchPool(8, 2, 60)
+                    && runtime.mapRuntime().setPendingBaseSendAmount(8, 2, 12),
+                "AI route, full army table and dispatch baseline are initialized")) {
+        return false;
+    }
+    runtime.restoreNativeScriptEventSnapshot(
+        script::ScriptEventRuntimeSnapshot{});
+    EmptyScriptEventPredicateHost predicates;
+
+    const auto result = runtime.runBattleFuncMovementAndArrivals(
+        false, predicates);
+    const auto army = runtime.mapRuntime().armyRecordRawWords(0);
+    if (!result) {
+        std::cerr << "AI route integration failure: execution="
+                  << static_cast<int>(result.status)
+                  << " movement=" << static_cast<int>(result.movement.status)
+                  << " events=" << result.eventCheckCount
+                  << " arrivals=" << result.arrivalCount << '\n';
+    }
+    return expect(static_cast<bool>(result),
+                  "engine executes AI movement, arrival, GetBasePath and SetArmyMove")
+        && expect(result.eventCheckCount == 3
+                      && result.arrivalCount == 1
+                      && result.routeAnimationCount == 1,
+                  "the complete AI arrival emits three checks and one route animation")
+        && expect(result.movement.eventChecks[0].eventType == 3
+                      && result.movement.eventChecks[1].eventType == 2
+                      && result.eventChecks[2].status !=
+                         script::ScriptEventCheckStatus::invalid_event_type,
+                  "the route-start EventCheck follows the arrival EventCheck")
+        && expect(result.arrivals[0].status ==
+                         game::ArmyArrivalStatus::route_relay_started
+                      && result.arrivals[0].dispatchAccountingCommitted,
+                  "route relay completes dispatch accounting after EventCheck")
+        && expect(army.has_value() && (*army)[3] == 8 && (*army)[4] == 2
+                      && (*army)[5] == 3 && (*army)[7] == 0,
+                  "ARMY_DATA now contains the next live route segment")
+        && expect(runtime.mapRuntime().isDirectionReserved(5, 1, 2) ==
+                         std::optional<bool>{false}
+                      && runtime.mapRuntime().isDirectionReserved(8, 2, 2) ==
+                         std::optional<bool>{true},
+                  "route reservation ownership moves from old source to reached base")
+        && expect(runtime.mapRuntime().baseDispatchPool(8, 2) ==
+                         std::optional<std::int32_t>{43}
+                      && runtime.mapRuntime().pendingBaseSendAmount(8, 2) ==
+                         std::optional<std::int32_t>{0},
+                  "SetArmyMove subtracts soldiers and clears the pending-send amount")
+        && expect(runtime.state().rawWordA890 ==
+                         std::optional<std::int32_t>{1},
+                  "GetBasePath writes its shortest route length to Game +0xA890");
+}
 
 bool testMovementDispatchesEventChecksBeforeArmyArrival() {
     engine::GameEngineRuntime runtime(
@@ -370,9 +456,10 @@ int main() {
         && testIndependentThirdSideWaitsForExistingBattle()
         && testMissingArrivalEventCheckPreventsAnyMutation()
         && testAiImportantBaseRequiresGetBasePathWithoutMutation()
-        && testAiMissingPathFallsBackToMergeAndFreePathRequestsRelay()
+        && testAiMissingPathFallsBackToMergeAndFreePathStartsNextSegment()
         && testEngineClearsGameA800OnlyWhenArmyInitMatches()
         && testEngineKeepsUnrelatedGameA800Selector()
+        && testEngineExecutesAiArrivalAndNextRouteCommitInNativeOrder()
         && testMovementDispatchesEventChecksBeforeArmyArrival();
     if (passed) {
         std::cout << "All ArmyArrival runtime tests passed\n";
