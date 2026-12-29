@@ -4853,3 +4853,19 @@ The pthread key destructor registered by _eagl_init_once is _eagl_ctx_tls_destro
 **Confirmed, paired ARMv6/ARMv7:** GLI teardown is driven by -[EAGLSharegroup dealloc] through _eagl_dealloc, guarded by a decrement of the named _eagl_plugin_refcount. On the final reference it destroys the stored pixel-format value using GLI slot 1, resolves and invokes gliTerminateLibrary, closes the GLEngine handle, releases the retained MBX bundle, clears state and unlocks _eagl_mutex. This is the symmetric API-time counterpart to the earlier lazy loader path, not an image initializer.
 
 **Open / next:** resolve the objc_msgSend selector used by _eagl_ctx_tls_destroy from its actual selector/data reference; then trace cross-image callers of EAGLSharegroup construction separately from the already-closed in-image loader/teardown paths.
+
+
+### OpenGLES TLS destructor selector is release — paired ARMv6/ARMv7 reference resolution (2026-12-29)
+
+The objc_msgSend in _eagl_ctx_tls_destroy can now be tied to the exact Objective-C selector reference rather than inferred from the ownership pattern.
+
+| Slice | Literal / address calculation | Selector reference slot | Referenced selector string |
+|---|---|---|---|
+| ARMv6 | LDR literal at 0x7038 reads 0xA2E0; following LDR at 0x7040 uses ARM PC=0x7048, so the selector-ref slot is 0x7048+0xA2E0=0x11328 | __objc_selrefs slot 0x11328 contains 0x10A42 | cstring 0x10A42 = release |
+| ARMv7 | LDR literal at 0x52F8 reads 0xA028; ADD PC at 0x52FC uses PC=0x5300, giving selector-ref slot 0x5300+0xA028=0xF328 | __objc_selrefs slot 0xF328 contains 0xEA42 | cstring 0xEA42 = release |
+
+The callsites are V6 BL to objc_msgSend at PC 0x7044 and V7 Thumb BLX to objc_msgSend at PC 0x5300. Immediately before the send, both implementations load r0 from [r0], so the callback sends -release to the object pointer stored in the first word of the pthread-specific value passed to _eagl_ctx_tls_destroy.
+
+This closes the selector identity but does not yet label the TLS value itself as an EAGLContext or another object type. _eagl_ctx_tls_set is called by +[EAGLContext setCurrentContext:] and passes the same r4 value to two pthread_setspecific calls; the exact role of the fixed key 30 versus the private _eagl_pkey still needs to be established from their callers and arguments.
+
+**Confirmed, paired ARMv6/ARMv7:** _eagl_ctx_tls_destroy performs an Objective-C release on the object pointer held in the TLS payload. The earlier label was intentionally left unresolved until this selector-reference calculation; it is now proven. The type and exact ownership path of the TLS payload remain a separate question.
