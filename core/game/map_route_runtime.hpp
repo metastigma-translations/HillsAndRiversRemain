@@ -465,6 +465,31 @@ struct TouchGaugeSelectionResult {
     }
 };
 
+enum class IsTroopsStatus {
+    allowed,
+    invalid_source_base,
+    invalid_state_index,
+    invalid_active_state,
+    invalid_direction,
+    unknown_hold_timer,
+    hold_active,
+    unknown_source_garrison,
+    insufficient_source_garrison,
+    unknown_passability_counter,
+    no_passable_unreserved_direction
+};
+
+struct IsTroopsResult {
+    IsTroopsStatus status{IsTroopsStatus::no_passable_unreserved_direction};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t stateIndex{-1};
+    std::int32_t allowedDirection{-1};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == IsTroopsStatus::allowed;
+    }
+};
+
 enum class TroopRouteAuthorization {
     rejected,
     accepted
@@ -1404,6 +1429,117 @@ public:
     [[nodiscard]] ChainDirectionResult findChainDirection(
         std::int32_t baseIndex, std::int32_t targetBaseIndex) const noexcept {
         return findRuntimeChainDirection(map_, baseRuntime_, baseIndex, targetBaseIndex);
+    }
+
+    // Paired ARMv6/ARMv7 Scene::Game::IsTroops(base,state,direction,minimum):
+    // - positive STATE_DATA[state].+0x3C[4] (Hold) rejects immediately;
+    // - minimum is enforced only when BASE_DATA[base].owner equals Game +0xA7E8;
+    // - the chosen direction (or every slot for direction -1) must pass
+    //   IsPassable and its BASE_DATA +0x54 reservation bit must be clear.
+    // The active Game state is supplied separately because the native routine
+    // compares against +0xA7E8, not against its state argument.
+    [[nodiscard]] IsTroopsResult checkIsTroops(
+        std::int32_t sourceBaseIndex,
+        std::int32_t stateIndex,
+        std::int32_t activeGameStateIndex,
+        std::int32_t direction,
+        std::int32_t minimumSoldierCount) const noexcept
+    {
+        if (sourceBaseIndex < 0 ||
+            sourceBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return {IsTroopsStatus::invalid_source_base,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return {IsTroopsStatus::invalid_state_index,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+        if (activeGameStateIndex < 0 ||
+            activeGameStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return {IsTroopsStatus::invalid_active_state,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+        if (direction != -1 &&
+            (direction < 0 ||
+             direction >= static_cast<std::int32_t>(kMapDirectionSlotCount))) {
+            return {IsTroopsStatus::invalid_direction,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+
+        const auto holdTimer =
+            stateDataRuntime_.processPassEffectCounter(stateIndex, 4u);
+        if (!holdTimer.has_value()) {
+            return {IsTroopsStatus::unknown_hold_timer,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+        if (*holdTimer > 0) {
+            return {IsTroopsStatus::hold_active,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+
+        const BaseRuntimeRecord* source = baseRuntime_.base(sourceBaseIndex);
+        if (source == nullptr || !source->occupied()) {
+            return {IsTroopsStatus::invalid_source_base,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+
+        const std::int32_t requiredSoldiers =
+            source->ownerStateIndex == activeGameStateIndex
+                ? minimumSoldierCount : 0;
+        const std::optional<std::int32_t> sourceSoldiers =
+            baseRuntime_.soldierSlot(sourceBaseIndex, stateIndex);
+        if (!sourceSoldiers.has_value()) {
+            return {IsTroopsStatus::unknown_source_garrison,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+        if (requiredSoldiers > *sourceSoldiers) {
+            return {IsTroopsStatus::insufficient_source_garrison,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+
+        const std::int32_t firstDirection = direction == -1 ? 0 : direction;
+        const std::int32_t directionLimit =
+            direction == -1 ? static_cast<std::int32_t>(kMapDirectionSlotCount)
+                            : direction + 1;
+
+        for (std::int32_t candidateDirection = firstDirection;
+             candidateDirection < directionLimit;
+             ++candidateDirection) {
+            const std::uint8_t rule =
+                map_.bases[static_cast<std::size_t>(sourceBaseIndex)]
+                    .passabilityRules[static_cast<std::size_t>(candidateDirection)];
+
+            bool passable = false;
+            if (rule == 0) {
+                passable = static_cast<bool>(lookupRuntimeNeighborBase(
+                    map_, baseRuntime_, sourceBaseIndex, candidateDirection));
+            } else if (rule == 1) {
+                const auto passabilityCounter =
+                    stateDataRuntime_.processPassEffectCounter(stateIndex, 3u);
+                if (!passabilityCounter.has_value()) {
+                    return {IsTroopsStatus::unknown_passability_counter,
+                            sourceBaseIndex, stateIndex, -1};
+                }
+                passable = *passabilityCounter > 0;
+            }
+
+            if (!passable) continue;
+
+            const auto reserved = isDirectionReserved(
+                sourceBaseIndex, candidateDirection, stateIndex);
+            if (!reserved.has_value()) {
+                return {IsTroopsStatus::invalid_direction,
+                        sourceBaseIndex, stateIndex, -1};
+            }
+            if (!*reserved) {
+                return {IsTroopsStatus::allowed,
+                        sourceBaseIndex, stateIndex, candidateDirection};
+            }
+        }
+
+        return {IsTroopsStatus::no_passable_unreserved_direction,
+                sourceBaseIndex, stateIndex, -1};
     }
 
     // Mirrors native Scene::Game::GetBasePath(start, target, owner):
