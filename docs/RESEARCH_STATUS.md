@@ -1145,3 +1145,12 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - The respective caller extents are `[0x6B54,0x6D48)` / `[0x4FAC,0x5100)`; `_eagl_init` extents are `[0x7200,0x76BC)` / `[0x5428,0x57B0)`.
 - **Confirmed:** OpenGLES' own engine loader entry is reached from ordinary EAGLSharegroup object initialization, not via a Mach-O image initializer; the image has no `LC_ROUTINES`, `__mod_init_func`, `__mod_term_func` or non-lazy ObjC load sections.
 - **Open:** the higher-level callers which create EAGLSharegroups and any cross-image callbacks that could reach this API are not yet exhaustively traced. Next resolve `pthread_once` callback/control arguments and `dlopen/dlsym` strings inside `_eagl_init`. Full exact call PCs are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+
+
+## OpenGLES pthread_once callback is EAGL mutex/TLS bootstrap, not image initialization — paired ARMv6/ARMv7 trace (2026-12-29)
+
+- _eagl_init calls pthread_once before its loader/device-discovery body: ARMv6 BL PC 0x7228, r0=&onceControl 0x114CC, r1=_eagl_init_once@0x70CC; ARMv7 Thumb BLX PC 0x5442, r0=&onceControl 0xF4CC, r1=Thumb pointer 0x5365 (_eagl_init_once@0x5364).
+- _eagl_init_once first calls pthread_mutex_init(&_eagl_mutex,NULL): V6 PC 0x70E0, mutex 0x114D8; V7 PC 0x536E, mutex 0xF4D8. If initialization fails, the callback returns.
+- On success it calls pthread_key_create(&tlsKey,_eagl_ctx_tls_destroy): V6 PC 0x70FC, key storage 0x114D4, destructor 0x7030; V7 PC 0x537C, key storage 0xF4D4, destructor Thumb pointer 0x52F5 (symbol body 0x52F4).
+- **Confirmed:** this once callback is a pthread mutex/TLS setup routine for EAGL context ownership; it does not call Block APIs, ObjC class registration or loader initialization. It is reached only after the EAGLSharegroup API-time entry identified above.
+- **Open / next:** trace the CFBundle identifier, appended /GLEngine.bundle/GLEngine path, dlopen flags, dlsym names and indirect function-pointer calls; exact higher-level/cross-image EAGLSharegroup callers remain Open. Full per-slice literal and instruction evidence is in docs/RENDERER_NATIVE_PATH_AUDIT.md.
