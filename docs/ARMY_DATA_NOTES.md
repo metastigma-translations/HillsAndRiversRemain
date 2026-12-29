@@ -9,7 +9,7 @@ Status: the fixed 14-word runtime layout and the normal send → route-segment �
 | Offset | Runtime field | Evidence-backed meaning |
 |---:|---|---|
 | +0x00 | `ownerStateIndex` | Owner/state index. Used for base soldier slots, directional reservation bits, ownership and union checks. |
-| +0x04 | `sourceBaseOwnerSnapshot` | Auxiliary owner/affiliation value captured from the source base on the AI send path. Manual player-created army records set it to -1. ArmyArrival uses it together with +0x00 and the destination owner in allied/hostile relay decisions. Do not equate it with the army owner or the current source-base index. |
+| +0x04 | `importantBaseIndex` | The BASE_DATA index selected by `GetImportantBase(state)` in `ComputerSendArmy`. It is stored in the AI army record and used by `ArmyArrival` as the return/relay target. Manual player-created army records set it to -1. |
 | +0x08 | `soldierCount` | Troop quantity carried by this army. |
 | +0x0C | `sourceBaseIndex` | BASE_DATA index from which the current route segment starts. On a relay, the prior destination is promoted to the new source. |
 | +0x10 | `directionIndex` | Selected numeric neighbor slot, 0..3, on the current source base. |
@@ -23,7 +23,7 @@ Status: the fixed 14-word runtime layout and the normal send → route-segment �
 | +0x30 | raw word | Constructor initializes 0; SetArmyMove resets it to 0. No gameplay meaning is established. Preserve it. |
 | +0x34 | `movementVisualState` | Small selector/state constrained to 0..3 and consumed by drawArmy for the army's movement presentation. SetArmyMove initially passes the army owner to SetArmyAnim, but BattleFunc later changes this value at path-segment boundaries based on route geometry. It is not a stable owner or direction field. |
 
-The +0x04 field name is deliberately cautious. ComputerSendArmy copies the source base's owner_state_index into it; the manual player path sets it to -1. ArmyArrival subsequently uses this saved affiliation alongside the army's own +0x00 owner and the target-base owner/IsUnion result. The exact design-level name has not been recovered.
+**Correction (2026-12-30):** the earlier `sourceBaseOwnerSnapshot` attribution was wrong. In both ARM slices, `ComputerSendArmy(state)` calls `GetImportantBase(state)`, retains that returned BASE_DATA index, and stores it in ARMY_DATA +0x04 (ARMv7 store at `0x23784`; ARMv6 at `0x245A0`). The manual player path leaves +0x04 at -1. `ArmyArrival` compares +0x04 with the current target index at +0x14; when they differ and the target is friendly with no active battle, it calls `GetBasePath(target,+0x04,owner)` and may relay the army toward this important base (ARMv7 `0x2C9E0–0x2CA40`; ARMv6 `0x2D958–0x2D9B8`). Thus +0x04 is a selected important-base index, not an owner snapshot.
 
 ## Constructor, allocation, and partial reset
 
