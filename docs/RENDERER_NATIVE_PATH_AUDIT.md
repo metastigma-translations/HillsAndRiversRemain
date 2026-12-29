@@ -3748,3 +3748,27 @@ For completeness, __Block_use_GC5 is also an explicit helper that forwards to __
 
 **Open / next:** inspect the next libSystem re-exported image /usr/lib/system/libsystem_info.dylib in ARMv6 and ARMv7, enumerate its initializer/ObjC surfaces, dependencies and C++/locale imports, and trace any early initializer that could reach locale/ctype. Keep the dyld/libdyld helper-table mismatch, ARMv7 libdispatch resolver flag meaning, exact device-runtime UUID matching and remaining re-exported system images Open.
 
+
+
+## libsystem_info has no automatic initializer but imports BSD rune classification helpers — paired ARMv6/ARMv7 boundary (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs revision f188cd4e635c290c8a041ce857981c3d1baebdc9.
+- Image: iPhoneOS4.3.sdk/usr/lib/system/libsystem_info.dylib; universal Mach-O 429,088 bytes; Git blob SHA-1 9b4e77a6feb653475bb45997b796afe1ed50a283.
+- ARMv6 UUID 4f6432d37d1c3c59a9fa964499304461 (universal slice offset 0x1000, size 236,832).
+- ARMv7 UUID 48016be86e3f3cd9aeee1c6590e1ac6f (slice offset 0x3C000, size 183,328).
+- Both slices have 12 load commands and the same two direct dylib dependencies: /usr/lib/libgcc_s.1.dylib and /usr/lib/libSystem.B.dylib.
+- Both slices have no __mod_init_func, no __mod_term_func, and no __objc_* sections. Their section sets consist of executable text/stubs, cstrings/constants and ordinary data/bss; there is no Objective-C load/class/category initializer surface.
+
+### Undefined-symbol boundary
+
+Both ARMv6 and ARMv7 have 183 undefined-symbol entries. Their undefined sets include the same BSD rune interfaces:
+- __DefaultRuneLocale
+- ___maskrune
+- ___tolower
+
+They do not contain Itanium-mangled C++ imports, std::locale/ios_base/stream/ctype facet helpers, setlocale, _loadlocale, or a named C++ ctype-ID resolver. The rune imports are C-library classification/lowercase helpers and must not be conflated with std::ctype<char>::id.
+
+**Confirmed:** libsystem_info itself contributes no automatic module initializer or Objective-C load callback in either architecture. However, it does have direct unresolved references to the C rune locale interface (__DefaultRuneLocale / ___maskrune / ___tolower), so it cannot be closed as unrelated to locale without tracing those references and their callsites. The import presence by itself does not show that the pointers are read during process startup.
+
+**Open / next:** map every ARMv6 and ARMv7 callsite / data reference to __DefaultRuneLocale, ___maskrune and ___tolower, resolve whether any lies on an early path reachable from the already-traced libSystem initializer or dyld callbacks, and inspect any owning caller's initializers. Keep all conclusions limited to actual call reachability; do not infer C++ facet-ID assignment from the C rune imports.
+
