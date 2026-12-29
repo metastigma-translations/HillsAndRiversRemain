@@ -5091,3 +5091,62 @@ The first class reference is read from the __objc_classrefs slot at 0xF5BD8; the
 **Confirmed, ARMv6:** the exact selector sequence, classref slot addresses, call PCs, two constant-pointer slots and init arguments above are read from the instruction stream and __objc_selrefs. **Inferred only:** the first classref is a mutable properties-container class because it receives alloc/init and setObject:forKey:; the second is the backend class because it receives initWithAPI:properties:. These names remain provisional until the classref slots are matched to exact dyld bind symbols.
 
 **Open / next:** finish the ARMv7 parallel selector/callsite map and resolve both ARMv6/ARMv7 __objc_classrefs slots 0xF5BD8 / 0xF5BDC and their V7 counterparts against the exact dyld bind data. Also resolve the two __const indirections at 0xEF24C / 0xEF250 to their CFString/key/value identities before naming the property fields.
+
+
+### Display cache-miss path creates a default EAGLSharegroup and reaches the OpenGLES GLEngine loader — paired ARMv6/ARMv7 trace (2026-12-29)
+
+This closes the missing in-image link between the QuartzCore factory and the already established sole caller of OpenGLES _eagl_init.
+
+#### QuartzCore properties dictionary semantics
+
+The QuartzCore dyld bind stream identifies these exact key/value locations:
+
+| Binding | ARMv6 | ARMv7 |
+|---|---:|---:|
+| kCFBooleanTrue | 0xEF24C | 0xB0250 |
+| kEAGLContextPropertyAccelerated | 0xEF250 | 0xB0254 |
+| kEAGLContextPropertySharegroup | 0xEF254 | 0xB0258 |
+
+Inside _CAEAGLContextCreate:
+- The unconditional first NSMutableDictionary setObject:forKey: call (V6 PC 0x472E0; V7 PC 0x31F3A) inserts kCFBooleanTrue under kEAGLContextPropertyAccelerated.
+- The second setObject:forKey: call (V6 PC 0x47304; V7 PC 0x31F52) is guarded by the original second factory argument: V6 saves r1 in r8 and tests it at 0x472E4/branches at 0x472E8; V7 saves r1 in r8 and tests it at 0x31F3E/branches at 0x31F42. When present, this second argument is inserted under kEAGLContextPropertySharegroup.
+- The only current caller, Display::eagl_context(unsigned), passes r1=0 on the cache-miss factory call (V6 PC 0x26D54; V7 PC 0x1AE0A). Therefore this factory call creates a dictionary with the accelerated property but no sharegroup property.
+
+#### OpenGLES EAGLContext initializer reads the sharegroup property
+
+The OpenGLES image contains an actual CFString object for the Objective-C dictionary key:
+- ARMv6 CFString object 0x113B0 points to cstring 0x7E64, "EAGLContextPropertySharegroup".
+- ARMv7 CFString object 0xF3B0 points to cstring 0x5E64, the same string.
+
+In -[EAGLContext initWithAPI:properties:], the objectForKey: lookup is:
+- V6: selector reference __objc_selrefs slot 0x11324 ("objectForKey:"), CFString key object 0x113B0, objc_msgSend PC 0x5C58.
+- V7: selector reference slot 0xF324 ("objectForKey:"), CFString key object 0xF3B0, Thumb objc_msgSend PC 0x456E.
+
+The result is tested for null:
+- V6: result saved in r5; cmp r5,#0 at PC 0x5C5C; BNE at 0x5C60 skips the default-creation block and enters the non-null supplied-sharegroup path at 0x5C8C.
+- V7: result saved in r5; CBNZ at PC 0x4574 branches to the non-null path at 0x4594. A null result falls through to default-sharegroup creation.
+
+#### Null sharegroup path constructs EAGLSharegroup with the same API value
+
+The default path uses the local EAGLSharegroup class reference and these exact selector references:
+
+| Operation | ARMv6 | ARMv7 |
+|---|---:|---:|
+| EAGLSharegroup classref slot | 0x11350 | 0xF350 |
+| EAGLSharegroup class object | 0x1139C | 0xF39C |
+| alloc selector slot | 0x11338 | 0xF338 |
+| initWithAPI: selector slot | 0x11320 | 0xF320 |
+| +[EAGLSharegroup alloc] objc_msgSend | PC 0x5C74 | Thumb PC 0x4582 |
+| -[EAGLSharegroup initWithAPI:] objc_msgSend | PC 0x5C84 | Thumb PC 0x458E |
+
+The original API argument is preserved by -[EAGLContext initWithAPI:properties:] and passed as r2 to -[EAGLSharegroup initWithAPI:] (V6 r2=r6 immediately before 0x5C84; V7 r2=r6 immediately before 0x458E). The newly initialized sharegroup is therefore created for the same API requested by the QuartzCore Display factory caller.
+
+This reaches the previously confirmed sole direct caller of the internal OpenGLES engine initializer:
+- V6: -[EAGLSharegroup initWithAPI:] ARM BL PC 0x6BFC → _eagl_init@0x7200.
+- V7: -[EAGLSharegroup initWithAPI:] Thumb BL PC 0x5016 → _eagl_init@0x5428.
+
+_eagl_init then performs the already documented pthread_once EAGL mutex/TLS setup, constructs the bundle-relative /GLEngine.bundle/GLEngine path, calls dlopen with RTLD_LAZY|RTLD_LOCAL, resolves/calls gliInitializeLibrary and builds the GLI function table.
+
+**Confirmed, paired ARMv6/ARMv7 end-to-end in-image path:** QuartzCore Display::eagl_context(unsigned) on an empty context cache calls _CAEAGLContextCreate(api, NULL). The factory inserts kCFBooleanTrue under kEAGLContextPropertyAccelerated and, because its second argument is null, does not insert kEAGLContextPropertySharegroup. OpenGLES -[EAGLContext initWithAPI:properties:] looks up the absent sharegroup key, allocates a default EAGLSharegroup, and calls its initWithAPI: with the same API value. That method calls _eagl_init, reaching the lazy GLEngine loader. The cross-image framework call path is therefore proven through the display cache-miss method; this is not evidence that the path is run by a Mach-O initializer.
+
+**Open / next:** trace the higher-level construction/dispatch callers of M2Display and WindowServer renderer objects to determine when Display::eagl_context is actually entered. Keep that timing question separate from the now-confirmed QuartzCore → OpenGLES in-image call chain.
