@@ -107,7 +107,7 @@ It then calls `SetArmyMove(armyIndex,direction,true)`.
 
 `Scene::Game::ComputerSendArmy(stateIndex)` chooses a free record and a candidate source/direction/target. It writes:
 - +0x00 = acting faction/state;
-- +0x04 = current owner_state_index of the source BASE_DATA record;
+- +0x04 = the selected `importantBase` BASE_DATA index returned by `GetImportantBase(state)`;
 - +0x08 = selected troop quantity;
 - +0x0C = source BASE_DATA index;
 then calls `SetArmyMove(...,true)`.
@@ -208,7 +208,7 @@ The field arithmetic, segment boundaries, arrival handoff, and reservation owner
 
 - Keep inactive ARMY_DATA records as raw 14-word records. ArmyInit does not clear every word.
 - Allocation/free status is keyed by +0x00; active movement additionally requires +0x1C >= 0.
-- +0x04 is a source-owner affiliation snapshot, not another source-base index.
+- +0x04 is the AI-selected important-base index; the manual player path leaves it at -1.
 - +0x18 is a numeric connection slot, not the next base.
 - +0x1C/+0x20/+0x24 are progress and segment thresholds, not time units in seconds/turns.
 - +0x34 is an animation/orientation selector which can change during movement; do not permanently assign it the faction or direction.
