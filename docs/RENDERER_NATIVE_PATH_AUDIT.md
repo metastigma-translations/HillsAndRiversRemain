@@ -3053,3 +3053,31 @@ The undefined-symbol table contains 118 entries in ARMv7 and 141 in ARMv6. It ha
 
 **Open:** later runtime calls into ICU (including its _setlocale usage) by other initializers remain outside this no-constructor result. AppSupport and liblockdown call paths, remaining system images and exact SDK-vs-device UUID identity remain Open.
 
+
+
+## liblockdown.dylib exact SDK image and startup/dependency audit (2026-12-29)
+
+The exact binary exists in the pinned SDK at iPhoneOS4.3.sdk/usr/lib/liblockdown.dylib (it is not a PrivateFrameworks/Lockdown.framework image). Source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9. Complete universal Mach-O file is 157,712 bytes; Git blob SHA-1 6c1712a7202bf44c5e3be788e46d7850bef2e12a.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv7 | 0x0C / 0x09 | 14c89b7346433c1f8675f454531f6ca3 | 0x1000 / 71,664 | /usr/lib/liblockdown.dylib |
+| ARMv6 | 0x0C / 0x06 | 811f722bd9ce398e80c0eb378107ea99 | 0x14000 / 75,792 | same install name |
+
+Both slices have 15 load commands and 12 sections. The section-name layout is identical: __TEXT has __text, __picsymbolstub4, __stub_helper, __cstring and __const; __DATA has __nl_symbol_ptr, __la_symbol_ptr, __cfstring, __const, __data, __bss and __common. Neither slice has __mod_init_func, __mod_term_func, any __objc_* section or LC_ROUTINES.
+
+Direct dependencies are identical in both slices:
+1. /System/Library/PrivateFrameworks/MobileKeyBag.framework/MobileKeyBag
+2. /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation
+3. /System/Library/Frameworks/Security.framework/Security
+4. /usr/lib/libgcc_s.1.dylib
+5. /usr/lib/libSystem.B.dylib
+
+Each slice has 136 undefined symbols. Neither table contains Itanium-mangled C++ imports, locale/ctype/ios_base/streambuf helpers, _setlocale, or __DefaultRuneLocale. There is no direct libstdc++ dependency.
+
+The defined data symbols _kLockdownLocaleKey (V7 0x8AA8 / V6 0x9AA8), _kLockdownSupportedLocalesKey (V7 0x8AB4 / V6 0x9AB4), and _kLockdownUserSetLocaleKey (V7 0x8BBC / V6 0x9BBC) are locale-related protocol key constants in the data/constant area. Their names describe values exchanged with the Lockdown service; they are not C++ locale facet IDs, initialization functions, or calls to setlocale.
+
+**Confirmed, both ARM slices:** the actual liblockdown.dylib in this SDK contributes no own C/C++ module initializer, no Objective-C early class/category registration, no termination callback, no LC_ROUTINES initializer, no direct C++/libstdc++ dependency and no direct ctype/locale-ID helper path. Its locale-named exports are static key data only.
+
+**Open:** liblockdown's direct MobileKeyBag, CoreFoundation and Security dependencies are separate images; MobileKeyBag, CoreFoundation and Security have their own bounded image checks recorded above. This result does not exclude other earlier system images calling Lockdown APIs at runtime. Exact SDK-vs-device UUID identity remains Open.
+
