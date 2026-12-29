@@ -1,8 +1,12 @@
 #pragma once
 
 // Platform-neutral projection of Scene::Game::GetArmyPath() and
-// GetArmyPoint(). Coordinates omit the shared Game +0x08/+0x0C translation:
-// that common translation is not part of map-local Free Map rendering.
+// GetArmyPoint(). The ARMv7 direction-table literal at 0x11018, the chain
+// table literal at 0x1101C, and the target-segment table literal at 0x11020
+// all resolve to the same effective base 0xFE3BC; their selector rows are
+// therefore the same four signed (x,y) pairs used by SetArmySpeed.
+// Coordinates omit the shared Game +0x08/+0x0C translation so the result
+// remains in the same map-local coordinate space as BASE_DATA positions.
 
 #include "army_movement_speed.hpp"
 
