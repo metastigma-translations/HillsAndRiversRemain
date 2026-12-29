@@ -1,3 +1,11 @@
+## CoreTelephony has three module initializers and a direct C++ stream/string ABI — 2026-12-29
+
+- Exact pinned SDK image: Frameworks/CoreTelephony.framework/CoreTelephony, universal Mach-O 1,120,416 bytes; blob SHA-1 209ad09742ea740dbc2b39fdbbf271505bbdefa8.
+- ARMv6 UUID 45b18e9342903ea2b47ba585c525bd56; ARMv7 UUID bc7470708aa231fc8e24133b90f9ec32. Each slice has a 12-byte __mod_init_func table with three entries: V6 0x2A760/0x2DEC8/0x34C38; V7 0x298E0/0x2D164/0x33EAC. There are no Objective-C class/category non-lazy lists or ordinary class/category lists.
+- Each slice imports C++ std::string and narrow string-stream APIs and directly loads libstdc++.6.dylib; undefined symbol counts are 390 (V6) and 374 (V7). Exact initializer names, UUIDs, dependencies and import examples are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Confirmed:** this is the first examined system dependency with three C/C++ module initializers plus direct C++ stream/string ABI use.
+- **Open:** trace all three initializer bodies and their callees in both slices before deciding whether they can allocate locale IDs or construct streams; the imports alone do not prove this. MobileInstallation and sqlite3 expand the unresolved dependency closure.
+
 ## UIKit's private CoreSurface dependency inspected — 2026-12-29
 
 - Exact pinned SDK image: `CoreSurface.framework/CoreSurface`, universal Mach-O 51,360 bytes; blob SHA-1 `9d338629b9013eb60946e53c073d0ce73feb0664`.
