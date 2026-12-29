@@ -1286,3 +1286,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - A null second return conditionally writes 1 to this+0x1BC: V6 PCs 0xB50B0/0xB50B4/0xB50B8; V7 PCs 0x803B0/0x803B2/0x803B4.
 - **Confirmed:** values 2 and 1 are the SDK's OpenGLES2 and OpenGLES1 API enums. The exact branch is based on the first result and the state field; do not simplify it to a conventional fallback without understanding the cache/state semantics.
 - **Open / next:** identify this+0x1BC and inspect Display::eagl_context cache/return logic; then inspect V7 EAGLServer constructor and its M2Display/context relationship. Full instruction PCs are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## Display::eagl_context is a single-API cache; M2Display API1 request is rejected after API2 — paired ARMv6/ARMv7 (2026-12-29)
+
+- Display::eagl_context caches the EAGLContext at this+0x60 and its API id at this+0x64 (V6 extent [0x26D34,0x26D80), V7 [0x1ADFC,0x1AE24)).
+- On cache miss it calls _CAEAGLContextCreate(requestedAPI,NULL), then stores API and context. On cache hit it compares the stored API to the request; an API mismatch returns null without creating/replacing the context.
+- Exact PCs: V6 cache load/test 0x26D40/0x26D48, factory call 0x26D54, API/context stores 0x26D58/0x26D60, API compare/return 0x26D68–0x26D74. V7 corresponding PCs 0x1AE02/0x1AE06, factory 0x1AE0A, stores 0x1AE0E/0x1AE12, compare/return 0x1AE16–0x1AE20.
+- M2Display calls API2 then, only if its state field this+0x1BC remains zero, requests API1 (V6 PCs 0xB5088/0xB50AC; V7 0x80396/0x803AC). If API2 succeeded, API1 is rejected by the already populated cache and returns null; that path writes 1 to this+0x1BC. If API2 returned null, it writes 2 and skips API1.
+- **Confirmed:** this is not a successful ES1 fallback after ES2. There is one context cache per Display, with a strict API-id match. The meaning of the separate M2Display field this+0x1BC is still Open; only its tested values and branch behavior are established.
+- **Open / next:** trace all accesses to this+0x1BC and inspect EAGLServer constructor/context use. Full cache instructions and exact return paths are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
