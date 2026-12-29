@@ -312,6 +312,11 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     if (initialSallyModeRawFields.has_value()) {
         application->gameRuntime().sallyModeRuntimeState().restoreRawFields(
             *initialSallyModeRawFields);
+        // SallyModeRawFields.activeStateIndex is the same native Game
+        // +0xA7E8 word consumed by IsTroops and the troop(direction) gate.
+        // Keep the Game global and Sally projection on one authoritative value.
+        application->gameRuntime().state().activeStateIndexA7E8 =
+            initialSallyModeRawFields->activeStateIndex;
     }
 
     // MapData::SetRegulation bit 0x02 overrides the four runtime general IDs
