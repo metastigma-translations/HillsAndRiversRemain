@@ -5408,3 +5408,31 @@ This connects the timer-driven render path to the API-time EAGL context acquisit
 **Confirmed, paired ARMv6/ARMv7:** the timer callback invokes render_for_time, and render_for_time invokes the virtual Server::render_update slot at vptr+0x14 (V6 PC 0x12E24 / V7 PC 0xCDFA). Because EAGLServer overrides that slot, a scheduled render pass on an EAGLServer receiver enters EAGLServer::renderer and can acquire the EAGLContext there. This is the first proven timer/render-loop path to the EAGL context use; it does not yet establish when the timer is first registered or whether a particular device selects an EAGLServer receiver.
 
 **Open / next:** identify the code that schedules/registers WindowServer::Server::timer_callback, the callback context/interval and the owner lifetime. Also trace the server iteration/container around the render_for_time virtual call, so the exact EAGLServer receiver origin and first renderer execution are fully grounded.
+
+
+### WindowServer::Server::set_next_update registers timer_callback in Render::Server::add_callback — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The timer callback is not registered through CFRunLoopTimer or a dispatch source in the inspected call path. The exact registration site is WindowServer::Server::set_next_update(double,double), which passes the address of its static callback and the Server instance context to Render::Server::add_callback.
+
+Function extents:
+- ARMv6 set_next_update: [0x1218C,0x12228); add_callback starts at 0x12228.
+- ARMv7 set_next_update: [0xC4E8,0xC564); add_callback starts at 0xC564.
+
+Exact registration call:
+| Item | ARMv6 | ARMv7 |
+|---|---|---|
+| callback address construction | LDR literal at PC 0x121F4 reads 0x66C; ADD r3,PC,r3 at 0x12200 | LDR literal at PC 0xC53A reads 0x0453; ADD r3,PC,r3 at 0xC542 |
+| computed callback pointer | 0x12874 = WindowServer::Server::timer_callback | Thumb pointer 0xC999 = WindowServer::Server::timer_callback body 0xC998 |
+| CallbackBehavior value | r2=3 at PC 0x121FC | r2=3 at PC 0xC540 |
+| callback context | Server instance pointer r4, stored to the outgoing stack argument at PC 0x12204 | Server instance pointer r4, stored to the outgoing stack argument at PC 0xC544 |
+| add_callback call | ARM BL PC 0x12208 → Render::Server::add_callback@0x12228 | Thumb BL PC 0xC546 → Render::Server::add_callback@0xC564 |
+
+The Itanium signature of the target helper is Render::Server::add_callback(double, Render::Server::CallbackBehavior, void (*)(double, void *), void *). This establishes that set_next_update registers timer_callback as a function pointer with the current WindowServer::Server instance as its opaque callback context; it is not a direct call to timer_callback.
+
+The callback's static function address is formed PC-relatively:
+- V6: PC-relative LDR at 0x121F4 retrieves 0x66C from the literal at 0x12224; the ADD at 0x12200 uses architectural PC 0x12208, producing 0x12874.
+- V7: the literal at 0xC560 contains 0x0453; the ADD at 0xC542 uses the aligned Thumb PC 0xC546, producing 0xC999 (Thumb bit set).
+
+**Confirmed, paired ARMv6/ARMv7:** WindowServer::Server::set_next_update registers Server::timer_callback through Render::Server::add_callback, with CallbackBehavior numeric value 3 and the WindowServer::Server pointer as callback context. This locates the timer callback in the Render::Server callback queue rather than a CFRunLoopTimer/dispatch source for this particular path. The behavior value 3 has not yet been mapped to a named enum constant or a specific scheduling policy.
+
+**Open / next:** identify all callers of set_next_update and inspect add_callback's behavior-3 handling and callback queue lifecycle, including delay/deadline calculation, cancellation/removal and context ownership.
