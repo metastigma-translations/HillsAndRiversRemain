@@ -26,6 +26,26 @@
 
 namespace hills_and_rivers::game {
 
+enum class NativeBasePathStatus {
+    found,
+    no_path,
+    invalid_start_base,
+    invalid_target_base,
+    invalid_owner_state,
+    unknown_team_index,
+    unknown_state_counter
+};
+
+struct NativeBasePathResult {
+    NativeBasePathStatus status{NativeBasePathStatus::no_path};
+    std::int32_t direction{-1};
+    std::int32_t pathLength{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeBasePathStatus::found;
+    }
+};
+
 enum class ArmyArrivalMergeStatus {
     success,
     invalid_target_base,
@@ -1384,6 +1404,191 @@ public:
     [[nodiscard]] ChainDirectionResult findChainDirection(
         std::int32_t baseIndex, std::int32_t targetBaseIndex) const noexcept {
         return findRuntimeChainDirection(map_, baseRuntime_, baseIndex, targetBaseIndex);
+    }
+
+    // Mirrors native Scene::Game::GetBasePath(start, target, owner):
+    // breadth-first search outward from target over passable occupied bases
+    // owned by owner or its union partners. start is an endpoint and is
+    // admitted even when it is not owned by owner. Game +0xA890 receives the
+    // shortest edge count when a path is found.
+    [[nodiscard]] NativeBasePathResult findBasePath(
+        std::int32_t startBaseIndex,
+        std::int32_t targetBaseIndex,
+        std::int32_t ownerStateIndex) const noexcept
+    {
+        constexpr std::int32_t kUnvisited = 0x7FFD;
+        constexpr std::int32_t kStartSentinel = 0x7FFE;
+        constexpr std::int32_t kBlocked = 0x7FFF;
+
+        if (startBaseIndex < 0 ||
+            startBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return {NativeBasePathStatus::invalid_start_base, -1, 0};
+        }
+        if (targetBaseIndex < 0 ||
+            targetBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return {NativeBasePathStatus::invalid_target_base, -1, 0};
+        }
+        if (ownerStateIndex < -1 ||
+            ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return {NativeBasePathStatus::invalid_owner_state, -1, 0};
+        }
+
+        const BaseRuntimeRecord* startBase = baseRuntime_.base(startBaseIndex);
+        const BaseRuntimeRecord* targetBase = baseRuntime_.base(targetBaseIndex);
+        if (startBase == nullptr || !startBase->occupied()) {
+            return {NativeBasePathStatus::invalid_start_base, -1, 0};
+        }
+        if (targetBase == nullptr || !targetBase->occupied()) {
+            return {NativeBasePathStatus::invalid_target_base, -1, 0};
+        }
+
+        std::optional<std::int32_t> ownerTeam{};
+        if (ownerStateIndex >= 0) {
+            ownerTeam = stateDataRuntime_.teamIndex(ownerStateIndex);
+            if (!ownerTeam.has_value()) {
+                return {NativeBasePathStatus::unknown_team_index, -1, 0};
+            }
+        }
+
+        std::array<std::int32_t, kBaseCount> distance{};
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* base =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr || !base->occupied()) {
+                distance[baseIndex] = kBlocked;
+                continue;
+            }
+
+            if (ownerStateIndex == -1 ||
+                base->ownerStateIndex == ownerStateIndex) {
+                distance[baseIndex] = kUnvisited;
+                continue;
+            }
+
+            const std::int32_t baseOwner = base->ownerStateIndex;
+            if (baseOwner < 0 ||
+                baseOwner >= static_cast<std::int32_t>(kStateCount)) {
+                distance[baseIndex] = kBlocked;
+                continue;
+            }
+            const auto baseTeam = stateDataRuntime_.teamIndex(baseOwner);
+            if (!baseTeam.has_value()) {
+                return {NativeBasePathStatus::unknown_team_index, -1, 0};
+            }
+            distance[baseIndex] = *baseTeam == *ownerTeam
+                ? kUnvisited : kBlocked;
+        }
+
+        // The native routine marks these endpoints after its ownership pass:
+        // the search origin is target (distance 0), while start is a sentinel
+        // detected when an expansion reaches it.
+        distance[static_cast<std::size_t>(startBaseIndex)] = kStartSentinel;
+        distance[static_cast<std::size_t>(targetBaseIndex)] = 0;
+        if (startBaseIndex == targetBaseIndex) {
+            return {NativeBasePathStatus::no_path, -1, 0};
+        }
+
+        std::optional<std::int32_t> ownerPassabilityCounter{};
+        if (ownerStateIndex >= 0) {
+            ownerPassabilityCounter =
+                stateDataRuntime_.processPassEffectCounter(ownerStateIndex, 3u);
+        }
+
+        std::array<std::size_t, kBaseCount> queue{};
+        std::size_t readIndex = 0;
+        std::size_t writeIndex = 0;
+        queue[writeIndex++] = static_cast<std::size_t>(targetBaseIndex);
+
+        while (readIndex < writeIndex) {
+            const std::size_t currentBaseIndex = queue[readIndex++];
+            const std::int32_t currentDistance = distance[currentBaseIndex];
+
+            for (std::size_t direction = 0;
+                 direction < kMapDirectionSlotCount;
+                 ++direction) {
+                const BaseRuntimeRecord* currentBase =
+                    baseRuntime_.base(static_cast<std::int32_t>(currentBaseIndex));
+                if (currentBase == nullptr || !currentBase->occupied()) {
+                    continue;
+                }
+
+                const std::uint8_t passabilityRule =
+                    map_.bases[currentBaseIndex].passabilityRules[direction];
+                bool passable = false;
+                switch (passabilityRule) {
+                case 0:
+                    passable = true;
+                    break;
+                case 1:
+                    if (ownerStateIndex < 0) {
+                        return {NativeBasePathStatus::invalid_owner_state, -1, 0};
+                    }
+                    if (!ownerPassabilityCounter.has_value()) {
+                        return {NativeBasePathStatus::unknown_state_counter, -1, 0};
+                    }
+                    passable = *ownerPassabilityCounter > 0;
+                    break;
+                case 2:
+                case 3:
+                default:
+                    passable = false;
+                    break;
+                }
+                if (!passable) continue;
+
+                const std::int8_t linkedIndex =
+                    map_.bases[currentBaseIndex].neighborBaseIndices[direction];
+                if (linkedIndex < 0 ||
+                    linkedIndex >= static_cast<std::int8_t>(kBaseCount)) {
+                    continue;
+                }
+                const std::size_t neighborIndex =
+                    static_cast<std::size_t>(linkedIndex);
+                const BaseRuntimeRecord* neighborBase =
+                    baseRuntime_.base(static_cast<std::int32_t>(neighborIndex));
+                if (neighborBase == nullptr || !neighborBase->occupied()) {
+                    continue;
+                }
+
+                const std::int32_t neighborDistance = distance[neighborIndex];
+                if (neighborDistance == kBlocked) continue;
+
+                if (neighborDistance == kStartSentinel) {
+                    // GetBasePath returns the numeric direction from start
+                    // toward the adjacent BFS node, not the reverse direction
+                    // used while expanding outward from target.
+                    const auto& startLinks =
+                        map_.bases[static_cast<std::size_t>(startBaseIndex)]
+                            .neighborBaseIndices;
+                    for (std::size_t startDirection = 0;
+                         startDirection < kMapDirectionSlotCount;
+                         ++startDirection) {
+                        if (startLinks[startDirection] ==
+                            static_cast<std::int8_t>(currentBaseIndex)) {
+                            return {
+                                NativeBasePathStatus::found,
+                                static_cast<std::int32_t>(startDirection),
+                                currentDistance + 1
+                            };
+                        }
+                    }
+                    // Native code returns -1 immediately if the reverse link
+                    // from start to the discovered adjacent base is absent.
+                    return {NativeBasePathStatus::no_path, -1, 0};
+                }
+
+                const std::int32_t candidateDistance = currentDistance + 1;
+                if (neighborDistance <= candidateDistance) continue;
+
+                distance[neighborIndex] = candidateDistance;
+                if (writeIndex >= queue.size()) {
+                    return {NativeBasePathStatus::no_path, -1, 0};
+                }
+                queue[writeIndex++] = neighborIndex;
+            }
+        }
+
+        return {NativeBasePathStatus::no_path, -1, 0};
     }
 
     [[nodiscard]] TurnEndReinforcementResult
