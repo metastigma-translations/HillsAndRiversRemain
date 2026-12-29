@@ -124,6 +124,13 @@ jobs:
           -o /tmp/test_is_troops
       - name: Run native IsTroops tests
         run: /tmp/test_is_troops
+      - name: Build native manual army send tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_manual_army_send.cpp
+          -o /tmp/test_manual_army_send
+      - name: Run native manual army send tests
+        run: /tmp/test_manual_army_send
       - name: Build native Sally mode runtime state tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
