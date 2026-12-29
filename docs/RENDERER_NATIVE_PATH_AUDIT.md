@@ -2950,3 +2950,35 @@ Each slice has 69 undefined symbols. The two tables contain no Itanium-mangled C
 
 **Open:** Bom.framework is a newly exposed direct dependency and is the next bounded image to inspect. CoreFoundation/Security transitive behavior, remaining AppSupport/SystemConfiguration/sqlite3/liblockdown dependencies and exact SDK-vs-device UUID identity remain Open.
 
+
+
+## Bom private framework startup/dependency image — paired ARMv6/ARMv7 check (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, path iPhoneOS4.3.sdk/System/Library/PrivateFrameworks/Bom.framework/Bom. Complete universal Mach-O file is 355,056 bytes; Git blob SHA-1 353d7f8996f6e4f6c3a567d5b658c129c0db7b12.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv6 | 0x0C / 0x06 | 819e3ecc4d6e35f68c24083eb7843aeb | 0x1000 / 175,040 | /System/Library/PrivateFrameworks/Bom.framework/Bom |
+| ARMv7 | 0x0C / 0x09 | b178e3efb4d733c694bd5a55e57a314f | 0x2C000 / 174,832 | same install name |
+
+Both slices have 15 load commands and 12 sections. The section-name layout is identical: __TEXT has __text, __picsymbolstub4, __stub_helper, __cstring and __const; __DATA has __nl_symbol_ptr, __la_symbol_ptr, __mod_term_func, __data, __const, __cfstring and __bss. There is no __mod_init_func and no __objc_* section in either architecture.
+
+There is one __mod_term_func pointer (not an initializer):
+- ARMv6: section address/file offset 0x2036C, raw pointer 0x107F, Thumb target 0x107E, symbol __destroyBufferPool.
+- ARMv7: section address/file offset 0x20360, raw pointer 0x1AB1, Thumb target 0x1AB0, symbol __destroyBufferPool.
+
+This is the image termination cleanup callback for the buffer pool. It is not executed as a pre-application module initializer.
+
+Direct dependencies are identical in both slices:
+1. /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation
+2. /usr/lib/libz.1.dylib
+3. /usr/lib/libbz2.1.0.dylib
+4. /usr/lib/libgcc_s.1.dylib
+5. /usr/lib/libSystem.B.dylib
+
+The undefined-symbol tables contain 205 entries in ARMv6 and 202 in ARMv7. Neither table has Itanium-mangled C++ imports or direct locale/ctype/ios_base/streambuf helpers; Bom has no direct libstdc++ load dependency. It imports CoreFoundation C stream APIs (CFReadStream / CFWriteStream), property-list, data, collection and string routines, plus zlib/bzip2, filesystem and libSystem routines. These CF stream calls are not C++ iostream constructors.
+
+**Confirmed, both ARM slices:** Bom contributes no own C/C++ module initializer, no Objective-C early class/category registration list, no direct C++/libstdc++ dependency, and no direct ctype/locale-ID helper import. Its only constructor-like lifecycle section is absent; the single __mod_term_func entry instead points to __destroyBufferPool.
+
+**Open:** Bom's CoreFoundation, compression-runtime and System transitive behavior is not analyzed by this bounded image check. The remaining graph includes SystemConfiguration, sqlite3, AppSupport and liblockdown; exact SDK-vs-device UUID identity remains Open.
+
