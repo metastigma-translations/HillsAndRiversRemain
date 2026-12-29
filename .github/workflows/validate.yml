@@ -138,6 +138,13 @@ jobs:
           -o /tmp/test_army_path_geometry
       - name: Run native army path geometry tests
         run: /tmp/test_army_path_geometry
+      - name: Build native Script event predicate tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_script_event_predicates.cpp
+          -o /tmp/test_script_event_predicates
+      - name: Run native Script event predicate tests
+        run: /tmp/test_script_event_predicates
       - name: Build native Sally mode runtime state tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
