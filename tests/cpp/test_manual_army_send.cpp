@@ -124,6 +124,15 @@ bool testManualSallySendCompletesNativeSetArmyMoveOrder() {
     const auto sent = runtime.commitManualArmySend(2, eventHost);
     const auto army = runtime.mapRuntime().armyRecordRawWords(0);
     const auto& sally = runtime.sallyModeRuntimeState().rawFields();
+    if (!sent) {
+        std::cerr << "manual send status="
+                  << static_cast<int>(sent.status)
+                  << " event="
+                  << (sent.routeEventCheck.has_value()
+                      ? static_cast<int>(sent.routeEventCheck->status) : -1)
+                  << " progressLimit=" << sent.progressLimit
+                  << " segmentSpan=" << sent.segmentSpan << '\\n';
+    }
     return expect(static_cast<bool>(sent),
                   "troop(direction) passes IsTroops and completes SetArmyMove")
         && expect(sent.sourceBaseIndex == 5 && sent.targetBaseIndex == 6
