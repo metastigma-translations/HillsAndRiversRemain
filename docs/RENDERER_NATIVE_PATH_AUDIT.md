@@ -2924,3 +2924,29 @@ Each slice has 206 undefined symbols. The two tables contain no Itanium-mangled 
 
 **Open:** Security's transitive CoreFoundation/IOKit behavior is not analyzed by this bounded image check. Exact SDK-vs-device UUID identity remains Open; the remaining dependency closure still includes SystemConfiguration, sqlite3, MobileInstallation, AppSupport, liblockdown and other system images.
 
+
+
+## MobileInstallation private framework startup/dependency image — paired ARMv6/ARMv7 check (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, path iPhoneOS4.3.sdk/System/Library/PrivateFrameworks/MobileInstallation.framework/MobileInstallation. Complete universal Mach-O file is 62,000 bytes; Git blob SHA-1 47a75334976de5b82f480c3d04a19640a6d30700.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv6 | 0x0C / 0x06 | 2109c67da49938af85439eaf140a0935 | 0x1000 / 29,248 | /System/Library/PrivateFrameworks/MobileInstallation.framework/MobileInstallation |
+| ARMv7 | 0x0C / 0x09 | 94b6d6c5d9883175af26764567528127 | 0x9000 / 25,136 | same install name |
+
+Both slices have 15 load commands and 11 sections. The section-name layout is identical: __TEXT has __text, __picsymbolstub4, __stub_helper, __cstring and __const; __DATA has __nl_symbol_ptr, __la_symbol_ptr, __cfstring, __const, __data and __bss. There is no __mod_init_func and no __objc_* section in either architecture.
+
+Direct dependencies are identical in both slices:
+1. /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation
+2. /System/Library/PrivateFrameworks/Bom.framework/Bom
+3. /System/Library/Frameworks/Security.framework/Security
+4. /usr/lib/libgcc_s.1.dylib
+5. /usr/lib/libSystem.B.dylib
+
+Each slice has 69 undefined symbols. The two tables contain no Itanium-mangled C++ imports and no direct locale/ctype/ios_base/streambuf helper import. MobileInstallation has no direct libstdc++ load dependency. Its import table is consistent with the C/Objective-C platform service layer; the load commands add Bom as the newly exposed private dependency.
+
+**Confirmed, both ARM slices:** this MobileInstallation SDK image contributes no own C/C++ module initializer, no Objective-C early class/category registration list, no direct C++/libstdc++ dependency, and no direct ctype/locale-ID helper import.
+
+**Open:** Bom.framework is a newly exposed direct dependency and is the next bounded image to inspect. CoreFoundation/Security transitive behavior, remaining AppSupport/SystemConfiguration/sqlite3/liblockdown dependencies and exact SDK-vs-device UUID identity remain Open.
+
