@@ -467,47 +467,6 @@ private:
             }
         }
 
-        // Render each moving army at GetArmyPoint's actual three-segment
-        // path position. This deliberately does not draw a straight source to
-        // target interpolation, and skips rows whose native geometry is invalid.
-        for (std::size_t armySlot = 0;
-             armySlot < game::kNativeArmyDataRecordCount;
-             ++armySlot) {
-            const game::ArmyRouteState* army = map->armyRoute(armySlot);
-            if (army == nullptr ||
-                army->ownerStateIndex < 0 ||
-                army->movementProgress.rawValue() < 0) {
-                continue;
-            }
-            const game::NativeArmyPointResult position =
-                map->nativeArmyPoint(armySlot);
-            if (!position) continue;
-
-            switch (army->ownerStateIndex) {
-            case 0:
-                (void)SDL_SetRenderDrawColor(renderer_, 255, 222, 214, 255);
-                break;
-            case 1:
-                (void)SDL_SetRenderDrawColor(renderer_, 214, 235, 255, 255);
-                break;
-            case 2:
-                (void)SDL_SetRenderDrawColor(renderer_, 255, 239, 196, 255);
-                break;
-            case 3:
-                (void)SDL_SetRenderDrawColor(renderer_, 235, 215, 255, 255);
-                break;
-            default:
-                (void)SDL_SetRenderDrawColor(renderer_, 235, 239, 244, 255);
-                break;
-            }
-            const ScreenPoint point = toScreen(
-                position.point.x, position.point.y, width, height);
-            const SDL_FRect marker{
-                point.x - 4.0F, point.y - 4.0F, 8.0F, 8.0F
-            };
-            (void)SDL_RenderFillRect(renderer_, &marker);
-        }
-
         for (std::size_t baseIndex = 0; baseIndex < game::kBaseCount; ++baseIndex) {
             const auto* base = map->baseRuntime().base(
                 static_cast<std::int32_t>(baseIndex));
@@ -558,6 +517,47 @@ private:
             char label[8]{};
             std::snprintf(label, sizeof(label), "%02zu", baseIndex);
             drawText(point.x + 8.0F, point.y - 5.0F, label);
+        }
+
+        // Render each moving army at GetArmyPoint's actual three-segment
+        // path position. This deliberately does not draw a straight source to
+        // target interpolation, and skips rows whose native geometry is invalid.
+        for (std::size_t armySlot = 0;
+             armySlot < game::kNativeArmyDataRecordCount;
+             ++armySlot) {
+            const game::ArmyRouteState* army = map->armyRoute(armySlot);
+            if (army == nullptr ||
+                army->ownerStateIndex < 0 ||
+                army->movementProgress.rawValue() < 0) {
+                continue;
+            }
+            const game::NativeArmyPointResult position =
+                map->nativeArmyPoint(armySlot);
+            if (!position) continue;
+
+            switch (army->ownerStateIndex) {
+            case 0:
+                (void)SDL_SetRenderDrawColor(renderer_, 255, 222, 214, 255);
+                break;
+            case 1:
+                (void)SDL_SetRenderDrawColor(renderer_, 214, 235, 255, 255);
+                break;
+            case 2:
+                (void)SDL_SetRenderDrawColor(renderer_, 255, 239, 196, 255);
+                break;
+            case 3:
+                (void)SDL_SetRenderDrawColor(renderer_, 235, 215, 255, 255);
+                break;
+            default:
+                (void)SDL_SetRenderDrawColor(renderer_, 235, 239, 244, 255);
+                break;
+            }
+            const ScreenPoint point = toScreen(
+                position.point.x, position.point.y, width, height);
+            const SDL_FRect marker{
+                point.x - 4.0F, point.y - 4.0F, 8.0F, 8.0F
+            };
+            (void)SDL_RenderFillRect(renderer_, &marker);
         }
 
         (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
