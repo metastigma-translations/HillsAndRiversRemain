@@ -4220,9 +4220,72 @@ The start block is submitted by the explicit TCP connection start API; the secon
 
 ### Result and remaining boundary
 
-**Confirmed, paired ARMv6/ARMv7:** `_DNSServiceSetDispatchQueue` creates a read dispatch source, stores it at DNSServiceRef `+0x38), stores the supplied queue at `+0x3C), installs an event block which calls `_DNSServiceProcessResult`, installs a cancel block which closes the captured socket fd, and resumes the source. Deallocation/result processing cancels and releases that source. The direct cross-image callers are the explicit TCP-start/DNS-SRV resolution callbacks in `libsystem_network`; this is not a module-load constructor or startup initializer.
+**Confirmed, paired ARMv6/ARMv7:** `_DNSServiceSetDispatchQueue` creates a read dispatch source, stores it at DNSServiceRef `+0x38`, stores the supplied queue at `+0x3C`, installs an event block which calls `_DNSServiceProcessResult`, installs a cancel block which closes the captured socket fd, and resumes the source. Deallocation/result processing cancels and releases that source. The direct cross-image callers are the explicit TCP-start/DNS-SRV resolution callbacks in `libsystem_network`; this is not a module-load constructor or startup initializer.
 
 This result is bounded to the pinned SDK images' own call graph and the identified cross-image API callsites. Other images may independently invoke the public DNS-SD API, but the SDK pair's own initialization sections contain no automatic source registration.
 
 **Open / next:** continue the single libSystem re-export audit with `iPhoneOS4.3.sdk/usr/lib/system/libdnsinfo.dylib`, paired ARMv6/ARMv7. Check binary identity, dependencies, `__mod_init_func` / Objective-C load surfaces and C++/locale/rune imports; trace any genuine image-load callbacks rather than treating DNS or resolver APIs as constructors.
+
+
+
+## libdnsinfo lazy DNS initialization uses one shared pthread_once control — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned image: `iPhoneOS4.3.sdk/usr/lib/system/libdnsinfo.dylib`, from `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`.
+- Universal Mach-O: 31,072 bytes; blob SHA-1 `935adfefcaa16d64825a20dfae956de16b631847`.
+- ARMv6 slice: offset `0x1000`, size 14,704, UUID `43a17d1ecb743609b51550c158f3b64b`.
+- ARMv7 slice: offset `0x5000`, size 10,592, UUID `21415179ffa03f949fa8cc851c6c31c7`.
+- Both slices depend directly only on `/usr/lib/libgcc_s.1.dylib` and `/usr/lib/libSystem.B.dylib`; each has 25 undefined nlist entries. Neither slice has `__mod_init_func`, `__mod_term_func`, `__objc_*`, `LC_ROUTINES`, C++ ABI undefined imports or locale/ctype/rune imports.
+
+### _dns_configuration_copy supplies a lazy once callback; it is not called by this image's own constructor
+
+The externally visible `_dns_configuration_copy` calls `_pthread_once`, passing the data word `__dns_initialized` as once-control and local callback `___dns_initialize` as the initializer:
+- V6: `_dns_configuration_copy` extent `0x1678–0x1B6C`; literal loads at PCs `0x1694`/`0x1698`, PC-relative address formation at `0x169C`/`0x16A0`, and `_pthread_once` call at `0x16A4`. The two resolved arguments are r0 = `__dns_initialized` VA `0x2068`, r1 = `___dns_initialize` VA `0x1B6C`.
+- V7: `_dns_configuration_copy` extent `0x0868–0x0BCC`; literal loads at PCs `0x0874`/`0x087A`, address formation at `0x087C)/`0x087E`, and `_pthread_once` call at `0x0880`. Resolved arguments are r0 = `__dns_initialized` VA `0x1068`, r1 = `___dns_initialize` VA `0x0BCC`.
+
+The once-control data word is initially `0x30B1BCBA` in both slices:
+- V6 `__dns_initialized`: `0x2068 = 0x30B1BCBA`.
+- V7 `__dns_initialized`: `0x1068 = 0x30B1BCBA`.
+
+Neither `_dns_configuration_copy` nor the once callback `___dns_initialize` is an entry in an image initializer section. The image contains no such section in either architecture slice. A complete direct BL/BLX scan finds no internal direct caller of the public `_dns_configuration_copy`; its initiating caller is outside `libdnsinfo.dylib` and remains an external API boundary.
+
+### DNS configuration notify-key accessor shares the same once-control and callback
+
+The externally visible `_dns_configuration_notify_key` is a second accessor, but **not** a second once-initializer or a pthread-key creator. It passes the exact same `__dns_initialized` control and `___dns_initialize` callback to `_pthread_once`, then calls the local getter `__dns_configuration_notify_key`:
+- V6 `_dns_configuration_notify_key` extent `0x1B90–0x1BBC`; `_pthread_once` at PC `0x1BA8`; getter call at `0x1BAC`. Its resolved once arguments are r0 = `0x2068` (`__dns_initialized`), r1 = `0x1B6C` (`___dns_initialize`).
+- V7 `_dns_configuration_notify_key` extent `0x0BE4–0x0C04`; `_pthread_once` at PC `0x0BF0`; getter call at `0x0BF4`. Arguments are r0 = `0x1068`, r1 = `0x0BCC).
+
+The function named `__dns_configuration_notify_key` is the post-once getter:
+- V6 body `0x1BBC–0x1BCC`: loads an address literal `0x35C` and returns the pointer to cstring VA `0x1F24`.
+- V7 body `0x0C04–0x0C10`: loads address literal `0x31A) and returns pointer to cstring VA `0x0F24`.
+- Both strings are exactly `com.apple.system.SystemConfiguration.dns_configuration`.
+
+Therefore the two exported accessors converge on a single process-once initialization. There is no separate `pthread_key_create` path at `__dns_configuration_notify_key`; it simply returns the notify service-name string after the once operation. No direct internal caller of the exported `_dns_configuration_notify_key` was found in the complete `libdnsinfo` text scan; its external caller remains outside this image.
+
+### ___dns_initialize registers only a child-at-fork handler
+
+The shared once callback is short and has only one direct call:
+- V6 `___dns_initialize`: `0x1B6C–0x1B90); calls `_pthread_atfork) at PC `0x1B84).
+- V7 `___dns_initialize`: `0x0BCC–0x0BE4); calls `_pthread_atfork` at PC `0x0BD8).
+
+The callback arguments register no prepare or parent handler; it supplies only the child handler `___dns_fork_handler`:
+- V6 child-handler body `0x1604–0x1614), clears the `__dns_server` word at VA `0x209C).
+- V7 body `0x081C–0x082C), clears `__dns_server` at VA `0x109C).
+
+That reset invalidates the process's cached DNS server port in the forked child; subsequent explicit DNS configuration work can reacquire it. This is process-once fork bookkeeping, not a locale/ctype or C++ facet initializer.
+
+### DNS configuration fetch is a runtime API path
+
+`_dns_configuration_copy` later calls:
+- `_shared_dns_infoGet`: V6 PC `0x16C4`; V7 PC `0x0892). That helper performs a Mach IPC round trip (`_mig_get_reply_port`, `_mach_msg`, `_mig_put_reply_port`, `_mig_dealloc_reply_port`).
+- `__dns_configuration_server_port`: V6 PC `0x173C); V7 PCs `0x08DE` and `0x08E6). The helper consults `_getenv`, calls `_bootstrap_look_up2` for the DNS configuration service and uses bootstrap/error diagnostics if that lookup fails.
+
+The service-name getter returns the same SystemConfiguration DNS service string as above. These calls are nested beneath an explicit DNS configuration API invocation, not the image load phase. The once callback does not perform Mach lookup or load another library; it only registers the at-fork child reset.
+
+### Result and remaining boundary
+
+**Confirmed, paired ARMv6/ARMv7:** `libdnsinfo.dylib` has no image-load initializer, Objective-C load section, C++ ABI import or locale/rune import. Its DNS setup is lazy: `_dns_configuration_copy` and `_dns_configuration_notify_key` both pass the same `__dns_initialized` control and `___dns_initialize` callback to `pthread_once). That callback only registers the at-fork child handler, which clears `__dns_server`. The notify-key-named local helper is a string getter, not a second once callback or TSD-key creator. DNS service lookup and Mach RPC occur later under the explicit `_dns_configuration_copy` API.
+
+This result is bounded to the pinned image and direct caller scan; callers of the exported DNS configuration APIs reside outside `libdnsinfo.dylib`. Exact device-runtime UUID matching and the existing dyld/libdyld `sHelpers` ABI mismatch remain **Open**.
+
+**Open / next:** continue the single libSystem re-export audit with the next pinned system image `iPhoneOS4.3.sdk/usr/lib/system/libsystem_blocks.dylib`, paired ARMv6/ARMv7. Check binary identity, dependencies, `__mod_init_func` / Objective-C load surfaces and C++/locale/rune imports; trace true image-load callbacks separately from block runtime API calls.
 
