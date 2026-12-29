@@ -1353,3 +1353,11 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Only when display is enabled and +0xC4 is zero does it delegate to Server::set_next_update: V6 PC 0x120C4; V7 PC 0xC44A. IOMFBServer overrides the Server vtable slot +0x0C (V6 IOMFBServer vtable 0xF959C slot 3; V7 0xBA908 slot 3).
 - **Confirmed:** timer registration through this wrapper is conditional on IOMFBDisplay::is_enabled and a zero +0xC4 field. The latter field remains unnamed.
 - **Open / next:** identify the virtual caller of IOMFBServer::set_next_update at slot +0x0C and resolve +0xC4; then inspect add_callback behavior 3 and callback queue lifecycle.
+
+
+## IOMFBServer +0xC4 identified as the VSync CFRunLoopSourceRef — paired ARMv6/ARMv7 (2026-12-29)
+
+- add_vsync_source reads +0xC4 and returns if already non-null; after enabling IOMobileFramebuffer VSync notifications it obtains _IOMobileFramebufferGetVSyncRunLoopSource and stores the returned pointer at +0xC4 (V6 import call PC 0x1FBF0 / STR 0x1FBF8; V7 Thumb import call PC 0x1615E / STR.W 0x16164).
+- remove_vsync_source reads +0xC4, disables VSync notifications, loads the run loop at +0xC0 and source at +0xC4, calls _CFRunLoopRemoveSource, then clears +0xC4 (V6 PCs 0x1B7C8, 0x1B800, 0x1B808/0x1B80C, 0x1B818, 0x1B820; V7 0x13468, 0x13482, 0x13488/0x1348C, 0x13496, 0x1349C).
+- **Confirmed:** +0xC4 is the active VSync CFRunLoopSourceRef; +0xC0 is the run-loop reference used to remove it. The set_next_update guard therefore checks whether this VSync source exists, not an unnamed boolean.
+- **Open / next:** identify the virtual caller of IOMFBServer::set_next_update. The current candidate is IOMFBDisplay::finish_update_, which calls virtual slot 3 through the pointer loaded from this+0x1B4 (V6 PC 0x26E68; V7 0x1AEC0); trace its construction/back-reference before assigning the receiver type.
