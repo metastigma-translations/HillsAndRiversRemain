@@ -86,13 +86,13 @@ namespace check_base_event_detail {
     result.gridY = y;
 
     const std::int32_t left =
-        script_event_expression_detail::readSignedByte(raw, 2);
+        script_event_expression_detail::readSignedByte(raw[2]);
     const std::int32_t top =
-        script_event_expression_detail::readSignedByte(raw, 3);
+        script_event_expression_detail::readSignedByte(raw[3]);
     const std::int32_t width =
-        script_event_expression_detail::readSignedByte(raw, 4);
+        script_event_expression_detail::readSignedByte(raw[4]);
     const std::int32_t height =
-        script_event_expression_detail::readSignedByte(raw, 5);
+        script_event_expression_detail::readSignedByte(raw[5]);
     if (!check_base_event_detail::insideRectangle(
             x, y, left, top, width, height)) {
         result.matched = false;
@@ -100,7 +100,7 @@ namespace check_base_event_detail {
     }
 
     const std::int32_t selector =
-        script_event_expression_detail::readSignedByte(raw, 18);
+        script_event_expression_detail::readSignedByte(raw[18]);
     switch (selector) {
     case 3: {
         const std::int32_t highNibble =
@@ -108,9 +108,9 @@ namespace check_base_event_detail {
         const std::int32_t lowNibble =
             request.auxiliaryValue & 0x0F;
         const std::int32_t expectedHigh =
-            script_event_expression_detail::readSignedByte(raw, 19);
+            script_event_expression_detail::readSignedByte(raw[19]);
         const std::int32_t expectedLow =
-            script_event_expression_detail::readSignedByte(raw, 20);
+            script_event_expression_detail::readSignedByte(raw[20]);
         result.matched =
             (expectedHigh == 5 || expectedHigh == highNibble) &&
             (expectedLow == 5 || expectedLow == lowNibble);
@@ -119,14 +119,14 @@ namespace check_base_event_detail {
     case 4:
     case 5: {
         const std::int32_t expected =
-            script_event_expression_detail::readSignedByte(raw, 19);
+            script_event_expression_detail::readSignedByte(raw[19]);
         result.matched = expected == 4 ||
             expected == request.auxiliaryValue;
         return result;
     }
     case 6: {
         const std::int32_t rawOwnerFilter =
-            script_event_expression_detail::readSignedByte(raw, 19);
+            script_event_expression_detail::readSignedByte(raw[19]);
         const std::int32_t ownerFilter = rawOwnerFilter == 4
             ? request.auxiliaryValue
             : rawOwnerFilter;
