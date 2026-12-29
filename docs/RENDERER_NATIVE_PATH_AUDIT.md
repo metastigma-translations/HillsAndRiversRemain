@@ -5183,3 +5183,43 @@ The method's iteration is visible in the paired instruction flow:
 **Confirmed, paired ARMv6/ARMv7:** _detectDisplays iterates a compile-time, architecture-specific open callback list. In the V6 slice it tests H1 and M2 display implementations; in the V7 slice it tests M2, H3 and H4 implementations. The callbacks are invoked indirectly in table order, with a null table entry terminating enumeration and a null callback result skipping that entry's setup. This identifies the dispatch mechanism and candidate display implementations; it does not prove which callback succeeds on a particular device or that all display hardware is present.
 
 **Open / next:** identify the Objective-C/C++ path that invokes -[CAWindowServer _detectDisplays] and when its CAWindowServer instance is initialized. The whole table and iteration are inside this method, but a full-text direct BL scan found no direct call instruction to this Objective-C method; resolve its selector/reference and caller rather than assuming it runs during image load.
+
+
+### CAWindowServer server singleton invokes shared_server_init and _detectDisplays via dispatch_once_f — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The immediate caller of -[CAWindowServer _detectDisplays] is now identified. It is not a direct C++ constructor call and not an image initializer: it is part of the lazy CAWindowServer singleton setup.
+
+#### Singleton gate and once callback
+
+| Operation | ARMv6 | ARMv7 |
+|---|---|---|
+| +[CAWindowServer server] body | [0xD6724,0xD6778) | [0x980D0,0x9810C) |
+| dispatch_once_f call | ARM BL PC 0xD6758 | Thumb BLX PC 0x980EC |
+| once-control storage | __ZZ24+[CAWindowServer server]E4once at 0xFAB70 | same static symbol at 0xBBE4C |
+| callback | __ZL18shared_server_initv at 0xD6778 | Thumb entry 0x9810D (__ZL18shared_server_initv body 0x9810C) |
+
+Before invoking dispatch_once_f, +[CAWindowServer server] checks the shared-server global; when it is already populated it skips the once callback and returns the existing singleton. The callback therefore runs only on the uninitialized singleton path.
+
+#### shared_server_init body
+
+The static callback begins at V6 0xD6778 / V7 0x9810C. It first registers and starts the Render::Server service:
+- V6 calls Render::Server::register_name at PC 0xD6788 and Render::Server::start at PC 0xD678C.
+- V7 calls the matching methods at Thumb PCs 0x98116 and 0x9811A.
+
+It then constructs and publishes the CAWindowServer singleton through Objective-C messages:
+| Step | Selector | ARMv6 objc_msgSend PC | ARMv7 Thumb PC |
+|---:|---|---:|---:|
+| 1 | +[CAWindowServer alloc] | 0xD67A4 | 0x9812C |
+| 2 | -[CAWindowServer _init] | 0xD67B4 | 0x98138 |
+| 3 | store resulting object in shared-server storage | V6 store at 0xD67C0 | V7 store at 0x98142 |
+| 4 | -[CAWindowServer _detectDisplays] | 0xD67C4 | 0x98144 |
+
+The selector references confirm the final two messages:
+- V6 _init slot 0xF5BB8; _detectDisplays slot 0xF5BB4.
+- V7 _init slot 0xB6B98; _detectDisplays slot 0xB6B94.
+
+Thus the open_funcs enumeration recorded above is entered from the singleton's once callback after the CAWindowServer object has been allocated, privately initialized and stored as the shared instance.
+
+**Confirmed, paired ARMv6/ARMv7:** the in-image call chain is +[CAWindowServer server] → dispatch_once_f(&once, ..., shared_server_init) → [CAWindowServer alloc] → [_init] → store singleton → [_detectDisplays]. The display open_funcs table runs as part of this lazy singleton initialization. This is an explicit dispatch_once_f API path, not a Mach-O image initializer. It does not yet identify which external caller first invokes +[CAWindowServer server], so process-start timing remains Open.
+
+**Open / next:** find the in-image/external caller path that first requests +[CAWindowServer server], then connect the M2 open callback to the M2Display constructor and its Display::eagl_context call. Do not equate singleton laziness with "not during process startup": another image may call the API from its own initialization.
