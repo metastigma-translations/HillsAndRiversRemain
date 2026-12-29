@@ -484,6 +484,7 @@ public:
                     arrival.status == game::ArmyArrivalStatus::invalid_existing_attacker ||
                     arrival.status == game::ArmyArrivalStatus::unknown_team_index ||
                     arrival.status == game::ArmyArrivalStatus::invalid_important_base ||
+                    arrival.status == game::ArmyArrivalStatus::get_base_path_failed ||
                     arrival.status == game::ArmyArrivalStatus::invalid_path_direction ||
                     arrival.status == game::ArmyArrivalStatus::unknown_direction_reservation ||
                     arrival.status == game::ArmyArrivalStatus::route_release_failed ||
