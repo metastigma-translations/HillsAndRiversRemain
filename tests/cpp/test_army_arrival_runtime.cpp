@@ -277,6 +277,21 @@ bool testMovementDispatchesEventChecksBeforeArmyArrival() {
 
     const auto result = runtime.runBattleFuncMovementAndArrivals(
         false, predicates);
+    if (!result) {
+        std::cerr << "movement integration failure: execution="
+                  << static_cast<int>(result.status)
+                  << " movement=" << static_cast<int>(result.movement.status)
+                  << " events=" << result.eventCheckCount
+                  << " arrivals=" << result.arrivalCount;
+        if (result.failedEventCheckIndex.has_value()) {
+            std::cerr << " failed-event-index=" << *result.failedEventCheckIndex;
+        }
+        if (result.arrivalCount != 0) {
+            std::cerr << " arrival-status="
+                      << static_cast<int>(result.arrivals[result.arrivalCount - 1].status);
+        }
+        std::cerr << '\\n';
+    }
     const auto* target = runtime.mapRuntime().baseRuntime().base(8);
     const auto army = runtime.mapRuntime().armyRecordRawWords(0);
     return expect(static_cast<bool>(result),
