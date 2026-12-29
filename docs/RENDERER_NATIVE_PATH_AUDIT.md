@@ -2982,3 +2982,27 @@ The undefined-symbol tables contain 205 entries in ARMv6 and 202 in ARMv7. Neith
 
 **Open:** Bom's CoreFoundation, compression-runtime and System transitive behavior is not analyzed by this bounded image check. The remaining graph includes SystemConfiguration, sqlite3, AppSupport and liblockdown; exact SDK-vs-device UUID identity remains Open.
 
+
+
+## SystemConfiguration framework startup/dependency image — paired ARMv6/ARMv7 check (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, path iPhoneOS4.3.sdk/System/Library/Frameworks/SystemConfiguration.framework/SystemConfiguration. Complete universal Mach-O file is 724,128 bytes; Git blob SHA-1 5bcaaadee44b1ada2891c1c6f1c56bd5070ea55b.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv6 | 0x0C / 0x06 | ab934115d10c3e3cbe3cfbd30e3d2e2f | 0x2000 / 396,896 | /System/Library/Frameworks/SystemConfiguration.framework/SystemConfiguration |
+| ARMv7 | 0x0C / 0x09 | 1d73b8a159363f96bb9c039655c5eae6 | 0x64000 / 314,528 | same install name |
+
+Both slices have 13 load commands and 11 sections. The section-name layout is identical: __TEXT has __text, __picsymbolstub4, __stub_helper, __cstring and __const; __DATA has __nl_symbol_ptr, __la_symbol_ptr, __cfstring, __const, __data and __bss. Neither slice has __mod_init_func or any __objc_* section (ordinary or non-lazy class/category lists). No __mod_term_func is present either.
+
+Direct dependencies are identical in both slices:
+1. /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation
+2. /usr/lib/libgcc_s.1.dylib
+3. /usr/lib/libSystem.B.dylib
+
+Each slice has 345 undefined symbols. Neither table contains Itanium-mangled C++ imports, direct locale/ctype/ios_base/streambuf helpers, or a libstdc++ load dependency. The only name matched by a broad locale-text search is __DefaultRuneLocale, a C runtime rune-data symbol. The remaining imports are CoreFoundation and libSystem C APIs used for network/interface/configuration service and system access.
+
+**Confirmed, both ARM slices:** this SystemConfiguration SDK image contributes no own C/C++ module initializer, no Objective-C early class/category registration list, no termination callback, no direct C++/libstdc++ dependency, and no direct ctype/locale-ID helper import.
+
+**Open:** its CoreFoundation indirect behavior remains outside this image-level check. The remaining graph includes sqlite3, AppSupport, liblockdown and other system images; exact SDK-vs-device UUID identity remains Open.
+
