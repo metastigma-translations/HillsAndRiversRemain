@@ -1055,3 +1055,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Foundation's one non-lazy `NSObject +load` method calls only `__NSInitializePlatform` and returns. Its `_dlsym` import has no direct branch call or absolute slot/stub address reference located in either slice. It imports Block copy/release only and contains none of the three setup names.
 - **Confirmed:** the direct `libobjc` dynamic lookup located in ARMv6 targets `__CFConstantStringClassReference`, not a Block setup API. The pre-initializer Foundation +load path does not call `_dlsym` or Block setup. These close the proposed direct/dlsym paths in the two inspected images, not every possible indirect runtime-created function pointer.
 - **Open / next:** enumerate other SDK system/framework images that are in the early load closure and inspect their undefined imports, Objective-C load surfaces and any direct/synthesized lookup paths for the three Block setup APIs. Preserve the existing libSystem/libdispatch negative call-chain result and the unresolved exact device-runtime UUID match.
+
+
+## Remaining usr/lib/system leaf images contain no Block setup initializer/caller surface — paired ARMv6/ARMv7 census (2026-12-29)
+
+- Six remaining leaf images were checked from the pinned SDK commit: `libcache`, `libcopyfile`, `liblaunch`, `libmacho`, `libnotify`, and `libremovefile`. Exact Git blob SHA-1s, file sizes and paired UUIDs are recorded in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- Both slices of all six have only direct dependencies on `libgcc_s.1.dylib` and `libSystem.B.dylib`; no `__mod_init_func`, `__mod_term_func`, Objective-C sections or `LC_ROUTINES`.
+- Neither architecture in any of the six imports `__Block_use_RR`, `__Block_use_GC`, or `__Block_use_GC5`; no `_dlsym`, `_dlopen`, or `_dlclose` import; complete-slice scans find none of the three setup names.
+- `libcache` imports only `__NSConcreteGlobalBlock` among Block symbols; `libnotify` imports Block copy/object assign/object dispose/release and concrete global/stack block classes. These are ordinary Block API dependencies, not runtime setup calls. The other four have no Block undefined imports.
+- **Confirmed:** the remaining six `usr/lib/system` leaf images expose no initializer/ObjC load or direct Block setup import/dynamic-loader path in either slice. This closes only the leaf-image subset; higher-level frameworks are still Open.
+- **Open / next:** inspect `CoreFoundation.framework/CoreFoundation`, the provider image for `__CFConstantStringClassReference` requested by the known ARMv6 `libobjc.__read_images` `_dlsym` call, then continue the framework load closure.
