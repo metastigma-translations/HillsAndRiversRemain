@@ -4869,3 +4869,53 @@ The callsites are V6 BL to objc_msgSend at PC 0x7044 and V7 Thumb BLX to objc_ms
 This closes the selector identity but does not yet label the TLS value itself as an EAGLContext or another object type. _eagl_ctx_tls_set is called by +[EAGLContext setCurrentContext:] and passes the same r4 value to two pthread_setspecific calls; the exact role of the fixed key 30 versus the private _eagl_pkey still needs to be established from their callers and arguments.
 
 **Confirmed, paired ARMv6/ARMv7:** _eagl_ctx_tls_destroy performs an Objective-C release on the object pointer held in the TLS payload. The earlier label was intentionally left unresolved until this selector-reference calculation; it is now proven. The type and exact ownership path of the TLS payload remain a separate question.
+
+
+### EAGLContext TLS stores _EAGLContextPrivate* in fixed TSD slot 30 and the destructor key — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The implementation behind the two pthread_setspecific calls is now tied to the actual +[EAGLContext setCurrentContext:] argument flow, and the TLS payload type is identified from the Objective-C ivar/type metadata.
+
+#### The payload is the EAGLContext private ivar, not the public object pointer
+
+Both +[EAGLContext setCurrentContext:] implementations receive the new EAGLContext object in r2 and copy it to r4. When non-null, they load the _private ivar offset through an Objective-C metadata offset cell:
+- V6: code at 0x6A04 loads the relative reference; the indirect data cell is 0x11240 in __objc_const and contains 4. The following indexed load reads [r4 + 4].
+- V7: code at 0x4EBE loads the relative reference; the data cell is 0xF240 in __objc_const and contains 4. The following indexed load reads [r4 + 4].
+
+That loaded value is the _EAGLContextPrivate* payload. The type encoding string in the paired __objc_const metadata begins:
+- V6 cstring 0x805C: ^{_EAGLContextPrivate=@"EAGLContext"@"EAGLSharegroup"I...
+- V7 cstring 0x605C: same layout.
+The first field of _EAGLContextPrivate is an EAGLContext object pointer; the second is an EAGLSharegroup object pointer. The destructor's earlier LDR r0,[r0] therefore extracts the retained EAGLContext object from the private structure before sending release.
+
+#### Two distinct TLS slots hold the same private pointer for different purposes
+
+The caller flow is:
+- V6 +[EAGLContext setCurrentContext:] extent [0x69E4,0x6A68); calls _eagl_ctx_tls_set at PC 0x6A18 with r0=_private (the result of [EAGLContext + 4]).
+- V7 +[EAGLContext setCurrentContext:] extent [0x4EA8,0x4F00); calls _eagl_ctx_tls_set at PC 0x4ECA with r0=_private.
+
+_eagl_ctx_tls_set saves that argument in r4 and passes the same value to two TLS registrations:
+
+| Purpose | ARMv6 | ARMv7 |
+|---|---|---|
+| Set fixed TSD slot 30 | pthread_setspecific PC 0x7064, r0=30, r1=_EAGLContextPrivate* | PC 0x5316, r0=30, r1=_EAGLContextPrivate* |
+| Set dynamically allocated key _eagl_pkey | pthread_setspecific PC 0x7080, r0=*(&_eagl_pkey) at 0x114D4, r1=same private pointer | PC 0x5328, r0=*(&_eagl_pkey) at 0xF4D4, r1=same private pointer |
+
+The fixed slot 30 is also read directly by +[EAGLContext currentContext:]:
+- V6 method extent [0x6A68,0x6A80); reads the thread pointer, then [threadBase + 0x78], and if non-null returns the first word of the private structure.
+- V7 extent [0x4F00,0x4F10); performs the same thread-pointer + 0x78 load and first-field dereference.
+0x78 is 30 * sizeof(void*), so the raw thread-specific slot used by currentContext is exactly slot 30. It provides a direct current-context lookup without calling pthread_getspecific.
+
+The dynamic _eagl_pkey is separately created by _eagl_init_once using pthread_key_create and registers _eagl_ctx_tls_destroy as its destructor. Thus the same _EAGLContextPrivate* is mirrored:
+1. in fixed thread-specific slot 30 for the currentContext getter;
+2. in the private pthread key so thread exit runs the ownership destructor.
+
+#### Setter retains the new EAGLContext and releases the previous one
+
++[EAGLContext setCurrentContext:] first compares the old private pointer from slot 30 against the new object's _private pointer. If unchanged, it takes the no-change return path. If changed, it invokes _eagl_ctx_tls_set. On success it:
+- sends retain to the new public EAGLContext object in r4 (V6 objc_msgSend PC 0x6A34; V7 PC 0x4EDA; selector references resolve to retain);
+- if an old private pointer existed, loads its first field (old EAGLContext object) and sends release (V6 objc_msgSend PC 0x6A4C; V7 PC 0x4EE8; selector references resolve to release).
+
+At thread exit, the private key's _eagl_ctx_tls_destroy callback loads the same first field from the stored private structure and sends release. This balances the retain performed when the context became current on that thread.
+
+**Confirmed, paired ARMv6/ARMv7:** the TLS value is _EAGLContextPrivate*, not EAGLContext*. Fixed slot 30 backs +[EAGLContext currentContext:], while the dynamically created _eagl_pkey carries the thread-exit release callback. setCurrentContext compares old/new private pointers, installs both slots, retains the new EAGLContext object and releases the previous one; the TLS destructor releases the context still current when the thread exits.
+
+**Open / next:** trace the real cross-image callers of EAGLContext/EAGLSharegroup construction that can enter this OpenGLES API-time loader path. Keep application/framework callers distinct from OpenGLES' own already-closed in-image loader and lifetime code.
