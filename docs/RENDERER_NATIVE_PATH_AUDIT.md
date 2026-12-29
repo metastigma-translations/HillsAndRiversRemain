@@ -5304,3 +5304,36 @@ If the initial API 2 request returns null, it writes 2 into this+0x1BC (V6 PC 0x
 **Confirmed, paired ARMv6/ARMv7:** one Display instance can cache only one EAGLContext at a time; it does not create a second context when asked for a different API after cache initialization. On the observed M2Display constructor path, API 1 is not an ES1 fallback after successful API 2 creation: it is rejected because the cache is already holding API 2. The exact semantic label of this+0x1BC remains Open; the code only proves the numeric writes and branch condition.
 
 **Open / next:** identify all reads/writes of M2Display this+0x1BC to determine its actual meaning; then inspect EAGLServer constructor fields and the server's context usage. Do not label this field as selected API or fallback status until its consumers are traced.
+
+
+### V7 EAGLServer renderer reacquires the M2Display EAGL context and wraps it in GLESContext — paired caller/constructor trace (2026-12-29)
+
+The V7-only EAGLServer object receives the API value selected by M2Display::new_server and uses the same Display::eagl_context cache to obtain the rendering context.
+
+#### Constructor argument propagation
+
+M2Display::new_server reads this+0x1BC and, when it equals 2, creates EAGLServer:
+- V7 load field PC 0x8044E, compare with 2 at 0x80452; non-equal branches to the generic Server allocation.
+- On the equal path, it sets r3 from the field (value 2) and calls EAGLServer C1 at Thumb PC 0x80464 (entry 0x7BC90).
+
+The EAGLServer base constructor body is V7 [0x7BC1C,0x7BC90):
+- it first calls IOMFBServer C2 at Thumb PC 0x7BC24;
+- saves its third constructor argument r3 into this+0xE0 at PC 0x7BC2A;
+- it also installs the EAGLServer vtable and initializes other fields / environment-dependent options. The option/environment fields are not treated as the EAGL API selector; the stored r3 value is the one later read by renderer().
+
+Therefore on the observed M2Display field==2 path, EAGLServer receives API value 2 and stores it at this+0xE0.
+
+#### EAGLServer::renderer obtains Display::eagl_context and creates GLESContext
+
+V7 EAGLServer::renderer body is [0x7BB24,0x7BBAC):
+1. It first checks its cached renderer pointer at this+0xDC; if already non-null it returns the cached value.
+2. On cache miss, it obtains the display pointer from the inherited EAGLServer/IOMFBServer object, loads the saved API value from this+0xE0, and calls Display::eagl_context(display, api) at Thumb BL PC 0x7BB44. The second argument is explicitly loaded from [this,#0xE0] immediately before the call.
+3. It tests the returned EAGLContext pointer and takes the no-context return path if null.
+4. For a non-null context, it calls GLESContext::supports_api_version(unsigned) at Thumb PC 0x7BB62, allocates a GLESContext and calls its constructor at Thumb PC 0x7BB76.
+5. The constructed GLESContext is stored in this+0xDC at PC 0x7BB7A. The method then obtains context feature information and calls Render::Context::set_feature_flags at PC 0x7BB96.
+
+The EAGLServer render_update method [0x7BBAC,0x7BBDC) calls renderer() at PC 0x7BBB6, then calls Render::render_display at 0x7BBC0 and the base Server::render_update at 0x7BBD6. Thus renderer() is the concrete context-acquisition step used by the V7 EAGLServer update path, not an unused helper.
+
+**Confirmed, paired architecture context:** this EAGLServer implementation exists in the V7 slice (no corresponding EAGLServer symbols in V6). On the M2Display field==2 branch, M2Display::new_server passes value 2 to its constructor; EAGLServer stores that value at this+0xE0; renderer() passes it back as the API argument to Display::eagl_context and wraps the returned EAGLContext in a GLESContext. If the context cache is still empty, this re-enters the already proven QuartzCore → CAEAGLContextCreate → OpenGLES default EAGLSharegroup → _eagl_init/GLEngine path. If an earlier API2 call populated the cache, this later request reuses the same API2 context.
+
+**Open / next:** identify the exact semantic name of M2Display this+0x1BC by tracing all M2Display reads/writes; then determine who calls EAGLServer::render_update and when renderer() first runs. Do not equate server creation with renderer() execution.
