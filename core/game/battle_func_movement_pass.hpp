@@ -43,6 +43,9 @@ struct BattleFuncArmyMovementResult {
     std::int32_t currentProgress{-1};
     bool pathSegmentOriginReached{false};
     bool pathSegmentDestinationReached{false};
+    // Native GetArmyPath()/geometry selection is required at the segment
+    // origin; this pass reports the boundary but does not invent a direction.
+    bool pathGeometrySelectionRequired{false};
     bool arrivalRequested{false};
 };
 
@@ -110,6 +113,7 @@ struct PendingArmyUpdate {
     bool arrivalRequested{false};
     bool pathSegmentOriginReached{false};
     bool pathSegmentDestinationReached{false};
+    bool pathGeometrySelectionRequired{false};
     std::int32_t previousProgress{-1};
     std::int32_t nextProgress{-1};
     std::int32_t holdTimer{0};
@@ -246,7 +250,9 @@ runBattleFuncMovementPass(
             update.nextProgress == update.segmentSpan;
         update.pathSegmentDestinationReached =
             update.nextProgress == update.preEntryBoundary;
-        if (update.pathSegmentDestinationReached) {
+        update.pathGeometrySelectionRequired = update.pathSegmentOriginReached;
+        if (update.pathSegmentDestinationReached &&
+            !update.pathSegmentOriginReached) {
             const std::int32_t visualState = raw[6] ^ 1;
             if (visualState < 0 || visualState > 3) {
                 result.status = BattleFuncMovementPassStatus::invalid_chain_index;
@@ -274,21 +280,21 @@ runBattleFuncMovementPass(
 
         if (update.networkClientPaused) {
             ++result.networkPausedArmyCount;
+        } else if (update.held) {
+            // Native BattleFunc branches around the +0x1C store entirely for
+            // any nonzero Hold timer; do not model this as a same-value write.
+            ++result.heldArmyCount;
         } else {
             const auto committed = mapRuntime.applyArmyProgressCandidate(
-                armySlot, update.nextProgress, update.holdTimer);
-            if (!committed.has_value()) {
+                armySlot, update.nextProgress, 0);
+            if (!committed.has_value() ||
+                committed->status != ArmyProgressUpdateStatus::updated) {
                 (void)mapRuntime.restoreNativeArmyDataSnapshot(armySnapshot);
                 result.status =
                     BattleFuncMovementPassStatus::movement_commit_failed;
                 return result;
             }
-            if (committed->status == ArmyProgressUpdateStatus::held) {
-                update.nextProgress = update.previousProgress;
-                ++result.heldArmyCount;
-            } else if (committed->status == ArmyProgressUpdateStatus::updated) {
-                if (committed->changed()) ++result.advancedArmyCount;
-            }
+            if (committed->changed()) ++result.advancedArmyCount;
         }
 
         if (update.nextVisualState >= 0 &&
@@ -308,8 +314,7 @@ runBattleFuncMovementPass(
         if (update.nextProgress > update.progressLimit && !networkClient) {
             update.arrivalRequested = true;
             result.eventChecks[result.eventCheckCount++] = {
-                armySlot, update.targetBaseIndex, 2,
-                static_cast<std::int32_t>(armySlot), 0
+                armySlot, 2, 2, update.targetBaseIndex, 0
             };
             result.arrivals[result.arrivalCount++] = {
                 armySlot, update.targetBaseIndex
@@ -328,6 +333,7 @@ runBattleFuncMovementPass(
             update.nextProgress,
             update.pathSegmentOriginReached,
             update.pathSegmentDestinationReached,
+            update.pathGeometrySelectionRequired,
             update.arrivalRequested
         };
     }
