@@ -497,9 +497,14 @@ public:
                     arrival.status == game::ArmyArrivalStatus::route_chain_unavailable ||
                     arrival.status == game::ArmyArrivalStatus::route_speed_update_failed ||
                     arrival.status == game::ArmyArrivalStatus::route_dispatch_unavailable ||
-                    arrival.status == game::ArmyArrivalStatus::route_release_failed ||
                     arrival.status == game::ArmyArrivalStatus::get_base_path_required) {
                     result.status = BattleFuncExecutionStatus::movement_pass_failed;
+                    return result;
+                }
+
+                if (result.arrivals[result.arrivalCount - 1u].status ==
+                    game::ArmyArrivalStatus::get_base_path_failed) {
+                    result.status = BattleFuncExecutionStatus::get_base_path_failed;
                     return result;
                 }
 
