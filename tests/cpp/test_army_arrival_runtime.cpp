@@ -147,7 +147,7 @@ bool testIndependentThirdSideWaitsForExistingBattle() {
     game::MapState map = makeMap(0);
     game::MapRouteRuntime runtime(map, 1);
     if (!expect(configureArrivingArmy(runtime)
-                    && runtime.baseRuntime().setBattleAttackerStateIndex(8, 1),
+                    && runtime.setBattleAttackerStateIndex(8, 1),
                 "ongoing battle has a third, independent attacker")) return false;
 
     const auto result = game::resolveArmyArrival(runtime, 0, true);
