@@ -3297,3 +3297,48 @@ PC-relative literal-plus-PC references were resolved against both slice symbol t
 **Confirmed, both ARM slices:** all seven direct ___libc_init callees are now symbol-resolved. The only early locale-specific action in this seven-callee set is creation/registration of the C-library pthread-specific locale key 10 via ___xlocale_init. The other six targets initialize process args, fork hooks, clock/stack-guard/malloc entropy and environment state. This does not assign or resolve std::ctype<char>::id.
 
 **Open:** this closes the direct ___libc_init callee set, not the whole process startup graph. Other libSystem re-exported system images can have earlier initializers or callbacks; exact SDK-vs-device UUID matching is still Open. Continue with the next direct bootstrap dependency: /usr/lib/system/libsystem_kernel.dylib and its __libkernel_init path.
+
+
+## libsystem_kernel.dylib: __libkernel_init and _mach_init bootstrap path — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, path iPhoneOS4.3.sdk/usr/lib/system/libsystem_kernel.dylib. Complete universal Mach-O file is 325,760 bytes; Git blob SHA-1 86631cb465b4a0a4991dba06327d40c42325d3fc.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv6 | 0x0C / 0x06 | 832074c18f9e35ac86939c36f2006649 | 0x1000 / 178,496 | /usr/lib/system/libsystem_kernel.dylib |
+| ARMv7 | 0x0C / 0x09 | a06ec84e53bf32098b63c0caebdb45b6 | 0x2D000 / 141,440 | same install name |
+
+Both slices have 11 load commands and 8 sections: __TEXT __text/__cstring/__const and __DATA __nl_symbol_ptr/__const/__data/__common/__bss. There is no __mod_init_func, __mod_term_func or __objc_* section. The image has no LC_LOAD_DYLIB or LC_REEXPORT_DYLIB commands, no undefined symbols, and no direct C++/locale/rune import.
+
+### __libkernel_init and MIG callback setup
+
+libSystem's _libSystem_initializer calls __libkernel_init before _bootstrap_init, _mach_init, _pthread_init and ___libc_init. The real target in this image is:
+
+| Slice | __libkernel_init entry | End |
+|---|---:|---:|
+| ARMv6 | 0x19040 | 0x19098 |
+| ARMv7 | 0x10324 | 0x10364 |
+
+The paired function bodies make one direct call to __mig_reply_port_callbacks: V6 PC 0x19074 → 0x4D4; V7 PC 0x10344 → 0x85C. The callback-registration routine is a short store-and-return body (V6 0x4D4–0x4F0; V7 0x85C–0x874) with no further calls. No locale/rune data or C++ helper appears in these bodies.
+
+### _mach_init guard and _mach_init_doit
+
+_mach_init uses its one-time guard and reaches _mach_init_doit only when the guard has not yet been set:
+
+| Routine | ARMv6 | ARMv7 |
+|---|---:|---:|
+| _mach_init | 0x17C20–0x17C4C | 0xF520–0xF548 |
+| _mach_init_doit | 0x17B9C–0x17C18 | 0xF4B8–0xF514 |
+
+The paired _mach_init_doit bodies perform the following direct calls:
+
+| Operation | ARMv6 PC → target | ARMv7 PC → target |
+|---|---|---|
+| Obtain task self port | 0x17BA4 → 0x1863C (_task_self_trap) | 0xF4BC → 0xFBD4 (_task_self_trap) |
+| Obtain host self port | 0x17BB0 → 0x18648 (_host_self_trap) | 0xF4C6 → 0xFBE0 (_host_self_trap) |
+| Set current pthread's Mach self state | 0x17BC0 → 0x524 (__pthread_set_self) | 0xF4D2 → 0x8B0 (__pthread_set_self) |
+| Initialize MIG support | 0x17BC8 → 0x1892C (__mig_init) | 0xF4D8 → 0xFE54 (__mig_init) |
+
+**Confirmed, both ARM slices:** the early libkernel bootstrap installs MIG reply-port callbacks; _mach_init then obtains task/host ports, sets pthread self state and initializes MIG. Neither __libkernel_init nor _mach_init/_mach_init_doit calls setlocale, xlocale, rune/ctype initialization, a C++ locale/facet resolver or a stream constructor. The libsystem_kernel image itself has no initializer table and no dependency imports that could supply a separate C++ startup path.
+
+**Open / next:** libSystem's next initializer calls _bootstrap_init after __libkernel_init. Its exact implementation and any lower-level IPC/callback path have not yet been traced. Continue with the same pinned libSystem.B.dylib in both ARM slices; keep _pthread_init, remaining re-exported system images and SDK-vs-device UUID matching Open.
