@@ -1,9 +1,17 @@
+## UIKit's private CoreSurface dependency inspected — 2026-12-29
+
+- Exact pinned SDK image: `CoreSurface.framework/CoreSurface`, universal Mach-O 51,360 bytes; blob SHA-1 `9d338629b9013eb60946e53c073d0ce73feb0664`.
+- ARMv6 UUID `c687b1ec5b6f332783d0980dbaeb7ad7`; ARMv7 UUID `7b83cd757da73e6e826693c29296d3fa`. Both slices have no `__mod_init_func`, Objective-C class/category lists (ordinary or non-lazy), or direct C++ locale/facet imports.
+- The 53 undefined imports in each slice are CoreFoundation/IOSurface C APIs plus runtime data/linker symbols. Direct dependencies are CoreFoundation, IOSurface, `libgcc_s` and `libSystem`; exact sections, symbols and offsets are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- **Confirmed:** CoreSurface has no own early C/C++ initializer or Objective-C `+load` registration route in either ARM slice.
+- **Open:** CoreTelephony, Security, SystemConfiguration, sqlite3, liblockdown, the remaining UIKit/system graph and SDK-vs-device UUID matching. This does not exclude indirect behavior in CoreFoundation or IOSurface.
+
 ## UIKit's IOKit / IOMobileFramebuffer / AppSupport layer inspected — 2026-12-28
 
 - IOKit (V6 UUID `8d19aa04937633138526059ab3c3a3d5`, V7 `80ae313ad69d3363935c88e51a11862d`) and IOMobileFramebuffer (V6 `f8acf6a15e5d3baab0945ab97de0a5e8`, V7 `683f321680763e519d61541170ba2133`) have no `__mod_init_func` or Objective-C class/category lists.
 - AppSupport (V6 `09357d8e9f563d479b8e253573e2d531`, V7 `0217468bd9f839229a47910b7816b3d5`) has ordinary class/category lists only: `__objc_classlist` 112 bytes and `__objc_catlist` 16 bytes. It has no `__objc_nlclslist`, `__objc_nlcatlist` or `__mod_init_func`.
 - All three have no mangled C++ undefined imports or direct libstdc++ locale-ID helpers. Their exact dependencies/blob IDs are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **Confirmed:** these three candidates have no own early C++ module init and no ObjC non-lazy load list. **Open:** CoreSurface, CoreTelephony, Security, SystemConfiguration, sqlite3, liblockdown and the remaining UIKit direct/transitive dependency images.
+- **Confirmed:** these three candidates have no own early C++ module init and no ObjC non-lazy load list. **Open:** CoreTelephony, Security, SystemConfiguration, sqlite3, liblockdown and the remaining UIKit direct/transitive dependency images; SDK UUID identity against the target runtime remains unproven.
 
 ## UIKit private dependencies IOSurface, MobileKeyBag and GraphicsServices inspected — 2026-12-28
 
