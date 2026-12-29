@@ -5436,3 +5436,23 @@ The callback's static function address is formed PC-relatively:
 **Confirmed, paired ARMv6/ARMv7:** WindowServer::Server::set_next_update registers Server::timer_callback through Render::Server::add_callback, with CallbackBehavior numeric value 3 and the WindowServer::Server pointer as callback context. This locates the timer callback in the Render::Server callback queue rather than a CFRunLoopTimer/dispatch source for this particular path. The behavior value 3 has not yet been mapped to a named enum constant or a specific scheduling policy.
 
 **Open / next:** identify all callers of set_next_update and inspect add_callback's behavior-3 handling and callback queue lifecycle, including delay/deadline calculation, cancellation/removal and context ownership.
+
+
+### WindowServer::Server::set_next_update is called only by IOMFBServer::set_next_update — paired ARMv6/ARMv7 caller census (2026-12-29)
+
+A full direct branch-and-link scan of each QuartzCore __text slice identified exactly one direct in-image caller of WindowServer::Server::set_next_update(double,double):
+
+| Slice | Caller extent | Direct call instruction | Target |
+|---|---|---|---|
+| ARMv6 | IOMFBServer::set_next_update [0x12060,0x1218C) | ARM BL PC 0x120C4 | Server::set_next_update@0x1218C |
+| ARMv7 | IOMFBServer::set_next_update [0xC418,0xC4E8) | Thumb BL PC 0xC44A | Server::set_next_update@0xC4E8 |
+
+No other direct BL/Thumb BL caller of Server::set_next_update was found in the complete QuartzCore text scan for either slice. This is a bounded direct-call result; virtual calls, function-pointer callbacks and cross-image entry paths are not excluded by it.
+
+The caller then delegates to Server::set_next_update, which registers the actual Server::timer_callback function pointer using Render::Server::add_callback as documented above. Therefore the exact direct registration chain is:
+
+IOMFBServer::set_next_update → Server::set_next_update → Render::Server::add_callback(timer_callback, Server context).
+
+**Confirmed, paired ARMv6/ARMv7:** the in-image direct caller of the WindowServer timer-registration wrapper is IOMFBServer::set_next_update, with call PCs V6 0x120C4 and V7 0xC44A. Who invokes the IOMFBServer method and what values it supplies remain Open.
+
+**Open / next:** decode IOMFBServer::set_next_update arguments and its own callers. Establish whether the method receives an interval/deadline from the display-link or framebuffer update path; do not identify it as IOMFBDisplayLink-driven until a concrete call/data link is found.
