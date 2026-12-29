@@ -131,7 +131,7 @@ bool testManualSallySendCompletesNativeSetArmyMoveOrder() {
                   << (sent.routeEventCheck.has_value()
                       ? static_cast<int>(sent.routeEventCheck->status) : -1)
                   << " progressLimit=" << sent.progressLimit
-                  << " segmentSpan=" << sent.segmentSpan << '\\n';
+                  << " segmentSpan=" << sent.segmentSpan << '\n';
     }
     return expect(static_cast<bool>(sent),
                   "troop(direction) passes IsTroops and completes SetArmyMove")
