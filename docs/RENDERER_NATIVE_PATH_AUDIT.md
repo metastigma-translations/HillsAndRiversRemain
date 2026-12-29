@@ -3772,3 +3772,52 @@ They do not contain Itanium-mangled C++ imports, std::locale/ios_base/stream/cty
 
 **Open / next:** map every ARMv6 and ARMv7 callsite / data reference to __DefaultRuneLocale, ___maskrune and ___tolower, resolve whether any lies on an early path reachable from the already-traced libSystem initializer or dyld callbacks, and inspect any owning caller's initializers. Keep all conclusions limited to actual call reachability; do not infer C++ facet-ID assignment from the C rune imports.
 
+
+
+## libsystem_info rune imports are used by DNS/resolver and rhosts helpers, not by an image initializer — paired ARMv6/ARMv7 reference trace (2026-12-29)
+
+Provider image and UUIDs are the libsystem_info binary recorded in the preceding section. This trace resolves the imports __DefaultRuneLocale, ___maskrune and ___tolower to concrete local functions and callsites.
+
+### __DefaultRuneLocale GOT references in three duplicated ___istype implementations
+
+The indirect-symbol table identifies the __DATA,__nl_symbol_ptr cell for __DefaultRuneLocale:
+- ARMv6: cell VA 0x2B084, indirect-symbol index 33 (static file word zero pending external binding).
+- ARMv7: cell VA 0x1E084, indirect-symbol index 33 (static file word zero pending external binding).
+
+Each of the three local ___istype copies calculates this exact cell address and loads the bound pointer. The sequence then uses the _RuneLocale runetype array at structure offset +0x34 and the input byte index multiplied by four:
+| Copy | ARMv6 instruction sequence | ARMv7 instruction sequence |
+|---|---|---|
+| 1 | literal LDR at 0x12B4 loads offset 0x29DC0; PC-relative register LDR at 0x12BC uses PC=0x12C4, yielding GOT cell 0x2B084 | LDR literal at 0x160A reads 0x1CA72; ADD PC at 0x160E forms 0x1E084; LDR [r3] at 0x1610 obtains the imported pointer |
+| 2 | literal LDR at 0x4A54 loads 0x26620; register-offset LDR at 0x4A5C uses PC=0x4A64, yielding 0x2B084 | LDR literal at 0x3AB2 reads 0x1A5CA; ADD PC at 0x3AB6 forms 0x1E084; LDR [r3] at 0x3AB8 |
+| 3 | literal LDR at 0x572C loads 0x25948; register-offset LDR at 0x5734 uses PC=0x573C, yielding 0x2B084 | LDR literal at 0x44CA reads 0x19BB2; ADD PC at 0x44CE forms 0x1E084; LDR [r3] at 0x44D0 |
+
+These are C BSD rune-table accesses; they do not address the C++ static object std::ctype<char>::id. Each ___istype copy has a branch to ___maskrune for the non-ASCII path:
+- V6: BL PCs 0x12D4, 0x4A74, 0x574C -> stub 0x27974.
+- V7: BLX PCs 0x161E, 0x3AC6, 0x44DE -> stub 0x1A974.
+
+### Imported rune calls and their owning functions
+
+| Import | ARMv6 call PC / owner | ARMv7 call PC / owner |
+|---|---|---|
+| ___maskrune | 0x12D4 / ___istype at 0x12A4 | 0x161E / ___istype at 0x1600 |
+| ___maskrune | 0x4A74 / ___istype at 0x4A44 | 0x3AC6 / ___istype at 0x3AA8 |
+| ___maskrune | 0x574C / ___istype at 0x571C | 0x44DE / ___istype at 0x44C0 |
+| ___maskrune | 0x2454C / ___ivaliduser_sa at 0x24478 | 0x18656 / ___ivaliduser_sa at 0x185C4 |
+| ___tolower | 0x14A4 / _mklower at 0x147C | 0x175C / _mklower at 0x1744 |
+| ___tolower | 0x24564 / ___ivaliduser_sa at 0x24478 | 0x18664 / ___ivaliduser_sa at 0x185C4 |
+
+The local call graph for the first two helper families:
+- Three ___istype copies are reached from DNS/resolver utility code:
+  - V6 _dn_expand (call PC 0x1434) and _mklower (0x1494) -> ___istype at 0x12A4; _res_init (0x5158, 0x51EC) -> copy at 0x4A44; ___hostalias (0x5B68, 0x5BA4, 0x5BDC) -> copy at 0x571C.
+  - V7 _dn_expand (0x1716) and _mklower (0x1754) -> copy at 0x1600; _res_init (0x4052, 0x40C4) -> copy at 0x3AA8; ___hostalias (0x47B2, 0x47D8, 0x47F6) -> copy at 0x44C0.
+- _mklower is reached from _dn_comp: V6 call PCs 0x15A4 and 0x15B0; V7 0x17FC and 0x1804.
+- ___ivaliduser_sa is reached from explicit rhosts/user-validation APIs:
+  - V6 ___ivaliduser (0x2480C), _iruserok_sa (0x248A0), ___ivaliduser_af (0x25688).
+  - V7 ___ivaliduser (0x1883E), _iruserok_sa (0x188A6), ___ivaliduser_af (0x19292).
+
+**Confirmed:** libsystem_info directly uses the C default rune locale in its local ___istype copies, and calls the C rune functions ___maskrune / ___tolower from DNS/resolver and user-validation routines. These are ordinary callable API paths. The image has no __mod_init_func, no __mod_term_func and no Objective-C load surface, so it does not schedule those functions itself as an automatic image initializer. The traced libSystem initializer does not directly call these routines. This proves C-rune behavior inside libsystem_info, not C++ std::ctype<char>::id assignment.
+
+**Open:** another system image or caller could explicitly invoke _res_init / DNS or user-validation APIs during its own startup. That cross-image early reachability has not been exhaustively ruled out by this local trace. Keep the missing libdyld sHelpers runtime values and all device UUID pairing questions Open.
+
+**Next:** continue the single libSystem re-export audit with /usr/lib/system/libsystem_dnssd.dylib (ARMv6/ARMv7), checking initializer and Objective-C surfaces plus any direct C++/locale/rune interaction. Do not expand the scope into unrelated runtime API call paths without an actual startup caller.
+
