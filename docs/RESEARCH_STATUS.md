@@ -1197,3 +1197,15 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - At thread exit _eagl_ctx_tls_destroy dereferences the first field of the private structure and sends release to that EAGLContext object. This matches the explicit retain/release ownership maintained by setCurrentContext.
 - **Confirmed:** the dual-TLS design has distinct roles: fixed TSD slot 30 for currentContext lookup and dynamic _eagl_pkey for automatic thread-exit release. The TLS payload is _EAGLContextPrivate*.
 - **Open / next:** identify the actual framework/application callers which construct EAGLContext or EAGLSharegroup and can therefore reach the OpenGLES lazy GLEngine loader. Full paired ABI and metadata evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## QuartzCore WindowServer callers reach the CAEAGL factory — paired ARMv6/ARMv7 trace (2026-12-29)
+
+- Pinned QuartzCore binary blob a8dc8391038b515d398331256134269caddb13e1, 2,542,352 bytes. ARMv6 UUID b23a609740f532a1aead857043161498; ARMv7 UUID ef9632c9781f3101916b65e9faae1579.
+- The only direct in-image caller of CAEAGLContextCreate in both slices is CA::WindowServer::Display::eagl_context(unsigned): V6 PC 0x26D54 → factory 0x47280; V7 PC 0x1AE0A → factory 0x31EF8.
+- The method checks the cached EAGLContext at this+0x60; on cache miss it calls the factory and stores the result at +0x60 plus the display ID at +0x64.
+- Direct callers of Display::eagl_context include M2Display constructors and normal WindowServer rendering paths: V6 M2Display ctor PCs 0xB5088/0xB50AC, MBXServer::gles_context PC 0xB4534, flush PC 0xB47C0, add_swap_token PC 0xB48A4; V7 M2Display ctor PCs 0x80396/0x803AC, EAGLServer::renderer PC 0x7BB44, flush PC 0x7BD18, add_iosurface_accelerator_token PC 0x7BD5A, add_swap_token PC 0x7BD90.
+- Other direct CAEAGL wrapper callsites establish the rendering lifecycle: GLESContext bind_image_impl → AttachImage; make_buffer_current → SetCurrent / AttachImage; release_display_surface → GetCurrent / SetCurrent; WindowServer flush → GetCurrent / SetCurrent; add_swap_token → SwapNotification. All paired addresses are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- QuartzCore has ordinary Objective-C class/category metadata, but no LC_ROUTINES, __mod_init_func, __mod_term_func, __objc_nlclslist or __objc_nlcatlist in either slice.
+- **Confirmed:** QuartzCore's direct call graph reaches the CAEAGLContext factory through Display::eagl_context on a cache miss. This is a concrete WindowServer-to-OpenGLES edge; it is not merely an import or selector reference.
+- **Open / next:** trace the higher-level callers/dispatch which construct M2Display and WindowServer renderer objects; separately resolve CAEAGLContextCreate's objc_msgSend receiver/selector arguments from actual classrefs/selrefs/GOT values. The binary caller graph alone does not prove whether a higher-level display constructor can be reached from another image's initializer.
