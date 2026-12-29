@@ -64,6 +64,15 @@ if(HNR_BUILD_SDL3_PLATFORM)
     endif()
     target_compile_features(hnr_sdl3_platform PUBLIC cxx_std_17)
 
+    add_executable(hnr_sdl3_free_map_viewer
+        apps/sdl3/free_map_viewer.cpp)
+    target_link_libraries(hnr_sdl3_free_map_viewer
+        PRIVATE hnr_sdl3_platform)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(hnr_sdl3_free_map_viewer PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     add_executable(test_sdl3_platform_events tests/cpp/test_sdl3_platform_events.cpp)
     target_link_libraries(test_sdl3_platform_events PRIVATE hnr_sdl3_platform)
 
