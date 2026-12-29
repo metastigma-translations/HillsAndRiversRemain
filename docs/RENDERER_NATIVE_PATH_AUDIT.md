@@ -3493,3 +3493,46 @@ _dwarf2_unwind_dyld_remove_image_hook has extents V6 0x33BD8–0x33D20 and V7 0x
 **Confirmed, both ARM slices:** ___keymgr_initializer sets up a process-wide keymgr entry and registers dyld add/remove image callbacks for DWARF2 unwind bookkeeping. The add-image callback allocates and links an unwind-record object; the remove-image callback later removes it and performs image finalization. Neither the initializer nor the traced add-image callback calls setlocale, xlocale, rune/ctype initialization, std::locale/ios_base, a C++ stream constructor or a facet-ID resolver. The ___cxa_finalize operation belongs to the remove-image callback and must not be misreported as an early constructor call.
 
 **Open / next:** the next call in _libSystem_initializer is __dyld_initializer, followed by _libdispatch_init. Trace __dyld_initializer and its image-registration effects separately; retain SDK-vs-device UUID matching and the remaining re-exported system-image closure as Open.
+
+## libdyld __dyld_initializer: thread-helper lookup and confirmed no-op TLV initializer — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs revision f188cd4e635c290c8a041ce857981c3d1baebdc9.
+- usr/lib/system/libdyld.dylib: universal Mach-O 42,176 bytes; blob SHA-1 de169454d0c7ec08a0130e19e8d6672bd107afd5. ARMv6 UUID 82131c729088313ead186fc36d16fbcd (slice offset 0x1000, size 17,584); ARMv7 UUID 41a7b5e5d9983449ab33affed0f635ad (offset 0x6000, size 17,600).
+- usr/lib/dyld: universal Mach-O 465,056 bytes; blob SHA-1 4e00d5710638ce5c8bca2559633fc94a55a2df4c. ARMv6 UUID 052095a806f33890bdeea9f444024d7b (offset 0x1000, size 229,424); ARMv7 UUID bb9bfc7d242331d29a79adf7ef7aaa18 (offset 0x3A000, size 227,488).
+
+### libdyld initializer calls dyld's thread-helper registration entry
+
+The paired __dyld_initializer extents in libdyld are V6 0x1840–0x188C and V7 0x1940–0x1970. The sequence is:
+1. dyldGlobalLockInitialize (V6 PC 0x184C → 0x0FD4; V7 PC 0x1946 → 0x1340).
+2. __dyld_func_lookup (V6 PC 0x185C → 0x1034; V7 PC 0x1950 → 0x138C), with the exact cstring __dyld_register_thread_helpers at libdyld VA 0x1FA4 and a stack output slot for the returned function pointer.
+3. If lookup returns non-null, indirect call through r3 (V6 PC 0x1874; V7 PC 0x195C), with r0 formed as the address 0x2054 — the LibSystemHelpers table in libdyld's __DATA,__data section. The first table word at 0x2054 is version 8 in both slices.
+4. _tlv_initializer (V6 PC 0x1878 → 0x1B64; V7 PC 0x195E → 0x1B64).
+
+The __dyld_func_lookup wrapper is a small indirect-dispatch stub: V6 0x1034–0x1048; V7 0x138C–0x13A0. The string and returned target are distinct: the symbol implementation resolved in the dyld executable is the internal C++ routine below, not a local function named exactly like the external lookup string.
+
+### dyld's resolved thread-helper implementation
+
+The dyld executable contains the internal function __ZL21registerThreadHelpersPKN4dyld16LibSystemHelpersE (demangles to the translation-unit-local registerThreadHelpers(dyld::LibSystemHelpers const*)):
+- ARMv6 VA 0x2FE081B4, extent 60 bytes to 0x2FE081F0.
+- ARMv7 VA 0x2FE083E4, extent 60 bytes to 0x2FE08420.
+
+Important correction to the decoding convention: this function is Thumb code in both CPU slices, including the ARMv6 executable. Do not decode the V6 function as A32 merely because the Mach-O CPU subtype is ARMv6.
+
+Both bodies store the incoming helper-table pointer through a dyld data pointer, set a helper-registration flag, read the first table word (version), and compare it with 4. For version >4 they load the callback at helper-table offset +0x2C, call it indirectly with r0=&local-key and r1=0, and, if the callback returns zero, call ___Unwind_SjLj_SetThreadKey with that key:
+- ARMv6: callback BLX at PC 0x2FE081D8; success-path call ___Unwind_SjLj_SetThreadKey at PC 0x2FE081E0 → 0x2FE08C2A.
+- ARMv7: callback BLX at PC 0x2FE08408; success-path call at PC 0x2FE0840E → 0x2FE08E5C.
+
+The helper-table version passed by libdyld is 8, so the version>4 branch is reachable. The exact runtime target/value supplied at helper-table offset +0x2C has not yet been resolved: the corresponding __data word is zero in the static SDK file and may be populated through Mach-O relocation/binding. Keep the callback's exact identity Open until the external relocation table is decoded; do not label it pthread_key_create solely from the call signature.
+
+### _tlv_initializer is an actual one-instruction return stub
+
+In libdyld.dylib, _tlv_initializer is exactly one return instruction in each slice:
+- ARMv6: VA 0x1B64, bytes 1E FF 2F E1 (little-endian word 0xE12FFF1E, bx lr); the __text section ends at 0x1B68.
+- ARMv7: VA 0x1B64, halfword 0x4770 (bx lr); the __text section ends at 0x1B66.
+
+The adjacent exported TLV entry points are also return-only stubs: _dyld_register_tlv_state_change_handler at 0x1B5C and _dyld_enumerate_tlv_storage at 0x1B60 in both slices. Their V6 bodies are one A32 bx lr; V7 bodies are one Thumb bx lr. Thus this SDK's libdyld _tlv_initializer itself performs no TLS allocation, pthread-key creation, callback registration or C++ initialization.
+
+**Confirmed, both slices:** __dyld_initializer requests __dyld_register_thread_helpers, supplies the version-8 LibSystemHelpers table, then calls a no-op _tlv_initializer. The matching dyld implementation is a 60-byte Thumb routine that stores the helper-table pointer and, for versions above 4, invokes a function pointer at table offset +0x2C to obtain a key used by ___Unwind_SjLj_SetThreadKey. The target of that table callback remains Open pending relocation/binding analysis. No locale/ctype/rune or C++ facet-ID operation has been identified in this helper-registration routine.
+
+**Open / next:** decode the ARMv6 and ARMv7 LC_DYSYMTAB external/local relocation records affecting libdyld __DATA,__data VA 0x2080 (helper-table +0x2C), identify the exact callback imported or relocated there, then trace that callback and ___Unwind_SjLj_SetThreadKey. Also inspect dyld's __mod_init_func list as a separate early-startup boundary; retain remaining libSystem re-exported images and SDK-vs-device UUID matching as Open.
+
