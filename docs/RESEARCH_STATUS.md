@@ -1335,3 +1335,11 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Both functions pass CallbackBehavior value 3 and the Server instance as opaque callback context, then invoke Render::Server::add_callback: V6 ARM BL PC 0x12208 → 0x12228; V7 Thumb BL PC 0xC546 → 0xC564.
 - **Confirmed:** the WindowServer timer callback is entered through the Render::Server callback queue, not through a CFRunLoopTimer/dispatch source at this registration site. The numeric behavior 3 remains semantically unnamed.
 - **Open / next:** trace all set_next_update callers; inspect add_callback behavior 3, time/deadline calculation, cancellation and ownership/removal. Exact argument/pointer arithmetic is in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## IOMFBServer::set_next_update is the only direct caller of WindowServer::Server::set_next_update — paired ARMv6/ARMv7 (2026-12-29)
+
+- Full QuartzCore __text direct BL scan found one direct caller per architecture: V6 IOMFBServer::set_next_update [0x12060,0x1218C), BL PC 0x120C4 → Server::set_next_update@0x1218C; V7 [0xC418,0xC4E8), Thumb BL PC 0xC44A → Server::set_next_update@0xC4E8.
+- No other direct in-image BL/Thumb BL caller of Server::set_next_update was found; virtual, callback and cross-image paths are not excluded.
+- **Confirmed:** the direct wrapper chain is IOMFBServer::set_next_update → Server::set_next_update → Render::Server::add_callback(timer_callback, Server context).
+- **Open / next:** resolve the IOMFBServer wrapper arguments and its callers; establish whether its timing inputs originate from an IOMFB display-link path or another update scheduler. Do not equate import/symbol presence with a concrete registration path.
