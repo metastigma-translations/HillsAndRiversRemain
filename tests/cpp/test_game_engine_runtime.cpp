@@ -3162,7 +3162,7 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
     runtime.applyNativeArmyInit(5);
     if (!expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{6}
                 && runtime.mapRuntime().armyRoute(5)->ownerStateIndex == -1
-                && runtime.mapRuntime().armyRoute(5)->sourceOwnerAffiliation == -1
+                && runtime.mapRuntime().armyRoute(5)->importantBaseIndex == -1
                 && runtime.mapRuntime().armyRoute(5)->soldierCount == 0
                 && runtime.mapRuntime().armyRoute(5)->nextBaseIndex == 22,
                 "ArmyInit resets only +0/+4/+8 and leaves a different current-army selector")) {
@@ -3171,7 +3171,7 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
     runtime.applyNativeArmyInit(6);
     if (!expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{-1}
                 && runtime.mapRuntime().armyRoute(6)->ownerStateIndex == -1
-                && runtime.mapRuntime().armyRoute(6)->sourceOwnerAffiliation == -1
+                && runtime.mapRuntime().armyRoute(6)->importantBaseIndex == -1
                 && runtime.mapRuntime().armyRoute(6)->soldierCount == 0
                 && runtime.mapRuntime().armyRoute(6)->nextBaseIndex == 12,
                 "matching ArmyInit clears +0xA800 and preserves row +0x14")) {
@@ -3956,7 +3956,7 @@ bool testGameSceneExpressionAction5ArmyInitReleasesOnlyItsReservationBit() {
                   "selector-5 zero-soldier command finishes through the GameScene EventCtrl path")
         && expect(clearedArmy != nullptr
                     && clearedArmy->ownerStateIndex == -1
-                    && clearedArmy->sourceOwnerAffiliation == -1
+                    && clearedArmy->importantBaseIndex == -1
                     && clearedArmy->soldierCount == 0
                     && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
                         std::optional<std::int32_t>{-1},
@@ -4023,7 +4023,7 @@ bool testGameSceneExpressionAction5ArmyInitAllowsAlreadyClearReservationBit() {
                       engine::SceneUpdateDisposition::process_completed
                     && clearedArmy != nullptr
                     && clearedArmy->ownerStateIndex == -1
-                    && clearedArmy->sourceOwnerAffiliation == -1
+                    && clearedArmy->importantBaseIndex == -1
                     && clearedArmy->soldierCount == 0
                     && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
                         std::optional<std::int32_t>{-1},
