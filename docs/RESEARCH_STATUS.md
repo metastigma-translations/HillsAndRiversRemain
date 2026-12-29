@@ -1361,3 +1361,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - remove_vsync_source reads +0xC4, disables VSync notifications, loads the run loop at +0xC0 and source at +0xC4, calls _CFRunLoopRemoveSource, then clears +0xC4 (V6 PCs 0x1B7C8, 0x1B800, 0x1B808/0x1B80C, 0x1B818, 0x1B820; V7 0x13468, 0x13482, 0x13488/0x1348C, 0x13496, 0x1349C).
 - **Confirmed:** +0xC4 is the active VSync CFRunLoopSourceRef; +0xC0 is the run-loop reference used to remove it. The set_next_update guard therefore checks whether this VSync source exists, not an unnamed boolean.
 - **Open / next:** identify the virtual caller of IOMFBServer::set_next_update. The current candidate is IOMFBDisplay::finish_update_, which calls virtual slot 3 through the pointer loaded from this+0x1B4 (V6 PC 0x26E68; V7 0x1AEC0); trace its construction/back-reference before assigning the receiver type.
+
+
+## Correction: finish_update_ slot-3 call is CommandStream::flush_command_stream, not the timer wrapper — paired ARMv6/ARMv7 (2026-12-29)
+
+- The pointer at IOMFBDisplay+0x1B4 is stored by MBXServer (V6) / EAGLServer (V7) constructors as the derived server's secondary CommandStream subobject at outer this+0xD8 (V6 store PC 0xB4720; V7 0x7BC70).
+- That secondary vptr address point is V6 0xF9644 and V7 0xBA2F0. Its slot 3 points to the adjusting thunk for MBXServer::flush_command_stream (V6 table entry 0xF9650 → 0xB4778) / EAGLServer::flush_command_stream (V7 entry 0xBA2FC → 0x7BD05).
+- Therefore the previously examined IOMFBDisplay::finish_update_ virtual calls (V6 PC 0x26E68 / V7 0x1AEC0) are CommandStream flush calls, not IOMFBServer::set_next_update callers.
+- The primary IOMFBServer vtable address points remain distinct: V6 0xF95A4 with slot3 at 0xF95B0 → set_next_update@0x12060; V7 0xBA910 with slot3 at 0xBA91C → set_next_update@0xC418.
+- **Confirmed correction:** do not cite finish_update_ as the timer wrapper's virtual caller. The actual primary-vptr slot-3 caller remains Open.
+- **Open / next:** search the full image specifically for dispatch through the primary IOMFBServer vptr and inspect VSync callback / update scheduler paths. Detailed constructor, secondary-vtable and callsite proof is in docs/RENDERER_NATIVE_PATH_AUDIT.md.
