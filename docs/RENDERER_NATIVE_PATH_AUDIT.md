@@ -5933,3 +5933,27 @@ add_vsync_source has a matching state check after creating/storing the CFRunLoop
 **Confirmed, paired ARMv6/ARMv7:** IOMFBServer +0xD4 is a small VSync-notification countdown initialized to zero, armed with value 3 when VSync notifications are enabled for a qualifying update deadline, decremented once per VSync callback, and used to disable notifications when it reaches zero. It is not a boolean and the observed value 3 is a count, not an enum member. This describes the counter's lifecycle; it does not yet prove the higher-level policy reason for choosing a three-callback window or when a later render re-arms it.
 
 **Open / next:** trace the conditional path from vsync_callback through render_for_time to the next set_next_update call, and establish exactly when the countdown is re-armed versus left at zero. Also inspect the IOMFBServer shutdown/destructor and add/remove-vsync source path for any indirect reset or callback-state edge; the immediate-offset census found no additional direct +0xD4 writes.
+
+
+### VSync countdown re-arm is conditional on render_for_time reaching the normal scheduling dispatch — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The VSync callback reaches Server::render_for_time after the countdown decrement/optional DisableVSyncNotifications call:
+- V6: BL PC 0x2706C → Server::render_for_time@0x1289C.
+- V7: BL PC 0x1B03C → Server::render_for_time@0xC9B0.
+
+Before its normal update-processing path, render_for_time tests bit 2 of the byte at this+0x70:
+- V6: LDRB PC 0x128DC; LSR PC 0x128E0; ANDS #1 PC 0x128E4; BEQ PC 0x128E8.
+- V7: LDRB.W PC 0xC9E4; LSRS PC 0xC9E8; ANDS #1 PC 0xC9EA; BEQ PC 0xC9EE.
+When bit 2 is clear, the BEQ enters the normal render/update path. When bit 2 is set, the function instead calls an alternate helper (V6 BL PC 0x128F4; V7 BLX PC 0xC9F8) and branches directly to its epilogue (V6 B PC 0x128F8; V7 B PC 0xC9FC → 0xCFE0). That early path bypasses the normal scheduling dispatch through the receiver's primary vtable slot +0x0C.
+
+On the normal scheduling path, render_for_time dispatches the primary slot +0x0C on the same server receiver:
+- V6 loads [vptr+0x0C] at PC 0x13030 and calls it with BLX at PC 0x13050.
+- V7 loads [vptr+0x0C] at PC 0xCF90 and calls it with BLX at PC 0xCFB2.
+For an IOMFBServer-derived object this is IOMFBServer::set_next_update. If that path supplies a finite earlier deadline, set_next_update sees the already-decremented +0xD4 value zero and can call EnableVSyncNotifications and re-arm the countdown at 3.
+
+The callback also resets the stored VSync deadline to positive infinity before entering render_for_time:
+- V6: stores low word zero at this+0xCC (PC 0x27058) and high word 0x7FF00000 at this+0xD0 (PC 0x2705C), then calls render_for_time at 0x2706C.
+- V7: stores low word zero at this+0xCC (PC 0x1B02E) and high word 0x7FF00000 at this+0xD0 (PC 0x1B032), then calls render_for_time at 0x1B03C.
+This prepares the saved-deadline comparison for a new finite next-update request.
+
+**Confirmed, paired ARMv6/ARMv7:** reaching the third VSync callback disables notifications and sets +0xD4 to zero. The callback then enters render_for_time and clears the previous deadline to +infinity. If render_for_time follows its normal path and reaches the +0x0C scheduling dispatch, IOMFBServer::set_next_update can re-enable notifications and set +0xD4 back to 3 when it receives a qualifying finite earlier deadline. If the +0x70 bit-2 early-exit path is taken, the scheduling dispatch is skipped and +0xD4 remains zero. The exact semantic name/owner of the +0x70 bit and any additional conditions on the normal scheduling path remain Open; this trace does not call the bit “paused” or “disabled”.
