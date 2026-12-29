@@ -5772,3 +5772,111 @@ The setup sequence:
 - **Inferred purpose:** the far-future repeating no-op timer is a run-loop sentinel/keepalive, while the actual frame-timing callback uses the separate CA::Render callback queue described below. The binary proves its interval, no-op callout and lifetime; it does not contain a source comment naming the design intent.
 
 **Open / next:** finish the exact IOMFBServer::set_next_update guard/re-arm path and the base Server::set_next_update deadline clamp. Confirm how its CallbackBehavior=3 entry is queued, what deadline is passed to Server::timer_callback, and what conditions stop or re-arm that callback.
+
+
+## Render callback behavior 3 coalesces by callback/context; server thread waits until the earliest deadline — paired ARMv6/ARMv7 trace (2026-12-29)
+
+### add_callback stores a deadline-sorted list of callback/context records
+
+Function ranges:
+- ARMv6 Render::Server::add_callback: [0x12228,0x12398).
+- ARMv7 Render::Server::add_callback: [0xC564,0xC660).
+
+Each allocated callback record has this observed layout:
+- +0x00: next-list pointer.
+- +0x04: binary64 deadline.
+- +0x0C: callback function pointer.
+- +0x10: callback context pointer.
+
+The add path searches existing records by the exact pair:
+- callback comparison at V6 PC 0x12270 / V7 PC 0xC592 (record+0x0C versus incoming callback).
+- context comparison at V6 PC 0x1227C / V7 PC 0xC59A (record+0x10 versus incoming context).
+
+When the behavior argument is numeric 3 and a matching callback/context record is found:
+- It loads the old deadline from record+0x04 (V6 PC 0x12298; V7 PC 0xC5A6).
+- It compares old deadline to the new incoming deadline (V6 VCMPE PC 0x1229C; V7 VCMPE PC 0xC5AA).
+- If old deadline is earlier than the new deadline, the method keeps the existing record and returns without inserting the later request (V6 BPL PC 0x122A4 falls through the early-return block at 0x122A8–0x122B0; V7 BPL PC 0xC5B2 enters 0xC5B4–0xC5BC).
+- If old deadline is equal to or later than the new deadline, it unlinks the old record and continues through the normal insertion path (V6 unlink starts at 0x122B4; V7 at 0xC5BE). The replacement therefore uses the earlier-or-equal new deadline.
+
+If no matching callback/context record exists, the path validates the new deadline (NaN rejected by comparing the value to itself; ±infinity rejected by comparing its absolute value to +infinity), allocates a record with _x_mem_alloc_bucket(2), writes the callback at +0x0C and context at +0x10, and stores the double deadline at +0x04:
+- V6 allocation PC 0x12300; fields at PCs 0x12304, 0x12308; deadline store PC 0x12310.
+- V7 allocation PC 0xC5EC; fields at PCs 0xC5F2, 0xC5F4; deadline store PC 0xC5FA.
+
+The linked list is sorted in ascending deadline order. The insertion scan compares the new deadline to each existing deadline and advances while the new value is greater than or equal to the current node:
+- V6 VCMPE/BGE PCs 0x12330/0x12338.
+- V7 VCMPE/BGE PCs 0xC60C/0xC614.
+It inserts before the first later deadline or at the tail if none is later.
+
+On a successful new/replacement insertion, the method calls kick_server:
+- V6 BL PC 0x12358.
+- V7 Thumb BL PC 0xC62A.
+The behavior-3 branch that retains an already earlier matching record returns without performing this new insertion/kick path.
+
+**Confirmed, paired ARMv6/ARMv7:** behavior value 3 deduplicates entries by callback function plus context, preserving the earliest outstanding deadline. A later request for the same pair does not postpone an already earlier callback; an earlier/equal request replaces the old node. New/replacement nodes are inserted in deadline order.
+
+### remove_callback cancels a matching pair and kicks the render thread only when a record was removed
+
+The explicit cancellation method searches using the same record fields +0x0C (callback) and +0x10 (context), unlinks a match, and frees it with _x_mem_dealloc_bucket(2):
+- ARMv6 remove_callback extent [0x814E0,0x8157C); spinlock acquisition PC 0x81500; callback/context tests at PCs 0x81518/0x81528; unlink at 0x81534; deallocation at 0x81538.
+- ARMv7 extent [0x5BF94,0x5BFF0); spinlock acquisition PC 0x5BFA8; callback/context tests at 0x5BFB2/0x5BFB8; unlink at 0x5BFBC; deallocation at 0x5BFC4.
+
+If a node was actually removed, the method kicks the render server:
+- V6 restores its frame and tail-branches at PC 0x81568 to kick_server@0x12398.
+- V7 BL PC 0x5BFDC calls kick_server@0xC660.
+If no matching record exists, it returns without that wake call.
+
+### kick_server wakes the server thread when a queue change occurs off-thread
+
+The add path and successful remove path converge on kick_server. In both slices it:
+- Checks a one-byte in-progress guard and exits when the guard is already nonzero.
+- Calls pthread_self and compares the current thread with the stored render-server thread ID; it does not send a wake message when already executing on that server thread.
+- For an external caller, sets the guard, builds a Render::Message and sends it through mach_msg, then clears the guard.
+
+Paired direct calls:
+| Action | ARMv6 | ARMv7 |
+|---|---:|---:|
+| pthread_self | PC 0x123B8 | PC 0xC672 |
+| Render::Message::init | PC 0x123FC | PC 0xC69A |
+| mach_msg send | PC 0x1241C | PC 0xC6AC |
+
+### server_thread pumps due callbacks and turns the next deadline into a Mach receive timeout
+
+A complete direct BL/BLX scan of each QuartzCore __text slice found exactly one direct in-image caller of Render::Server::run_callbacks: Render::Server::server_thread.
+
+| Operation | ARMv6 | ARMv7 |
+|---|---:|---:|
+| server_thread extent | [0x81914,0x81BE0) | [0x5C25C,0x5C45C) |
+| call run_callbacks | BL PC 0x81980 | Thumb BL PC 0x5C2AA |
+| resolve port set | BL PC 0x8199C | Thumb BL PC 0x5C2BC |
+| receive via mach_msg | BL PC 0x819B4 | Thumb BLX PC 0x5C2D4 |
+
+run_callbacks does the following under the callback-list spinlock:
+1. Gets current media time (_CACurrentMediaTime: V6 PC 0x127B0; V7 PC 0xC8FA).
+2. Reads the head record's deadline and computes (deadline - currentMediaTime) * 1000.0; the binary64 multiplier is 1000.0. It converts the result to a signed integer millisecond value (VCVT.s32.f64).
+3. If the result is positive, it leaves the record queued and returns that positive millisecond delay in r0.
+4. If the result is zero/negative, it unlinks the due record, clears the list's spinlock before invoking the callback, passes max(deadline,currentMediaTime) as the callback's double argument and record+0x10 as context, frees the record, reacquires the list lock, and checks the next head. This repeats for all records already due.
+5. If the queue becomes empty it returns zero. If the next head is in the future it returns its positive integer-millisecond delay.
+
+The callback invocation and node cleanup are paired:
+- V6 indirect callback BLX r3 PC 0x12820; _x_mem_dealloc_bucket(2,node) PC 0x1282C; list lock reacquisition PC 0x12834.
+- V7 indirect callback BLX r3 PC 0xC952; _x_mem_dealloc_bucket(2,node) PC 0xC958; list lock reacquisition PC 0xC95E.
+The callback is invoked after the list spinlock has been released, so it can safely re-enter add_callback.
+
+server_thread uses run_callbacks' return value to configure its next Mach receive:
+- With a nonzero future delay, it adds MACH_RCV_TIMEOUT (0x100) to MACH_RCV_MSG | MACH_RCV_LARGE (0x2 | 0x4) and passes the returned delay as the mach_msg timeout.
+- With zero (no queued future callback), it omits MACH_RCV_TIMEOUT and blocks waiting for the next message without a timeout.
+- The pinned iPhoneOS 4.3 usr/include/mach/message.h defines MACH_RCV_MSG=0x2, MACH_RCV_LARGE=0x4, MACH_RCV_TIMEOUT=0x100, and documents mach_msg_timeout_t in milliseconds.
+
+Thus adding/removing a callback from another thread wakes the render thread through kick_server; the thread reruns run_callbacks and either drains due records or arms a timed Mach receive for the earliest queued deadline. If the queue is empty, the thread waits without a timeout. No per-callback CFRunLoopTimer is created by this queue mechanism.
+
+### timer_callback samples the actual current media time and re-enters render_for_time
+
+The registered callback does not forward the original scheduled deadline as the render time:
+- V6 calls _CACurrentMediaTime at PC 0x12880, moves its result to the double argument, sets the timestamp pointer argument to NULL, restores the callback-context pointer as this, and tail-branches to Server::render_for_time at 0x1289C.
+- V7 calls _CACurrentMediaTime at PC 0xC99E, sets the timestamp pointer to NULL, restores the callback-context pointer as this, and calls Server::render_for_time at PC 0xC9AA → 0xC9B0.
+
+The previously established Server::render_for_time path dispatches primary virtual slot +0x0C on the same receiver. For an IOMFBServer-derived receiver this re-enters IOMFBServer::set_next_update, which may add a new generic callback through the base method or use the separate VSync-source coalescing path.
+
+**Confirmed, paired ARMv6/ARMv7:** this closes the Render callback queue's normal re-arm/stop mechanism. Records are one-shot and removed before invocation; render_for_time may submit the next deadline. remove_callback cancels a queued callback/context pair and wakes the thread to recalculate. An empty queue yields an indefinite Mach receive wait. This queue is distinct from the IOMFB VSync CFRunLoopSource stored at +0xC4 and from the 100-year no-op CFRunLoopTimer sentinel in thread_body.
+
+**Open:** the IOMFB-specific +0xD4 state field is still not semantically named; value 3 is observed but its enum/clear/reset lifecycle remains unresolved.
