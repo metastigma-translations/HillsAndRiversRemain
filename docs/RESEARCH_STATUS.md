@@ -1,10 +1,19 @@
+## libSystem umbrella initializer traced to libsystem_c — 2026-12-29
+
+- Pinned iPhoneOS 4.3 image: usr/lib/libSystem.B.dylib, complete universal Mach-O 631,232 bytes; blob SHA-1 430d0f42111821fbb95b095d37f1e7a0293249d2. ARMv6 UUID 4f0e30bd1b4232378b86c802a246b31f (offset 0x1000, size 328,288); ARMv7 UUID 33dcf9a403ae3fd5971d6030ada2fcab (offset 0x52000, size 295,360).
+- Both slices have 26 load commands, 12 sections and one __mod_init_func entry: ARMv6 0x1280 (_libSystem_initializer), ARMv7 raw 0x1421 → Thumb target 0x1420. No __mod_term_func, no __objc_* sections, no LC_ROUTINES, no direct C++ imports and no libstdc++ dependency.
+- libSystem has no LC_LOAD_DYLIB commands; it has 16 LC_REEXPORT_DYLIB entries, including /usr/lib/system/libsystem_c.dylib. The exact full re-export list and paired section tables are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- The initializer's confirmed call order in both slices is __libkernel_init → _bootstrap_init → _mach_init → _pthread_init → ___libc_init → ___keymgr_initializer → __dyld_initializer → _libdispatch_init. Paired call PCs/targets: V6 0x1300/1304/1308/130C/1330/1334/1338/133C; V7 0x146C/1470/1474/1478/148C/1490/1494/1498.
+- **Confirmed:** libSystem itself adds no direct C++/ctype/locale-ID call. Its early initializer explicitly enters the re-exported libc layer through ___libc_init; this is the next real code path to audit.
+- **Open / next:** inspect /usr/lib/system/libsystem_c.dylib in both ARM slices and trace ___libc_init, its initializer table and any locale/ctype/setlocale path. Other re-exported system libraries and exact SDK-vs-device UUID matching remain open.
+
 ## libgcc_s.1.dylib has no early initializer or C++ locale route — 2026-12-29
 
 - Pinned iPhoneOS 4.3 image: usr/lib/libgcc_s.1.dylib, universal Mach-O 56,144 bytes; blob SHA-1 efcb18baa85029e063cac6511554b441fce6f8f9.
 - ARMv6 UUID 3fad368231a939018623ab94b13df8f4 (offset 0x1000, size 27,760); ARMv7 UUID a2631ac302f4310dae8367939e16b7c2 (offset 0x8000, size 23,376). Both slices have 11 load commands, 8 sections, no __mod_init_func, no __mod_term_func and no __objc_* sections.
 - Undefined imports: 17 (V6), 16 (V7), no Itanium-mangled C++ imports and no locale/ctype/ios_base/streambuf helpers. No direct libstdc++ dependency.
 - Direct dependency in both slices: libSystem.B.dylib. **Confirmed:** libgcc_s itself adds no early C/C++ initializer, Objective-C +load registration, termination callback or direct ctype/locale-ID route.
-- **Open / next:** inspect libSystem.B.dylib as the common lower runtime layer; the remaining process-wide image/callback closure and SDK-vs-device UUID matching remain open. Full exact identity and section evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open / next:** trace the libSystem.B.dylib initializer's direct ___libc_init edge through /usr/lib/system/libsystem_c.dylib; the remaining process-wide image/callback closure and SDK-vs-device UUID matching remain open. Full exact identity and section evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 ## liblockdown.dylib exact SDK image has no early C++ or Objective-C startup — 2026-12-29
 
@@ -13,7 +22,7 @@
 - Both undefined-symbol tables contain 136 entries, no Itanium-mangled C++ imports, no locale/ctype/ios_base/streambuf helpers, no setlocale and no direct libstdc++ dependency.
 - Locale-named exports _kLockdownLocaleKey, _kLockdownSupportedLocalesKey and _kLockdownUserSetLocaleKey are static protocol-key data, not facet IDs or initialization routines.
 - **Confirmed:** liblockdown itself adds no early C/C++ initializer, Objective-C +load registration, termination callback or direct ctype/locale-ID route. Direct dependencies are MobileKeyBag, CoreFoundation, Security, libgcc_s and libSystem.
-- **Open / next:** inspect libSystem.B.dylib as the common lower runtime layer; indirect calls from other system images and exact SDK-vs-device UUID matching remain open. Full exact identity, section and symbol evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open / next:** trace libSystem.B.dylib's ___libc_init edge through /usr/lib/system/libsystem_c.dylib; indirect calls from other system images and exact SDK-vs-device UUID matching remain open. Full exact identity, section and symbol evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 ## libicucore has a C++ ABI edge but no startup initializer — 2026-12-29
 
