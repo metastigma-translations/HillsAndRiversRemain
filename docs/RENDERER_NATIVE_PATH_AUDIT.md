@@ -4664,3 +4664,21 @@ OpenAL:
 **Confirmed, paired ARMv6/ARMv7:** neither OpenGLES nor OpenAL contributes its own dyld image initializer, C++ module-initializer table, terminator table or non-lazy Objective-C `+load` list. OpenGLES has an ordinary one-entry ObjC class list only; OpenAL has no ObjC sections. Exact device-runtime UUID matching remains Open.
 
 **Open / next:** resolve OpenGLES' `dlopen/dlsym/dlclose` and `pthread_once` callsites, their actual target names, owner functions and arguments in both slices. Determine whether the path is lazy renderer/plugin selection or can be entered from any initializer. Keep OpenAL C++/rune callsites as API-time unless a real initializer caller is found.
+
+
+### OpenGLES dynamic-loader entry is called from EAGLSharegroup initialization, not an image initializer — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The only direct branch-and-link callsite to the internal symbol `_eagl_init` in the complete `__text` section is inside the Objective-C instance initializer `-[EAGLSharegroup initWithAPI:]`:
+
+| Slice | Caller | Call instruction | Target |
+|---|---|---|---|
+| ARMv6 | `-[EAGLSharegroup initWithAPI:] @ 0x6B54` | ARM BL at PC `0x6BFC` | `_eagl_init @ 0x7200` |
+| ARMv7 | `-[EAGLSharegroup initWithAPI:] @ 0x4FAC` | Thumb BL at PC `0x5016` | `_eagl_init @ 0x5428` |
+
+A full direct BL/BLX target scan over both architecture `__text` ranges found no other direct caller of `_eagl_init`. The two function ranges are bounded by the next nlist function symbols: V6 caller `[0x6B54, 0x6D48)`, callee `[0x7200, 0x76BC)`; V7 caller `[0x4FAC, 0x5100)`, callee `[0x5428, 0x57B0)`.
+
+This is a normal Objective-C object-initialization path, not a Mach-O load hook. The OpenGLES image itself was independently checked above to have no `LC_ROUTINES`, `__mod_init_func`, `__mod_term_func`, `__objc_nlclslist` or `__objc_nlcatlist` in either slice. Therefore the dynamic engine loader is reached when code creates an `EAGLSharegroup` (and executes its `initWithAPI:` method), rather than being directly dispatched by OpenGLES' own automatic dyld initializer.
+
+**Confirmed, paired ARMv6/ARMv7:** `_eagl_init` has exactly one direct in-image caller, `-[EAGLSharegroup initWithAPI:]`, with the call PCs above. This establishes the API-time entry boundary for the OpenGLES image. It does not by itself prove which higher-level caller constructs the sharegroup, nor exclude a different image's initializer explicitly constructing one; those are separate reachability questions.
+
+**Next trace:** resolve the `_eagl_init` entry's `pthread_once` callback/control arguments and its CFBundle-derived `dlopen` path / `dlsym` symbol names. The imported calls are not evidence of execution until a caller reaches this method.
