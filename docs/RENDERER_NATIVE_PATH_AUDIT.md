@@ -5243,3 +5243,33 @@ This establishes a real architecture-specific renderer-server split in the pinne
 **Confirmed, paired ARMv6/ARMv7:** _detectDisplays invokes M2Display::new_server through virtual slot +0x98 after a non-null M2 display-open callback result. That override constructs MBXServer in V6 and EAGLServer in V7. This does not yet establish when the EAGLServer path actually succeeds at runtime or whether a particular device selects the M2 callbacks.
 
 **Open / next:** trace M2Display::M2Display's two calls to Display::eagl_context and the EAGLServer constructor's use of the context; determine the exact API arguments and connect the V7 M2 display constructor to the earlier QuartzCore → OpenGLES default EAGLSharegroup → _eagl_init path. Keep V6 MBXServer's separate renderer path distinct.
+
+
+### M2Display constructor passes the EAGL API enum values 2 and 1 — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The exact enum values are confirmed by the pinned SDK header, not inferred from usage:
+- Source iPhoneOS4.3.sdk/System/Library/Frameworks/OpenGLES.framework/Headers/EAGL.h, Git blob SHA-1 e4537a2f40fcabc0b2524c2bed42c5e165d5fde9.
+- Its EAGLRenderingAPI enum explicitly defines kEAGLRenderingAPIOpenGLES1 = 1 and kEAGLRenderingAPIOpenGLES2 = 2.
+
+The M2Display constructor makes two direct calls to the shared QuartzCore Display::eagl_context(unsigned) method:
+
+| Slice | First call | First arg | Second call | Second arg |
+|---|---|---:|---|---:|
+| ARMv6 | ARM BL PC 0xB5088 | r1=2 (OpenGLES2) | ARM BL PC 0xB50AC | r1=1 (OpenGLES1) |
+| ARMv7 | Thumb BL PC 0x80396 | r1=2 (OpenGLES2) | Thumb BL PC 0x803AC | r1=1 (OpenGLES1) |
+
+The two calls do not have an unconditional "try ES2, then fallback ES1" relationship. The constructor first clears its status/state field at this+0x1BC, calls eagl_context(2), and writes value 2 to that field only when the return value is null:
+- V6 compares r0 with zero at PC 0xB508C and conditionally writes 2 at PC 0xB5094.
+- V7 compares r0 with zero at PC 0x8039A and conditionally writes 2 at PC 0x8039E.
+
+It reloads and tests this+0x1BC; only if that field remains zero does it make the second call eagl_context(1):
+- V6 field test at PC 0xB509C and branch at 0xB50A0; second API1 call at 0xB50AC.
+- V7 field test at PC 0x803A6 and branch at 0x803A6; second API1 call at 0x803AC.
+
+If the second call returns null, it conditionally writes 1 to the same field:
+- V6 compare/move/store PCs 0xB50B0 / 0xB50B4 / 0xB50B8.
+- V7 compare/move/store PCs 0x803B0 / 0x803B2 / 0x803B4.
+
+**Confirmed, paired ARMv6/ARMv7:** the M2Display constructor requests EAGL API 2 (OpenGLES2) first. It requests API 1 (OpenGLES1) only when the first call did not set the state field to 2; the exact return/field condition is documented above. If the second call is reached and returns null, it records 1. This is a concrete native API-version selection path from the display constructor into the already traced QuartzCore Display::eagl_context and OpenGLES EAGL object path.
+
+**Open / next:** resolve the state field at this+0x1BC and the Display::eagl_context cache/return semantics before describing the branch as fallback or as two independent context requests. Then trace the V7 EAGLServer constructor's use of the M2Display/context object and connect it to the EAGL renderer path.
