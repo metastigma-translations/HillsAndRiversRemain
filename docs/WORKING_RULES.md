@@ -19,15 +19,14 @@ This file is mandatory for every analysis, reverse-engineering, implementation, 
 ## Scope guard — explicit owner direction controls
 
 - `docs/HANDOFF.md` selects exactly one active workstream. Follow that workstream; do not create parallel task queues.
-- **Current owner direction (2026-12-17): prioritize reverse-engineering the original game binary.** This explicit direction supersedes the older implementation-first default until the project owner changes it.
-- Do not switch back to portable feature implementation, renderer/platform work, CI housekeeping, or progress-report-only activity while this reverse-engineering priority is active.
-- Implementation or analysis tooling is allowed only when it is strictly necessary to obtain, validate, or preserve native evidence. It must not replace the reverse-engineering deliverable.
-- Focus on native behavior that blocks accurate runtime integration: exact ARMv6/ARMv7 callers, branch gates, argument sources, state ownership, ordering, resource inputs, and negative callsite results. Reuse confirmed notes; do not repeat closed audits.
-- Reopen only the smallest native caller/data path needed to resolve a concrete blocker. Keep unrelated adjacent questions in Open/backlog.
-- Never freeze a research-progress estimate without the project owner's explicit approval. The former approximately 70% figure was an assistant-imposed snapshot and must not be treated as a permanent baseline.
-- Keep the research denominator tied to the finite Stage 0–3 workstreams already present in the roadmap; newly discovered adjacent questions belong in Open/backlog and must not silently expand that denominator.
-- Recalculate the research estimate at verified checkpoints from the same pre-existing milestone set. Show the basis (completed / partial / open milestones) and the date; do not carry a stale percentage forward or replace it with an unsupported guess.
-- Report research progress separately from implementation artifacts, runtime integration, and playable-port readiness. Research/documentation commits do not increase playable-port readiness.
+- **Current owner direction (2026-12-30): prioritize implementation of a working, playable game.** This supersedes the earlier 2026-12-17 reverse-engineering-first direction.
+- Reverse-engineer the original binary only when a specific implementation step is blocked by missing or ambiguous native behavior. Reuse existing confirmed ARMv6/ARMv7 notes first; inspect only the smallest missing caller/data path, then return to implementation immediately.
+- Do not replace gameplay implementation with standalone reverse-engineering, documentation expansion, CI housekeeping, status reporting, or platform/build detours. Renderer and platform work are in scope only when they directly move the playable application forward.
+- The active deliverable is working runtime behavior connected to a launchable application: game state, gameplay/update flow, input, rendering and real resource loading. A green test suite or a map preview alone is not playable-port completion.
+- Implement one coherent gameplay slice at a time, connect it to the application, add regression tests, verify it in the existing Linux/native CI, then continue to the next gameplay gap. Do not wait for approval after a checkpoint.
+- Preserve confirmed native behavior and unknown binary fields. Never invent mechanics to avoid a missing-data blocker; label a required behavior Open, then investigate only that blocker.
+- Keep research coverage, implementation artifacts, runtime integration and playable-port readiness separate. Research/documentation commits do not increase playable-port readiness.
+- Keep the research denominator tied to the finite Stage 0–3 workstreams already present in the roadmap. Recalculate the research percentage only when a research checkpoint actually changes one of those milestones; do not use it as a measure of game readiness.
 
 **This workflow is mandatory for every analysis and implementation session.**
 
