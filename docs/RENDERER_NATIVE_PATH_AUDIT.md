@@ -3821,3 +3821,24 @@ The local call graph for the first two helper families:
 
 **Next:** continue the single libSystem re-export audit with /usr/lib/system/libsystem_dnssd.dylib (ARMv6/ARMv7), checking initializer and Objective-C surfaces plus any direct C++/locale/rune interaction. Do not expand the scope into unrelated runtime API call paths without an actual startup caller.
 
+
+
+## libsystem_dnssd has no automatic initializer or C++/locale import surface — paired ARMv6/ARMv7 boundary (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs revision f188cd4e635c290c8a041ce857981c3d1baebdc9.
+- Image: iPhoneOS4.3.sdk/usr/lib/system/libsystem_dnssd.dylib; universal Mach-O 90,816 bytes; Git blob SHA-1 d1192a1778e16a72b6f21ba9ed0b4f6641975b67.
+- ARMv6 UUID ae5699f9b74334ed851285c403719cb6 (slice offset 0x1000, size 45,824).
+- ARMv7 UUID c7cfe523e2d73521abc01587313ef730 (slice offset 0xD000, size 37,568).
+- Both slices have 13 load commands and the same two direct dylib dependencies: /usr/lib/libgcc_s.1.dylib and /usr/lib/libSystem.B.dylib.
+- Both slices have no __mod_init_func, no __mod_term_func, and no __objc_* sections. Their exported surface is DNS-SD entry points and RPC routines; helper blocks such as ___DNSServiceSetDispatchQueue_block_invoke_1/_2 are ordinary explicit callback bodies, not module initializer entries.
+
+### Undefined-symbol boundary
+
+Both ARMv6 and ARMv7 have 55 undefined-symbol entries, identical in names. The imports include Block/dispatch and ordinary Mach/socket/memory helpers (__NSConcreteStackBlock, _dispatch_source_type_read, _dispatch_release, _dispatch_resume, _dispatch_source_create, _dispatch_source_cancel, dispatch source event/cancel handler setters, pthread mutex helpers, Mach messaging and socket functions).
+
+The 55-entry sets contain no Itanium-mangled C++ imports, no __DefaultRuneLocale / ___maskrune / ___tolower, no std::locale/ios_base/stream/ctype facet helpers, no setlocale or _loadlocale, and no named C++ ctype-ID resolver.
+
+**Confirmed, both slices:** libsystem_dnssd contributes no automatic module initializer, no Objective-C load surface and no direct C++/locale/rune import path. Its Block/dispatch imports are used by explicit DNS-SD APIs and callback handlers; their presence does not create an automatic constructor path. The negative result is bounded to this image's own initializer and import surface.
+
+**Open / next:** other system images may explicitly call DNS-SD functions during their own startup; such cross-image reachability is separate and not established by this image's symbols. Continue the single libSystem re-export audit with /usr/lib/system/libsystem_network.dylib, checking ARMv6/ARMv7 initializer/Objective-C surfaces, C++/locale/rune imports and any direct early callbacks. Keep the known dyld/libdyld helper-table runtime mismatch and device UUID matching Open.
+
