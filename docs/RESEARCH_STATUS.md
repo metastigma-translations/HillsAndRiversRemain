@@ -1380,3 +1380,11 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Primary IOMFBServer-derived vtables resolve slot3 to IOMFBServer::set_next_update: MBXServer V6 address point 0xF9608, slot3 at 0xF9614 → 0x12060; EAGLServer V7 address point 0xBA2AC, slot3 at 0xBA2B8 → Thumb 0xC419 / body 0xC418.
 - **Confirmed:** this is the primary-vptr virtual caller path for set_next_update, distinct from the secondary CommandStream call in IOMFBDisplay::finish_update_.
 - **Open / next:** bind the callback's opaque info pointer to the actual IOMFBServer/MBXServer/EAGLServer instance by tracing callback/source registration or the IOMFB framebuffer open/setup path. Do not assign a type to the callback context from the static callback symbol name alone.
+
+
+## IOMFBServer +0xC8 identified as the HotPlug CFRunLoopSourceRef — paired ARMv6/ARMv7 (2026-12-29)
+
+- add_hotplug_source reads +0xC8 and returns if already non-null; after checking the display state and adding the server's run-loop source, it calls _IOMobileFramebufferEnableHotPlugDetectNotifications, obtains _IOMobileFramebufferGetHotPlugRunLoopSource and stores the returned source at +0xC8 (V6 call/store PCs 0xB36E4/0xB36EC; V7 0x7F9A4/0x7F9AA).
+- remove_hotplug_source reads +0xC8, resolves the framebuffer through the display vtable, calls _IOMobileFramebufferDisableHotPlugDetectNotifications, loads runloop +0xC0 and source +0xC8, calls _CFRunLoopRemoveSource, and clears +0xC8 (V6 PCs 0xB363C, 0xB3644/0xB3648, 0xB3654, 0xB365C; V7 0x7F93A, 0x7F940/0x7F944, 0x7F94E, 0x7F954).
+- **Confirmed:** +0xC8 is the HotPlug CFRunLoopSourceRef; +0xC4 is the separate VSync CFRunLoopSourceRef; both use the same +0xC0 run loop.
+- **Open / next:** compare the hotplug_callback and vsync_callback prologues and trace callback-info construction/binding; the returned run-loop source alone does not identify the opaque callback context type.
