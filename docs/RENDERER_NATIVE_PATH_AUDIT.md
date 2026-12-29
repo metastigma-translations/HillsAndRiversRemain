@@ -3458,3 +3458,38 @@ The later ___xlocale_init path remains as recorded above: it changes ___locale_k
 **Confirmed, both ARM slices:** _pthread_init initializes pthread/thread bookkeeping and the main thread pointer, while the TSD table's range is already statically defined. Its __pthread_keys_init helper skips the fallback initializer because ___pthread_tsd_first is already 10. The early _pthread_init/___pthread_set_self/__pthread_keys_init path does not assign or resolve std::ctype<char>::id and has no direct call/reference to the C locale globals or rune-locale pointer. The C locale TSD key 10 is registered later by ___xlocale_init.
 
 **Open:** this bounds only the direct _pthread_init body and the targeted self/TSD helpers traced here. Other libSystem re-exported images and any independent early callbacks remain to be checked; exact SDK-vs-device UUID matching also remains Open. The next planned system-library boundary is still the broader libSystem re-export closure (e.g. libdispatch/workqueue, libsystem_info and related images); keep that separate from this now-bounded pthread-init body.
+
+
+## libSystem ___keymgr_initializer registers dyld DWARF-unwind image callbacks — paired ARMv6/ARMv7 trace (2026-12-29)
+
+___keymgr_initializer is the next internal call in libSystem.B.dylib's _libSystem_initializer after ___libc_init and before __dyld_initializer / _libdispatch_init. Exact entries: V6 0x1368–0x13B8 (80 bytes); V7 0x14C4–0x14FC (56 bytes).
+
+Direct calls in order:
+
+| Operation | ARMv6 PC → target | ARMv7 PC → target |
+|---|---|---|
+| obtain/lock process-wide keymgr pointer (key 0x12E) | 0x1378 → 0x33D20 | 0x14CC → 0x2BD7C |
+| store/unlock process-wide keymgr pointer | 0x1388 → 0x15E0 | 0x14D8 → 0x1660 |
+| register dyld add-image callback | 0x1394 → stub 0x3513C / __dyld_register_func_for_add_image | 0x14E0 → stub 0x2D144 / __dyld_register_func_for_add_image |
+| register dyld remove-image callback | 0x13A0 → stub 0x3514C / __dyld_register_func_for_remove_image | 0x14E8 → stub 0x2D154 / __dyld_register_func_for_remove_image |
+
+The callback function pointers resolve to:
+
+| Callback | ARMv6 | ARMv7 |
+|---|---:|---:|
+| _dwarf2_unwind_dyld_add_image_hook | 0x13B8 | 0x14FC |
+| _dwarf2_unwind_dyld_remove_image_hook | 0x33BD8 | 0x2BCB4 |
+
+The initializer's first process-wide key argument is literal 0x12E in both architectures. It installs the keymgr state and registers the two DWARF2 unwind callbacks with dyld; it does not call locale, rune, C++ facet-ID or stream functions.
+
+### Add-image callback
+
+_dwarf2_unwind_dyld_add_image_hook has extents V6 0x13B8–0x140C and V7 0x14FC–0x1534. It allocates a 0x28-byte bookkeeping object with calloc(1, 0x28), then enters the keymgr process-wide pointer list through __keymgr_get_and_lock_processwide_ptr_2 and __keymgr_set_and_unlock_processwide_ptr. The observed calls are V6 calloc at 0x13D0 and keymgr helper at 0x13EC; V7 calloc at 0x1508, get/lock at 0x1520 and set/unlock at 0x152C. This is image-unwind bookkeeping on the dyld add-image notification path, not C++ locale/facet initialization.
+
+### Remove-image callback
+
+_dwarf2_unwind_dyld_remove_image_hook has extents V6 0x33BD8–0x33D20 and V7 0x2BCB4–0x2BD7C. It removes the image's unwind bookkeeping and has direct calls to ___cxa_finalize, __keymgr_get_and_lock_processwide_ptr_2, _dladdr, _abort, __keymgr_set_and_unlock_processwide_ptr and _free; there are also indirect callback/destructor calls through saved function pointers. The ___cxa_finalize call is in the image-removal callback, not in ___keymgr_initializer or the add-image callback. It is a later image-unload/finalization path and is not executed merely by registering the callback during the early initializer.
+
+**Confirmed, both ARM slices:** ___keymgr_initializer sets up a process-wide keymgr entry and registers dyld add/remove image callbacks for DWARF2 unwind bookkeeping. The add-image callback allocates and links an unwind-record object; the remove-image callback later removes it and performs image finalization. Neither the initializer nor the traced add-image callback calls setlocale, xlocale, rune/ctype initialization, std::locale/ios_base, a C++ stream constructor or a facet-ID resolver. The ___cxa_finalize operation belongs to the remove-image callback and must not be misreported as an early constructor call.
+
+**Open / next:** the next call in _libSystem_initializer is __dyld_initializer, followed by _libdispatch_init. Trace __dyld_initializer and its image-registration effects separately; retain SDK-vs-device UUID matching and the remaining re-exported system-image closure as Open.
