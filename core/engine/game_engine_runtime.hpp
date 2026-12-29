@@ -685,6 +685,18 @@ public:
             source->baseTypeIndex == 5;
 
         game::MapRouteRuntime stagedMap = mapRuntime_;
+        auto routeWords = stagedMap.armyRecordRawWords(armySlot);
+        if (!routeWords.has_value()) {
+            result.status = ManualArmySendStatus::invalid_provisional_army;
+            return result;
+        }
+        // SetArmyMove takes the source from Game +0xA620 and stores it in
+        // ARMY_DATA +0x0C before validating/reserving the selected direction.
+        (*routeWords)[3] = sourceBaseIndex;
+        if (!stagedMap.restoreArmyRecordRawWords(armySlot, *routeWords)) {
+            result.status = ManualArmySendStatus::invalid_provisional_army;
+            return result;
+        }
         const auto route = stagedMap.issueRouteSegment(armySlot, direction);
         if (!route.has_value() || !static_cast<bool>(*route)) {
             result.status = ManualArmySendStatus::route_setup_failed;
