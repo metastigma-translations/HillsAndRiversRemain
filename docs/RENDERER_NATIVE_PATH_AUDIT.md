@@ -4355,3 +4355,21 @@ Pinned source: `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1ba
 **Confirmed, paired ARMv6/ARMv7:** Foundation's pre-initializer `NSObject +load` path performs environment/diagnostic setup only. The image imports Block copy/release operations but not the three ownership/GC setup APIs, and its sole non-lazy category method has no direct or indirect call to them. This closes the proposed Foundation `+load` direct route, not every possible runtime-created function-pointer path elsewhere in the image.
 
 **Open / next:** inspect the next image or call path that could supply a dynamically constructed Block setup symbol or indirect callback. Keep the `_dlsym` import as a potential general mechanism until its relevant callsites/arguments are traced; do not infer a target from the import alone. Exact device-runtime UUID matching remains Open.
+
+
+## libobjc's direct dlsym caller resolves the CoreFoundation constant-string class, not Block setup — 2026-12-29
+
+Additional caller-chain check for the pinned `libobjc.A.dylib` blob `4c1097dfe511c70f5446bc2a296858ae290a2297`:
+
+- ARMv6 `__read_images` begins at `0x12E4`. Its dynamic-loader call sequence contains:
+  - `_dlopen` at call PC `0x1414` → stub `0x173BC`;
+  - `_dlsym` at call PC `0x1428` → stub `0x173CC`;
+  - `_dlclose` at call PC `0x144C` → stub `0x173AC`.
+- The second argument to the `_dlsym` at `0x1428` is directly reconstructed from the PC-relative literal at VA `0x1B4C`: the loaded addend is `0x174BC`; the following `ADD r1,r1,pc` uses PC `0x142C`, yielding cstring VA `0x188E8`. The string at that exact address is `__CFConstantStringClassReference`. This is the one direct `_dlsym` branch caller found in the ARMv6 `__text` branch scan.
+- ARMv6 has a separate `_dlopen` call at `0x13D5C` inside `_map_images_nolock` (function start `0x13C3C`). It is not a `_dlsym` callsite; its image-path/handle lifecycle is a distinct dynamic-loader path and is not promoted here to a Block setup edge.
+- ARMv7 `__read_images` is at `0x1214`. The paired Thumb-2 branch scan finds no direct branch call to the `_dlsym`, `_dlopen`, or `_dlclose` stubs in that slice. The `__CFConstantStringClassReference` cstring still exists at slice-relative offset `0x128C8`, but no direct `_dlsym` caller was established there.
+- Neither architecture has the literal names `__Block_use_RR`, `__Block_use_GC`, or `__Block_use_GC5`; the sole Block-related undefined import remains `__Block_use_stret` alongside `__Block_copy`, `__Block_has_signature`, and `__Block_release`.
+
+**Confirmed, paired ARMv6/ARMv7:** the only direct `libobjc` `_dlsym` caller located is ARMv6 `__read_images`, and its requested symbol is `__CFConstantStringClassReference`, not a Block setup API. ARMv6's separate `_map_images_nolock` `_dlopen` and ARMv7's lack of a corresponding direct stub branch remain separate observations.
+
+**Open:** an indirect function-pointer call or a synthesized symbol name cannot be excluded solely by the direct branch scan. The known direct `_dlsym` request is now accounted for and does not provide the proposed Block setup path. Continue the caller census outside `libobjc` and Foundation, preserving exact architecture/slice boundaries.
