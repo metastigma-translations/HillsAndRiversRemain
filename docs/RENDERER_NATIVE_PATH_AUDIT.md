@@ -2585,7 +2585,7 @@ The architecture tuples are ARMv6 (CPU type `0x0C`, subtype `0x06`) and ARMv7 (C
 
 | SDK path (relative to `iPhoneOS4.3.sdk`) | File bytes | Git blob SHA-1 | Mach-O UUIDs: V6 / V7 | `__mod_init_func` |
 |---|---:|---|---|---|
-| `System/Library/Frameworks/Foundation.framework/Foundation` | 4,140,045 | `87dd8faf9b169bd3eed3a57a7843943c3b815bff` | `717fe9fa1b893c8bb0b37c8a48ff6754` / `09ff368178c5321c9715b9c8d491d53f` | absent in both slices |
+| `System/Library/Frameworks/Foundation.framework/Foundation` | 4,072,176 | `87dd8faf9b169bd3eed3a57a7843943c3b815bff` | `717fe9fa1b893c8bb0b37c8a48ff6754` / `09ff368178c5321c9715b9c8d491d53f` | absent in both slices |
 | `System/Library/Frameworks/CoreFoundation.framework/CoreFoundation` | 4,003,570 | `c231496fc08ca04e4d22554a1e44ecfbdf22f08c` | `436c685ea7c73a9daacb0bf51b404074` / `a8444f997111304c9571b3ff974b769c` | absent in both slices |
 | `System/Library/Frameworks/QuartzCore.framework/QuartzCore` | 2,584,725 | `a8dc8391038b515d398331256134269caddb13e1` | `b23a609740f532a1aead857043161498` / `ef9632c9781f3101916b65e9faae1579` | absent in both slices |
 | `System/Library/Frameworks/SystemConfiguration.framework/SystemConfiguration` | 736,197 | `5bcaaadee44b1ada2891c1c6f1c56bd5070ea55b` | `ab934115d10c3e3cbe3cfbd30e3d2e2f` / `1d73b8a159363f96bb9c039655c5eae6` | absent in both slices |
@@ -4335,3 +4335,23 @@ Pinned source: `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1ba
 **Confirmed, paired ARMv6/ARMv7:** `libobjc.A.dylib` uses ordinary Block copy/release/signature/stret facilities, but it does not directly import or directly name-call `__Block_use_RR`, `__Block_use_GC`, or `__Block_use_GC5`. This closes the proposed direct `libobjc` → Block ownership/GC setup edge; it does not prove that no other image or synthesized indirect lookup can call those APIs.
 
 **Open / next:** check the pinned Foundation image's early Objective-C load path and its direct/indirect references to the three setup APIs. Preserve the dyld state-45-before-module-initializer ordering already established; keep all other images and dynamically synthesized lookup names Open.
+
+
+## Foundation non-lazy NSObject +load does not configure Block ownership/GC callbacks — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned source: `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`, path `iPhoneOS4.3.sdk/System/Library/Frameworks/Foundation.framework/Foundation`.
+- Exact Git blob SHA-1: `87dd8faf9b169bd3eed3a57a7843943c3b815bff`; fetched Mach-O length **4,072,176 bytes** (corrects the earlier table value 4,140,045 bytes).
+- ARMv6 slice: file offset `0x1000`, size `2,037,968`, UUID `717fe9fa1b893c8bb0b37c8a48ff6754`.
+- ARMv7 slice: file offset `0x1F3300`, size `2,028,272`, UUID `09ff368178c5321c9715b9c8d491d53f`. Slice extents end exactly at the 4,072,176-byte file boundary.
+- Neither slice has `__mod_init_func`. Each has one `__objc_nlcatlist` entry and no `__objc_nlclslist`: V6 list VA `0x1509A8` contains category pointer `0x12FBA4`; V7 VA `0x14E924` contains pointer `0x12DB20`. The category is the already identified `NSObject` category.
+- The category's `+[NSObject(NSObject) load]` IMP is V6 `0x19C0A` and V7 `0x19504`. Direct instruction trace:
+  - V6: BL at `0x19C0E` targets `__NSInitializePlatform` at `0x0D2CA`, then `pop {pc}` returns.
+  - V7: BL at `0x19508` targets `__NSInitializePlatform` at `0x0CF48`, then `pop {pc}` returns.
+  The +load body has no second call, indirect BLX, or Block-related operation in either slice.
+- `__NSInitializePlatform` reads environment flags through Foundation's `__NSGetEnvironmentVariable`, including `NSZombieEnabled` and `NSDeallocateZombies`, and stores diagnostic/platform flags. It does not configure Block ownership or GC callbacks.
+- Block-related undefined imports in both slices are `__Block_copy` and `__Block_release`. `_dlsym` is also imported, but neither slice imports any of `__Block_use_RR`, `__Block_use_GC`, or `__Block_use_GC5`; a complete-slice byte scan finds no literal occurrence of these three names.
+- The +load body itself consists of one direct call to `__NSInitializePlatform` followed by return. Thus the fact that Foundation has an early Objective-C load method does not create an early Block setup call through that category. The imported `_dlsym` means this bounded result does not by itself exclude an unrelated path elsewhere in Foundation that constructs a symbol name dynamically; no target name or such path is established by this scan.
+
+**Confirmed, paired ARMv6/ARMv7:** Foundation's pre-initializer `NSObject +load` path performs environment/diagnostic setup only. The image imports Block copy/release operations but not the three ownership/GC setup APIs, and its sole non-lazy category method has no direct or indirect call to them. This closes the proposed Foundation `+load` direct route, not every possible runtime-created function-pointer path elsewhere in the image.
+
+**Open / next:** inspect the next image or call path that could supply a dynamically constructed Block setup symbol or indirect callback. Keep the `_dlsym` import as a potential general mechanism until its relevant callsites/arguments are traced; do not infer a target from the import alone. Exact device-runtime UUID matching remains Open.
