@@ -266,7 +266,8 @@ struct EmptyScriptEventPredicateHost final
 };
 
 bool testMovementDispatchesEventChecksBeforeArmyArrival() {
-    engine::GameEngineRuntime runtime(makeMap(0), 1);
+    engine::GameEngineRuntime runtime(
+        makeMap(0), game::kNativeArmyDataRecordCount);
     if (!expect(configureArrivingArmy(runtime.mapRuntime())
                     && runtime.mapRuntime().setBaseDispatchPool(8, 2, 60),
                 "engine-owned hostile arrival is configured")) return false;
