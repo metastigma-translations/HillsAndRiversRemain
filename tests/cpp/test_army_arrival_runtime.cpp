@@ -40,6 +40,48 @@ game::MapState makeMap(
     return map;
 }
 
+bool installCompleteEmptyArmyTable(game::MapRouteRuntime& runtime) {
+    game::NativeArmyDataSnapshot snapshot{};
+    const auto empty = game::ArmyRouteState{}.rawWords();
+    for (auto& row : snapshot) row = empty;
+    return runtime.restoreNativeArmyDataSnapshot(snapshot);
+}
+
+bool configureArrivingArmyCompleteTable(
+    game::MapRouteRuntime& runtime,
+    std::int32_t importantBase = -1,
+    std::int32_t progress = 901)
+{
+    if (!installCompleteEmptyArmyTable(runtime)) return false;
+    auto words = runtime.armyRecordRawWords(0);
+    if (!words.has_value()) return false;
+    (*words)[0] = 2;
+    (*words)[1] = importantBase;
+    (*words)[2] = 17;
+    (*words)[3] = 5;
+    (*words)[4] = 1;
+    (*words)[5] = 8;
+    (*words)[6] = 2;
+    (*words)[7] = progress;
+    (*words)[8] = 900;
+    (*words)[9] = 120;
+    (*words)[13] = 2;
+    if (!runtime.restoreArmyRecordRawWords(0, *words)) return false;
+    const auto route = runtime.issueRouteSegment(0, 1);
+    if (!route.has_value() ||
+        route->status != game::ArmyRouteOperationStatus::success) {
+        return false;
+    }
+    words = runtime.armyRecordRawWords(0);
+    if (!words.has_value()) return false;
+    (*words)[7] = progress;
+    (*words)[8] = 900;
+    (*words)[9] = 120;
+    (*words)[1] = importantBase;
+    (*words)[2] = 17;
+    return runtime.restoreArmyRecordRawWords(0, *words);
+}
+
 bool configureArrivingArmy(game::MapRouteRuntime& runtime,
                            std::int32_t importantBase = -1,
                            std::int32_t progress = 901) {
@@ -268,9 +310,11 @@ struct EmptyScriptEventPredicateHost final
 bool testMovementDispatchesEventChecksBeforeArmyArrival() {
     engine::GameEngineRuntime runtime(
         makeMap(0), game::kNativeArmyDataRecordCount);
-    if (!expect(configureArrivingArmy(runtime.mapRuntime())
+    if (!expect(configureArrivingArmyCompleteTable(runtime.mapRuntime())
                     && runtime.mapRuntime().setBaseDispatchPool(8, 2, 60),
-                "engine-owned hostile arrival is configured")) return false;
+                "engine-owned hostile arrival and complete ARMY_DATA table are configured")) {
+        return false;
+    }
     runtime.restoreNativeScriptEventSnapshot(
         script::ScriptEventRuntimeSnapshot{});
     EmptyScriptEventPredicateHost predicates;
