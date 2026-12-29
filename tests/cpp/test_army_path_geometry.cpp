@@ -1,4 +1,4 @@
-#include "../../core/game/army_path_geometry.hpp"
+#include "../../core/game/map_route_runtime.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -157,6 +157,40 @@ bool testNegativeProgressReturnsGetArmyPathStart() {
                   "GetArmyPoint returns the first GetArmyPath endpoint for negative progress");
 }
 
+bool testMapRouteRuntimeResolvesLiveArmyPointFromOwnedRows() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 1;
+    map.bases[1].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(map, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.configureArmySlot(0, 0, 0),
+                "MapRouteRuntime allocates the native army route row")) return false;
+
+    auto words = runtime.armyRecordRawWords(0);
+    if (!expect(words.has_value(), "configured army row is readable")) return false;
+    (*words)[0] = 0;
+    (*words)[1] = -1;
+    (*words)[2] = 5;
+    (*words)[3] = 0;
+    (*words)[4] = 0;
+    (*words)[5] = 1;
+    (*words)[6] = 1;
+    (*words)[7] = 15;
+    (*words)[8] = 30;
+    (*words)[9] = 10;
+    if (!expect(runtime.restoreArmyRecordRawWords(0, *words),
+                "native route and progress words are installed")) return false;
+
+    const auto point = runtime.nativeArmyPoint(0);
+    return expect(static_cast<bool>(point),
+                  "MapRouteRuntime resolves GetArmyPoint from its live BASE_DATA and ARMY_DATA")
+        && expect(point.segment == game::NativeArmyPathSegment::road_middle
+                      && near(point.point.x, 352.0F)
+                      && near(point.point.y, 191.5F),
+                  "the owned runtime returns the middle-segment native map position");
+}
+
 bool testInvalidNativeSelectorsAndThresholdsAreRejected() {
     const auto badDirection = game::calculateNativeArmyPoint(
         makeArmy(4, 1, 5), sourcePoint, targetPoint);
@@ -186,6 +220,7 @@ int main() {
         && testEqualityAtTargetBoundarySelectsTargetEntrySegment()
         && testGetArmyPointInterpolatesTargetEntryAndEndsAtBaseCenter()
         && testNegativeProgressReturnsGetArmyPathStart()
+        && testMapRouteRuntimeResolvesLiveArmyPointFromOwnedRows()
         && testInvalidNativeSelectorsAndThresholdsAreRejected();
     if (passed) {
         std::cout << "All GetArmyPath/GetArmyPoint geometry tests passed\n";
