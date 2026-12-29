@@ -4240,7 +4240,7 @@ Pinned image: `iPhoneOS4.3.sdk/usr/lib/system/libdnsinfo.dylib`, from `EachAndOt
 
 The externally visible `_dns_configuration_copy` calls `_pthread_once`, passing the data word `__dns_initialized` as once-control and local callback `___dns_initialize` as the initializer:
 - V6: `_dns_configuration_copy` extent `0x1678–0x1B6C`; literal loads at PCs `0x1694`/`0x1698`, PC-relative address formation at `0x169C`/`0x16A0`, and `_pthread_once` call at `0x16A4`. The two resolved arguments are r0 = `__dns_initialized` VA `0x2068`, r1 = `___dns_initialize` VA `0x1B6C`.
-- V7: `_dns_configuration_copy` extent `0x0868–0x0BCC`; literal loads at PCs `0x0874`/`0x087A`, address formation at `0x087C)/`0x087E`, and `_pthread_once` call at `0x0880`. Resolved arguments are r0 = `__dns_initialized` VA `0x1068`, r1 = `___dns_initialize` VA `0x0BCC`.
+- V7: `_dns_configuration_copy` extent `0x0868–0x0BCC`; literal loads at PCs `0x0874`/`0x087A`, address formation at `0x087C`/`0x087E`, and `_pthread_once` call at `0x0880`. Resolved arguments are r0 = `__dns_initialized` VA `0x1068`, r1 = `___dns_initialize` VA `0x0BCC`.
 
 The once-control data word is initially `0x30B1BCBA` in both slices:
 - V6 `__dns_initialized`: `0x2068 = 0x30B1BCBA`.
@@ -4264,26 +4264,26 @@ Therefore the two exported accessors converge on a single process-once initializ
 ### ___dns_initialize registers only a child-at-fork handler
 
 The shared once callback is short and has only one direct call:
-- V6 `___dns_initialize`: `0x1B6C–0x1B90); calls `_pthread_atfork) at PC `0x1B84).
-- V7 `___dns_initialize`: `0x0BCC–0x0BE4); calls `_pthread_atfork` at PC `0x0BD8).
+- V6 `___dns_initialize`: `0x1B6C–0x1B90`; calls `_pthread_atfork` at PC `0x1B84).
+- V7 `___dns_initialize`: `0x0BCC–0x0BE4`; calls `_pthread_atfork` at PC `0x0BD8).
 
 The callback arguments register no prepare or parent handler; it supplies only the child handler `___dns_fork_handler`:
-- V6 child-handler body `0x1604–0x1614), clears the `__dns_server` word at VA `0x209C).
-- V7 body `0x081C–0x082C), clears `__dns_server` at VA `0x109C).
+- V6 child-handler body `0x1604–0x1614`; clears the `__dns_server` word at VA `0x209C`.
+- V7 body `0x081C–0x082C`; clears `__dns_server` at VA `0x109C`.
 
 That reset invalidates the process's cached DNS server port in the forked child; subsequent explicit DNS configuration work can reacquire it. This is process-once fork bookkeeping, not a locale/ctype or C++ facet initializer.
 
 ### DNS configuration fetch is a runtime API path
 
 `_dns_configuration_copy` later calls:
-- `_shared_dns_infoGet`: V6 PC `0x16C4`; V7 PC `0x0892). That helper performs a Mach IPC round trip (`_mig_get_reply_port`, `_mach_msg`, `_mig_put_reply_port`, `_mig_dealloc_reply_port`).
-- `__dns_configuration_server_port`: V6 PC `0x173C); V7 PCs `0x08DE` and `0x08E6). The helper consults `_getenv`, calls `_bootstrap_look_up2` for the DNS configuration service and uses bootstrap/error diagnostics if that lookup fails.
+- `_shared_dns_infoGet`: V6 PC `0x16C4`; V7 PC `0x0892`. That helper performs a Mach IPC round trip (`_mig_get_reply_port`, `_mach_msg`, `_mig_put_reply_port`, `_mig_dealloc_reply_port`).
+- `__dns_configuration_server_port`: V6 PC `0x173C`; V7 PCs `0x08DE` and `0x08E6`. The helper consults `_getenv`, calls `_bootstrap_look_up2` for the DNS configuration service and uses bootstrap/error diagnostics if that lookup fails.
 
 The service-name getter returns the same SystemConfiguration DNS service string as above. These calls are nested beneath an explicit DNS configuration API invocation, not the image load phase. The once callback does not perform Mach lookup or load another library; it only registers the at-fork child reset.
 
 ### Result and remaining boundary
 
-**Confirmed, paired ARMv6/ARMv7:** `libdnsinfo.dylib` has no image-load initializer, Objective-C load section, C++ ABI import or locale/rune import. Its DNS setup is lazy: `_dns_configuration_copy` and `_dns_configuration_notify_key` both pass the same `__dns_initialized` control and `___dns_initialize` callback to `pthread_once). That callback only registers the at-fork child handler, which clears `__dns_server`. The notify-key-named local helper is a string getter, not a second once callback or TSD-key creator. DNS service lookup and Mach RPC occur later under the explicit `_dns_configuration_copy` API.
+**Confirmed, paired ARMv6/ARMv7:** `libdnsinfo.dylib` has no image-load initializer, Objective-C load section, C++ ABI import or locale/rune import. Its DNS setup is lazy: `_dns_configuration_copy` and `_dns_configuration_notify_key` both pass the same `__dns_initialized` control and `___dns_initialize` callback to `pthread_once`. That callback only registers the at-fork child handler, which clears `__dns_server`. The notify-key-named local helper is a string getter, not a second once callback or TSD-key creator. DNS service lookup and Mach RPC occur later under the explicit `_dns_configuration_copy` API.
 
 This result is bounded to the pinned image and direct caller scan; callers of the exported DNS configuration APIs reside outside `libdnsinfo.dylib`. Exact device-runtime UUID matching and the existing dyld/libdyld `sHelpers` ABI mismatch remain **Open**.
 
