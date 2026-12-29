@@ -3861,3 +3861,40 @@ Both ARMv6 and ARMv7 have 47 undefined-symbol entries, identical in names. They 
 
 **Open / next:** inspect the local TCP connection creation functions and their block/callback setup only far enough to distinguish explicit API-time setup from anything registered at image load; there is no mod-init or ObjC load surface in this image. Then continue the single libSystem re-export audit with /usr/lib/system/libsystem_sandbox.dylib (paired ARMv6/ARMv7), keeping dyld/libdyld helper-table runtime pairing Open.
 
+
+
+## libsystem_network TCP callback/source setup is reached through the explicit start/address path — paired ARMv6/ARMv7 trace (2026-12-29)
+
+This is a bounded follow-up to the no-initializer / no-locale-import result above. The pinned image remains iPhoneOS4.3.sdk/usr/lib/system/libsystem_network.dylib (SHA-1 4fccfb839c68d114dbbedb38685ca37d0aa29211; V6 UUID 52bafe18513a3da1b773410e0bdce71e; V7 UUID 39bf0f48bd8539169a77f8f61cdcd4c9).
+
+### Creation and start are separate stages
+
+- The public nlist entries _tcp_connection_create_with_hostname, _tcp_connection_create_with_service, _tcp_connection_create and _tcp_connection_start are external text symbols in the image. _tcp_connection_allocate is the lower allocation helper.
+- The create-with-hostname/service wrappers create the connection object through _tcp_connection_create / _tcp_connection_allocate. The allocation path sets up connection-owned context and a serial dispatch queue. It does not call dispatch_source_create.
+- The exported _tcp_connection_start entry starts the explicit asynchronous operation by submitting a start block to libdispatch. The start/address block path resolves the target, advances through resolved addresses, creates/connects the socket and eventually reaches _tcp_connection_prepare_complete.
+- _tcp_connection_prepare_complete is reached from the later address/socket completion path (including the address-start block), not from any module initializer. This image has no __mod_init_func and no Objective-C load surface, so it does not schedule TCP setup itself at image load. Whether another image explicitly invokes the exported TCP API from its own startup remains Open.
+
+### Dispatch-source creation and callback registration
+
+The paired _tcp_connection_prepare_complete function creates two dispatch sources, builds stack Block literals and passes those block addresses to the source handler setters. It resumes the sources only after handler registration:
+
+| Operation | ARMv6 PC | ARMv7 PC |
+|---|---:|---:|
+| first dispatch_source_create | 0x2588 | 0x178E |
+| first dispatch_source_set_event_handler | 0x25DC | 0x17C2 |
+| first dispatch_source_set_cancel_handler | 0x2610 | 0x17E0 |
+| second dispatch_source_create | 0x2654 | 0x180C |
+| dispatch_source_set_timer | 0x26C4 | 0x184E |
+| second dispatch_source_set_event_handler | 0x2704 | 0x1872 |
+| dispatch_resume calls | 0x270C, 0x2714 | 0x1878, 0x187E |
+
+The image contains local callback bodies named ___tcp_connection_prepare_complete_block_invoke_1, ___tcp_connection_prepare_complete_block_invoke_2 and ___tcp_connection_prepare_complete_block_invoke_3 in both slices. The setters receive stack block objects; their invoke callbacks execute later when libdispatch delivers the corresponding event/cancel/timer notification. The exact mapping of each ARMv7 stack literal to its invoke body has not been conclusively resolved in this pass; do not copy the V6 callback mapping to V7 by analogy.
+
+The earlier explicit _tcp_connection_set_preparesocket / _tcp_connection_set_preparesocket_f API path separately copies and stores a user-supplied block with __Block_copy; its invoke block later calls the user-supplied function pointer. These are configuration APIs and are not startup constructors.
+
+**Confirmed, both slices:** the TCP implementation separates object/queue creation from start and connection-completion. The dispatch sources and their event/cancel/timer callbacks are set up in _tcp_connection_prepare_complete after the explicit asynchronous TCP start/address path reaches socket completion. Their registration and subsequent resume are API-time operations, not a module initializer or Objective-C +load callback in this image. None of the traced network TCP setup functions calls setlocale/xlocale, accesses rune/ctype state, invokes ios_base/stream initialization or resolves std::ctype<char>::id.
+
+**Open:** another system image could explicitly call a public TCP start API from its own early initializer; this cross-image possibility is not globally excluded. The exact ARMv7 stack-block-to-invoke mapping and exact device-runtime UUID match also remain Open.
+
+**Next:** continue the single libSystem re-export audit with /usr/lib/system/libsystem_sandbox.dylib (ARMv6/ARMv7), checking its module-initializer and Objective-C load surfaces plus C++/locale/rune imports. Do not expand TCP runtime behavior beyond this bounded API-time path without evidence of a startup caller.
+
