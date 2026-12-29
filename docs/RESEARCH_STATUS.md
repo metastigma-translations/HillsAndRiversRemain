@@ -1035,3 +1035,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Existing paired `__objc_init` trace registers dyld image-state callbacks (V6 PCs `0x1034/0x1048`; V7 `0x1028/0x1036`). The imports do not expose a direct call edge from `libobjc` to the three ownership/GC setup functions.
 - **Confirmed:** `libobjc` uses Block copy/release/signature/stret helpers, but it does not directly import or directly name-call the three Block ownership/GC setup APIs. This closes only the direct `libobjc` edge; other images and synthesized indirect lookups remain open. Exact slice extents, stub VAs and blob verification are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
 - **Open / next:** inspect Foundation's image-load / Objective-C `+load` path and its direct/indirect references to the three Block setup functions. Preserve the already-proven dyld state-45-before-module-initializer ordering and keep exact device-runtime UUID matching open.
+
+
+## Foundation early NSObject +load does not configure Block ownership/GC callbacks — 2026-12-29
+
+- Pinned Foundation blob SHA-1 `87dd8faf9b169bd3eed3a57a7843943c3b815bff`; verified file length **4,072,176 bytes** (corrects earlier 4,140,045-byte table value). ARMv6 UUID `717fe9fa1b893c8bb0b37c8a48ff6754`; ARMv7 UUID `09ff368178c5321c9715b9c8d491d53f`.
+- Both slices have no `__mod_init_func`; each has one `__objc_nlcatlist` entry for the non-lazy `NSObject` category and no `__objc_nlclslist`. Its +load IMPs are V6 `0x19C0A`, V7 `0x19504`.
+- Paired +load bodies each make one direct BL to `__NSInitializePlatform` (V6 PC `0x19C0E` → `0x0D2CA`; V7 PC `0x19508` → `0x0CF48`) and immediately return. The helper reads environment flags such as `NSZombieEnabled` and `NSDeallocateZombies` and sets diagnostic/platform flags.
+- Foundation's Block-related undefined imports are only `__Block_copy` and `__Block_release`; it does not import `__Block_use_RR`, `__Block_use_GC`, or `__Block_use_GC5`, and none of their names occur in either complete slice. `_dlsym` is imported, so arbitrary synthesized lookup elsewhere is not globally excluded; the inspected +load body itself contains no dlsym or Block setup call.
+- **Confirmed:** the Foundation pre-initializer NSObject +load path is diagnostic/environment setup and supplies no direct or indirect call to the three Block ownership/GC setters. Exact method bytes, category list pointers and paired addresses are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
+- **Open / next:** trace relevant `_dlsym` callsites/arguments or the next actual runtime callback path before concluding no dynamic setup route exists. Keep device-runtime UUID matching open.
