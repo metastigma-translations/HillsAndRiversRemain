@@ -5456,3 +5456,37 @@ IOMFBServer::set_next_update → Server::set_next_update → Render::Server::add
 **Confirmed, paired ARMv6/ARMv7:** the in-image direct caller of the WindowServer timer-registration wrapper is IOMFBServer::set_next_update, with call PCs V6 0x120C4 and V7 0xC44A. Who invokes the IOMFBServer method and what values it supplies remain Open.
 
 **Open / next:** decode IOMFBServer::set_next_update arguments and its own callers. Establish whether the method receives an interval/deadline from the display-link or framebuffer update path; do not identify it as IOMFBDisplayLink-driven until a concrete call/data link is found.
+
+
+### IOMFBServer::set_next_update gates timer registration on IOMFBDisplay::is_enabled — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The first operation in IOMFBServer::set_next_update is a virtual enabled-state query on the IOMFBDisplay associated with the server at this+0x34:
+
+| Slice | Load display pointer | Virtual slot load | Indirect call | vtable target |
+|---|---:|---:|---:|---|
+| ARMv6 | LDR r0,[this,#0x34] PC 0x1207C | LDR r3,[vptr,#0x24] PC 0x12094 | BLX r3 PC 0x12098 | IOMFBDisplay::is_enabled |
+| ARMv7 | LDR r0,[this,#0x34] PC 0xC428 | LDR r3,[vptr,#0x24] PC 0xC434 | BLX r3 PC 0xC436 | IOMFBDisplay::is_enabled |
+
+The IOMFBDisplay vtable confirms address-point slot +0x24 is is_enabled in both architectures:
+- V6 vtable __ZTVN2CA12WindowServer12IOMFBDisplayE at 0xF94C0; slot 9 at symbol+0x2C contains IOMFBDisplay::is_enabled@0x12180.
+- V7 vtable at 0xBA82C; slot 9 at symbol+0x2C contains Thumb pointer 0xC4DD (IOMFBDisplay::is_enabled body 0xC4DC).
+
+The return value controls the next registration path:
+- V6 compares r0 with zero at PC 0x1209C; BEQ at 0x120A0 skips the Server::set_next_update call when the display is disabled.
+- V7 CBZ r0 at PC 0xC438 likewise skips the scheduling call when the display is disabled.
+
+There is a second independent guard on the IOMFBServer instance field this+0xC4:
+- V6 loads [this,#0xC4] at PC 0x120A4, compares it with zero at 0x120A8, and BNE at 0x120AC exits the scheduling path when nonzero.
+- V7 loads [this,#0xC4] at PC 0xC43A and CBNZ at 0xC43E exits the scheduling path when nonzero.
+
+Only when the IOMFBDisplay reports enabled and this+0xC4 is zero does the wrapper forward its incoming time arguments to Server::set_next_update:
+- V6: BL PC 0x120C4, with r0=this, r1/r2 from incoming double arguments, and the callback context stack argument.
+- V7: Thumb BL PC 0xC44A, with r0=this, r1/r2 from incoming double arguments, and callback context stack argument.
+
+The IOMFBServer vtable also confirms its override of the Server::set_next_update virtual slot:
+- V6 __ZTVN2CA12WindowServer11IOMFBServerE at 0xF959C, slot 3 / vptr+0x0C points to IOMFBServer::set_next_update@0x12060.
+- V7 vtable at 0xBA908, slot 3 / vptr+0x0C points to Thumb pointer 0xC419 (body 0xC418).
+
+**Confirmed, paired ARMv6/ARMv7:** IOMFBServer::set_next_update does not unconditionally register a timer callback. It first asks its associated IOMFBDisplay::is_enabled through virtual slot +0x24, then requires this+0xC4 to be zero. Only on that guarded path does it delegate to Server::set_next_update and register the timer_callback. The meaning of the this+0xC4 guard remains Open.
+
+**Open / next:** identify which base-class/render queue path invokes the IOMFBServer virtual set_next_update slot +0x0C, and resolve this+0xC4. Continue by tracing Render::Server::add_callback and its callback behavior 3 handling; do not infer a display-link source solely from the IOMFBDisplay class name.
