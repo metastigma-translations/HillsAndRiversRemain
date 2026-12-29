@@ -1166,3 +1166,14 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - It reopens CFBundle "com.apple.opengles", asks for resource MBXGLEngine of type bundle (CFString objects V6 0x11430 / 0x11440; V7 0xF430 / 0xF440), creates that bundle, and obtains GLESGetEGLInterface (CFString object V6 0x11450 / V7 0xF450) through CFBundleGetDataPointerForName (V6 PC 0x7568 / V7 0x5686). The pointer is invoked indirectly (V6 PC 0x7574 / V7 0x569C).
 - **Confirmed:** this is a concrete lazy renderer-engine/plugin loading flow inside the API-time EAGL initialization path, not an OpenGLES dyld initializer. Full arguments, string/object addresses and the 18-entry name table are recorded in docs/RENDERER_NATIVE_PATH_AUDIT.md.
 - **Open / next:** inspect _eagl_dealloc and the gliTerminateLibrary string to attribute teardown/close behaviour; exact cross-image callers of EAGLSharegroup construction remain Open.
+
+
+## OpenGLES GLI teardown is tied to final EAGLSharegroup deallocation — paired ARMv6/ARMv7 trace (2026-12-29)
+
+- The only direct caller of _eagl_dealloc is -[EAGLSharegroup dealloc]: V6 ARM BL PC 0x6DF0 → _eagl_dealloc@0x7110; V7 Thumb BL PC 0x5158 → _eagl_dealloc@0x5390.
+- Both paths lock/unlock the same _eagl_mutex: V6 lock/unlock PCs 0x7124 / 0x71D0, address 0x114D8; V7 PCs 0x5398 / 0x53FA, address 0xF4D8.
+- _eagl_init increments _eagl_plugin_refcount with OSAtomicAdd32(+1): V6 PC 0x7244, global 0x11504; V7 PC 0x5454, global 0xF504. _eagl_dealloc decrements it with OSAtomicAdd32(-1): V6 PC 0x7134; V7 PC 0x53A4. The pinned OSAtomic.h specifies that the call returns the new count. A nonzero value exits the cleanup path; the final reference (zero) proceeds, provided _eagl_initialized is set (V6 0x11508; V7 0xF508).
+- Final teardown sequence if GLEngine handle is non-null: invoke GLI table slot 1 (gliDestroyPixelFormat) with the opaque value stored at V6 0x114C4 / V7 0xF4C4 (BLX r3 PCs 0x7178 / 0x53C4); call dlsym(handle,"gliTerminateLibrary") (V6 PC 0x718C, V7 0x53CE); invoke returned pointer (V6 BLX r0 0x7190, V7 0x53D2); then dlclose(handle) (V6 0x7198, V7 0x53D6) and clear the handle.
+- Afterwards it CFReleases the retained _mbx_engine_bundle (V6 global 0x1150C, V7 0xF50C), clears the bundle and an unnamed adjacent data slot (V6 0x114C8, V7 0xF4C8), clears the initialized flag and unlocks the mutex.
+- **Confirmed:** this is a real symmetric engine teardown path reached via final EAGLSharegroup deallocation, not a Mach-O initializer. The string gliTerminateLibrary is actually resolved via dlsym, invoked, and followed by dlclose.
+- **Open / next:** _eagl_ctx_tls_destroy performs an objc_msgSend (V6 PC 0x7044, V7 0x5300), but its selector is not yet resolved. Determine the exact selector reference before assigning a name; then continue the cross-image EAGLSharegroup caller graph. Full per-slice addresses and guard evidence are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
