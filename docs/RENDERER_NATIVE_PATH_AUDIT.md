@@ -4544,3 +4544,53 @@ The earlier CoreFoundation trace gives this image-routine sequence:
 - The paired CoreFoundation scan also finds no direct ICU import callsite in `___CFOAInitialize`, `___CFInitialize` or `___CFStringInitializeSystemEncoding`. Its other ICU callsites belong to separate public/API paths such as date formatting, time-zone lookup, locale component operations, number formatting and tokenization.
 
 **Confirmed, paired ARMv6/ARMv7:** ICU has no own loader initializer; its rune/locale imports are reached by explicit ICU APIs. The two observed `_setlocale` calls query `LC_MESSAGES` / `LC_CTYPE` with NULL locale, and `_nl_langinfo(CODESET)` reads the current codeset. The CoreFoundation image initializer's system-encoding setup resolves through CF's internal `___CFGetConverter` and does not enter ICU's default-locale/default-codepage APIs or any direct ICU import stub. This closes the proposed `CoreFoundation LC_ROUTINES → ICU setlocale/default-codepage` edge for the exact inspected path, not every possible later or indirect call in the process.
+
+
+## liblockdown.dylib has no image initializer; its CoreFoundation type registration and run-loop socket source are API-time — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Pinned source: `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`, path `iPhoneOS4.3.sdk/usr/lib/liblockdown.dylib`.
+- Exact Git blob SHA-1: `6c1712a7202bf44c5e3be788e46d7850bef2e12a`; file length **157,712 bytes**.
+- ARMv7 slice: file offset `0x1000`, size `71,664`, UUID `14c89b7346433c1f8675f454531f6ca3`.
+- ARMv6 slice: file offset `0x14000`, size `75,792`, UUID `811f722bd9ce398e80c0eb378107ea99`.
+- Both slices have 15 load commands. Direct dependencies are identical: `MobileKeyBag.framework/MobileKeyBag`, `CoreFoundation.framework/CoreFoundation`, `Security.framework/Security`, `libgcc_s.1.dylib`, and `libSystem.B.dylib`.
+- Neither slice has `LC_ROUTINES`, `__mod_init_func`, `__mod_term_func`, `__objc_nlcatlist`, `__objc_nlclslist`, `__objc_classlist`, or `__objc_catlist`. The `__DATA,__cfstring` section holds CoreFoundation string constants; it is not Objective-C load metadata.
+- Each slice has 136 undefined symbols. Neither imports Block APIs, ICU or C locale/rune helpers, Itanium C++ ABI / libstdc++ locale helpers, `pthread_once`, `_dlsym`, `_dlopen`, `_dlclose`, or dispatch-source APIs. Notable direct imports are CoreFoundation collections/property lists/run-loop/socket functions, Security SSL/key/certificate functions, MobileKeyBag entry points, POSIX sockets/file APIs and `_OSAtomicCompareAndSwap32`.
+
+### CF runtime type registration is a first-use path guarded by an atomic CAS
+
+The only direct callsites to the two CF runtime imports in the image are:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---|---|
+| `_LockdownServiceCreate` → `_LockdownServiceGetTypeID` | Thumb BL PC `0x3AD6` → `0x3A74` | ARM BL PC `0x4948` → `0x48B8` |
+| `_LockdownServiceGetTypeID` → `_OSAtomicCompareAndSwap32` | Thumb BLX PC `0x3A80` → stub `0x3FE0` | ARM BL PC `0x48D0` → stub `0x4FE0` |
+| `_LockdownServiceGetTypeID` → `__CFRuntimeRegisterClass` | Thumb BLX PC `0x3A8E` → stub `0x4220` | ARM BL PC `0x48E4` → stub `0x5220` |
+| `_LockdownServiceCreate` → `__CFRuntimeCreateInstance` | Thumb BLX PC `0x3AE2` → stub `0x4210` | ARM BL PC `0x495C` → stub `0x5210` |
+
+The guard and cached TypeID are ordinary BSS globals:
+- `___gLockdownServiceTypeInitialized`: V7 `0x8D20`; V6 `0x9D20`.
+- `___gLockdownServiceTypeID`: V7 `0x8D24`; V6 `0x9D24`.
+Both lie in the zero-filled `__DATA,__bss` section.
+
+The calling convention at the CAS call is reconstructed directly from the instructions:
+- V7 `_LockdownServiceGetTypeID`: `r0=0`, `r1=1`, `r2=&___gLockdownServiceTypeInitialized`, then BLX at `0x3A80`.
+- V6: same values, with ARM BL at `0x48D0`.
+The pinned SDK `usr/include/libkern/OSAtomic.h` defines `OSAtomicCompareAndSwap32(oldValue,newValue,theValue)` as comparing the current value and atomically storing `newValue` on a match, returning TRUE when the swap succeeds. Therefore this is a once-only, first-use gate over the zero-filled BSS flag. On the successful path `_LockdownServiceGetTypeID` calls `__CFRuntimeRegisterClass` with the static `___LockdownServiceClass` descriptor and stores the returned TypeID into `___gLockdownServiceTypeID`; later calls return the cached TypeID. `_LockdownServiceCreate` calls this getter before `__CFRuntimeCreateInstance`.
+
+**Confirmed, paired ARMv6/ARMv7:** CF class registration is lazy and API-time, reached when a caller requests/creates a Lockdown service. It is not executed by a module initializer or Objective-C `+load`; the image has no such initializer surface. The two CF runtime imports do not form an image-load registration path.
+
+### Lockdown socket sources are CFRunLoop sources, not libdispatch dispatch_sources
+
+The service lifecycle calls the following functions on explicit service/run-loop operations:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---|---|
+| `_LockdownServiceCreate` → `_CFSocketCreateWithNative` | PC `0x3B3C` | PC `0x49EC` |
+| `_LockdownServiceScheduleWithRunLoop` → `_CFSocketCreateRunLoopSource` | PC `0x39F0` | PC `0x47F0` |
+| `_LockdownServiceScheduleWithRunLoop` → `_CFRunLoopAddSource` | PC `0x3A1E` | PC `0x4838` |
+| `_LockdownServiceInvalidate` → `_CFRunLoopRemoveSource` | PC `0x398A` | PC `0x473C` |
+| `_LockdownServiceSendMessage` → `_CFSocketSendData` | PC `0x3D20` | PC `0x4CF4` |
+
+This is the CoreFoundation CFSocket/CFRunLoop API path. The image has no `dispatch_source_create`, dispatch queue, or Block imports, so its socket/run-loop lifecycle is distinct from the explicit dispatch-source lifecycle previously traced in `_tcp_connection_prepare_complete` and `_DNSServiceSetDispatchQueue`. SSL handshake and keypair generation are also API-time calls from `_lockssl_handshake` and `_lockcrypto_genenerate_keypair`, not startup hooks.
+
+**Confirmed, paired ARMv6/ARMv7:** `liblockdown.dylib` contributes no early loader/ObjC initializer or Block/locale/C++ setup path. Its CF type registration, CFRunLoop socket-source scheduling, Security operations and network service lifecycle occur when the Lockdown API is used. This closes only the pinned SDK image's own initialization surface; other images can still call into these APIs later. Exact device-runtime UUID matching remains Open.
