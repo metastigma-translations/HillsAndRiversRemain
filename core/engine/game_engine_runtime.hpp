@@ -709,8 +709,8 @@ public:
             result.status = ManualArmySendStatus::route_speed_update_failed;
             return result;
         }
-        result.progressLimit = speed.progressLimit;
-        result.segmentSpan = speed.segmentSpan;
+        result.progressLimit = speed.newProgressLimit;
+        result.segmentSpan = speed.newSegmentSpan;
 
         if (!scriptEventSnapshot_.has_value()) {
             result.status = ManualArmySendStatus::event_check_unavailable;
