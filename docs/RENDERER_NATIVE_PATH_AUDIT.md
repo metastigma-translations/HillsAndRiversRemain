@@ -4289,3 +4289,32 @@ This result is bounded to the pinned image and direct caller scan; callers of th
 
 **Open / next:** continue the single libSystem re-export audit with the next pinned system image `iPhoneOS4.3.sdk/usr/lib/system/libsystem_blocks.dylib`, paired ARMv6/ARMv7. Check binary identity, dependencies, `__mod_init_func` / Objective-C load surfaces and C++/locale/rune imports; trace true image-load callbacks separately from block runtime API calls.
 
+
+
+## libsystem_blocks has no image-load initializer or C++/locale import surface — paired ARMv6/ARMv7 census (2026-12-29)
+
+Pinned image: `iPhoneOS4.3.sdk/usr/lib/system/libsystem_blocks.dylib`, from `EachAndOther/Legacy-iOS-SDKs@f188cd4e635c290c8a041ce857981c3d1baebdc9`.
+- Universal Mach-O: 35,968 bytes; blob SHA-1 `04e6143be358833308e6fa3d304431bed042cd90`.
+- ARMv6 slice: offset `0x1000`, size 15,488, UUID `e3b784d21f9131bc8239a6cf706d8774`.
+- ARMv7 slice: offset `0x5000`, size 15,488, UUID `ccc041df3de73eafb7a59e74cdb1702b`.
+- Both slices have 12 load commands and the same two direct dependencies: `/usr/lib/libgcc_s.1.dylib` and `/usr/lib/libSystem.B.dylib`.
+- Each slice has exactly nine undefined imports: `_OSAtomicCompareAndSwapInt`, `___sprintf_chk`, `_free`, `_malloc`, `_memcpy`, `_memmove`, `_printf`, `_sprintf`, and `dyld_stub_binder`.
+- Neither slice contains `__mod_init_func`, `__mod_term_func`, any `__objc_*` section or `LC_ROUTINES). There are no Itanium C++ ABI imports, locale/ctype/rune helpers, or Objective-C runtime imports.
+
+### Static Block runtime tables are data, not constructor side effects
+
+The `__DATA,__data` section holds the concrete block class descriptors and runtime function pointers:
+- `__NSConcreteStackBlock` at VA `0x203C).
+- `__NSConcreteMallocBlock` at `0x20BC).
+- `__NSConcreteAutoBlock` at `0x213C).
+- `__NSConcreteFinalizingBlock` at `0x21BC).
+- `__NSConcreteGlobalBlock` at `0x223C).
+- `__NSConcreteWeakBlockVariable` at `0x22BC).
+- Function slots/data entries include `__Block_release_object`, `__Block_deallocator`, `__Block_assign_weak`, `__Block_assign`, `__Block_retain_object`, `__Block_allocator`, `__Byref_flag_initial_value`, `__Block_memmove`, `__Block_setHasRefcount`, `__Block_copy_flag`, `__Block_copy_class`, and `__Block_copy_finalizing_class`.
+
+The defined code includes `__Block_use_GC`, `__Block_use_GC5`, `__Block_use_RR`, `__Block_copy_internal`, `__Block_copy`, `__Block_release`, `__Block_object_assign`, and `__Block_object_dispose`. The presence of these public runtime configuration and allocation routines does not imply they execute at image load: neither slice has a Mach-O initializer section or Objective-C load section.
+
+**Confirmed, paired ARMv6/ARMv7:** this image contributes no automatic module initializer, no Objective-C load callback, and no direct C++/locale/rune import path. Its concrete block class identities and dispatch functions exist as ordinary statically laid-out data.
+
+**Open / next:** trace the explicit Block runtime setup entry points `__Block_use_RR`, `__Block_use_GC), and `__Block_use_GC5` plus direct in-image callers and their data writes. Establish whether they only configure block memory-management function pointers when explicitly invoked, or whether any hidden path reaches them during the dyld/libSystem image-load phase. Keep the scope on paired ARMv6/ARMv7 and do not infer constructor execution from the function/data symbols alone.
+
