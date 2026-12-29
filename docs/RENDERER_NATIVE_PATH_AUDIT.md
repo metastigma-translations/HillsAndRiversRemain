@@ -6084,3 +6084,44 @@ A fresh full immediate-offset scan of both __text slices for +0xD4 references, c
 **Confirmed, paired ARMv6/ARMv7:** shutdown disables notifications, removes the CFRunLoopSource at +0xC4, and clears +0xC4; the +0xD4 countdown is not reset by any identified direct teardown path. After shutdown the base Server bit-2 latch blocks the normal render/re-arm dispatch, and source removal disables VSync notification delivery. Indirect effects inside the external IOMobileFramebuffer implementation remain outside the binary path proved here.
 
 **Open / next:** trace IOMFBServer::thread_body to verify exactly where the worker publishes and clears this+0xC0, signals this+0xA4, and exits after _CFRunLoopStop; then inspect source retain/release ownership around CFRunLoopAddSource/CFRunLoopRemoveSource. Keep any external device-side VSync cancellation semantics Open unless the pinned API binary/header proves them.
+
+
+### IOMFBServer::thread_body publishes and clears the worker CFRunLoop under the condition mutex — paired ARMv6/ARMv7 (2026-12-29)
+
+Exact function extents in the pinned QuartzCore image:
+- ARMv6: IOMFBServer::thread_body [0xB34A0,0xB35B4).
+- ARMv7: IOMFBServer::thread_body [0x7F804,0x7F8E8).
+
+The worker has a two-phase publication/teardown protocol, both under IOMFBServer mutex this+0x78, with condition variable this+0xA4:
+
+| Phase | Operation | ARMv6 | ARMv7 |
+|---|---|---:|---:|
+| Entry | Set pthread name | call PC 0xB34C4 | 0x7F81C |
+| Entry | Set Render::Server thread priority | call PC 0xB34CC | 0x7F824 |
+| Publish | Lock this+0x78 | 0xB34D4 | 0x7F82A |
+| Publish | CFRunLoopGetCurrent | 0xB34D8 | 0x7F82E |
+| Publish | Store returned run loop to this+0xC0 | STR PC 0xB34E0 | STR.W PC 0x7F838 |
+| Publish | Create the far-future run-loop timer sentinel | CFRunLoopTimerCreate PC 0xB3520 | 0x7F86C |
+| Publish | Add sentinel timer to this+0xC0 | CFRunLoopAddTimer PC 0xB3540 | 0x7F884 |
+| Publish | Signal this+0xA4 | pthread_cond_signal PC 0xB3548 | 0x7F88A |
+| Publish | Unlock this+0x78 | 0xB3550 | 0x7F890 |
+| Run | Enter CFRunLoopRun | PC 0xB3554 | 0x7F894 |
+| Exit | Re-lock this+0x78 after CFRunLoopRun returns | 0xB355C | 0x7F89A |
+| Exit | Remove sentinel timer from the run loop | CFRunLoopRemoveTimer PC 0xB356C | 0x7F8A6 |
+| Exit | CFRelease sentinel timer | PC 0xB3574 | 0x7F8AC |
+| Unpublish | Clear this+0xC0 | STR PC 0xB357C | STR.W PC 0x7F8B2 |
+| Unpublish | Clear this+0x74 | STR PC 0xB3580 | STR.W PC 0x7F8B6 |
+| Unpublish | Signal this+0xA4 | pthread_cond_signal PC 0xB3584 | 0x7F8BA |
+| Unpublish | Unlock this+0x78 | PC 0xB358C | 0x7F8C0 |
+
+The initial publication stores the CFRunLoop pointer before signalling the condition variable. This is the event awaited by IOMFBServer::add_runloop_source: after waking, it can read the now-non-null this+0xC0 and call CFRunLoopAddSource for the VSync/hotplug source.
+
+The exit side performs the reverse ordering: CFRunLoopRun returns after the shutdown path requests CFRunLoopStop; the worker removes/releases its sentinel timer, clears both the run-loop pointer (+0xC0) and worker marker (+0x74), and only then signals the condition variable. IOMFBServer::shutdown waits under the same mutex/condition pair until +0xC0 is null, so the signal after the clear releases the shutdown waiter.
+
+The worker's sentinel is the previously traced far-future/no-op CFRunLoopTimer. Its presence keeps the thread's CFRunLoop alive while waiting for sources; it is removed and released after the stop request has made CFRunLoopRun return.
+
+**Confirmed, paired ARMv6/ARMv7:** +0xC0 is the published current CFRunLoop pointer; +0x74 is the worker marker; +0x78 is their synchronization mutex; +0xA4 is the condition variable used both by add_runloop_source and shutdown. The worker publishes +0xC0 before its first signal and clears +0xC0/+0x74 before its exit signal. This closes the worker-side half of the source registration/shutdown wait protocol.
+
+The thread_body function does not access the IOMFBServer VSync countdown at +0xD4. It does not own the VSync-source pointer at +0xC4 beyond allowing the run loop to host it.
+
+**Open / next:** determine source ownership around CFRunLoopAddSource and CFRunLoopRemoveSource: check the pinned CoreFoundation API/header or implementation evidence for whether the run loop retains/releases the source, and compare with any explicit CFRetain/CFRelease in the QuartzCore callers. Do not assign ownership semantics from naming alone.
