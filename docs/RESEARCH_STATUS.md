@@ -1276,3 +1276,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - The V7 new_server body calls EAGLServer constructor at Thumb PC 0x80464 → 0x7BC90, then WindowServer::Server constructor at PC 0x80478 → 0x80988.
 - **Confirmed:** a successful M2Display callback uses a virtual factory with an architecture-specific backend: MBXServer in V6, EAGLServer in V7. This is not a direct call from the callback loop.
 - **Open / next:** trace the M2Display constructor's two Display::eagl_context calls and the V7 EAGLServer constructor's context use; connect the M2 V7 path to the established OpenGLES default-EAGLSharegroup loader. V6 MBXServer remains a distinct backend. Exact vtable slots and PCs are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## M2Display requests OpenGLES2 and conditionally OpenGLES1 — paired ARMv6/ARMv7 (2026-12-29)
+
+- Pinned EAGL.h blob e4537a2f40fcabc0b2524c2bed42c5e165d5fde9 defines kEAGLRenderingAPIOpenGLES1=1 and kEAGLRenderingAPIOpenGLES2=2.
+- M2Display constructor calls Display::eagl_context(2): V6 ARM BL PC 0xB5088, V7 Thumb BL PC 0x80396.
+- It then tests its field this+0x1BC. The first call's null return conditionally writes 2 to that field: V6 compare/store PCs 0xB508C/0xB5094; V7 0x8039A/0x8039E. Only if the field remains zero does it call Display::eagl_context(1): V6 PC 0xB50AC; V7 PC 0x803AC.
+- A null second return conditionally writes 1 to this+0x1BC: V6 PCs 0xB50B0/0xB50B4/0xB50B8; V7 PCs 0x803B0/0x803B2/0x803B4.
+- **Confirmed:** values 2 and 1 are the SDK's OpenGLES2 and OpenGLES1 API enums. The exact branch is based on the first result and the state field; do not simplify it to a conventional fallback without understanding the cache/state semantics.
+- **Open / next:** identify this+0x1BC and inspect Display::eagl_context cache/return logic; then inspect V7 EAGLServer constructor and its M2Display/context relationship. Full instruction PCs are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
