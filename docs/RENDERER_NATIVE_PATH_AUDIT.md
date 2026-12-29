@@ -3204,3 +3204,50 @@ The C library also contains a __DATA,__constrw section whose leading bytes are t
 
 **Open:** six other ___libc_init callees remain unclassified in the paired disassembly (V6 0x6BB0C / 0x1D25C / 0x6B300 / 0x1C654 / 0x69368 / 0x6A520; V7 0x69D78 / 0x1D34C / 0x692E0 / 0x1C8D8 / 0x6671C / 0x68BA8). Trace these before claiming the complete C runtime bootstrap is clear of locale/ctype-ID work. Also keep other earlier-loaded system images and SDK-vs-device UUID matching Open.
 
+
+
+## libsystem_c.dylib bootstrap reached from libSystem — paired ARMv6/ARMv7 trace and correction (2026-12-29)
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, path iPhoneOS4.3.sdk/usr/lib/system/libsystem_c.dylib. Complete universal Mach-O file is 1,416,256 bytes; Git blob SHA-1 9441b388a5666afd54b01a950b77649e40b7fb5e.
+
+| Slice | CPU/subtype | UUID | Universal-file offset / size | LC_ID_DYLIB |
+|---|---|---|---|---|
+| ARMv6 | 0x0C / 0x06 | 7eff3c4d4a943901aee81beef2b02406 | 0x1000 / 702,672 | /usr/lib/system/libsystem_c.dylib |
+| ARMv7 | 0x0C / 0x09 | a7077267b6743ed3bbdd86d4380c75d9 | 0xAE000 / 703,552 | same install name |
+
+Both slices have 12 load commands and 13 sections. Each has __TEXT code/stubs/strings/constants and __DATA __nl_symbol_ptr, __la_symbol_ptr, __data, __const, __constrw, __common and __bss. There is no __mod_init_func, no __mod_term_func, no __objc_* section and no LC_ROUTINES command. The only direct dylib dependency in both slices is /usr/lib/libSystem.B.dylib. Each slice has 234 undefined symbols; there are no Itanium-mangled C++ imports. The image defines C locale functions such as _setlocale, _loadlocale and ___xlocale_init, but these are C runtime symbols, not std::locale/facet-ID APIs.
+
+### Correction: actual ___libc_init call census
+
+The preceding preliminary note correctly identified seven calls in each architecture, but its ARMv6 target-address list was incorrect. Direct branch decoding from the pinned function bytes gives the following exact call census. The ARMv7 target list previously recorded was correct; the ARMv6 list below supersedes the earlier one.
+
+| Order | ARMv6 call PC → target | ARMv7 call PC → target | Resolved target / evidence |
+|---:|---|---|---|
+| 1 | 0x3402 → 0x6B3BC | 0x3886 → 0x69D78 | __program_vars_init |
+| 2 | 0x340C → 0x1C9B8 | 0x3890 → 0x1D34C | internal target; no exact exported nlist name assigned |
+| 3 | 0x341A → 0x6B1F4 | 0x389E → 0x692E0 | __init_clock_port |
+| 4 | 0x341E → 0x5EAA0 | 0x38A2 → 0x5CA78 | ___xlocale_init |
+| 5 | 0x3424 → 0x1BF10 | 0x38A8 → 0x1C8D8 | ___guard_setup |
+| 6 | 0x342A → 0x69E5C | 0x38AE → 0x6671C | V6 ___malloc_entropy_setup; V7 internal target with no exact exported nlist name assigned |
+| 7 | 0x3432 → 0x6AB22 | 0x38B6 → 0x68BA8 | V6 _getenv; V7 internal target with no exact exported nlist name assigned |
+
+The ARMv6 ___libc_init body returns at 0x3442; its later neighboring routine begins at 0x3450. In particular, the BL at 0x3462 (target 0x6B34C, ___error) is in that neighboring routine, not in ___libc_init, and must not be added to this call census. The ARMv7 ___libc_init continues past the nlist entry at 0x38AC: it makes the calls at 0x38AE and 0x38B6, then returns at 0x38C8. Truncating the scan at the next nlist symbol would omit these last two real calls.
+
+For the V6 _getenv call at 0x3432, the preceding PC-relative literal sequence resolves r0 to the string at 0x72F78: ASCII `TET_EXECUTE` followed by NUL. The ARMv7 function has no corresponding direct _getenv call in this body.
+
+### ___xlocale_init: pthread-key setup, not setlocale or a C++ facet query
+
+The call at order 4 is confirmed in both slices:
+- ARMv6: ___xlocale_init 0x5EAA0–0x5EAD0; BLX at 0x5EABC targets 0x60E70, exact symbol __pthread_key_init_np.
+- ARMv7: ___xlocale_init 0x5CA78–0x5CAAC; BL at 0x5CA98 targets 0x5EBF0, exact symbol __pthread_key_init_np.
+
+The function checks the existing pthread-specific locale-key state, uses __pthread_key_init_np to establish the key when required, stores the resulting key/state and returns. There is no call from either ___xlocale_init body to _setlocale, _loadlocale, std::locale, ios_base::Init, ctype<char>::id, has_facet, use_facet or a C++ stream constructor. This confirms an early C-library per-thread locale-state bootstrap; it does not prove or imply assignment of the separate C++ std::ctype<char>::id object.
+
+### Correction to the rune-data label
+
+The earlier wording that called the __constrw prefix an ASCII “RuneMagic” signature was imprecise. In both slices the exact first 12 bytes are `52 75 6E 65 4D 61 67 41 4E 4F 4E 45`, which decode to `RuneMagANONE`. __constrw is read-only locale/rune data, not an executable constructor-pointer section; the Mach-O section table independently confirms that __mod_init_func is absent.
+
+**Confirmed, both ARM slices:** libsystem_c has no own initializer table, Objective-C early-load metadata or C++ ABI imports. It is nevertheless entered before the app initializer array because libSystem's _libSystem_initializer directly calls ___libc_init. That bootstrap calls ___xlocale_init, which establishes pthread-specific C locale state via __pthread_key_init_np but does not call setlocale or a C++ facet/ID resolver.
+
+**Open:** the remaining direct ___libc_init callees must still be traced through their smallest relevant bodies/callees, especially the unsymbolized internal targets and the setup helpers, before excluding an indirect C ctype or setlocale route. Other libSystem re-exported libraries and exact SDK-vs-device UUID matching also remain Open.
+
