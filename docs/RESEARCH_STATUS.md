@@ -1316,3 +1316,13 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - V7 EAGLServer C2 stores the constructor's r3 API value at this+0xE0 (PC 0x7BC2A). EAGLServer::renderer checks cached GLESContext this+0xDC and, on cache miss, calls Display::eagl_context(display, this+0xE0) at 0x7BB44; it checks API support (0x7BB62), constructs GLESContext (0x7BB76) and caches it (0x7BB7A). render_update calls renderer() at 0x7BBB6.
 - **Confirmed:** the V7 EAGLServer rendering path reuses the M2Display context cache with the API value selected by new_server; it does not allocate an unrelated EAGLContext object.
 - **Open / next:** find the Server base vtable/thread dispatch that invokes EAGLServer::render_update and determine when renderer() runs; continue source/type clues for unnamed +0x1BC without guessing its name. Full PCs are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## WindowServer timer callback enters render_for_time and virtual Server::render_update — paired ARMv6/ARMv7 (2026-12-29)
+
+- WindowServer::Server::timer_callback calls Server::render_for_time: V6 ARM BL PC 0x12894; V7 Thumb BL PC 0xC9AA. The timer callback obtains current media time and forwards it.
+- render_for_time extents: V6 [0x1289C,0x130F4); V7 [0xC9B0,0xD030).
+- It invokes the current Server object's virtual method at vptr+0x14: V6 LDR r3,[r3,#0x14] PC 0x12E20 and BLX r3 PC 0x12E24; V7 LDR r3,[r3,#0x14] PC 0xCDF8 and BLX r3 PC 0xCDFA.
+- This is the same vtable slot previously mapped to Server::render_update and overridden by EAGLServer. For an EAGLServer receiver, the call enters EAGLServer::render_update, which calls renderer() at V7 PC 0x7BBB6; renderer() requests Display::eagl_context with the saved API and creates/caches GLESContext.
+- **Confirmed:** a timer-driven render pass reaches virtual render_update and, for an EAGLServer receiver, the EAGL renderer/context path. The earlier GLEngine loader can therefore be reached from this render path if the Display's API cache is still empty. This does not yet establish timer registration time or which concrete receiver is active on a given device.
+- **Open / next:** locate timer_callback registration/scheduling, interval and owner lifetime; trace the Server container iteration in render_for_time to identify how the EAGLServer receiver enters that loop. Exact paired PCs and call flow are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
