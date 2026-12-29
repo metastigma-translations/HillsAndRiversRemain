@@ -1,6 +1,7 @@
 #include "../../core/script/script_event_predicates.hpp"
 
 #include <cstddef>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <string>
