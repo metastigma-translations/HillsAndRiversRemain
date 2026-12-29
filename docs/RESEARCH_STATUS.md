@@ -1450,3 +1450,15 @@ The paired ARM code executes CMP(RHS,LHS). Condition selector4 means RHS<=LHS, e
 - Before render_for_time, vsync_callback resets saved deadline +0xCC/+0xD0 to positive infinity (low zero/high 0x7FF00000): V6 stores PCs 0x27058/0x2705C; V7 0x1B02E/0x1B032.
 - **Confirmed:** after countdown transition 1→0 and DisableVSyncNotifications, re-arm is conditional. The render_for_time bit-2 early-exit path does not run the +0x0C scheduling dispatch, so +0xD4 remains zero. The normal scheduling path can call set_next_update and re-arm at 3 when a qualifying finite deadline exists. The meaning/owner of +0x70 bit 2 remains Open; no “paused” or “disabled” label is assigned.
 - **Open / next:** identify who sets/clears this+0x70 bit 2 and its calling context; inspect IOMFBServer shutdown/destructor and add/remove-vsync-source lifecycle for indirect resets and notification state transitions. Full paired addresses and branches: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## WindowServer Server+0x70 bit 2 is the shutdown latch — paired ARMv6/ARMv7 (2026-12-29)
+
+- Server::shutdown loads byte [this+0x70], tests bit 2 and sets it via ORR originalByte,#4 only when clear: V6 load/test/write PCs 0xB602C/0xB6030–0xB6038/0xB603C–0xB6044; V7 0x80DB6/0x80DBA–0x80DC0/0x80DC2–0x80DC8. It preserves all other bits and is idempotent.
+- Server::render_for_time tests bit 2 before its normal vtable +0x0C dispatch (V6 0x128DC–0x128E8; V7 0xC9E4–0xC9EE). Set takes the alternate early-exit path.
+- Server D0 and D2 destructors test the same bit (V6 D0 0xB7310–0xB7318, D2 0xB73FC–0xB7404; V7 D0 0x8172A–0x81732, D2 0x817B6–0x817BE).
+- Server::set_blanked tests/updates bit 1 only: it clears mask 0x02 and inserts the requested bool in bit 1, preserving bit 2 (V6 0x1EBC0–0x1EBE0; V7 0x15724–0x1573C). Server::context_created reads/tests bit 0 (V6 0xB719C/0xB71A0; V7 0x81B6A/0x81B6E).
+- The exact-offset scan finds no other direct Server+0x70 bit-2 writer or clearer in either complete __text slice. render_context_layer's +0x70 byte accesses are SP-relative stack accesses, not Server fields. Indirect/bulk aliases remain Open.
+- **Confirmed:** the previously unnamed render_for_time bit-2 gate is the Server shutdown latch: Server::shutdown sets it; render_for_time and both Server destructors test it; set_blanked changes a separate neighboring bit.
+- Research scoring crosswalk is unchanged: Stage 0–3 remains 17/26 weighted points = 65.4%; this new renderer evidence is adjacent native-system audit work and does not complete an existing Stage 0–3 control point or affect playable-port readiness.
+- **Open / next:** trace IOMFBServer::shutdown, D0/D1/D2 and add/remove_vsync_source in ARMv6/ARMv7 as one lifecycle. Determine the actual call order, the source/+0xC4 handling, and whether an indirect path resets +0xD4; do not infer reset from destructor presence.
