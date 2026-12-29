@@ -1,10 +1,19 @@
+## libsystem_info's C rune calls are confined to DNS/resolver and user-validation helpers — 2026-12-29
+
+- The __DefaultRuneLocale non-lazy pointer cell is V6 0x2B084 and V7 0x1E084. Three duplicated local ___istype functions in each architecture compute that cell, load the rune-locale pointer, index its runetype table at structure offset +0x34, and fall back to ___maskrune for non-ASCII input. Exact instruction PCs/literal offsets: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- ___maskrune callsites: V6 PCs 0x12D4, 0x4A74, 0x574C (three ___istype copies) and 0x2454C (___ivaliduser_sa); V7 PCs 0x161E, 0x3AC6, 0x44DE and 0x18656. ___tolower callsites: V6 0x14A4 (_mklower), 0x24564 (___ivaliduser_sa); V7 0x175C and 0x18664.
+- The three ___istype copies are reached by DNS/resolver functions _dn_expand/_mklower, _res_init and ___hostalias. _mklower is reached from _dn_comp. ___ivaliduser_sa is reached by ___ivaliduser, _iruserok_sa and ___ivaliduser_af. Exact incoming caller PCs are listed in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Confirmed:** libsystem_info contains real C BSD rune-locale operations in ordinary DNS/resolver and rhosts/user-validation APIs. Its own image has no __mod_init_func or ObjC initializer surface, and the traced libSystem initializer does not directly call these routines. This is not a C++ std::ctype<char>::id operation.
+- **Open:** another system image or caller could explicitly invoke _res_init/DNS/user-validation functions during its own startup; cross-image reachability is not exhaustively ruled out by the local trace. Keep the dyld/libdyld sHelpers runtime mismatch and device UUID pairing Open.
+- **Next:** inspect /usr/lib/system/libsystem_dnssd.dylib in both ARM slices for initializer/Objective-C surfaces and any direct C++/locale/rune path. Keep this as the single active re-exported-image boundary.
+
 ## libsystem_info has no automatic initializer but imports BSD rune helpers — 2026-12-29
 
 - Pinned iPhoneOS4.3 /usr/lib/system/libsystem_info.dylib: universal Mach-O 429,088 bytes; blob SHA-1 9b4e77a6feb653475bb45997b796afe1ed50a283; V6 UUID 4f6432d37d1c3c59a9fa964499304461; V7 UUID 48016be86e3f3cd9aeee1c6590e1ac6f.
 - Both slices have 12 load commands, depend on libgcc_s.1.dylib and libSystem.B.dylib, and have no __mod_init_func, __mod_term_func or __objc_* sections.
 - Both slices have 183 undefined symbols and import __DefaultRuneLocale, ___maskrune and ___tolower. They do not import Itanium-mangled C++/std::locale/ios_base/stream/ctype facet helpers, setlocale, _loadlocale or a named C++ ctype-ID resolver.
 - **Confirmed:** this library does not add its own automatic module initializer or Objective-C load callback. Its C rune imports are real and potentially relevant to locale/rune behavior, but import presence alone does not establish process-startup reachability or C++ facet-ID assignment.
-- **Open / next:** map all V6/V7 direct callsites and data references to __DefaultRuneLocale, ___maskrune and ___tolower, then trace their owning callers for early reachability from the traced libSystem/dyld startup chain. Keep the result separate from std::ctype<char>::id. Full image UUIDs and section/import census: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Confirmed later in this status:** the C rune references map to three ___istype copies and the DNS/resolver/user-validation routines; none is called by a libsystem_info module initializer (there is no initializer) or by the traced libSystem initializer. The next re-export audit target is libsystem_dnssd.dylib. Cross-image startup reachability remains Open.
 
 ## libsystem_blocks re-export has no automatic initializer or early C++/locale path — 2026-12-29
 
