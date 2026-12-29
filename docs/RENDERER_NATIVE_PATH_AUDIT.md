@@ -3398,3 +3398,63 @@ The failure/success split is visible in the function body, not inferred from the
 
 **Open / next:** the next call in libSystem.B.dylib's initializer is _mach_init (already traced through libsystem_kernel), followed by _pthread_init. Resolve the actual provider of _pthread_init and inspect its paired ARMv6/ARMv7 initialization path, with attention to thread-local state and any callback/locale interaction. Remaining libSystem re-exported images and exact SDK-vs-device UUID matching remain Open.
 
+
+
+## libsystem_c _pthread_init: early thread/TSD bootstrap before ___libc_init — paired ARMv6/ARMv7 trace (2026-12-29)
+
+Provider is the same pinned iPhoneOS 4.3 /usr/lib/system/libsystem_c.dylib documented above (blob SHA-1 9441b388a5666afd54b01a950b77649e40b7fb5e; ARMv6 UUID 7eff3c4d4a943901aee81beef2b02406; ARMv7 UUID a7077267b6743ed3bbdd86d4380c75d9). This function is called by libSystem.B.dylib's _libSystem_initializer after _mach_init and before ___libc_init.
+
+### _pthread_init direct call census
+
+| Operation / direct callee | ARMv6 call PC | ARMv7 call PC |
+|---|---:|---:|
+| _mach_host_self | 0x331D4 | 0x32C22 |
+| _host_info | 0x331E8 | 0x32C2E |
+| _printf (diagnostic path) | — | 0x32C3A |
+| _pthread_attr_init | 0x33238 | 0x32C62 |
+| __pthread_set_self | 0x33274 | 0x32C8A |
+| __pthread_keys_init | 0x33278 | 0x32C8E |
+| _sysctl | 0x332AC (BLX immediate) | 0x32CAA |
+| _mach_thread_self | 0x332C8 | 0x32CB6 |
+| __pthread_create | 0x332E0 | 0x32CC8 |
+| __init_cpu_capabilities | — | 0x32CD8 |
+| __get_cpu_capabilities | 0x332F8 | 0x32CDC |
+| _mach_port_deallocate | 0x33340 | 0x32D0E |
+| __pthread_fork_child_postinit | 0x33344 | 0x32D12 |
+| _mig_init | 0x3334C (BLX immediate) | 0x32D18 |
+| ___bsdthread_register | 0x33394 | 0x32D48 |
+| ___thread_selfid | 0x33398 | 0x32D4C |
+| _printf (diagnostic path) | 0x333BC (BLX immediate) | 0x32D6E |
+
+Function extents: ARMv6 _pthread_init 0x33198–0x33428 (656 bytes); ARMv7 _pthread_init 0x32BF8–0x32DDC (484 bytes).
+
+The direct PC-relative global references resolved in the function body belong to pthread/thread bootstrap state: _pthreadsize, default/minimum/maximum scheduling priority, __pthread_attr_default, __thread, ___pthread_head, __pthread_list_lock, __spin_tries, _workq_targetconc and __pthread_start. The paired references do not target ___global_locale, ___locale_key, ___c_locale, __CurrentRuneLocale or __DefaultRuneXLocale. The function has no direct call to setlocale, _loadlocale, ___xlocale_init, a C++ locale/stream helper or a facet-ID resolver.
+
+### __pthread_set_self and low-level thread-pointer installation
+
+The __pthread_set_self wrapper is V6 0x32FC0–0x33018 and V7 0x32AD0–0x32B00. V6 calls ___bzero at PC 0x32FF4, then ___pthread_set_self at 0x33004; V7 calls _bzero at PC 0x32AE8, then ___pthread_set_self at 0x32AF2.
+
+The caller supplies the primary __thread record (V6 VA 0x892F4; V7 VA 0x8848C). The wrapper clears that thread record before invoking the architecture-specific low-level setter. ___pthread_set_self itself is only four instructions: V6 VA 0x35DD4 executes mov r3,#2; mov r12,#0x102; svc #0x80; bx lr. V7 VA 0x34BC8 has the corresponding Thumb sequence movs r0,#2; mov.w r12,#0x102; svc #0x80; bx lr.
+
+This is the kernel thread-pointer/TLS-base setup path. It does not read or write ___locale_key, ___global_locale, __CurrentRuneLocale, or any C++ facet-ID object.
+
+### __pthread_keys_init: static TSD range is already populated, legacy initializer branch skips
+
+The exact helper extents are V6 0x60E2C–0x60E70 and V7 0x5EBBC–0x5EBF0. Its first operation reads ___pthread_tsd_first and compares it with the literal value 1; if it is not 1, the function returns immediately. Only the legacy value-1 path writes a replacement TSD range (start=5, end=10, max=10).
+
+The actual pinned SDK data are already initialized as follows:
+
+| TSD global | ARMv6 address / initial value | ARMv7 address / initial value |
+|---|---|---|
+| ___pthread_tsd_first | 0x84CEC / 0x0000000A | 0x83E84 / 0x0000000A |
+| ___pthread_tsd_start | 0x84CF0 / 0x00000100 | 0x83E88 / 0x00000100 |
+| ___pthread_tsd_end | 0x84CF4 / 0x00000300 | 0x83E8C / 0x00000300 |
+| ___pthread_tsd_max | 0x84CF8 / 0x0000000A | 0x83E90 / 0x0000000A |
+
+Therefore the actual __pthread_keys_init call from _pthread_init observes first=10, not 1, and takes the immediate return path in both architectures. It does not rewrite these TSD globals. This also establishes that the key number 10 later consumed by ___xlocale_init is present statically before the later C-locale key registration.
+
+The later ___xlocale_init path remains as recorded above: it changes ___locale_key from 0xFFFFFFFF to TSD key 10 and registers ___xlocale_release via _pthread_key_init_np. That is a distinct step after _pthread_init, inside ___libc_init; do not merge the two initialization moments.
+
+**Confirmed, both ARM slices:** _pthread_init initializes pthread/thread bookkeeping and the main thread pointer, while the TSD table's range is already statically defined. Its __pthread_keys_init helper skips the fallback initializer because ___pthread_tsd_first is already 10. The early _pthread_init/___pthread_set_self/__pthread_keys_init path does not assign or resolve std::ctype<char>::id and has no direct call/reference to the C locale globals or rune-locale pointer. The C locale TSD key 10 is registered later by ___xlocale_init.
+
+**Open:** this bounds only the direct _pthread_init body and the targeted self/TSD helpers traced here. Other libSystem re-exported images and any independent early callbacks remain to be checked; exact SDK-vs-device UUID matching also remains Open. The next planned system-library boundary is still the broader libSystem re-export closure (e.g. libdispatch/workqueue, libsystem_info and related images); keep that separate from this now-bounded pthread-init body.
