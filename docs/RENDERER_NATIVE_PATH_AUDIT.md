@@ -5369,3 +5369,42 @@ This field is therefore confirmed as a backend-selection discriminator by its pr
 **Confirmed, paired architecture context:** M2Display's +0x1BC value is written only by its constructor and read by new_server among the direct M2Display field accesses found; it chooses MBXServer for V6 value 1 and EAGLServer for V7 value 2. On V7, EAGLServer stores that chosen API value at +0xE0 and later re-enters Display::eagl_context with it to obtain the EAGLContext used by GLESContext. The name/semantic origin of +0x1BC and the runtime timing of renderer() remain separate Open questions.
 
 **Open / next:** trace the virtual scheduler/caller of EAGLServer::render_update (likely via the Server base vtable and server thread) and determine when renderer() first runs. Continue searching for a source-level or type-metadata clue for the unnamed +0x1BC field, but do not infer a field name from values 1/2 alone.
+
+
+### WindowServer timer callback enters render_for_time, which virtually dispatches Server::render_update — paired ARMv6/ARMv7 trace (2026-12-29)
+
+The render update path is now traced from the WindowServer timer callback into the per-server virtual render method.
+
+#### Timer callback → render_for_time
+
+- ARMv6 WindowServer::Server::timer_callback body starts at 0x12874 and calls Server::render_for_time at ARM BL PC 0x12894.
+- ARMv7 timer_callback body starts at 0xC998 and calls render_for_time at Thumb BL PC 0xC9AA.
+- The timer callback obtains the current media time and forwards it into render_for_time; this callback is not itself the virtual render_update call.
+
+#### render_for_time → virtual render_update
+
+Function extents:
+- ARMv6 Server::render_for_time: [0x1289C,0x130F4).
+- ARMv7 Server::render_for_time: [0xC9B0,0xD030).
+
+Both implementations prepare a Render::Update and then invoke the Server render method through vtable address-point offset +0x14:
+
+| Slice | Load virtual function | Indirect call | Receiver |
+|---|---|---|---|
+| ARMv6 | LDR r3,[r3,#0x14] at PC 0x12E20 | BLX r3 at PC 0x12E24 | r0 = current Server object in r10 |
+| ARMv7 | LDR r3,[r3,#0x14] at PC 0xCDF8 | BLX r3 at PC 0xCDFA | r0 = current Server object in r10 |
+
+The argument registers at this dispatch are set up as the current Server receiver in r0 plus the prepared update / frame-state references in r1 and r2. The exact local stack object layout is not named here.
+
+The virtual slot is independently matched against the previously decoded WindowServer::Server and EAGLServer vtables: EAGLServer overrides the Server::render_update entry at vptr+0x14. Therefore when the current server object is an EAGLServer, this dispatch reaches EAGLServer::render_update; its body calls EAGLServer::renderer at V7 PC 0x7BBB6, then CA::OGL::render_display, then the base Server::render_update.
+
+This connects the timer-driven render path to the API-time EAGL context acquisition:
+1. WindowServer::Server::timer_callback invokes render_for_time.
+2. render_for_time dispatches the current Server object's vptr+0x14 render_update method.
+3. For an EAGLServer receiver, EAGLServer::render_update calls renderer().
+4. renderer() calls Display::eagl_context(display, saved API) and creates/caches GLESContext around the returned EAGLContext.
+5. If the Display context cache is empty, the call can enter the already-confirmed QuartzCore factory → OpenGLES default EAGLSharegroup → _eagl_init / GLEngine path. If already populated, the matching API is returned from the Display cache.
+
+**Confirmed, paired ARMv6/ARMv7:** the timer callback invokes render_for_time, and render_for_time invokes the virtual Server::render_update slot at vptr+0x14 (V6 PC 0x12E24 / V7 PC 0xCDFA). Because EAGLServer overrides that slot, a scheduled render pass on an EAGLServer receiver enters EAGLServer::renderer and can acquire the EAGLContext there. This is the first proven timer/render-loop path to the EAGL context use; it does not yet establish when the timer is first registered or whether a particular device selects an EAGLServer receiver.
+
+**Open / next:** identify the code that schedules/registers WindowServer::Server::timer_callback, the callback context/interval and the owner lifetime. Also trace the server iteration/container around the render_for_time virtual call, so the exact EAGLServer receiver origin and first renderer execution are fully grounded.
