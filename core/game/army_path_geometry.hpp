@@ -132,13 +132,10 @@ namespace army_path_geometry_detail {
     const std::int64_t progress = army.movementProgress.rawValue();
     const std::int64_t segmentSpan = army.movementProgress.segmentSpan();
     const std::int64_t progressLimit = army.movementProgress.progressLimit();
-    if (segmentSpan <= 0 ||
-        progressLimit <= 0 ||
-        progressLimit - 2 * segmentSpan <= 0) {
-        result.status = NativeArmyPathStatus::invalid_segment_geometry;
-        return result;
-    }
 
+    // GetArmyPath only selects endpoints from the two native comparisons.
+    // It does not validate the span/limit words; GetArmyPoint performs the
+    // division later, only for the currently selected segment.
     if (progress < segmentSpan) {
         result.path = {
             sourceCenter.x, sourceCenter.y,
@@ -205,7 +202,7 @@ namespace army_path_geometry_detail {
         denominator = segmentSpan;
     }
 
-    if (denominator <= 0) {
+    if (denominator == 0) {
         result.status = NativeArmyPathStatus::invalid_segment_geometry;
         return result;
     }
