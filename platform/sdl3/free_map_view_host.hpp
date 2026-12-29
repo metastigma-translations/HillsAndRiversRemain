@@ -142,6 +142,8 @@ public:
 
     void endEventScene(script::ScriptEventRuntimeSnapshot&) override {
         eventSceneEnded_ = true;
+        messageVisible_ = false;
+        selectVisible_ = false;
         if (runtime_ != nullptr) {
             // This SDL application returns to the Free Map gameplay loop after
             // the native script/endEventScene boundary.
@@ -314,7 +316,9 @@ public:
         } else if (event.code == SDLK_RETURN ||
                    event.code == SDLK_KP_ENTER ||
                    event.code == SDLK_SPACE) {
-            if (messageVisible_) {
+            if (selectVisible_) {
+                statusText_ = "This Script selection opcode is not implemented yet.";
+            } else if (messageVisible_) {
                 messageAdvanceRequested_ = true;
             } else {
                 commitSelectedRoute();
@@ -720,7 +724,7 @@ private:
     }
 
     void drawEventTextPanel(int width, int height) {
-        if (runtime_ == nullptr) return;
+        if (runtime_ == nullptr || !messageVisible_) return;
         const auto& text = runtime_->eventTextRuntime();
         if (text.recordCount() == 0u) return;
 
