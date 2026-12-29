@@ -5410,6 +5410,29 @@ This connects the timer-driven render path to the API-time EAGL context acquisit
 **Open / next:** identify the code that schedules/registers WindowServer::Server::timer_callback, the callback context/interval and the owner lifetime. Also trace the server iteration/container around the render_for_time virtual call, so the exact EAGLServer receiver origin and first renderer execution are fully grounded.
 
 
+
+
+### Server::set_next_update computes a finite callback deadline and registers CallbackBehavior 3 — paired ARMv6/ARMv7 (2026-12-29)
+
+The base method takes two double arguments. It treats the second argument as the requested fire date, with a zero sentinel meaning “use the current media time”; the first argument supplies a lower bound when nonzero.
+
+| Operation | ARMv6 | ARMv7 |
+|---|---:|---:|
+| _CACurrentMediaTime call when second double is zero | BL PC 0x121BC | BL PC 0xC50A |
+| virtual update_delay() dispatch through primary vptr slot +0x10 | BLX PC 0x121DC | BLX PC 0xC522 |
+| minimum deadline = first double + update_delay() | VADD PC 0x121E4 | VADD PC 0xC528 |
+| compare candidate against minimum and clamp upward when candidate is earlier | VCMP/conditional move PCs 0x121E8/0x121F0 | VCMP/VMOVMI PCs 0xC52C/0xC536 |
+| Render::Server::add_callback call | BL PC 0x12208 | Thumb BL PC 0xC546 |
+
+Register/argument evidence:
+- The first double is copied from r1:r2 to d9 (V6 PC 0x121AC; V7 PC 0xC500).
+- The second double is copied from the caller's stack argument to d8 (V6 VPOP/VLDR path beginning at 0x12198/0x121A4; V7 at 0xC4EE/0xC4F6).
+- If d8 is zero, _CACurrentMediaTime supplies the candidate deadline in d8.
+- If d9 is nonzero, the method calls virtual update_delay() on this, adds d9+return value, and sets d8 to that minimum only if the existing candidate is earlier. Thus the effective deadline is max(secondArg-or-currentMediaTime, firstArg+update_delay()) when firstArg is nonzero; with firstArg zero, it is simply secondArg-or-currentMediaTime.
+- It registers callback pointer Server::timer_callback (V6 target 0x12874; V7 Thumb pointer 0xC999 / body 0xC998), behavior numeric 3 (V6 MOV r2,#3 at 0x121FC; V7 MOVS r2,#3 at 0xC540), and this as callback context (V6 STR [sp] at 0x12204; V7 STR [sp] at 0xC544).
+
+**Confirmed, paired ARMv6/ARMv7:** Server::set_next_update does not create a CFRunLoopTimer. It computes a deadline from the two caller-supplied doubles using current media time and a virtual update-delay lower bound, then submits that deadline and the timer_callback/Server context tuple to Render::Server::add_callback with behavior value 3. The semantic names of the two input doubles are not assigned here.
+
 ### WindowServer::Server::set_next_update registers timer_callback in Render::Server::add_callback — paired ARMv6/ARMv7 trace (2026-12-29)
 
 The timer callback is not registered through CFRunLoopTimer or a dispatch source in the inspected call path. The exact registration site is WindowServer::Server::set_next_update(double,double), which passes the address of its static callback and the Server instance context to Render::Server::add_callback.
@@ -5458,38 +5481,49 @@ IOMFBServer::set_next_update → Server::set_next_update → Render::Server::add
 **Open / next:** decode IOMFBServer::set_next_update arguments and its own callers. Establish whether the method receives an interval/deadline from the display-link or framebuffer update path; do not identify it as IOMFBDisplayLink-driven until a concrete call/data link is found.
 
 
-### IOMFBServer::set_next_update gates timer registration on IOMFBDisplay::is_enabled — paired ARMv6/ARMv7 trace (2026-12-29)
+### IOMFBServer::set_next_update has a VSync coalescing branch and a generic callback-queue branch — corrected ARMv6/ARMv7 control-flow trace (2026-12-29)
 
-The first operation in IOMFBServer::set_next_update is a virtual enabled-state query on the IOMFBDisplay associated with the server at this+0x34:
+The method receives the IOMFBServer object in r0, a first double in r1:r2, and a second double in r3 plus the incoming stack argument. It loads the associated IOMFBDisplay pointer from this+0x34 and calls its virtual enabled-state query through vtable slot +0x24:
 
-| Slice | Load display pointer | Virtual slot load | Indirect call | vtable target |
-|---|---:|---:|---:|---|
-| ARMv6 | LDR r0,[this,#0x34] PC 0x1207C | LDR r3,[vptr,#0x24] PC 0x12094 | BLX r3 PC 0x12098 | IOMFBDisplay::is_enabled |
-| ARMv7 | LDR r0,[this,#0x34] PC 0xC428 | LDR r3,[vptr,#0x24] PC 0xC434 | BLX r3 PC 0xC436 | IOMFBDisplay::is_enabled |
+| Slice | Display load | Virtual slot load | Call |
+|---|---:|---:|---:|
+| ARMv6 | PC 0x1207C | PC 0x12094 | BLX PC 0x12098 |
+| ARMv7 | PC 0xC428 | PC 0xC434 | BLX PC 0xC436 |
 
-The IOMFBDisplay vtable confirms address-point slot +0x24 is is_enabled in both architectures:
-- V6 vtable __ZTVN2CA12WindowServer12IOMFBDisplayE at 0xF94C0; slot 9 at symbol+0x2C contains IOMFBDisplay::is_enabled@0x12180.
-- V7 vtable at 0xBA82C; slot 9 at symbol+0x2C contains Thumb pointer 0xC4DD (IOMFBDisplay::is_enabled body 0xC4DC).
+The IOMFBDisplay vtable confirms slot +0x24 is IOMFBDisplay::is_enabled:
+- V6 vtable symbol 0xF94C0; method body 0x12180.
+- V7 vtable symbol 0xBA82C; Thumb function pointer 0xC4DD, body 0xC4DC.
+The method body reads display byte +0x1B9, masks bit zero and returns it.
 
-The return value controls the next registration path:
-- V6 compares r0 with zero at PC 0x1209C; BEQ at 0x120A0 skips the Server::set_next_update call when the display is disabled.
-- V7 CBZ r0 at PC 0xC438 likewise skips the scheduling call when the display is disabled.
+**Correction to the earlier statement in this section:** the earlier text said that a zero return from is_enabled skipped Server::set_next_update, and that only enabled plus a null +0xC4 source reached the base method. That branch interpretation was false. The actual BEQ/CBZ target is the base-call block, so a zero return also delegates to Server::set_next_update.
 
-There is a second independent guard on the IOMFBServer instance field this+0xC4:
-- V6 loads [this,#0xC4] at PC 0x120A4, compares it with zero at 0x120A8, and BNE at 0x120AC exits the scheduling path when nonzero.
-- V7 loads [this,#0xC4] at PC 0xC43A and CBNZ at 0xC43E exits the scheduling path when nonzero.
+The complete branch is:
+1. If is_enabled returns zero, branch directly to the base-call block: V6 BEQ PC 0x120A0 → 0x120B0; V7 CBZ PC 0xC438 → 0xC440.
+2. If is_enabled is nonzero, load this+0xC4. If it is zero, fall through to the same base-call block: V6 LDR/CMP PCs 0x120A4/0x120A8 and BNE PC 0x120AC; V7 LDR/CBNZ PCs 0xC43A/0xC43E.
+3. Only when is_enabled is nonzero **and** this+0xC4 is non-null does the method take the VSync coalescing branch, rather than calling the base callback-queue method.
 
-Only when the IOMFBDisplay reports enabled and this+0xC4 is zero does the wrapper forward its incoming time arguments to Server::set_next_update:
-- V6: BL PC 0x120C4, with r0=this, r1/r2 from incoming double arguments, and the callback context stack argument.
-- V7: Thumb BL PC 0xC44A, with r0=this, r1/r2 from incoming double arguments, and callback context stack argument.
+The generic base-call block passes the original double arguments unchanged, with r0=this and the second double's high word on the outgoing stack:
+- V6 BL PC 0x120C4 → Server::set_next_update@0x1218C.
+- V7 Thumb BL PC 0xC44A → Server::set_next_update@0xC4E8.
 
-The IOMFBServer vtable also confirms its override of the Server::set_next_update virtual slot:
-- V6 __ZTVN2CA12WindowServer11IOMFBServerE at 0xF959C, slot 3 / vptr+0x0C points to IOMFBServer::set_next_update@0x12060.
-- V7 vtable at 0xBA908, slot 3 / vptr+0x0C points to Thumb pointer 0xC419 (body 0xC418).
+#### VSync branch coalesces the stored second-double deadline under the instance mutex
 
-**Confirmed, paired ARMv6/ARMv7:** IOMFBServer::set_next_update does not unconditionally register a timer callback. It first asks its associated IOMFBDisplay::is_enabled through virtual slot +0x24, then requires this+0xC4 to be zero. Only on that guarded path does it delegate to Server::set_next_update and register the timer_callback. The meaning of the this+0xC4 guard remains Open.
+When the VSync source at +0xC4 is already installed:
+- It locks the mutex at this+0x78 (V6 ADD/BL PCs 0x1213C/0x12140; V7 ADD/BLX PCs 0xC49E/0xC4A2).
+- It loads the previously stored double from this+0xCC (V6 VLDR PC 0x12144; V7 VLDR PC 0xC4AC).
+- It compares the new second double argument against the stored value (V6 VMOV/VCMPE PCs 0x12148/0x12150; V7 VMOV/VCMPE PCs 0xC4B4/0xC4BC).
+- If the new value is earlier, it enters the update block; if it is equal or later, it branches directly to unlock and returns without changing the saved time (V6 BMI PC 0x12158 branches to 0x120CC, otherwise branch PC 0x1215C → unlock; V7 BMI PC 0xC4C0 branches to 0xC450, otherwise branch PC 0xC4BE → unlock).
+- The update block checks that the new second-double value is not NaN and not ±infinity (V6 VCMPE self PC 0x120D4 and VABS/VCMP against +infinity PCs 0x120E0/0x120E8; V7 PCs 0xC458/0xC45E/0xC464).
+- For a finite value, it checks this+0xD4. If zero, it resolves the framebuffer from the associated display, calls _IOMobileFramebufferEnableVSyncNotifications with the VSync callback and this as context, then writes numeric value 3 to +0xD4 (V6 load/test/call/store PCs 0x120F4/0x120F8/0x12100–0x1211C/0x12120/0x12124; V7 0xC470/0xC474/0xC476–0xC488/0xC48A/0xC48E). If +0xD4 was already nonzero, the enable call is skipped.
+- It stores the new second-double argument at +0xCC/+0xD0 and unlocks the mutex (V6 stores 0x12128/0x1212C, unlock 0x12134; V7 stores 0xC492/0xC496, unlock 0xC49C).
 
-**Open / next:** identify which base-class/render queue path invokes the IOMFBServer virtual set_next_update slot +0x0C, and resolve this+0xC4. Continue by tracing Render::Server::add_callback and its callback behavior 3 handling; do not infer a display-link source solely from the IOMFBDisplay class name.
+The callback address passed to _IOMobileFramebufferEnableVSyncNotifications resolves to the same IOMFBServer::vsync_callback already traced above:
+- V6 literal at 0x1217C is 0x14E60; PC-relative ADD at 0x12118 uses PC 0x12120 and produces callback body 0x26F80.
+- V7 literal is in the tail literal pool at 0xC4E8; the ADD at 0xC46E uses Thumb PC 0xC472 and forms the Thumb callback pointer (body 0x1AFA4). The V7 API call is at PC 0xC488.
+
+**Confirmed, paired ARMv6/ARMv7:** the previous base-call-only description was incorrect. The method has two distinct behaviors: a generic branch to Server::set_next_update when is_enabled is zero or the VSync source field +0xC4 is null; and, when is_enabled is nonzero and +0xC4 is non-null, a mutex-protected coalescing path that retains only an earlier second-double value at +0xCC/+0xD0 and conditionally reissues VSync notification registration through the +0xD4 state gate. The meaning/name of +0xD4 and the numeric state value 3 remain Open; this trace does not assign a semantic enum label.
+
+**Open / next:** verify the Render::Server::add_callback behavior-3 duplicate rule and its queue ordering/callback lifecycle. Keep that Render callback path separate from this IOMFB VSync-source coalescing branch.
 
 
 ## IOMFBServer +0xC4 is the retained VSync CFRunLoopSourceRef — paired ARMv6/ARMv7 trace (2026-12-29)
