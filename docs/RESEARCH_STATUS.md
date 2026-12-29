@@ -1,3 +1,12 @@
+## libsystem_blocks has no image-load initializer or C++/locale import surface — 2026-12-29
+
+- Pinned iPhoneOS4.3 /usr/lib/system/libsystem_blocks.dylib: universal Mach-O 35,968 bytes; blob SHA-1 04e6143be358833308e6fa3d304431bed042cd90; V6 offset 0x1000, size 15,488, UUID e3b784d21f9131bc8239a6cf706d8774; V7 offset 0x5000, size 15,488, UUID ccc041df3de73eafb7a59e74cdb1702b.
+- Both slices depend directly only on libgcc_s.1.dylib and libSystem.B.dylib, and have exactly nine undefined imports: _OSAtomicCompareAndSwapInt, ___sprintf_chk, _free, _malloc, _memcpy, _memmove, _printf, _sprintf and dyld_stub_binder.
+- Neither slice contains __mod_init_func, __mod_term_func, __objc_* sections or LC_ROUTINES. No Itanium C++ ABI, locale/ctype/rune, or Objective-C runtime imports are present.
+- __NSConcreteStackBlock, MallocBlock, AutoBlock, FinalizingBlock, GlobalBlock and WeakBlockVariable plus block runtime function tables are ordinary __DATA entries. The image defines __Block_use_GC / __Block_use_GC5 / __Block_use_RR, but their presence is not evidence that they execute as constructors; no image-load initializer section exists.
+- **Confirmed:** this image contributes no automatic module initializer or Objective-C load callback and no direct C++/locale/rune import path. Full section inventory, identities and symbol census are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Open / next:** trace explicit Block runtime configuration entry points __Block_use_RR, __Block_use_GC and __Block_use_GC5, their direct callers and data writes in both ARM slices. Establish whether the calls only configure block memory-management function pointers on explicit invocation or whether any hidden path reaches them during the dyld/libSystem image-load phase.
+
 ## libdnsinfo DNS setup is lazy and both accessors share one pthread_once callback — 2026-12-29
 
 - Pinned iPhoneOS4.3 /usr/lib/system/libdnsinfo.dylib: universal Mach-O 31,072 bytes; blob SHA-1 935adfefcaa16d64825a20dfae956de16b631847; V6 offset 0x1000, size 14,704, UUID 43a17d1ecb743609b51550c158f3b64b; V7 offset 0x5000, size 10,592, UUID 21415179ffa03f949fa8cc851c6c31c7. Both direct deps only libgcc_s.1.dylib and libSystem.B.dylib; 25 undefined nlist entries; no __mod_init_func, __mod_term_func, __objc_*, LC_ROUTINES, C++ ABI or locale/rune imports.
