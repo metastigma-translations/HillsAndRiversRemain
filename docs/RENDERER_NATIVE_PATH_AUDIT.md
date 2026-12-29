@@ -6004,3 +6004,83 @@ The paired immediate-offset scan for Server/IOMFBServer functions found:
 **Confirmed, paired ARMv6/ARMv7:** Server+0x70 is a flags byte; bit 2 is set once by Server::shutdown, tested by render_for_time and both base destructors, and preserved by the independent bit-1 update in set_blanked. This identifies the previously unnamed render_for_time early-exit gate as the shutdown latch. It is not labelled “pause”, “blanked” or a renderer mode.
 
 **Open:** establish the IOMFBServer-specific teardown order around this base shutdown latch, its VSync CFRunLoopSource at +0xC4, and the +0xD4 notification countdown. In particular, determine whether destructor or shutdown dispatches remove_vsync_source and whether any indirect cleanup path resets +0xD4.
+
+
+## IOMFBServer shutdown removes VSync/hotplug sources before stopping its worker; destructors require shutdown — paired ARMv6/ARMv7 (2026-12-29)
+
+Pinned image: QuartzCore universal Mach-O blob a8dc8391038b515d398331256134269caddb13e1, iPhoneOS 4.3 SDK revision f188cd4e635c290c8a041ce857981c3d1baebdc9. UUIDs V6 b23a609740f532a1aead857043161498, V7 ef9632c9781f3101916b65e9faae1579.
+
+### Explicit shutdown call order
+
+IOMFBServer::shutdown has the same ordered call sequence in both slices:
+
+| Step | Operation | ARMv6 | ARMv7 |
+|---:|---|---:|---:|
+| 1 | Base Server::shutdown (sets the Server+0x70 bit-2 _shutdown_called latch) | ARM BL PC 0xB378C | Thumb BL PC 0x7FA16 |
+| 2 | IOMFBServer::remove_vsync_source | ARM BL PC 0xB3794 | Thumb BL PC 0x7FA20 |
+| 3 | IOMFBServer::remove_hotplug_source | ARM BL PC 0xB379C | Thumb BL PC 0x7FA26 |
+| 4 | Lock the worker mutex at this+0x78 | _pthread_mutex_lock PC 0xB37A4 | _pthread_mutex_lock PC 0x7FA2C |
+| 5 | If the worker/run-loop pointer at this+0x74 is non-null, call _CFRunLoopStop(this+0xC0) | PC 0xB37BC | PC 0x7FA38 |
+| 6 | Wait on condition this+0xA4 using mutex this+0x78 while this+0xC0 remains non-null | _pthread_cond_wait PC 0xB37CC; loop test 0xB37D0/0xB37D4/0xB37D8 | _pthread_cond_wait PC 0x7FA44; loop test 0x7FA48/0x7FA4C/0x7FA4E |
+| 7 | Unlock mutex | PC 0xB37E0 | PC 0x7FA52 |
+
+Thus source removal is not a destructor side effect: it is an explicit step after the base shutdown latch has been set and before the worker thread is stopped/waited.
+
+### remove_vsync_source owns the +0xC4 source removal and clear
+
+IOMFBServer::remove_vsync_source first reads this+0xC4 and returns if null:
+- V6 LDR PC 0x1B7C8, null branch 0x1B7D4.
+- V7 LDR.W PC 0x13468, null branch 0x1346E.
+
+When a source exists, it:
+1. Uses the display/framebuffer at this+0x34 and its virtual method slot +0x1C to obtain the framebuffer object; if available, it calls _IOMobileFramebufferDisableVSyncNotifications (V6 PC 0x1B800; V7 PC 0x13482).
+2. Loads the run loop at this+0xC0 and the source at this+0xC4, then calls _CFRunLoopRemoveSource (V6 PC 0x1B818; V7 PC 0x13496).
+3. Stores zero to this+0xC4 (V6 STR PC 0x1B820; V7 STR.W PC 0x1349C).
+
+The function has no access to this+0xD4; it removes and clears the CFRunLoopSource pointer but does not reset the separate three-notification counter.
+
+### add_vsync_source and add_runloop_source establish the matching ownership path
+
+IOMFBServer::add_vsync_source:
+- Checks this+0xC4 first and returns if a source is already installed (V6 LDR/CMP/branch at 0x1FB84/0x1FB8C/0x1FB90; V7 LDR.W/CBNZ at 0x16124/0x1612A).
+- Uses Display::benchmark_mode as an early gate (V6 call PC 0x1FB98; V7 0x1612E).
+- Obtains the source through _IOMobileFramebufferGetVSyncRunLoopSource (V6 PC 0x1FBF0; V7 0x1615E), stores the returned pointer at this+0xC4 (V6 PC 0x1FBF8; V7 0x16164), and sends the non-null source to add_runloop_source (V6 PC 0x1FBAC; V7 0x16138).
+- Reads the independent countdown this+0xD4 only as a guard before _IOMobileFramebufferEnableVSyncNotifications (V6 load/call PCs 0x1FBB0/0x1FBD8; V7 0x1613C/0x16150). There is no +0xD4 store in this method.
+
+IOMFBServer::add_runloop_source(CFRunLoopSource*):
+- Locks this+0x78 (V6 PC 0x1FC28; V7 0x1618A).
+- If the thread marker this+0x74 is not initialized, calls _x_thread_create (V6 PC 0x1FC44; V7 0x16198).
+- Waits on condition this+0xA4 while the worker has not published this+0xC0 (V6 _pthread_cond_wait PC 0x1FC58; V7 0x161A6).
+- Calls _CFRunLoopAddSource with the run loop from this+0xC0 and the supplied source (V6 PC 0x1FC78; V7 0x161BC), then unlocks this+0x78 (V6 PC 0x1FC80; V7 0x161C2).
+
+The exact CFRunLoop mode literal is left unnamed here; this trace does not need a guessed mode string to establish source ownership and ordering.
+
+### Destructors do not remove sources; base destructor asserts shutdown was called
+
+IOMFBServer D2 only destroys synchronization primitives and chains to base Server D2:
+- V6 _pthread_mutex_destroy(this+0x78) PC 0xB346C; _pthread_cond_destroy(this+0xA4) PC 0xB3474; base Server::D2 call PC 0xB347C.
+- V7 mutex destroy PC 0x7F7D2; condition destroy 0x7F7DA; base Server::D2 call 0x7F7E0.
+
+D1 is a thunk to D2 (V6 branch at 0xB3488; V7 BL at 0x7F7F0). D0 independently destroys the same mutex/condition, calls base Server::D2, and frees the 0xD8-byte allocation:
+- V6 PCs 0xB35D4, 0xB35DC, 0xB35E4, _x_mem_dealloc_size 0xB35F0.
+- V7 PCs 0x7F8FA, 0x7F902, 0x7F908, _x_mem_dealloc_size 0x7F910.
+
+No IOMFBServer D0/D1/D2 body calls remove_vsync_source, remove_hotplug_source, _CFRunLoopRemoveSource, or _IOMobileFramebufferDisableVSyncNotifications. Source shutdown therefore has to occur through the explicit IOMFBServer::shutdown method before destruction.
+
+The base Server::D2 (and D0) destructor independently checks this+0x70 bit 2 and calls ___assert_rtn if the bit is clear. The assert strings in both slices identify the violated invariant:
+- V6: ~Server at cstring 0xE39FC, source file windowserver-server.cpp at 0xE39D0, expression _shutdown_called at 0xE39E8, line 123 (MOV r2,#0x7B at PC 0xB741C; assert call PC 0xB7424).
+- V7: ~Server at 0xA4EBC, file windowserver-server.cpp at 0xA4E54, expression _shutdown_called at 0xA4E6C, line 123 (MOVS r2,#0x7B at PC 0x817CE; assert call PC 0x817D0). The Thumb ADD-PC instructions at 0x817C8/0x817CA/0x817CC resolve the three LDR-literal offsets at 0x817C0/0x817C2/0x817C6 to these exact cstrings.
+
+**Confirmed, paired ARMv6/ARMv7:** the native lifecycle is explicitly Server::shutdown → remove_vsync_source → remove_hotplug_source → stop/wait for the worker run loop → later destructor. The destructor is not a fallback source-removal path; base Server::~Server asserts _shutdown_called if shutdown was not done.
+
+### Teardown does not reset IOMFBServer +0xD4
+
+A fresh full immediate-offset scan of both __text slices for +0xD4 references, classified by owning function and the this/base register, reconfirms the direct IOMFBServer state accesses:
+- V6 constructor initializes zero at 0xB372C; set_next_update reads at 0x120F4 and stores 3 at 0x12124; add_vsync_source reads at 0x1FBB0; vsync_callback reads/decrements/stores at 0x26FB0/0x26FC8.
+- V7 constructor initializes zero at 0x7F9D2; set_next_update reads/stores at 0xC474/0xC48E; add_vsync_source reads at 0x1613C; vsync_callback reads/decrements/stores at 0x1AFC0/0x1AFC8.
+- Neither IOMFBServer::shutdown, D0/D1/D2, remove_vsync_source, remove_hotplug_source, nor add_runloop_source contains a direct this+0xD4 access in either slice.
+- The disable API in remove_vsync_source receives the framebuffer object, not a pointer to the countdown. Its adjacent this+0xC4 store is the source-pointer clear, not a counter reset.
+
+**Confirmed, paired ARMv6/ARMv7:** shutdown disables notifications, removes the CFRunLoopSource at +0xC4, and clears +0xC4; the +0xD4 countdown is not reset by any identified direct teardown path. After shutdown the base Server bit-2 latch blocks the normal render/re-arm dispatch, and source removal disables VSync notification delivery. Indirect effects inside the external IOMobileFramebuffer implementation remain outside the binary path proved here.
+
+**Open / next:** trace IOMFBServer::thread_body to verify exactly where the worker publishes and clears this+0xC0, signals this+0xA4, and exits after _CFRunLoopStop; then inspect source retain/release ownership around CFRunLoopAddSource/CFRunLoopRemoveSource. Keep any external device-side VSync cancellation semantics Open unless the pinned API binary/header proves them.
