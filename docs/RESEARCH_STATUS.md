@@ -1,3 +1,11 @@
+## libsystem_info has no automatic initializer but imports BSD rune helpers — 2026-12-29
+
+- Pinned iPhoneOS4.3 /usr/lib/system/libsystem_info.dylib: universal Mach-O 429,088 bytes; blob SHA-1 9b4e77a6feb653475bb45997b796afe1ed50a283; V6 UUID 4f6432d37d1c3c59a9fa964499304461; V7 UUID 48016be86e3f3cd9aeee1c6590e1ac6f.
+- Both slices have 12 load commands, depend on libgcc_s.1.dylib and libSystem.B.dylib, and have no __mod_init_func, __mod_term_func or __objc_* sections.
+- Both slices have 183 undefined symbols and import __DefaultRuneLocale, ___maskrune and ___tolower. They do not import Itanium-mangled C++/std::locale/ios_base/stream/ctype facet helpers, setlocale, _loadlocale or a named C++ ctype-ID resolver.
+- **Confirmed:** this library does not add its own automatic module initializer or Objective-C load callback. Its C rune imports are real and potentially relevant to locale/rune behavior, but import presence alone does not establish process-startup reachability or C++ facet-ID assignment.
+- **Open / next:** map all V6/V7 direct callsites and data references to __DefaultRuneLocale, ___maskrune and ___tolower, then trace their owning callers for early reachability from the traced libSystem/dyld startup chain. Keep the result separate from std::ctype<char>::id. Full image UUIDs and section/import census: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
 ## libsystem_blocks re-export has no automatic initializer or early C++/locale path — 2026-12-29
 
 - Pinned iPhoneOS4.3 /usr/lib/system/libsystem_blocks.dylib: universal Mach-O 35,968 bytes, SHA-1 04e6143be358833308e6fa3d304431bed042cd90; V6 UUID e3b784d21f9131bc8239a6cf706d8774; V7 UUID ccc041df3de73eafb7a59e74cdb1702b. libSystem.B.dylib re-exports this image in both slices.
@@ -5,7 +13,7 @@
 - __Block_use_RR is an explicit no-call setter: V6 0x1040–0x105C stores r0 to __Block_retain_object (0x234C) and r1 to __Block_release_object (0x233C); V7 0x143C–0x1454 performs the same stores. It is not in a module initializer and neither the traced libSystem nor libdispatch early initializer calls it. __Block_use_GC5 similarly explicitly forwards to __Block_use_GC; neither is an automatic constructor.
 - libdispatch imports __Block_copy and __Block_release through the libSystem re-export for ordinary block ownership operations, but these imports do not form an early initializer call. The libSystem initializer and _libdispatch_init do not call __Block_use_RR, __Block_use_GC or __Block_use_GC5.
 - **Confirmed:** this Blocks runtime image contributes no automatic module initializer, Objective-C load callback, C++ startup constructor or locale/ctype path to the early chain. Its callback setters require explicit calls. This result is bounded to libsystem_blocks and the exact libSystem/libdispatch initializer path.
-- **Open / next:** inspect the next libSystem re-exported image /usr/lib/system/libsystem_info.dylib in ARMv6 and ARMv7, enumerate initializer/Objective-C surfaces, dependencies and C++/locale imports, and trace any early initializer that could reach locale/ctype. Keep the dyld/libdyld helper-table mismatch, ARMv7 libdispatch resolver flag meaning, exact device-runtime UUID matching and remaining re-exported system images Open. Full section tables and __Block_use_RR instruction evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md.
+- **Confirmed later in this status:** libsystem_info has no __mod_init_func or ObjC initializer surface in either slice, but imports __DefaultRuneLocale / ___maskrune / ___tolower. The active next task is to trace those V6/V7 callsites and data references for startup reachability; do not treat them as C++ facet-ID operations.
 
 ## libdispatch early init registers static TSD cleanup keys 20–22 — 2026-12-29
 
