@@ -232,13 +232,14 @@ private:
     }
 
     [[nodiscard]] ScreenPoint toScreen(
-        const game::BaseNativePosition& position,
+        float worldX,
+        float worldY,
         int width,
         int height) const noexcept {
-        constexpr float minWorldX = 240.0F;
-        constexpr float minWorldY = 160.0F;
-        constexpr float maxWorldX = 1680.0F;
-        constexpr float maxWorldY = 1456.0F;
+        constexpr float minWorldX = 272.0F;
+        constexpr float minWorldY = 192.0F;
+        constexpr float maxWorldX = 1712.0F;
+        constexpr float maxWorldY = 1488.0F;
         constexpr float margin = 44.0F;
         constexpr float headerHeight = 54.0F;
 
@@ -257,9 +258,21 @@ private:
             headerHeight + (availableHeight - contentHeight) * 0.5F + margin;
 
         return {
-            offsetX + (position.worldX84 - minWorldX) * scale,
-            offsetY + (position.worldY88 - minWorldY) * scale
+            offsetX + (worldX - minWorldX) * scale,
+            offsetY + (worldY - minWorldY) * scale
         };
+    }
+
+    [[nodiscard]] ScreenPoint toScreen(
+        const game::BaseNativePosition& position,
+        int width,
+        int height) const noexcept {
+        // BASE_DATA +0x84/+0x88 are cell origins. GetArmyPath and the native
+        // map's base-center geometry use GetBasePoint + (32,32).
+        return toScreen(
+            position.worldX84 + 32.0F,
+            position.worldY88 + 32.0F,
+            width, height);
     }
 
     void selectAt(float x, float y) {
@@ -452,6 +465,47 @@ private:
                 (void)SDL_RenderLine(
                     renderer_, source.x, source.y, target.x, target.y);
             }
+        }
+
+        // Render each moving army at GetArmyPoint's actual three-segment
+        // path position. This deliberately does not draw a straight source to
+        // target interpolation, and skips rows whose native geometry is invalid.
+        for (std::size_t armySlot = 0;
+             armySlot < game::kNativeArmyDataRecordCount;
+             ++armySlot) {
+            const game::ArmyRouteState* army = map->armyRoute(armySlot);
+            if (army == nullptr ||
+                army->ownerStateIndex < 0 ||
+                army->movementProgress.rawValue() < 0) {
+                continue;
+            }
+            const game::NativeArmyPointResult position =
+                map->nativeArmyPoint(armySlot);
+            if (!position) continue;
+
+            switch (army->ownerStateIndex) {
+            case 0:
+                (void)SDL_SetRenderDrawColor(renderer_, 255, 222, 214, 255);
+                break;
+            case 1:
+                (void)SDL_SetRenderDrawColor(renderer_, 214, 235, 255, 255);
+                break;
+            case 2:
+                (void)SDL_SetRenderDrawColor(renderer_, 255, 239, 196, 255);
+                break;
+            case 3:
+                (void)SDL_SetRenderDrawColor(renderer_, 235, 215, 255, 255);
+                break;
+            default:
+                (void)SDL_SetRenderDrawColor(renderer_, 235, 239, 244, 255);
+                break;
+            }
+            const ScreenPoint point = toScreen(
+                position.point.x, position.point.y, width, height);
+            const SDL_FRect marker{
+                point.x - 4.0F, point.y - 4.0F, 8.0F, 8.0F
+            };
+            (void)SDL_RenderFillRect(renderer_, &marker);
         }
 
         for (std::size_t baseIndex = 0; baseIndex < game::kBaseCount; ++baseIndex) {
