@@ -2829,3 +2829,73 @@ The undefined-symbol tables contain 390 entries in ARMv6 and 374 in ARMv7. Both 
 **Confirmed:** CoreTelephony is the first audited dependency in this branch with a non-empty module-initializer table (three entries per slice) and a substantial direct C++ string/stream ABI dependency. Unlike the preceding no-initializer candidates, it requires instruction-level initializer analysis before the early locale-ID question can be bounded.
 
 **Open:** the three initializer bodies have not yet been followed through their helper calls. The C++ import table does not prove that the module initializers themselves invoke streams or allocate locale facet IDs. The image's direct libstdc++ dependency likewise proves load dependency only, not an actual early call path. The ten direct dependencies above expand the remaining graph, notably MobileInstallation and sqlite3. Exact SDK-vs-device UUID identity also remains Open.
+
+
+## libstdc++ and CoreTelephony pre-app module initializers — paired ARMv6/ARMv7 trace (2026-12-29)
+
+### Exact libstdc++ runtime image
+
+Pinned source: EachAndOther/Legacy-iOS-SDKs at f188cd4e635c290c8a041ce857981c3d1baebdc9, path iPhoneOS4.3.sdk/usr/lib/libstdc++.6.0.9.dylib. Complete universal file: 1,534,928 bytes; Git blob SHA-1 d07a2c87ebf3df74016d4ec69b32afd74d0621b0. Both slices have LC_ID_DYLIB /usr/lib/libstdc++.6.dylib, matching CoreTelephony's dependency install name. Direct dependencies are /usr/lib/libSystem.B.dylib and /usr/lib/libgcc_s.1.dylib.
+
+| Slice | UUID | Universal-file offset / size | __mod_init_func |
+|---|---|---|---|
+| ARMv7 | b2cac408951c3f3c9ba3cf563e54ce81 | 0x1000 / 694,544 | 0x4B654, 36 bytes, 9 pointers |
+| ARMv6 | 1f0b199ef8fd388bbaed3eb6665d5b98 | 0xAC000 / 830,416 | 0x6C654, 36 bytes, 9 pointers |
+
+The nine entries, in table order:
+
+| Initializer target / static object | ARMv7 | ARMv6 |
+|---|---:|---:|
+| GNU allocator free-list static | 0x1C98 | 0x1B94 |
+| pool allocator mutex | 0x1EFC | 0x1F48 |
+| allocator free-list mutex | 0x2C28 | 0x33C0 |
+| safe-base mutex | 0x59A4 | 0x7828 |
+| locale-cache mutex | 0x7EEC | 0xB06C |
+| moneypunct<char,false>::intl static | 0x258F8 | 0x36F40 |
+| moneypunct<wchar_t,false>::intl static | 0x3B2D4 | 0x57254 |
+| emergency mutex | 0x42244 | 0x61F48 |
+| EH globals static | 0x426EC | 0x625EC |
+
+### Locale facet guards versus ctype ID
+
+The two moneypunct static-initialization helpers walk twelve guard-byte addresses apiece and set each byte to 1 if it is still zero. Symbol-table and address cross-checking identifies exactly 24 guard variables: twelve for narrow-character facets and twelve for wide-character facets.
+
+| Ordinal | Narrow facet-ID guard | Wide facet-ID guard |
+|---:|---|---|
+| 1 | moneypunct<char,false>::id | moneypunct<wchar_t,false>::id |
+| 2 | moneypunct<char,true>::id | moneypunct<wchar_t,true>::id |
+| 3 | money_get<char>::id | money_get<wchar_t>::id |
+| 4 | money_put<char>::id | money_put<wchar_t>::id |
+| 5 | numpunct<char>::id | numpunct<wchar_t>::id |
+| 6 | num_get<char>::id | num_get<wchar_t>::id |
+| 7 | num_put<char>::id | num_put<wchar_t>::id |
+| 8 | __timepunct<char>::id | __timepunct<wchar_t>::id |
+| 9 | time_put<char>::id | time_put<wchar_t>::id |
+| 10 | time_get<char>::id | time_get<wchar_t>::id |
+| 11 | messages<char>::id | messages<wchar_t>::id |
+| 12 | collate<char>::id | collate<wchar_t>::id |
+
+The exact guard-address ranges are V7 narrow 0x505F0–0x50648 (8-byte stride), V7 wide 0x50690–0x506E8, V6 narrow 0x715F0–0x71648, and V6 wide 0x71690–0x716E8. All 24 corresponding __ZGVNSt...2idE guard symbols exist in each slice.
+
+Crucially, the public std::ctype<char>::id object is not one of those 24 guards. Its symbol __ZNSt5ctypeIcE2idE is at V7 0x4F418 and V6 0x70418, both in __DATA,__common (zero-fill). The wide counterpart is at V7 0x4F41C and V6 0x7041C, also in __common. Neither slice has a __ZGVNSt5ctypeIcE2idE guard (nor a ctype<wchar_t> guard), and neither ctype ID object appears as a __mod_init_func target.
+
+The two moneypunct helpers only test/set these guard bytes; they do not call a facet constructor, stream constructor, std::locale::id::_M_id, std::locale::_S_initialize_once, std::locale::_S_initialize, has_facet, or use_facet. Thus libstdc++ performs early guard-byte initialization for 24 other locale facet IDs, but the inspected DSO startup path does not assign the public narrow ctype ID or create its guard.
+
+### CoreTelephony's three static-initialization helpers
+
+Each CoreTelephony __mod_init_func wrapper invokes its __Z41__static_initialization_and_destruction_0ii helper with initialize_p=1 and priority=0xFFFF. Each wrapper and its helper were checked separately in both architectures.
+
+| Initializer | ARMv6 wrapper → helper | ARMv7 wrapper → helper | Confirmed helper work |
+|---|---|---|---|
+| __GLOBAL__I__ZN14MmsContentTypeD2Ev | 0x2A760 → 0x2A6F0 | 0x298E0 → 0x29870 | Calls GNU hash_map<std::string,...> constructor (0x2A704 → 0x2A3F0; 0x29886 → 0x29578) and registers three destructors with __cxa_atexit. |
+| __GLOBAL__I__ZN11MmsMimePartC2EPKvjPKc | 0x2DEC8 → 0x2DE60 | 0x2D164 → 0x2D0FC | Calls std::string(const char*, allocator) (V6 callsite 0x2DE96; V7 0x2D134) and registers two destructors. |
+| __GLOBAL__I_kMmsParameterNameQ | 0x34C38 → 0x34C00 | 0x33EAC → 0x33E78 | Initializes its static data and registers one destructor with __cxa_atexit. |
+
+Across these six helper bodies (three per architecture), there is no call to an istringstream / ostringstream constructor, ios_base::Init, std::locale::id::_M_id, std::locale::_S_initialize_once, std::locale::_S_initialize, has_facet, use_facet, or the ctype ID object. CoreTelephony's imported string-stream APIs therefore establish a runtime dependency/use outside these three module initializers, not execution from the startup path.
+
+### Bounded conclusion
+
+**Confirmed in the pinned SDK images, both ARMv6 and ARMv7:** loading CoreTelephony causes the libstdc++ image's nine module initializers to run before CoreTelephony's three. The two locale-related runtime initializers set guard bytes for 24 other facet IDs; they do not touch std::ctype<char>::id, which is a zero-fill __common object without a corresponding guard symbol in this image. CoreTelephony's three initializers build a hash map, construct one string, initialize one static datum and register destructors; none of their traced calls reaches stream construction or the ctype/locale-ID helper path.
+
+**Open:** this bounds only the startup work in these two pinned SDK images. It does not exclude calls from other earlier-loaded system images, Objective-C callbacks in other dependencies, indirect platform services, or a mismatch between SDK UUIDs and the target device's actual loaded system images. Continue the single dependency-closure workstream through the next unresolved direct dependency, Security.
+
