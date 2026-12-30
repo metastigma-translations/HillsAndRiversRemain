@@ -295,6 +295,13 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
             GameApplicationCreateError::native_army_data_snapshot_restore_failed;
         return result;
     }
+    // This factory represents a successful fresh GameStart(false) in Free
+    // Map mode: native reset values are A7F8=0 (turn count) and A850=-1
+    // (no winner). Resume/start paths that use GameStart(true) restore these
+    // fields through their own payload phase instead.
+    application->gameRuntime().state().turnCountA7F8 = 0;
+    application->gameRuntime().state().stateLoopGateA850 = -1;
+
     // This factory creates the native Free Map mode, whose Game +0xA7E4
     // selector is exactly 1; the generic GameEngineRuntime default remains
     // separate for Story/other launch paths.
