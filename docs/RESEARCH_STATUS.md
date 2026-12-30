@@ -1,3 +1,13 @@
+## Implementation checkpoint — original EventText Log control on Windows SDL — 2026-12-30
+
+- Both original 128×64 CgBI assets were verified in the supplied archive. Canonical straight-RGBA copies are checked in with SHA-256 guards: Skip `fa641ad015cab3afe84e533c3b92c6a9a7bbad890bc9e028ff2d8918998cf802`, Log `8236afc0c7f6fde0753332eb188ff5a56cf298726cfe858ea033273cf993d8a9`.
+- CMake generates and embeds the two original pixel assets through the public SDL platform target; no runtime Python or SDL_image dependency.
+- SDL Log button now has mouse/touch down→cancel-on-leave→release-inside behavior and a history panel backed by EventData records. Row selection calls `touchSeekBar`; scrolling changes the visible five-record window. This is a host projection, not claimed native visual/gesture parity.
+- Latest tested HEAD `952b29188bd79decf42cb254a8ad043c2aec8f5b`: Python suite, native progression and Windows/MSVC viewer + CTest succeeded; viewer artifact upload succeeded (push run [52701103883](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52701103883)). Supplementary Apple Foundation job remained queued.
+- Skip UI stays hidden. `+0x1B4` has no confirmed writer of 1; `Script::isSkipable` is `+0x1C0` and means auto page transition.
+- Next bounded task: recover exact native seek-bar gesture semantics and the true Skip visibility owner, using paired ARMv6/ARMv7 only where implementation data is missing.
+- Research-only Stage0–3 score remains 65.4% (17/26); this implementation checkpoint does not change it.
+
 ## Implementation checkpoint — Skipable is not the Skip-button visibility flag — 2026-12-30
 
 - Game::addEventText stores Script::isSkipable() at Game+0xD80 = embedded EventText+0x1C0. This controls automatic page transition; it does not set +0x1B4.
