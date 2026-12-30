@@ -84,6 +84,13 @@ int main(int argc, char** argv) {
             static_cast<int>(localization.commonSentence));
     }
 
+    if (!localization.charaLoaded()) {
+        std::fprintf(stderr,
+            "English Chara.strings is not loaded from %s (speaker labels will be hidden; status=%d).\\n",
+            englishLprojDirectory.string().c_str(),
+            static_cast<int>(localization.chara));
+    }
+
     const auto itemLocalization =
         gameHost.loadItemLocalization(englishLprojDirectory);
     if (!itemLocalization.ready()) {
