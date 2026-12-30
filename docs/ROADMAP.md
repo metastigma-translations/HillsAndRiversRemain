@@ -5,6 +5,7 @@
 > **1. WINDOWS — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
 > **Windows x86 (32-bit) is the mandatory baseline; Windows x64 (64-bit) is also a required build target.**
 > **2. ANDROID — SECOND TARGET. IT MUST NOT BE DROPPED OR SKIPPED.**
+> **ANDROID BASELINE: Android 5.0 / API 21 minimum; `armeabi-v7a` (ARMv7 32-bit) + `arm64-v8a` (ARM64) both required; current SDL3 toolchain: SDK 36+ / NDK r28c+. ARMv6 Android devices are not supported.**
 > **3. LINUX — THIRD TARGET. START AFTER ANDROID.**
 >
 > **macOS IS NOT A PROJECT TARGET. DO NOT ADD macOS PORT OR CI WORK.**
@@ -188,6 +189,8 @@ Keyboard/mouse support must coexist with touch-style controls so the same game c
 ## Stage 7 — Android application (SECOND TARGET; REQUIRED)
 
 **Status: not started.**
+
+**Required OS/ABI baseline:** Android 5.0/API 21 minimum; `armeabi-v7a` (ARMv7 32-bit) and `arm64-v8a` (64-bit ARM) both required. Current SDL3 build baseline is SDK 36+ / NDK r28c+. ARMv6 devices are explicitly outside this target. Google Play `targetSdk` is API 36 as of 2026-12-31; confirm the latest policy at release. See [Android platform target](ANDROID_PLATFORM_TARGET.md) for the full ABI/API rationale.
 
 Android is the required second application target, immediately after the Windows playable milestone. Do not omit it, demote it, or let Linux work jump ahead of it.
 
