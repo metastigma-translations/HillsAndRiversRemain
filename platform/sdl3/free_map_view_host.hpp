@@ -2107,12 +2107,33 @@ private:
                     + std::to_string(static_cast<int>(result.inputStatus)) +
                     ". Supply the real participant mask with --entered-state-mask.";
             } else {
+                const auto& sallyFields =
+                    runtime_->sallyModeRuntimeState().rawFields();
+                const auto& bombFields =
+                    runtime_->bombItemRuntimeState().rawFields();
+                const std::string sallyMode = sallyFields.modeFlag.has_value()
+                    ? std::to_string(static_cast<int>(*sallyFields.modeFlag))
+                    : std::string("unknown");
+                const std::string sallyActive = sallyFields.activeStateIndex.has_value()
+                    ? std::to_string(*sallyFields.activeStateIndex)
+                    : std::string("unknown");
+                const std::string bombCounters =
+                    bombFields.lossCounters.has_value()
+                    ? (std::to_string((*bombFields.lossCounters)[0]) + "/" +
+                       std::to_string((*bombFields.lossCounters)[1]))
+                    : std::string("unknown");
                 statusText_ = "Battle round failed (status " +
                     std::to_string(static_cast<int>(result.status)) +
                     ", inputs " +
                     std::to_string(static_cast<int>(result.inputStatus)) +
                     ", application " +
                     std::to_string(static_cast<int>(result.application.status)) +
+                    ", Sally mode/active " + sallyMode + "/" + sallyActive +
+                    ", Game+0xA808 " + bombCounters +
+                    ", active Game state " +
+                    (runtime_->state().activeStateIndexA7E8.has_value()
+                        ? std::to_string(*runtime_->state().activeStateIndexA7E8)
+                        : std::string("unknown")) +
                     ").";
             }
             return;
