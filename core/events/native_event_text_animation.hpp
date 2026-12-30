@@ -16,7 +16,12 @@ public:
     using LineFadeValues = std::array<float, 3>;
 
     static constexpr float kNativeFadeStep = 0.07F;
+    static constexpr int kNativePageIndicatorSourceX = 112;
+    static constexpr int kNativePageIndicatorSourceY = 112;
+    static constexpr int kNativePageIndicatorBaseX = 332;
     static constexpr int kNativePageIndicatorBaseY = 139;
+    static constexpr int kNativePageIndicatorWidth = 16;
+    static constexpr int kNativePageIndicatorHeight = 16;
 
     // EventText::changeText replaces the line Texture vector but the paired
     // ARM slices do not reset +0x1C8. Preserve all three EventText-owned

@@ -30,7 +30,12 @@ bool testNativeEventTextAnimationFadesThreeLineScalarsAndBobsEveryEightUpdates()
     events::NativeEventTextAnimation animation;
     animation.setLineCount(2u);
     const auto first = animation.lineFade(0u);
-    if (!expect(first.has_value()
+    if (!expect(events::NativeEventTextAnimation::kNativePageIndicatorSourceX == 112
+                    && events::NativeEventTextAnimation::kNativePageIndicatorSourceY == 112
+                    && events::NativeEventTextAnimation::kNativePageIndicatorBaseX == 332
+                    && events::NativeEventTextAnimation::kNativePageIndicatorWidth == 16
+                    && events::NativeEventTextAnimation::kNativePageIndicatorHeight == 16
+                    && first.has_value()
                     && *first == 0.0F
                     && !animation.pageIconVisible()
                     && animation.pageIndicatorY() == 139

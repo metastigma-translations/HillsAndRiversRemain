@@ -16,6 +16,7 @@
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
 #include "event_text_button_images.hpp"
+#include "event_text_window_image.hpp"
 
 #include "../../core/events/event_text_pointer_gesture.hpp"
 
@@ -208,7 +209,8 @@ public:
         }
         window_ = window;
         (void)SDL_SetRenderVSync(renderer_, 1);
-        if (!createEventTextButtonTextures()) {
+        if (!createEventTextButtonTextures() ||
+            !createEventTextWindowTexture()) {
             lastRendererError_ = SDL_GetError();
             destroyRenderer();
             return false;
@@ -226,6 +228,10 @@ public:
         if (logButtonTexture_ != nullptr) {
             SDL_DestroyTexture(logButtonTexture_);
             logButtonTexture_ = nullptr;
+        }
+        if (eventTextWindowTexture_ != nullptr) {
+            SDL_DestroyTexture(eventTextWindowTexture_);
+            eventTextWindowTexture_ = nullptr;
         }
         if (renderer_ != nullptr) {
             SDL_DestroyRenderer(renderer_);
@@ -973,6 +979,22 @@ private:
             skipButtonTexture_ = nullptr;
             return false;
         }
+        return true;
+    }
+
+    [[nodiscard]] bool createEventTextWindowTexture() {
+        SDL_Texture* texture = SDL_CreateTexture(
+            renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+            assets::kEventTextWindowWidth, assets::kEventTextWindowHeight);
+        if (texture == nullptr) return false;
+        if (!SDL_UpdateTexture(
+                texture, nullptr, assets::kEventTextWindowRgba.data(),
+                assets::kEventTextWindowWidth * 4) ||
+            !SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND)) {
+            SDL_DestroyTexture(texture);
+            return false;
+        }
+        eventTextWindowTexture_ = texture;
         return true;
     }
 
@@ -2094,6 +2116,31 @@ private:
                 fallback, textX, textY, textWidth, kMaxRenderedRows);
         }
 
+        // Native drawRight() samples CommonWindow's page-indicator atlas cell
+        // (112,112,16,16) and draws it at (332,139/+0x18C,16,16) in 480x320.
+        // The animation's all-current-lines gate is the native visibility test.
+        if (eventTextWindowTexture_ != nullptr &&
+            eventTextAnimation_.pageIconVisible()) {
+            constexpr float kNativeWidth = 480.0F;
+            constexpr float kNativeHeight = 320.0F;
+            const float scaleX = static_cast<float>(width) / kNativeWidth;
+            const float scaleY = static_cast<float>(height) / kNativeHeight;
+            const SDL_FRect source{
+                static_cast<float>(events::NativeEventTextAnimation::kNativePageIndicatorSourceX),
+                static_cast<float>(events::NativeEventTextAnimation::kNativePageIndicatorSourceY),
+                static_cast<float>(events::NativeEventTextAnimation::kNativePageIndicatorWidth),
+                static_cast<float>(events::NativeEventTextAnimation::kNativePageIndicatorHeight)
+            };
+            const SDL_FRect destination{
+                static_cast<float>(events::NativeEventTextAnimation::kNativePageIndicatorBaseX) * scaleX,
+                static_cast<float>(eventTextAnimation_.pageIndicatorY()) * scaleY,
+                static_cast<float>(events::NativeEventTextAnimation::kNativePageIndicatorWidth) * scaleX,
+                static_cast<float>(events::NativeEventTextAnimation::kNativePageIndicatorHeight) * scaleY
+            };
+            (void)SDL_RenderTexture(
+                renderer_, eventTextWindowTexture_, &source, &destination);
+        }
+
         (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
         const std::size_t pageNumber = eventTextPages_.currentPageIndex() + 1u;
         const std::size_t pageCount = eventTextPages_.pageCount();
@@ -2116,6 +2163,7 @@ private:
     SDL_Renderer* renderer_{nullptr};
     SDL_Texture* skipButtonTexture_{nullptr};
     SDL_Texture* logButtonTexture_{nullptr};
+    SDL_Texture* eventTextWindowTexture_{nullptr};
     std::string lastRendererError_{};
     std::string lastRuntimeAttachError_{};
     std::int32_t selectedBase_{-1};

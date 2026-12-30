@@ -20,18 +20,26 @@ After the cache lookup, EventText stores the returned shared texture at +0x38. `
 - The method looks up the supplied string in Manager's unordered texture map at Manager +0x7C and retrieves the stored shared_ptr; it is a cache lookup, not a path-construction operation.
 - The corresponding Manager::loadTexture paths populate that same key map after calling the underlying `ipl::loadTexturePtr`. Do not infer a disk lookup from getTexture alone.
 
-## Supplied archive check
+## Supplied game-resource archive check
 
-The exact supplied `Hills and Rivers Remain.zip` was inspected (337 non-directory entries). It contains neither:
+The owner-provided resource repository `metastigma-translations/HillsAndRiversRemainFiles` contains the extracted application resource archive:
 
-- `window_serihu.png`
-- `freemap_page_icon.png`
+`Payload/国破れて山河.app/png.zip`
 
-The second name is a **separate** Objective-C CFString reference used by the Free resource loader and ExplainItem's direct Texture-load path. It is not the key passed by EventText::createTexture to Manager::getTexture. Do not conflate the two references and do not alias one name to the other.
+Its central directory contains 327 PNG entries, including the exact CommonWindow cache key `window_serihu.png` and a separate `freemap_page_icon.png` entry. The EventText texture is the former:
 
-The archive does contain the original `English.lproj/skip_button.png` and `English.lproj/log_button.png`, already embedded for the SDL viewer. There is no confirmed page-icon/Window atlas bitmap in this archive.
+- `window_serihu.png`: 4,953 bytes, 128×128 Apple CgBI PNG; SHA-256 `1d6a264913c1e21c56bd9b7aff026a0b5a566955e5618feee9dab14869a0dad2`.
+- `freemap_page_icon.png`: a distinct resource referenced by a separate Objective-C CFString path. It is not the key passed by EventText::createTexture and is not aliased to the CommonWindow atlas.
 
-## Implementation boundary
+The earlier statement that neither file occurred in the supplied archive was incorrect. The archive had been checked by treating the ZIP as an ordinary flat asset listing without inspecting its nested entries. The exact CommonWindow PNG was extracted and its CgBI pixel data decoded for the SDL build.
 
-The key and both architecture call paths are confirmed, but the texture asset is absent from the delivered archive. The viewer therefore keeps the textual page counter and does not fabricate a sprite or CommonWindow texture. A different legitimate resource bundle would be needed to reproduce this subregion.
+## Native icon region and SDL integration
+
+Paired ARMv6/ARMv7 `EventText::drawRight()` confirms the CommonWindow subregion and destination:
+
+- atlas source: `(112,112,16,16)`;
+- destination in the 480×320 native stage: `(332,139 + EventText[+0x18C],16,16)`;
+- the +0x18C bit therefore moves the same icon one pixel vertically; it does not select a different frame.
+
+The SDL renderer embeds the original atlas at build time through the standard-library CgBI converter and draws only this confirmed 16×16 source rectangle after the existing all-lines fade gate. It does not substitute `freemap_page_icon.png` or invent artwork. The larger native CommonWindow sentence/frame composition remains a separate rendering-parity task.
 
