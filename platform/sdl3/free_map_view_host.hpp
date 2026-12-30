@@ -141,6 +141,16 @@ public:
         return participantSetupVisible_;
     }
 
+    [[nodiscard]] bool selectBaseByIndex(std::int32_t baseIndex) {
+        const auto* map = mapRuntime();
+        if (map == nullptr) return false;
+        const game::BaseRuntimeRecord* base =
+            map->baseRuntime().base(baseIndex);
+        if (base == nullptr || !base->occupied()) return false;
+        selectSourceBase(baseIndex);
+        return selectedBase_ == baseIndex;
+    }
+
     [[nodiscard]] bool setEnteredStateMaskA7EC(
         std::uint32_t mask) noexcept {
         if ((mask & ~std::uint32_t{0x0F}) != 0u ||
