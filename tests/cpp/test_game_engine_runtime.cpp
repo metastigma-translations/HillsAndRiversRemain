@@ -5874,6 +5874,91 @@ bool testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome() {
     return false;
 }
 
+bool testOwnedBattleInputsDriveDamageCalculateRound() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 0;
+    map.bases[0].ownerStateIndex = 2;
+    map.bases[1].baseTypeIndex = 0;
+    map.bases[1].ownerStateIndex = 0;
+    map.bases[2].baseTypeIndex = 0;
+    map.bases[2].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(std::move(map), 0);
+
+    constexpr std::array<std::int32_t, game::kStateCount> teams{{7, 7, 9, 7}};
+    constexpr std::array<std::int32_t, game::kBaseSoldierSlotCount> soldiers{{
+        50, 20, 10, 5, 0
+    }};
+    for (std::size_t state = 0; state < teams.size(); ++state) {
+        if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), teams[state])) return false;
+    }
+    for (std::size_t slot = 0; slot < soldiers.size(); ++slot) {
+        if (!runtime.mapRuntime().setBaseSoldierSlot(
+                0, static_cast<std::int32_t>(slot), soldiers[slot])) return false;
+    }
+    if (!runtime.mapRuntime().setBattleAttackerStateIndex(0, 0) ||
+        !runtime.mapRuntime().setRawBattleWord20(0, 77)) {
+        return false;
+    }
+
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x02U;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.applyNativeGameStart(false);
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+    for (std::int32_t state = 0;
+         state < static_cast<std::int32_t>(game::kStateCount);
+         ++state) {
+        if (!runtime.mapRuntime().stateDataRuntime().setProcessPassEffectCounter(
+                state, 1u, state + 1) ||
+            !runtime.mapRuntime().stateDataRuntime().setProcessPassEffectCounter(
+                state, 2u, state + 2) ||
+            !runtime.mapRuntime().stateDataRuntime().setProcessPassEffectCounter(
+                state, 3u, state + 3)) {
+            return false;
+        }
+    }
+
+    const auto inputs = runtime.buildNativeDamageCalculateInputs(0);
+    if (!expect(static_cast<bool>(inputs)
+                    && inputs.inputs.enteredStateMask == 0x02U
+                    && inputs.inputs.ruinedStates ==
+                        std::array<bool, game::kStateCount>{{false, false, false, false}}
+                    && inputs.inputs.temporarySallyArmyBonus == 0
+                    && inputs.inputs.itemCountersByState[0].battle == 1
+                    && inputs.inputs.itemCountersByState[0].offense == 2
+                    && inputs.inputs.itemCountersByState[0].defense == 3
+                    && inputs.inputs.itemCountersByState[3].battle == 4
+                    && inputs.inputs.itemCountersByState[3].offense == 5
+                    && inputs.inputs.itemCountersByState[3].defense == 6,
+                "DamageCalculate inputs are assembled from Game masks, ruin flags and STATE_DATA process-pass counters")) {
+        return false;
+    }
+
+    runtime.seedGameLocalRandom(5489U);
+    const auto result = runtime.runNativeDamageCalculateRoundFromOwnedState(
+        0, battle::NativeBattleSlice::armv7);
+    if (!expect(static_cast<bool>(result)
+                    && static_cast<bool>(result.calculation)
+                    && static_cast<bool>(result.application)
+                    && static_cast<bool>(result.outcome),
+                "owned-state DamageCalculate entry executes a complete casualty round without caller-supplied duplicate inputs")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime missingMask(game::MapState{}, 0);
+    const auto unavailable = missingMask.buildNativeDamageCalculateInputs(0);
+    return expect(!static_cast<bool>(unavailable)
+                    && unavailable.status ==
+                        engine::NativeDamageCalculateInputStatus::invalid_battle_base,
+                "input builder rejects a base that is not part of the loaded map")
+        && expect(missingMask.buildNativeDamageCalculateInputs(0).status ==
+                      engine::NativeDamageCalculateInputStatus::invalid_battle_base,
+                  "input builder does not fabricate inputs for an unavailable battle base");
+}
+
 bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
     using Inventory = game::StateDataItemInventorySnapshot;
     const auto emptyInventories = [] {
@@ -6199,8 +6284,9 @@ int main() {
         && testEngineBuildsSallyZeroPendingSettlementWithSecondPredicateAndCaptureTail()
         && testEngineBattleSettlementRejectsUnknownSallyAndPendingInputs()
         && testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome()
+        && testOwnedBattleInputsDriveDamageCalculateRound()
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 104 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 105 GameEngineRuntime test groups\n";
 }
