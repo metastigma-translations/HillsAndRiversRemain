@@ -5198,6 +5198,7 @@ bool prepareMap32OrdinaryBattleCapture(
             return false;
         }
     }
+    runtime.seedGameLocalRandom(5489u);
     return true;
 }
 
