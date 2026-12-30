@@ -5948,15 +5948,19 @@ bool testOwnedBattleInputsDriveDamageCalculateRound() {
         return false;
     }
 
-    engine::GameEngineRuntime missingMask(game::MapState{}, 0);
+    game::MapState missingMaskMap{};
+    missingMaskMap.bases[0].baseTypeIndex = 0;
+    missingMaskMap.bases[0].ownerStateIndex = 2;
+    engine::GameEngineRuntime missingMask(std::move(missingMaskMap), 0);
+    missingMask.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    missingMask.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
     const auto unavailable = missingMask.buildNativeDamageCalculateInputs(0);
     return expect(!static_cast<bool>(unavailable)
                     && unavailable.status ==
-                        engine::NativeDamageCalculateInputStatus::invalid_battle_base,
-                "input builder rejects a base that is not part of the loaded map")
-        && expect(missingMask.buildNativeDamageCalculateInputs(0).status ==
-                      engine::NativeDamageCalculateInputStatus::invalid_battle_base,
-                  "input builder does not fabricate inputs for an unavailable battle base");
+                        engine::NativeDamageCalculateInputStatus::entered_state_mask_unavailable,
+                "owned-state battle setup refuses to invent Game +0xA7EC when its base and other inputs are valid");
 }
 
 bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
