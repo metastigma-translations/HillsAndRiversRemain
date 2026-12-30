@@ -6040,6 +6040,119 @@ bool testOwnedBattleInputsDriveDamageCalculateRound() {
                 "owned-state battle setup refuses to invent Game +0xA7EC when its base and other inputs are valid");
 }
 
+bool testNativeComputerSendArmyUsesCustomTargetListAndOneDispatchDebit() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 0;
+    map.bases[0].ownerStateIndex = 1;
+    map.bases[0].neighborBaseIndices[0] = 1;
+    map.bases[1].baseTypeIndex = 1;
+    map.bases[1].ownerStateIndex = 2;
+    map.bases[1].neighborBaseIndices[0] = 0;
+
+    engine::GameEngineRuntime runtime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+    using namespace game::state_data_native_snapshot_detail;
+    game::NativeStateDataSnapshot stateData{};
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        writeInt32LE(stateData[state], kTeamIndexOffset,
+                     static_cast<std::int32_t>(state));
+        writeInt32LE(stateData[state], kGeneralIndexOffset, 1);
+        writeInt32LE(stateData[state], kMainHeadBaseIndexOffset, -1);
+        writeInt32LE(stateData[state], kFieldHqBaseIndexOffset, -1);
+    }
+    writeInt32LE(
+        stateData[1],
+        kBaseTypeCountersOffset,
+        1); // One owned type-0 base for the acting AI state.
+    writeInt32LE(
+        stateData[2],
+        kBaseTypeCountersOffset + sizeof(std::int32_t),
+        1); // One owned type-1 target base.
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(stateData) ==
+                    game::NativeStateDataSnapshotStatus::success,
+                "ComputerSendArmy fixture imports complete STATE_DATA/team/general/base counters")) {
+        return false;
+    }
+
+    game::NativeArmyDataSnapshot armyData{};
+    const auto emptyArmyRow = game::ArmyRouteState{}.rawWords();
+    for (auto& row : armyData) row = emptyArmyRow;
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(armyData),
+                "ComputerSendArmy fixture restores thirty empty native ARMY_DATA rows")
+        || !expect(runtime.mapRuntime().setBaseSoldierSlot(0, 1, 50)
+                    && runtime.mapRuntime().setBaseDispatchPool(0, 1, 100)
+                    && runtime.mapRuntime().setBaseSoldierSlot(1, 2, 1),
+                   "ComputerSendArmy fixture seeds the source and hostile target garrisons")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x07u;
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.state().difficultyIndexA7F0 = 1;
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+    script::ScriptEventRuntimeSnapshot idleScript{};
+    idleScript.queue.activeEventIndex = -1;
+    idleScript.queue.deferredStartIndex = -1;
+    runtime.restoreNativeScriptEventSnapshot(idleScript);
+    runtime.seedGameLocalRandom(5489u);
+    RecordingGameEngineScriptEventHost eventHost;
+    eventHost.otherPredicate = false;
+
+    const auto result =
+        runtime.runNativeComputerSendArmy(1, battle::NativeBattleSlice::armv7,
+                                          eventHost);
+    if (!expect(static_cast<bool>(result),
+                "ComputerSendArmy completes from Game-owned state (status " +
+                    std::to_string(static_cast<int>(result.status)) + ")")) {
+        return false;
+    }
+
+    const auto* army = runtime.mapRuntime().armyRoute(0);
+    const auto sourceGarrison = runtime.mapRuntime().baseSoldierSlot(0, 1);
+    const auto sourceDispatch = runtime.mapRuntime().baseDispatchPool(0, 1);
+    const auto pending = runtime.mapRuntime().pendingBaseSendAmount(0, 1);
+    const auto reserved = runtime.mapRuntime().isDirectionReserved(0, 0, 1);
+    return expect(result.importantBaseCandidateCount == 2
+                      && result.importantBaseCandidates[0] == 0
+                      && result.importantBaseCandidates[1] == 1
+                      && result.importantBaseIndex == 1,
+                  "ComputerSendArmy uses its native owner/union/reachability candidate list and selects the hostile target")
+        && expect(result.sourceBaseIndex == 0
+                      && result.pathDirection == 0
+                      && result.pathMetric == 1
+                      && result.outerNeighborDirection == 0,
+                  "GetBasePath metric and outer IsPassable direction are distinct, with the path direction committed")
+        && expect(result.randomBound == 39
+                      && result.randomDrawConsumed
+                      && result.dispatchedSoldiers == 14
+                      && result.dispatchedSoldiers ==
+                          (49 - result.randomLoss),
+                  "native divide-by-five Random(q) amount uses the owner-held one-soldier reserve")
+        && expect(army != nullptr
+                      && army->ownerStateIndex == 1
+                      && army->importantBaseIndex == 1
+                      && army->soldierCount == result.dispatchedSoldiers
+                      && army->sourceBaseIndex == 0
+                      && army->nextBaseIndex == 1,
+                  "ARMY_DATA carries the selected important target and the committed route")
+        && expect(sourceGarrison ==
+                      std::optional<std::int32_t>{50 - result.dispatchedSoldiers},
+                  "ComputerSendArmy debits the source garrison once")
+        && expect(sourceDispatch ==
+                      std::optional<std::int32_t>{100 - result.dispatchedSoldiers},
+                  "ComputerSendArmy does not pre-debit: SetArmyMove commits one dispatch-pool debit")
+        && expect(pending == std::optional<std::int32_t>{0}
+                      && reserved == std::optional<bool>{true}
+                      && result.routeCommitted
+                      && result.routeEventCheck.has_value()
+                      && result.routeEventCheck->status ==
+                          script::ScriptEventCheckStatus::not_found,
+                  "route reservation, EventCheck(2,2), pending-send clear and dispatch commit complete in native order");
+}
+
 bool testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder() {
     game::MapState map{};
     map.bases[0].baseTypeIndex = 0;
@@ -6798,6 +6911,7 @@ int main() {
         && testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome()
         && testOwnedBattleInputsDriveDamageCalculateRound()
         && testNativeBaseSolPowUsesOwnedCoalitionAndSallyArmy()
+        && testNativeComputerSendArmyUsesCustomTargetListAndOneDispatchDebit()
         && testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder()
         && testNativeComputerInroadScoresAndDispatchesOneArmy()
         && testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator()
