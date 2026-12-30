@@ -263,9 +263,14 @@ public:
             // Game::updateDialog is the native once-per-Game-update call site
             // for EventText::update, before this frame's EventCtrl/MessageFunc.
             synchronizeEventTextPageQueue();
-            // The live +0x30 bypass owner is not imported yet; keep this SDL
-            // projection on the confirmed ordinary +0.07f fade path.
-            eventTextAnimation_.update(false);
+            // EventText::change copies EventData[0] to +0x30. Native update
+            // compares that raw word unsigned against one; >1 fills every
+            // channel immediately instead of taking the +0.07f fade step.
+            const std::int32_t eventDataWord0 =
+                runtime_->eventTextRuntime().cachedWords()[0];
+            eventTextAnimation_.update(
+                events::NativeEventTextAnimation::shouldBypassFade(
+                    eventDataWord0));
         }
         return false;
     }
