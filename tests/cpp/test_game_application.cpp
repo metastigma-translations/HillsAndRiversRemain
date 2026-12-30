@@ -2140,9 +2140,13 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
     if (!expect(snapshot.has_value(), "Map32 Script snapshot is available")) {
         return false;
     }
+    // Event0 has finished; the deferred type-1 Event1 is now active at its
+    // real command index 18 (the first of its two map-scroll instructions).
+    snapshot->queue.activeEventIndex = 1;
+    snapshot->queue.commandCursor = 18;
 
     const auto explicitScroll = host.executeCommand(
-        0, 0, 24u, std::vector<std::uint8_t>{24u, 0xFFu, 3u, 2u},
+        1, 18, 24u, std::vector<std::uint8_t>{24u, 0xFFu, 3u, 2u},
         *snapshot);
     if (!expect(explicitScroll.has_value() && *explicitScroll == 1
                     && snapshot->queue.operationState == 24
@@ -2166,11 +2170,12 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
         return false;
     }
 
+    snapshot->queue.commandCursor = 20;
     const std::vector<std::uint8_t> firstCursorEffect{
         18u, 0u, 18u, 0u, 0u, 1u, 1u, 0u, 0u, 0u, 0u, 1u
     };
     const auto firstEffect = host.executeCommand(
-        1, 0, 18u, firstCursorEffect, *snapshot);
+        1, 20, 18u, firstCursorEffect, *snapshot);
     if (!expect(firstEffect.has_value() && *firstEffect == 0
                     && host.cursorEffectMarkerCount() == 1
                     && host.cursorEffectSubtype() == 1,
@@ -2183,10 +2188,10 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
         18u, 1u, 18u, 0u, 0u, 5u, 1u, 0u, 0u, 0u, 1u, 1u
     };
     const auto secondEffect = host.executeCommand(
-        1, 1, 18u, secondCursorEffect, *snapshot);
+        1, 21, 18u, secondCursorEffect, *snapshot);
     if (!expect(secondEffect.has_value() && *secondEffect == 1
                     && snapshot->queue.operationState == 18
-                    && snapshot->queue.commandCursor == 3
+                    && snapshot->queue.commandCursor == 22
                     && host.cursorEffectMarkerCount() == 2,
                 "Map32 second cursor marker enables the state18 completion wait after advancing the Script cursor")) {
         return false;
@@ -2207,6 +2212,7 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
         return false;
     }
 
+    snapshot->queue.commandCursor = 25; // WaitScript commands 22–24 have completed.
     const auto stateHeadScroll = host.executeCommand(
         1, 25, 24u, std::vector<std::uint8_t>{24u, 0u, 0u, 0u},
         *snapshot);
@@ -2230,8 +2236,9 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
 bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
     platform::sdl3::FreeMapViewHost host;
     script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 8;
     const auto play = host.executeCommand(
-        0, 0, 31u, std::vector<std::uint8_t>{31u, 2u}, snapshot);
+        0, 8, 31u, std::vector<std::uint8_t>{31u, 2u}, snapshot);
     if (!expect(play.has_value() && *play == 0,
                 "native bgmPlayScript returns zero so ScriptFunc advances normally")
         || !expect(host.lastRequestedBgmTrack() == std::optional<std::int32_t>{2},
@@ -2244,6 +2251,7 @@ bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
 
     // Map32 Event1 command26 is {30,0,1,0,20}: the native exact-equals-one
     // gate is clear, so it must not alter the current BGM request.
+    snapshot.queue.commandCursor = 26;
     const auto gatedOff = host.executeCommand(
         1, 26, 30u, std::vector<std::uint8_t>{30u, 0u, 1u, 0u, 20u},
         snapshot);
