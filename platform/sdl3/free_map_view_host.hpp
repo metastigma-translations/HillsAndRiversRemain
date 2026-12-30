@@ -509,7 +509,7 @@ public:
         eventSceneEnded_ = true;
         messageVisible_ = false;
         messageAdvanceRequested_ = false;
-        eventTextLogVisible_ = false;
+        eventTextSeekBar_.reset();
         cancelEventTextPointer();
         messagePageTransition_.reset();
         messagePageInitialized_ = false;
@@ -530,6 +530,7 @@ public:
 
     void messageFunc(script::ScriptEventRuntimeSnapshot& snapshot) override {
         synchronizeEventTextPageQueue();
+        eventTextSeekBar_.update();
         if (messageAdvanceRequested_ && snapshot.queue.operationState == 0) {
             if (!messagePageTransition_.active() &&
                 eventTextPages_.hasNextPage()) {
@@ -769,6 +770,51 @@ public:
                 endEventTextPointer(event);
                 return;
             }
+            if (event.type == PlatformEventType::key_down) {
+                if (event.code == SDLK_RETURN ||
+                    event.code == SDLK_KP_ENTER ||
+                    event.code == SDLK_SPACE) {
+                    if (!eventTextSeekBar_.visible()) {
+                        messageAdvanceRequested_ = true;
+                    }
+                }
+                return;
+            }
+            // While the Script message yield is active, don't pass pointer
+            // input through to the underlying Free Map base-selection layer.
+            return;
+        }
+
+        if (event.type == PlatformEventType::mouse_button_down &&
+                event.code == SDL_BUTTON_LEFT) {
+                (void)beginEventTextPointer(event, EventTextPointerKind::mouse);
+                return;
+            }
+            if (event.type == PlatformEventType::touch_down) {
+                (void)beginEventTextPointer(event, EventTextPointerKind::touch);
+                return;
+            }
+            if (event.type == PlatformEventType::mouse_motion &&
+                eventTextPointerKind_ == EventTextPointerKind::mouse) {
+                moveEventTextPointer(event);
+                return;
+            }
+            if (event.type == PlatformEventType::touch_motion &&
+                eventTextPointerKind_ == EventTextPointerKind::touch) {
+                moveEventTextPointer(event);
+                return;
+            }
+            if (event.type == PlatformEventType::mouse_button_up &&
+                event.code == SDL_BUTTON_LEFT &&
+                eventTextPointerKind_ == EventTextPointerKind::mouse) {
+                endEventTextPointer(event);
+                return;
+            }
+            if (event.type == PlatformEventType::touch_up &&
+                eventTextPointerKind_ == EventTextPointerKind::touch) {
+                endEventTextPointer(event);
+                return;
+            }
             if (eventTextLogVisible_ &&
                 event.type == PlatformEventType::mouse_wheel) {
                 if (event.y > 0.0F && eventTextLogFirstVisible_ > 0u) {
@@ -790,7 +836,7 @@ public:
                         event.code == SDLK_RETURN ||
                         event.code == SDLK_KP_ENTER ||
                         event.code == SDLK_SPACE) {
-                        eventTextLogVisible_ = false;
+                        eventTextSeekBar_.reset();
                         statusText_ = "Dialogue history closed.";
                     } else if (event.code == SDLK_UP &&
                                eventTextLogFirstVisible_ > 0u) {
@@ -884,8 +930,7 @@ private:
         none,
         log_button,
         message_body,
-        history_row,
-        history_close
+        seek_bar
     };
 
     struct ScreenPoint {
@@ -943,22 +988,25 @@ private:
         return {panel.x + 12.0F, panel.y + 8.0F, 128.0F, 48.0F};
     }
 
-    [[nodiscard]] static SDL_FRect eventTextHistoryCloseRect(
+    [[nodiscard]] static SDL_FRect eventTextSeekBarTrackRect(
         const SDL_FRect& panel) noexcept {
-        return {panel.x + panel.w - 116.0F, panel.y + 8.0F, 104.0F, 40.0F};
+        return {
+            panel.x + panel.w * (121.0F / 480.0F),
+            panel.y + panel.h * (282.0F / 320.0F),
+            panel.w * (238.0F / 480.0F),
+            panel.h * (16.0F / 320.0F)
+        };
     }
 
-    [[nodiscard]] static SDL_FRect eventTextHistoryRowRect(
-        const SDL_FRect& panel, std::size_t visibleRow) noexcept {
-        constexpr float top = 54.0F;
-        constexpr float rowHeight = 20.0F;
-        constexpr float rowGap = 2.0F;
+    [[nodiscard]] static SDL_FRect eventTextSeekBarHitRect(
+        const SDL_FRect& panel) noexcept {
+        // Control::Slider::getTouchRect() around rect (121,282,238,16):
+        // native hit rectangle is (117,282,224,26) in 480x320 coordinates.
         return {
-            panel.x + 12.0F,
-            panel.y + top + static_cast<float>(visibleRow) *
-                (rowHeight + rowGap),
-            panel.w - 24.0F,
-            rowHeight
+            panel.x + panel.w * (117.0F / 480.0F),
+            panel.y + panel.h * (282.0F / 320.0F),
+            panel.w * (224.0F / 480.0F),
+            panel.h * (26.0F / 320.0F)
         };
     }
 
@@ -1015,17 +1063,32 @@ private:
         switch (eventTextPointerTarget_) {
         case EventTextPointerTarget::log_button:
             return eventTextLogButtonRect(panel);
+        case EventTextPointerTarget::seek_bar:
+            return eventTextSeekBarHitRect(panel);
         case EventTextPointerTarget::message_body:
             return panel;
-        case EventTextPointerTarget::history_close:
-            return eventTextHistoryCloseRect(panel);
-        case EventTextPointerTarget::history_row:
-            return eventTextHistoryRowRect(
-                panel, eventTextPointerVisibleRow_);
         case EventTextPointerTarget::none:
             break;
         }
         return {};
+    }
+
+    void selectEventTextRecordAt(float x, const SDL_FRect& panel) {
+        if (runtime_ == nullptr || runtime_->eventTextRuntime().skipable() ||
+            eventTextSeekBar_.offset() !=
+                events::NativeEventTextSeekBar::kShownOffset) {
+            return;
+        }
+        const SDL_FRect hit = eventTextSeekBarHitRect(panel);
+        const auto selected = eventTextSeekBar_.selectAt(
+            x, hit.x, hit.w, runtime_->eventTextRuntime().recordCount());
+        if (!selected.has_value()) return;
+        if (runtime_->eventTextRuntime().touchSeekBar(*selected)) {
+            synchronizeEventTextPageQueue();
+            statusText_ = "Dialogue seek position " +
+                std::to_string(*selected + 1u) + "/" +
+                std::to_string(runtime_->eventTextRuntime().recordCount()) + ".";
+        }
     }
 
     [[nodiscard]] bool beginEventTextPointer(
@@ -1044,26 +1107,14 @@ private:
         if (!pointInside(panel, x, y)) return false;
 
         EventTextPointerTarget target = EventTextPointerTarget::none;
-        std::size_t selectedIndex = 0u;
-        std::size_t visibleRow = 0u;
-        if (eventTextLogVisible_) {
-            if (pointInside(eventTextHistoryCloseRect(panel), x, y)) {
-                target = EventTextPointerTarget::history_close;
-            } else {
-                const auto& text = runtime_->eventTextRuntime();
-                const std::size_t visibleRows =
-                    std::min<std::size_t>(5u,
-                        text.recordCount() > eventTextLogFirstVisible_
-                            ? text.recordCount() - eventTextLogFirstVisible_ : 0u);
-                for (std::size_t row = 0; row < visibleRows; ++row) {
-                    if (pointInside(eventTextHistoryRowRect(panel, row), x, y)) {
-                        target = EventTextPointerTarget::history_row;
-                        visibleRow = row;
-                        selectedIndex = eventTextLogFirstVisible_ + row;
-                        break;
-                    }
-                }
+        if (eventTextSeekBar_.visible()) {
+            if (runtime_->eventTextRuntime().skipable() ||
+                eventTextSeekBar_.offset() !=
+                    events::NativeEventTextSeekBar::kShownOffset ||
+                !pointInside(eventTextSeekBarHitRect(panel), x, y)) {
+                return false;
             }
+            target = EventTextPointerTarget::seek_bar;
         } else if (logButtonTexture_ != nullptr &&
                    pointInside(eventTextLogButtonRect(panel), x, y)) {
             target = EventTextPointerTarget::log_button;
@@ -1079,8 +1130,11 @@ private:
         eventTextPointerDeviceId_ = event.deviceId;
         eventTextPointerContactId_ = event.contactId;
         eventTextPointerTarget_ = target;
-        eventTextPointerRecordIndex_ = selectedIndex;
-        eventTextPointerVisibleRow_ = visibleRow;
+        if (target == EventTextPointerTarget::seek_bar) {
+            // Native touchBegin immediately calls touchSeekBar at the down
+            // position; subsequent in-range moves update the same slider.
+            selectEventTextRecordAt(x, panel);
+        }
         return true;
     }
 
@@ -1099,7 +1153,15 @@ private:
             SDL_GetRenderOutputSize(renderer_, &width, &height);
         const bool inside = positionReady && pointInside(
             eventTextPointerTargetRect(width, height), x, y);
+
+        // Native Slider::touchMove seeks only while the pointer is in range.
+        // Leaving the range clears +0x1A8; moving back in may seek again, but
+        // does not restore +0x1A8, so the release will not immediately hide it.
         eventTextPointerGesture_.move(inside);
+        if (eventTextPointerTarget_ == EventTextPointerTarget::seek_bar &&
+            inside) {
+            selectEventTextRecordAt(x, eventTextPanelRect(width, height));
+        }
     }
 
     void endEventTextPointer(const PlatformEvent& event) {
@@ -1119,42 +1181,33 @@ private:
             eventTextPointerTargetRect(width, height), x, y);
         const bool activated = eventTextPointerGesture_.end(inside);
         const EventTextPointerTarget target = eventTextPointerTarget_;
-        const std::size_t selectedRecord = eventTextPointerRecordIndex_;
         eventTextPointerKind_ = EventTextPointerKind::none;
         eventTextPointerTarget_ = EventTextPointerTarget::none;
         eventTextPointerDeviceId_ = 0;
         eventTextPointerContactId_ = 0;
-        eventTextPointerRecordIndex_ = 0u;
-        eventTextPointerVisibleRow_ = 0u;
 
+        if (target == EventTextPointerTarget::seek_bar) {
+            // EventText::touchEnd hides the seek bar only when its Slider down
+            // flag (+0x1A8) survived all touchMove range checks and +0x1C0
+            // Skipable is false. A cancelled drag is left to the 90-frame
+            // native idle auto-hide path.
+            if (activated && runtime_ != nullptr &&
+                !runtime_->eventTextRuntime().skipable()) {
+                eventTextSeekBar_.hide();
+                statusText_ = "Dialogue seek bar closing.";
+            }
+            return;
+        }
         if (!activated) return;
         switch (target) {
         case EventTextPointerTarget::log_button:
-            eventTextLogFirstVisible_ =
-                runtime_ != nullptr &&
-                runtime_->eventTextRuntime().recordCount() > 5u
-                    ? runtime_->eventTextRuntime().recordCount() - 5u : 0u;
-            eventTextLogVisible_ = true;
-            statusText_ = "Dialogue history opened.";
+            eventTextSeekBar_.open();
+            statusText_ = "Dialogue seek bar opening.";
             break;
         case EventTextPointerTarget::message_body:
             messageAdvanceRequested_ = true;
             break;
-        case EventTextPointerTarget::history_row:
-            if (runtime_ != nullptr) {
-                const auto changed =
-                    runtime_->eventTextRuntime().touchSeekBar(selectedRecord);
-                if (changed) {
-                    synchronizeEventTextPageQueue();
-                    statusText_ = "Dialogue history selected record " +
-                        std::to_string(selectedRecord + 1u) + ".";
-                }
-            }
-            break;
-        case EventTextPointerTarget::history_close:
-            eventTextLogVisible_ = false;
-            statusText_ = "Dialogue history closed.";
-            break;
+        case EventTextPointerTarget::seek_bar:
         case EventTextPointerTarget::none:
             break;
         }
@@ -1166,8 +1219,6 @@ private:
         eventTextPointerTarget_ = EventTextPointerTarget::none;
         eventTextPointerDeviceId_ = 0;
         eventTextPointerContactId_ = 0;
-        eventTextPointerRecordIndex_ = 0u;
-        eventTextPointerVisibleRow_ = 0u;
     }
 
     [[nodiscard]] std::optional<std::int32_t> findBaseAtMatrix(
@@ -1740,77 +1791,35 @@ private:
         messagePageInitialized_ = true;
     }
 
-    void drawEventTextHistoryPanel(const SDL_FRect& panel) {
-        if (runtime_ == nullptr) return;
-        const auto& text = runtime_->eventTextRuntime();
-        const std::size_t count = text.recordCount();
-        constexpr std::size_t kVisibleRows = 5u;
-        const std::size_t maximumOffset =
-            count > kVisibleRows ? count - kVisibleRows : 0u;
-        eventTextLogFirstVisible_ =
-            std::min(eventTextLogFirstVisible_, maximumOffset);
+    void drawEventTextSeekBar(const SDL_FRect& panel) {
+        const SDL_FRect track = eventTextSeekBarTrackRect(panel);
+        const float alpha = std::clamp(eventTextSeekBar_.alpha(), 0.0F, 1.0F);
+        const Uint8 opacity = static_cast<Uint8>(alpha * 230.0F);
+        // sound_seekbar.png is named in the original binary but is absent from
+        // the supplied archive. Use a neutral geometry-only fallback rather
+        // than substitute unrelated artwork.
+        (void)SDL_SetRenderDrawColor(renderer_, 24, 31, 43, opacity);
+        (void)SDL_RenderFillRect(renderer_, &track);
+        (void)SDL_SetRenderDrawColor(renderer_, 154, 168, 188, opacity);
+        (void)SDL_RenderRect(renderer_, &track);
 
-        drawText(panel.x + 14.0F, panel.y + 16.0F, "Dialogue history");
-        const SDL_FRect close = eventTextHistoryCloseRect(panel);
-        (void)SDL_SetRenderDrawColor(renderer_, 70, 78, 92, 255);
-        (void)SDL_RenderRect(renderer_, &close);
-        drawText(close.x + 22.0F, close.y + 14.0F, "Close");
+        const float thumbX = track.x +
+            eventTextSeekBar_.sliderValue() * track.w;
+        const SDL_FRect thumb{
+            thumbX - 3.0F, track.y - 5.0F, 6.0F, track.h + 10.0F
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 236, 218, 164, opacity);
+        (void)SDL_RenderFillRect(renderer_, &thumb);
 
-        const auto cursor = text.currentRecordCursor();
-        const std::size_t visibleCount = std::min(
-            kVisibleRows,
-            count > eventTextLogFirstVisible_
-                ? count - eventTextLogFirstVisible_ : 0u);
-        for (std::size_t row = 0; row < visibleCount; ++row) {
-            const std::size_t recordIndex = eventTextLogFirstVisible_ + row;
-            const SDL_FRect rowRect = eventTextHistoryRowRect(panel, row);
-            const bool selected =
-                cursor.has_value() && *cursor == recordIndex;
-            if (selected) {
-                (void)SDL_SetRenderDrawColor(renderer_, 56, 76, 105, 235);
-                (void)SDL_RenderFillRect(renderer_, &rowRect);
-            }
-            (void)SDL_SetRenderDrawColor(renderer_, 108, 121, 142, 255);
-            (void)SDL_RenderRect(renderer_, &rowRect);
-
-            std::string label{};
-            const auto nameId = text.resolveNameIdAt(recordIndex);
-            const auto speaker = eventTextLocalization_.lookupSpeakerName(
-                nameId.has_value() ? nameId->finalNameId : std::nullopt);
-            if (speaker && speaker.value.has_value()) {
-                label.assign(speaker.value->data(), speaker.value->size());
-            } else {
-                label = "Dialogue";
-            }
-            label += ": ";
-
-            const auto message =
-                text.resolveMessageAt(recordIndex, eventTextLocalization_);
-            if (message.has_value() &&
-                message->localizedText.value.has_value()) {
-                const std::string_view value = *message->localizedText.value;
-                for (const char character : value) {
-                    if (character == '\n' || character == '\r') {
-                        label.push_back(' ');
-                    } else {
-                        label.push_back(character);
-                    }
-                }
-            } else {
-                label += "(text unavailable)";
-            }
-            (void)drawWrappedText(
-                label, rowRect.x + 6.0F, rowRect.y + 5.0F,
-                rowRect.w - 12.0F, 1u);
+        if (runtime_ != nullptr) {
+            const auto cursor = runtime_->eventTextRuntime().currentRecordCursor();
+            const auto count = runtime_->eventTextRuntime().recordCount();
+            const std::string label =
+                "History " + std::to_string(cursor.has_value() ? *cursor + 1u : 0u) +
+                "/" + std::to_string(count) +
+                "  -  drag to seek; release to close";
+            drawText(panel.x + 154.0F, panel.y + panel.h - 32.0F, label);
         }
-
-        const std::string footer =
-            "Records " + std::to_string(count == 0u ? 0u :
-                eventTextLogFirstVisible_ + 1u) + "-" +
-            std::to_string(eventTextLogFirstVisible_ + visibleCount) +
-            " / " + std::to_string(count) +
-            "   Wheel: scroll  Up/Down: scroll  Enter/Esc: close";
-        drawText(panel.x + 14.0F, panel.y + panel.h - 18.0F, footer);
     }
 
     void drawEventTextPanel(int width, int height) {
@@ -1837,8 +1846,8 @@ private:
         (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
         (void)SDL_RenderRect(renderer_, &panel);
 
-        if (eventTextLogVisible_) {
-            drawEventTextHistoryPanel(panel);
+        if (eventTextSeekBar_.visible()) {
+            drawEventTextSeekBar(panel);
             return;
         }
 
@@ -2010,10 +2019,7 @@ private:
     EventTextPointerTarget eventTextPointerTarget_{EventTextPointerTarget::none};
     std::uint64_t eventTextPointerDeviceId_{0};
     std::uint64_t eventTextPointerContactId_{0};
-    std::size_t eventTextPointerRecordIndex_{0u};
-    std::size_t eventTextPointerVisibleRow_{0u};
-    std::size_t eventTextLogFirstVisible_{0u};
-    bool eventTextLogVisible_{false};
+    events::NativeEventTextSeekBar eventTextSeekBar_{};
     std::optional<std::size_t> messagePageRecordCursor_{};
     std::optional<std::int32_t> messagePageMapIndex_{};
     std::optional<std::int32_t> messagePageModeSelector_{};
