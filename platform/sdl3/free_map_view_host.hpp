@@ -198,14 +198,39 @@ public:
         std::int32_t eventIndex,
         std::int32_t commandIndex,
         std::uint8_t opcode,
-        const std::vector<std::uint8_t>&,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
         script::ScriptEventRuntimeSnapshot&) override {
+        if (opcode == 31u) {
+            // Script::bgmPlayScript reads signed cmd[1], forwards it to
+            // Manager::playBgm(track), then returns zero for ScriptFunc's
+            // common cursor postamble. SDL's audio backend is not connected
+            // yet; retain the exact request and continue the event honestly.
+            if (nativeCommandBytes.size() < 2u ||
+                nativeCommandBytes[0] != 31u) {
+                statusText_ = "Malformed native BGM command.";
+                return std::nullopt;
+            }
+            const auto encodedTrack = nativeCommandBytes[1];
+            lastRequestedBgmTrack_ = encodedTrack < 0x80u
+                ? static_cast<std::int32_t>(encodedTrack)
+                : static_cast<std::int32_t>(encodedTrack) - 0x100;
+            statusText_ = "Native BGM request track " +
+                std::to_string(*lastRequestedBgmTrack_) +
+                "; audio backend is not connected.";
+            return 0;
+        }
+
         lastUnsupportedEvent_ = eventIndex;
         lastUnsupportedCommand_ = commandIndex;
         lastUnsupportedOpcode_ = opcode;
         statusText_ = "Script command " + std::to_string(opcode) +
             " has no connected runtime handler yet.";
         return std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    lastRequestedBgmTrack() const noexcept {
+        return lastRequestedBgmTrack_;
     }
 
     void endEventScene(script::ScriptEventRuntimeSnapshot&) override {
@@ -976,6 +1001,7 @@ private:
     std::int32_t lastSentArmySlot_{-1};
     std::int32_t selectedSoldierCount_{0};
     std::int32_t lastBattleFuncStatus_{0};
+    std::optional<std::int32_t> lastRequestedBgmTrack_{};
     bool manualSendActive_{false};
     bool messageVisible_{false};
     bool messageAdvanceRequested_{false};
