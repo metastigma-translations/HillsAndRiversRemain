@@ -3439,6 +3439,22 @@ public:
 
         const std::int32_t activeState = *state_.activeStateIndexA7E8;
         const std::uint32_t enteredMask = *state_.enteredStateMaskA7EC;
+
+        // Native updateComputer performs its parameterless item/cooldown pass
+        // before entering the per-state ComputerFunc loop. A selected item can
+        // therefore set +0x24 and affect that same update's Hold/category
+        // lookup. A850 != -1 skips only this overload, not the state loop.
+        if (state_.stateLoopGateA850.has_value()) {
+            if (*state_.stateLoopGateA850 == -1) {
+                result.itemSelectionPass =
+                    runNativeComputerUseItemSelectionPass();
+                result.itemUseDeferred =
+                    !static_cast<bool>(*result.itemSelectionPass) ||
+                    result.itemSelectionPass->itemApplicationPending;
+            } else {
+                result.noArgumentSelectionSkippedByWinner = true;
+            }
+        }
         for (std::size_t index = 0; index < game::kStateCount; ++index) {
             const std::uint32_t stateBit =
                 std::uint32_t{1} << static_cast<unsigned int>(index);
@@ -3499,20 +3515,6 @@ public:
             }
 
             ++result.updatedStateCount;
-        }
-
-        // updateComputer skips only this no-argument overload after a winner
-        // has been selected; the per-state loop above still runs.
-        if (state_.stateLoopGateA850.has_value()) {
-            if (*state_.stateLoopGateA850 == -1) {
-                result.itemSelectionPass =
-                    runNativeComputerUseItemSelectionPass();
-                result.itemUseDeferred =
-                    !static_cast<bool>(*result.itemSelectionPass) ||
-                    result.itemSelectionPass->itemApplicationPending;
-            } else {
-                result.noArgumentSelectionSkippedByWinner = true;
-            }
         }
 
         result.status = ComputerArmyUpdateStatus::success;
