@@ -4974,6 +4974,81 @@ bool testGameEngineOwnsAndExecutesNativeScriptSkip() {
                   "the Game host receives the map-view restoration before ScriptInit");
 }
 
+bool testNativeGameSkipCombinesEventTextAndConfiguredScriptJump() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().dialogModeA87C = 7;
+    runtime.addEventText(script::ScriptEventTextArguments{{10, 11, 12, 13}});
+    runtime.addEventText(script::ScriptEventTextArguments{{20, 21, 22, 23}});
+    runtime.addEventText(script::ScriptEventTextArguments{{30, 31, 32, 33}});
+    (void)runtime.eventTextRuntime().touchSeekBar(0u);
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 3;
+    snapshot.queue.operationState = 18;
+    snapshot.queue.skipTarget11C = 14;
+    snapshot.queue.waitRemainder114 = 6;
+    snapshot.skipMapViewX754 = 33.25f;
+    snapshot.skipMapViewY758 = -14.5f;
+    snapshot.visualEffects = script::ScriptVisualEffectSnapshot{};
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingEngineScriptSkipHost host{};
+    const auto result = runtime.runNativeGameSkip(host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const auto cursor = runtime.eventTextRuntime().currentRecordCursor();
+    return expect(result.has_value()
+                      && result->status == script::ScriptSkipStatus::skipped
+                      && result->targetCommandIndex == 14,
+                  "Game::skip applies the configured Script destination after its EventText step")
+        && expect(runtime.state().dialogModeA87C == 0
+                      && cursor == std::optional<std::size_t>{1u}
+                      && runtime.eventTextRuntime().recordCount() == 3u
+                      && runtime.eventTextRuntime().cachedWords() ==
+                          script::NativeEventDataRecord{{20, 21, 22, 23}},
+                  "Game::skip advances one EventData record and clears dialog mode 7 without erasing history")
+        && expect(after.has_value()
+                      && after->queue.commandCursor == 14
+                      && after->queue.operationState == -1
+                      && after->queue.skipTarget11C == -1,
+                  "the Script::skip command cursor, operation state and skip target are committed")
+        && expect(host.calls == std::vector<std::string>({"map-view", "script-init"})
+                      && host.x == 33.25f
+                      && host.y == -14.5f,
+                  "Game::skip restores the saved Game map-view coordinates before ScriptInit");
+}
+
+bool testNativeGameSkipFailsClosedBeforeEventTextMutationWithoutSavedView() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().dialogModeA87C = 7;
+    runtime.addEventText(script::ScriptEventTextArguments{{10, 11, 12, 13}});
+    runtime.addEventText(script::ScriptEventTextArguments{{20, 21, 22, 23}});
+    (void)runtime.eventTextRuntime().touchSeekBar(0u);
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 3;
+    snapshot.queue.operationState = 18;
+    snapshot.queue.skipTarget11C = 14;
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingEngineScriptSkipHost host{};
+    const auto result = runtime.runNativeGameSkip(host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.has_value()
+                      && result->status ==
+                          script::ScriptSkipStatus::map_view_position_unavailable,
+                  "Game::skip reports missing native Script +0x754/+0x758 inputs")
+        && expect(runtime.state().dialogModeA87C == 7
+                      && runtime.eventTextRuntime().currentRecordCursor() ==
+                          std::optional<std::size_t>{0u}
+                      && runtime.eventTextRuntime().recordCount() == 2u,
+                  "missing saved-view coordinates do not partially advance EventText or clear dialog mode")
+        && expect(after.has_value()
+                      && after->queue.commandCursor == 3
+                      && after->queue.skipTarget11C == 14
+                      && host.calls.empty(),
+                  "missing saved-view coordinates do not mutate the Script snapshot or call host effects");
+}
+
 bool testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip() {
     engine::GameEngineRuntime source(game::MapState{}, 0);
     script::ScriptEventRuntimeSnapshot snapshot{};
@@ -6006,6 +6081,8 @@ int main() {
         && testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged()
         && testEngineOwnsScriptFuncStepAndCommitsHandlerYield()
         && testGameEngineOwnsAndExecutesNativeScriptSkip()
+        && testNativeGameSkipCombinesEventTextAndConfiguredScriptJump()
+        && testNativeGameSkipFailsClosedBeforeEventTextMutationWithoutSavedView()
         && testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip()
         && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache()
         && testNativeGameGlobalsSnapshotPreservesMapFillOverrideChips()
