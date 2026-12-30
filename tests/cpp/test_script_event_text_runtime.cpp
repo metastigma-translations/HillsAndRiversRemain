@@ -26,33 +26,31 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
-bool testNativeEventTextAnimationFadesLinesAndBobsEveryEightUpdates() {
+bool testNativeEventTextAnimationFadesThreeLineScalarsAndBobsEveryEightUpdates() {
     events::NativeEventTextAnimation animation;
     animation.setLineCount(2u);
-    const auto first = animation.lineChannels(0u);
+    const auto first = animation.lineFade(0u);
     if (!expect(first.has_value()
-                    && (*first)[0] == 0.0F
-                    && (*first)[1] == 0.0F
-                    && (*first)[2] == 0.0F
+                    && *first == 0.0F
                     && !animation.pageIconVisible()
                     && animation.pageIndicatorY() == 139
                     && animation.updatesUntilIndicatorToggle() == 8u,
-                "a new text page starts its SDL fade projection at zero with the native indicator origin")) {
+                "a new EventText owner starts the three scalar fade slots at the inferred zero seed")) {
         return false;
     }
 
     for (int update = 0; update < 14; ++update) {
         animation.update(false);
     }
-    const auto penultimate = animation.lineChannels(0u);
-    const auto secondLine = animation.lineChannels(1u);
+    const auto penultimate = animation.lineFade(0u);
+    const auto secondLine = animation.lineFade(1u);
+    const auto thirdSlot = animation.allLineFadeValues()[2];
     if (!expect(penultimate.has_value() && secondLine.has_value()
-                    && (*penultimate)[0] >= 0.97F
-                    && (*penultimate)[0] < 1.0F
-                    && (*secondLine)[2] >= 0.97F
-                    && (*secondLine)[2] < 1.0F
+                    && *penultimate >= 0.97F && *penultimate < 1.0F
+                    && *secondLine >= 0.97F && *secondLine < 1.0F
+                    && thirdSlot >= 0.97F && thirdSlot < 1.0F
                     && !animation.pageIconVisible(),
-                "all line channels advance by the native 0.07 step and remain below the page-icon gate after 14 calls")
+                "all three native scalar slots advance by 0.07 even when only two lines are currently rendered")
         || !expect(animation.pageIndicatorY() == 140
                         && animation.updatesUntilIndicatorToggle() == 2u,
                     "the native +0x18C indicator offset toggles after eight update calls")) {
@@ -60,13 +58,10 @@ bool testNativeEventTextAnimationFadesLinesAndBobsEveryEightUpdates() {
     }
 
     animation.update(false);
-    const auto complete = animation.lineChannels(1u);
-    if (!expect(complete.has_value()
-                    && (*complete)[0] == 1.0F
-                    && (*complete)[1] == 1.0F
-                    && (*complete)[2] == 1.0F
+    if (!expect(animation.lineFade(0u) == std::optional<float>{1.0F}
+                    && animation.lineFade(1u) == std::optional<float>{1.0F}
                     && animation.pageIconVisible(),
-                "the 15th update clamps all line channels and opens the native page-icon visibility gate")) {
+                "the 15th update clamps the active line values and opens the page-icon visibility gate")) {
         return false;
     }
 
@@ -77,28 +72,34 @@ bool testNativeEventTextAnimationFadesLinesAndBobsEveryEightUpdates() {
         return false;
     }
 
+    // changeText only replaces the Texture vector; no writer resets +0x1C8.
+    // Changing the current line count therefore preserves all three values.
     animation.setLineCount(3u);
-    const auto resetLine = animation.lineChannels(2u);
-    if (!expect(resetLine.has_value()
-                    && (*resetLine)[0] == 0.0F
-                    && !animation.pageIconVisible()
+    if (!expect(animation.lineCount() == 3u
+                    && animation.lineFade(2u) == std::optional<float>{1.0F}
+                    && animation.pageIconVisible()
                     && animation.pageIndicatorY() == 139,
-                "loading the next three-line segment resets per-line fade but preserves the EventText-level eight-frame phase")) {
+                "changing a message/page line vector preserves the EventText-level fade array and 8-frame phase")) {
         return false;
     }
-    animation.update(
-        events::NativeEventTextAnimation::shouldBypassFade(4));
-    const auto bypassed = animation.lineChannels(0u);
-    if (!expect(bypassed.has_value()
-                    && (*bypassed)[0] == 1.0F
-                    && (*bypassed)[1] == 1.0F
-                    && (*bypassed)[2] == 1.0F
+    animation.setLineCount(0u);
+    animation.setLineCount(1u);
+    if (!expect(animation.lineFade(0u) == std::optional<float>{1.0F}
                     && animation.pageIconVisible(),
-                "EventData word zero >1 reaches the native instant-visible +0x30 branch")) {
+                "ending and replacing the text vector does not reset the shared EventText fade values")) {
         return false;
     }
 
-    return expect(!events::NativeEventTextAnimation::shouldBypassFade(0)
+    events::NativeEventTextAnimation bypassedAnimation;
+    bypassedAnimation.setLineCount(3u);
+    bypassedAnimation.update(
+        events::NativeEventTextAnimation::shouldBypassFade(4));
+    return expect(bypassedAnimation.allLineFadeValues() ==
+                      events::NativeEventTextAnimation::LineFadeValues{
+                          {1.0F, 1.0F, 1.0F}}
+                      && bypassedAnimation.pageIconVisible(),
+                  "EventData word zero >1 reaches the native instant-visible +0x30 branch")
+        && expect(!events::NativeEventTextAnimation::shouldBypassFade(0)
                       && !events::NativeEventTextAnimation::shouldBypassFade(1)
                       && events::NativeEventTextAnimation::shouldBypassFade(2)
                       && events::NativeEventTextAnimation::shouldBypassFade(-1),
@@ -1130,7 +1131,7 @@ bool testEventTextLocalizationLoadsEnglishLprojFiles() {
 
 int main() {
     const bool passed =
-        testNativeEventTextAnimationFadesLinesAndBobsEveryEightUpdates()
+        testNativeEventTextAnimationFadesThreeLineScalarsAndBobsEveryEightUpdates()
         && testEventTextPointerGestureMirrorsNativeButtonDownCancelUp()
         && testNativeEventTextSeekBarOpensClosesAndAutoHides()
         && testNativeEventTextSeekBarUsesSliderPositionToSelectRecord()
@@ -1165,5 +1166,5 @@ int main() {
         && testItemLocalizationUsesFullNameIdAndModuloTenDescriptionTemplate()
         && testItemLocalizationDoesNotPresentUnsubstitutedNativeMacros();
     if (!passed) return 1;
-    std::cout << "[PASS] 35 Script EventText animation, seek-bar, skip, page, speaker and ItemGet localization tests\n";
+    std::cout << "[PASS] 35 Script EventText scalar fade, seek-bar, skip, page, speaker and ItemGet localization tests\n";
 }
