@@ -251,6 +251,32 @@ struct ComputerAvoidBombResult {
     }
 };
 
+enum class ComputerMoveHeadStatus {
+    success,
+    invalid_state_index,
+    important_base_failed,
+    main_head_unavailable,
+    field_hq_unavailable,
+    main_head_write_failed,
+    script_event_unavailable,
+    script_event_failed
+};
+
+struct ComputerMoveHeadResult {
+    ComputerMoveHeadStatus status{ComputerMoveHeadStatus::success};
+    std::int32_t stateIndex{-1};
+    std::int32_t selectedBaseIndex{-1};
+    std::optional<std::int32_t> previousMainHeadBaseIndex{};
+    std::optional<std::int32_t> fieldHqBaseIndex{};
+    bool mainHeadWritten{false};
+    bool eventCheckRequired{false};
+    std::optional<script::ScriptEventCheckResult> eventCheck{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerMoveHeadStatus::success;
+    }
+};
+
 struct BattleFuncExecutionResult {
     BattleFuncExecutionStatus status{
         BattleFuncExecutionStatus::movement_pass_failed};
@@ -762,6 +788,81 @@ public:
             mapRuntime_, sallyModeRuntimeState_,
             state_.enteredStateMaskA7EC, state_.activeStateIndexA7E8,
             stateIndex, *generalId, *state_.difficultyIndexA7F0, slice);
+    }
+
+    // Full native ComputerMoveHead(state) sequence from both ARM slices:
+    // MakeBaseList -> GetImportantBase -> compare Field-HQ +0x10 and -1 ->
+    // write STATE_DATA +0x04 -> EventCheck(2,5,selectedBase,state).
+    // The head write intentionally precedes EventCheck; native code does not
+    // roll it back if EventCheck cannot reserve/queue the event.
+    [[nodiscard]] ComputerMoveHeadResult runNativeComputerMoveHead(
+        std::int32_t stateIndex,
+        battle::NativeBattleSlice slice,
+        const script::ScriptEventPredicateHost& eventHost) {
+        ComputerMoveHeadResult result{};
+        result.stateIndex = stateIndex;
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = ComputerMoveHeadStatus::invalid_state_index;
+            return result;
+        }
+
+        result.previousMainHeadBaseIndex =
+            mapRuntime_.stateDataRuntime().mainHeadBaseIndex(stateIndex);
+        result.fieldHqBaseIndex =
+            mapRuntime_.stateDataRuntime().fieldHqBaseIndex(stateIndex);
+        if (!result.previousMainHeadBaseIndex.has_value()) {
+            result.status = ComputerMoveHeadStatus::main_head_unavailable;
+            return result;
+        }
+        if (!result.fieldHqBaseIndex.has_value()) {
+            result.status = ComputerMoveHeadStatus::field_hq_unavailable;
+            return result;
+        }
+
+        const auto important = runNativeGetImportantBase(stateIndex, slice);
+        if (!important) {
+            result.status = ComputerMoveHeadStatus::important_base_failed;
+            return result;
+        }
+        result.selectedBaseIndex = important.selectedBaseIndex;
+
+        // Native skips both the main-head write and EventCheck when GetImportantBase
+        // returns -1 or when its result is already the state's Field-HQ base.
+        if (result.selectedBaseIndex == -1 ||
+            result.selectedBaseIndex == *result.fieldHqBaseIndex) {
+            return result;
+        }
+
+        if (!mapRuntime_.stateDataRuntime().setMainHeadBaseIndex(
+                stateIndex, result.selectedBaseIndex)) {
+            result.status = ComputerMoveHeadStatus::main_head_write_failed;
+            return result;
+        }
+        result.mainHeadWritten = true;
+
+        if (!scriptEventSnapshot_.has_value()) {
+            result.status = ComputerMoveHeadStatus::script_event_unavailable;
+            return result;
+        }
+        result.eventCheckRequired = true;
+        script::ScriptEventCheckRequest request{};
+        request.eventType = 2;
+        request.descriptorSelector = 5;
+        request.predicateValue = result.selectedBaseIndex;
+        request.auxiliaryValue = stateIndex;
+        result.eventCheck = runScriptEventCheck(request, eventHost);
+
+        switch (result.eventCheck->status) {
+        case script::ScriptEventCheckStatus::reserved_active:
+        case script::ScriptEventCheckStatus::queued:
+        case script::ScriptEventCheckStatus::not_found:
+        case script::ScriptEventCheckStatus::winner_present:
+            return result;
+        default:
+            result.status = ComputerMoveHeadStatus::script_event_failed;
+            return result;
+        }
     }
 
     // One native BattleFunc movement pass using this Game's +0xA7E4 mode
