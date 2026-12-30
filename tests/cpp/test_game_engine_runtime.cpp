@@ -5335,6 +5335,186 @@ bool testBattleCaptureEventCheck24PassesNonzeroOldMarkerWithoutNormalization() {
 }
 
 
+bool prepareNativeSallyBattleSettlement(
+    engine::GameEngineRuntime& runtime,
+    std::int32_t baseIndex,
+    std::int32_t pendingSendWord) {
+    auto armies = emptyNativeArmySnapshot();
+    armies[5][0] = 0; // Provisional Sally row is owned by active state 0.
+    if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies) ||
+        !runtime.mapRuntime().setPendingBaseSendAmount(
+            baseIndex, 0, pendingSendWord) ||
+        !runtime.mapRuntime().stateDataRuntime().setTeamIndex(1, 0)) {
+        return false;
+    }
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        baseIndex, static_cast<std::uint8_t>(1), 0, 5, -1
+    });
+    return true;
+}
+
+bool testEngineBuildsOrdinaryBattleSettlementFromOwnedInactiveSallyState() {
+    game::MapState map{};
+    map.bases[11].baseTypeIndex = 1;
+    map.bases[11].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(std::move(map), 1);
+    if (!prepareMap32OrdinaryBattleCapture(runtime, 11, 2)) return false;
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        -1, static_cast<std::uint8_t>(0), 0, -1, -1
+    });
+
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime.mapRuntime(), 11);
+    const auto planned = runtime.buildNativeBattleSettlementPlan(outcome);
+    return expect(static_cast<bool>(outcome) &&
+                      outcome.outcome == game::BattleRoundOutcomeKind::
+                          defender_eliminated_requires_settlement,
+                  "ordinary settlement fixture reaches defender elimination")
+        && expect(static_cast<bool>(planned)
+                      && planned.firstIsSallyBase == std::optional<bool>{false}
+                      && planned.plan.branch ==
+                          game::BattleSettlementBranch::ordinary_capture
+                      && planned.plan.actions[0].kind ==
+                          game::BattleSettlementActionKind::play_capture_sound
+                      && planned.plan.actions[1].kind ==
+                          game::BattleSettlementActionKind::item_drop
+                      && planned.plan.actions[2].kind ==
+                          game::BattleSettlementActionKind::event_check,
+                  "engine-owned inactive Sally state selects the ordinary capture sequence");
+}
+
+bool testEngineBuildsSallyNonzeroPendingSettlementWithoutOrdinaryCaptureEvents() {
+    game::MapState map{};
+    map.bases[11].baseTypeIndex = 1;
+    map.bases[11].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+    if (!prepareMap32OrdinaryBattleCapture(runtime, 11, 2) ||
+        !prepareNativeSallyBattleSettlement(runtime, 11, -13)) {
+        return false;
+    }
+
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime.mapRuntime(), 11);
+    const auto planned = runtime.buildNativeBattleSettlementPlan(outcome);
+    bool hasCaptureSound = false;
+    bool hasOrdinaryTypeTwoEventCheck = false;
+    if (planned) {
+        for (std::size_t index = 0; index < planned.plan.actionCount; ++index) {
+            const auto& action = planned.plan.actions[index];
+            hasCaptureSound = hasCaptureSound ||
+                action.kind == game::BattleSettlementActionKind::play_capture_sound;
+            hasOrdinaryTypeTwoEventCheck = hasOrdinaryTypeTwoEventCheck ||
+                (action.kind == game::BattleSettlementActionKind::event_check
+                 && action.arg1 == 2 && action.arg2 == 4);
+        }
+    }
+    return expect(static_cast<bool>(outcome) &&
+                      outcome.outcome == game::BattleRoundOutcomeKind::
+                          defender_eliminated_requires_settlement,
+                  "Sally transfer fixture reaches defender elimination")
+        && expect(static_cast<bool>(planned)
+                      && planned.firstIsSallyBase == std::optional<bool>{true}
+                      && !planned.zeroPendingIsSallyBaseRecheck.has_value()
+                      && planned.activeStateIndex == 0
+                      && planned.rawPendingSendWord == -13
+                      && planned.provisionalArmyIndex == 5
+                      && planned.plan.branch ==
+                          game::BattleSettlementBranch::sally_nonzero_pending_transfer,
+                  "engine-owned Sally predicate preserves negative nonzero pending-send")
+        && expect(!hasCaptureSound && !hasOrdinaryTypeTwoEventCheck,
+                  "Sally nonzero-pending transfer bypasses Sound(4), ItemDrop and EventCheck(2,4)")
+        && expect(planned.plan.actions[0].kind ==
+                      game::BattleSettlementActionKind::set_base_user
+                      && planned.plan.actions[1].kind ==
+                      game::BattleSettlementActionKind::copy_pending_send_to_soldier_slot
+                      && planned.plan.actions[2].kind ==
+                      game::BattleSettlementActionKind::overwrite_dispatch_from_soldier_slot,
+                  "Sally transfer preserves owner-change then direct pending/soldier/dispatch order");
+}
+
+bool testEngineBuildsSallyZeroPendingSettlementWithSecondPredicateAndCaptureTail() {
+    game::MapState map{};
+    map.bases[11].baseTypeIndex = 1;
+    map.bases[11].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+    if (!prepareMap32OrdinaryBattleCapture(runtime, 11, 2) ||
+        !prepareNativeSallyBattleSettlement(runtime, 11, 0)) {
+        return false;
+    }
+
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime.mapRuntime(), 11);
+    const auto planned = runtime.buildNativeBattleSettlementPlan(outcome);
+    if (!expect(static_cast<bool>(planned)
+                    && planned.plan.branch ==
+                        game::BattleSettlementBranch::sally_zero_pending_cleanup_then_capture
+                    && planned.firstIsSallyBase == std::optional<bool>{true}
+                    && planned.zeroPendingIsSallyBaseRecheck ==
+                        std::optional<bool>{true},
+                "zero pending performs the second owned IsSallyBase check and chooses Sally cleanup")) {
+        return false;
+    }
+
+    const auto& actions = planned.plan.actions;
+    const bool prefixMatches =
+        planned.plan.actionCount >= 9u &&
+        actions[0].kind == game::BattleSettlementActionKind::set_base_user &&
+        actions[1].kind == game::BattleSettlementActionKind::army_init &&
+        actions[2].kind == game::BattleSettlementActionKind::write_game_byte &&
+        actions[3].kind == game::BattleSettlementActionKind::write_game_byte &&
+        actions[4].kind == game::BattleSettlementActionKind::write_game_byte &&
+        actions[5].kind == game::BattleSettlementActionKind::write_game_word &&
+        actions[6].kind == game::BattleSettlementActionKind::write_base_word &&
+        actions[7].kind == game::BattleSettlementActionKind::play_capture_sound &&
+        actions[8].kind == game::BattleSettlementActionKind::item_drop;
+    return expect(prefixMatches,
+                  "Sally zero-pending cleanup precedes the ordinary capture callback sequence")
+        && expect(actions[9].kind == game::BattleSettlementActionKind::event_check
+                      && actions[9].arg1 == 2 && actions[9].arg2 == 4,
+                  "ordinary EventCheck(2,4) follows the Sally zero-pending cleanup");
+}
+
+bool testEngineBattleSettlementRejectsUnknownSallyAndPendingInputs() {
+    game::MapState map{};
+    map.bases[11].baseTypeIndex = 1;
+    map.bases[11].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(std::move(map), 1);
+    if (!prepareMap32OrdinaryBattleCapture(runtime, 11, 2)) return false;
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime.mapRuntime(), 11);
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        -1, std::nullopt, 0, -1, -1
+    });
+    const auto unknownMode = runtime.buildNativeBattleSettlementPlan(outcome);
+    if (!expect(unknownMode.status ==
+                    engine::NativeBattleSettlementPlanStatus::sally_mode_unknown,
+                "unknown Sally mode is not silently treated as a normal base")) {
+        return false;
+    }
+
+    game::MapState sallyMap{};
+    sallyMap.bases[11].baseTypeIndex = 1;
+    sallyMap.bases[11].ownerStateIndex = 1;
+    engine::GameEngineRuntime missingPending(
+        std::move(sallyMap), game::kNativeArmyDataRecordCount);
+    if (!prepareMap32OrdinaryBattleCapture(missingPending, 11, 2)) return false;
+    auto armies = emptyNativeArmySnapshot();
+    armies[5][0] = 0;
+    if (!missingPending.mapRuntime().restoreNativeArmyDataSnapshot(armies) ||
+        !missingPending.mapRuntime().stateDataRuntime().setTeamIndex(1, 0)) {
+        return false;
+    }
+    missingPending.state().activeStateIndexA7E8 = 0;
+    missingPending.sallyModeRuntimeState().restoreRawFields({
+        11, static_cast<std::uint8_t>(1), 0, 5, -1
+    });
+    const auto missingPendingResult =
+        missingPending.buildNativeBattleSettlementPlan(
+            game::evaluateBattleRoundOutcome(missingPending.mapRuntime(), 11));
+    return expect(missingPendingResult.status ==
+                      engine::NativeBattleSettlementPlanStatus::pending_send_unavailable,
+                  "missing Sally pending-send data fails closed before planning settlement");
+}
+
 bool testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome() {
     game::MapState map{};
     map.bases[0].baseTypeIndex = 0;
@@ -5735,9 +5915,13 @@ int main() {
         && testBattleCaptureEventCheck24TriggersMap32Event10AndThenClearsMarker()
         && testBattleCaptureEventCheck24TriggersMap32Event11ForBase15()
         && testBattleCaptureEventCheck24PassesNonzeroOldMarkerWithoutNormalization()
+        && testEngineBuildsOrdinaryBattleSettlementFromOwnedInactiveSallyState()
+        && testEngineBuildsSallyNonzeroPendingSettlementWithoutOrdinaryCaptureEvents()
+        && testEngineBuildsSallyZeroPendingSettlementWithSecondPredicateAndCaptureTail()
+        && testEngineBattleSettlementRejectsUnknownSallyAndPendingInputs()
         && testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome()
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 98 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 102 GameEngineRuntime test groups\n";
 }
