@@ -1,3 +1,10 @@
+## Implementation correction — EventText base is Game+0xBCC; Script Skipable sets +0x1B4 — 2026-12-30
+
+- Independent latch Game+0xBE3 equals EventText+0x17, proving the embedded EventText base is Game+0xBCC.
+- Game::addEventText stores Script::isSkipable() at Game+0xD80. Relative to EventText+0xBCC, this is +0x1B4, the native Skip-button visibility byte.
+- EventText::show clears +0x1B4 first; Game::addEventText then sets it from Script::isSkipable(). The earlier note incorrectly used a Game+0xBC0 base and therefore mislabelled Game+0xD80 as EventText+0x1C0.
+- The SDL host now displays the original Skip image only on the confirmed skipable state and routes release through Game::skip. Game::skip performs EventText::skip when Game+0xA87C==7, clears that mode, then calls Script::skip. No-target Script skip still preserves the preceding EventText step; a regression test covers it.
+- Research-only Stage0–3 score remains 65.4% (17/26).
 ## Implementation checkpoint — native EventText Skip and Log controls — 2026-12-30
 
 - EventText object base is Game+0xBCC (the EventText+0x17 latch is Game+0xBE3); therefore Game+0xD80 aliases EventText+0x1B4.
