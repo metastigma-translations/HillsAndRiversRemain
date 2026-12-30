@@ -15,6 +15,15 @@ Status: native-profile round calculation/application, outcome classification, no
 The Windows/application owner has not yet supplied the real Free Map entered-state mask (+0xA7EC), so this is not yet a live UI-triggered round. That is a startup/participant-state integration gap, not a reason to default the mask or return to broad binary research. The next implementation step is to connect the game's participant/start configuration to the Game-owned mask, then expose a deliberate combat action in the Windows host. It must still be called at the actual battle-round boundary; a UI key must not be presented as native AttackAnimation timing.
 
 Regression `testOwnedBattleInputsDriveDamageCalculateRound` checks the owned mask, four ruin values, all four states' Battle/Offense/Defense counters, a full calculation/application/outcome pass, and the explicit missing-mask failure path.
+## Windows Free Map combat control — 2026-12-30
+
+- `hnr_sdl3_free_map_viewer` accepts `--entered-state-mask <decimal|0x00..0x0F>`. The host validates that only the four supported state bits are set and supplies the optional value through `scriptEnteredStateMaskA7EC()` before `GameApplication::createFromFreeMapFile()`. Omitting the option preserves unknown state; no default participant set is invented.
+- Occupied bases with a nonnegative `BASE_DATA +0x1C` marker receive a `BATTLE` ring. Selecting one displays its attacker state, owner state and current soldier slots; it does not try to begin a Sally send from an already engaged base.
+- Pressing `R` on a selected battle base advances exactly one portable DamageCalculate round through `runNativeDamageCalculateRoundFromOwnedState()` using the ARMv7 combat profile. This is an explicit Windows-port phase-step control, not a claim that native AttackAnimation timing has been reconstructed or that the round runs each frame.
+- If the round requires defender-elimination settlement, the selected base is latched as settlement-pending and further `R` actions are blocked. The UI reports that Sound(4)/SetBaseUser capture dispatch is still unconnected. The marker is not cleared and no repeated casualty pass is run.
+- `testFreeMapViewHostAcceptsOnlyFourParticipantBits` checks absent-by-default, explicit mask propagation and rejection of unsupported bits. The GameEngineRuntime regression exercises the owned-state round itself.
+
+
 
 
 Native binary correction (2026-12-12): the Sally nonzero-pending DamageCalculate branch stores 0 to BASE_DATA +0xA0 + 4*activeState, not -1. The portable planner and runtime write now use zero, and both direct and end-to-end transfer tests assert it. Paired ARMv6/ARMv7 evidence is in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 28.
