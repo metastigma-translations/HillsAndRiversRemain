@@ -323,6 +323,69 @@ bool testNativeDrawRightWindowFrameAndPortraitGeometry() {
                   "invalid right layout dimensions are rejected");
 }
 
+bool testNativeEventTextFrameVisibilityLifecycle() {
+    using hills_and_rivers::events::NativeEventTextFrameMode;
+    using hills_and_rivers::events::NativeEventTextFrameVisibility;
+    using hills_and_rivers::events::resolveNativeEventTextFrameMode;
+
+    NativeEventTextFrameVisibility visibility;
+    const auto visibleLeft = [&]() {
+        return resolveNativeEventTextFrameMode(0, visibility.suppressed());
+    };
+    const auto visibleRight = [&]() {
+        return resolveNativeEventTextFrameMode(1, visibility.suppressed());
+    };
+
+    if (!expect(!visibility.suppressed()
+                    && visibleLeft() == NativeEventTextFrameMode::left
+                    && visibleRight() == NativeEventTextFrameMode::right,
+                "show starts with the native EventText frame visible")) {
+        return false;
+    }
+
+    visibility.touchEnd(true);
+    if (!expect(!visibility.suppressed()
+                    && visibleLeft() == NativeEventTextFrameMode::left,
+                "touchEnd keeps the frame when another EventData record exists")) {
+        return false;
+    }
+
+    visibility.touchEnd(false);
+    if (!expect(visibility.suppressed()
+                    && visibleLeft() == NativeEventTextFrameMode::none
+                    && visibleRight() == NativeEventTextFrameMode::none,
+                "touchEnd suppresses both frames at the end of EventData")) {
+        return false;
+    }
+
+    visibility.add();
+    if (!expect(!visibility.suppressed()
+                    && visibleRight() == NativeEventTextFrameMode::right,
+                "EventText::add restores the selected frame")) {
+        return false;
+    }
+
+    visibility.skip();
+    if (!expect(visibility.suppressed()
+                    && visibleLeft() == NativeEventTextFrameMode::none,
+                "EventText::skip suppresses the current frame")) {
+        return false;
+    }
+
+    visibility.touchEnd(true);
+    if (!expect(visibility.suppressed(),
+                "touchEnd with a next record does not clear skip suppression")) {
+        return false;
+    }
+
+    visibility.add();
+    visibility.touchEnd(false);
+    visibility.show();
+    return expect(!visibility.suppressed()
+                      && visibleLeft() == NativeEventTextFrameMode::left,
+                  "a new EventText::show clears the suppression latch");
+}
+
 bool testNativeBinary32DimensionsAndMissingNameStates() {
     const auto resolved = resolveEventFaceCoordinates(12, 8);
     const auto noName = resolveEventFaceCoordinates(12, -1);
@@ -354,7 +417,8 @@ int main() {
         && testNativeDrawLeftPortraitAndNameGeometry()
         && testNativeDrawLeftWindowFrameSlices()
         && testNativeDrawRightWindowFrameAndPortraitGeometry()
+        && testNativeEventTextFrameVisibilityLifecycle()
         && testNativeBinary32DimensionsAndMissingNameStates();
     if (!passed) return 1;
-    std::cout << "[PASS] 8 EventText face-coordinate test groups\n";
+    std::cout << "[PASS] 9 EventText frame/face-coordinate test groups\n";
 }

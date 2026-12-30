@@ -33,14 +33,34 @@ enum class NativeEventTextFrameMode {
 [[nodiscard]] inline NativeEventTextFrameMode
 resolveNativeEventTextFrameMode(
     int eventTextMode, bool frameSuppressed = false) noexcept {
-    // EventText::draw() suppresses both window variants when +0x16 is set.
-    // show() clears +0x16; keep this gate explicit for callers that later
-    // import the additional touch/add/skip state writers.
     if (frameSuppressed) return NativeEventTextFrameMode::none;
     if (eventTextMode == 0) return NativeEventTextFrameMode::left;
     if (eventTextMode == 1) return NativeEventTextFrameMode::right;
     return NativeEventTextFrameMode::none;
 }
+
+// Mirrors EventText+0x16. touchEnd() sets it only when advancing beyond the
+// last queued EventData record; add()/show() clear it, while skip() sets it.
+class NativeEventTextFrameVisibility final {
+public:
+    void show() noexcept { suppressed_ = false; }
+    void add() noexcept { suppressed_ = false; }
+
+    void touchEnd(bool hasNextEventDataRecord) noexcept {
+        if (!hasNextEventDataRecord) {
+            suppressed_ = true;
+        }
+    }
+
+    void skip() noexcept { suppressed_ = true; }
+
+    [[nodiscard]] bool suppressed() const noexcept {
+        return suppressed_;
+    }
+
+private:
+    bool suppressed_{false};
+};
 
 inline constexpr int kNativeEventTextStageWidth = 480;
 inline constexpr int kNativeEventTextStageHeight = 320;

@@ -555,6 +555,7 @@ public:
         messageAdvanceRequested_ = false;
         eventTextSeekBar_.reset();
         cancelEventTextPointer();
+        eventTextTouchEndPending_ = false;
         messagePageTransition_.reset();
         messagePageInitialized_ = false;
         messagePageRecordCursor_.reset();
@@ -565,6 +566,7 @@ public:
         eventTextPages_.load({});
         eventTextAnimation_.setLineCount(0u);
         selectVisible_ = false;
+        eventTextFrameContextInitialized_ = false;
         if (runtime_ != nullptr) {
             // This SDL application returns to the Free Map gameplay loop after
             // the native script/endEventScene boundary.
@@ -577,11 +579,23 @@ public:
         synchronizeEventTextPageQueue();
         eventTextSeekBar_.update();
         if (messageAdvanceRequested_ && snapshot.queue.operationState == 0) {
+            const bool cameFromNativeTouchEnd = eventTextTouchEndPending_;
+            eventTextTouchEndPending_ = false;
             if (!messagePageTransition_.active() &&
                 eventTextPages_.hasNextPage()) {
                 (void)messagePageTransition_.begin();
                 statusText_ = "Dialogue page transition...";
             } else if (!messagePageTransition_.active()) {
+                if (cameFromNativeTouchEnd && runtime_ != nullptr) {
+                    const auto& text = runtime_->eventTextRuntime();
+                    const auto cursor = text.currentRecordCursor();
+                    const bool hasNextRecord =
+                        cursor.has_value() &&
+                        *cursor + 1u < text.recordCount();
+                    // Native touchEnd sets EventText+0x16 only when the
+                    // incremented EventData cursor reaches the vector end.
+                    eventTextFrameVisibility_.touchEnd(hasNextRecord);
+                }
                 snapshot.queue.operationState = -1;
                 statusText_ = "Dialogue acknowledged.";
             }
@@ -1329,6 +1343,7 @@ private:
             break;
         case EventTextPointerTarget::message_body:
             messageAdvanceRequested_ = true;
+            eventTextTouchEndPending_ = true;
             break;
         case EventTextPointerTarget::seek_bar:
         case EventTextPointerTarget::none:
@@ -1356,7 +1371,13 @@ private:
         const bool eventTextStepped =
             runtime_->state().dialogModeA87C.has_value() &&
             *runtime_->state().dialogModeA87C == 7;
+        eventTextTouchEndPending_ = false;
         const auto result = runtime_->runNativeGameSkip(*this);
+        if (eventTextStepped) {
+            // Game::skip calls EventText::skip(), which sets +0x16 regardless
+            // of whether another EventData row remains.
+            eventTextFrameVisibility_.skip();
+        }
         synchronizeAfterNativeGameSkip(eventTextStepped);
 
         if (!result.has_value()) {
@@ -2007,6 +2028,8 @@ private:
             messagePageSource_ = {};
             eventTextPages_.load({});
             eventTextAnimation_.setLineCount(0u);
+            eventTextTouchEndPending_ = false;
+            eventTextFrameContextInitialized_ = false;
             return;
         }
 
@@ -2014,6 +2037,23 @@ private:
         const auto cursor = text.currentRecordCursor();
         const auto mapIndex = text.mapIndex();
         const auto modeSelector = text.modeSelector();
+        const std::size_t recordCount = text.recordCount();
+        const bool newEventContext =
+            !eventTextFrameContextInitialized_ ||
+            mapIndex != eventTextFrameLastMapIndex_ ||
+            modeSelector != eventTextFrameLastModeSelector_;
+        const bool newEventTextRecord =
+            eventTextFrameContextInitialized_ &&
+            recordCount > eventTextFrameLastRecordCount_;
+        if (newEventContext) {
+            eventTextFrameVisibility_.show();
+        } else if (newEventTextRecord) {
+            eventTextFrameVisibility_.add();
+        }
+        eventTextFrameContextInitialized_ = true;
+        eventTextFrameLastRecordCount_ = recordCount;
+        eventTextFrameLastMapIndex_ = mapIndex;
+        eventTextFrameLastModeSelector_ = modeSelector;
         std::optional<script::NativeEventDataRecord> rawRecord{};
         std::string_view source{};
         if (cursor.has_value()) {
@@ -2180,13 +2220,14 @@ private:
         // final name ID keys the native face texture; EventData word3 supplies
         // the crop rectangle. Missing/no-name/out-of-range face IDs stay
         // portrait-free rather than selecting a substitute.
-        // EventText::draw() selects left/right from +0x30, mirrored here by
-        // cached EventData word0. show() clears the separate +0x16 frame gate;
-        // touchEnd/add/skip writers for that byte are not projected yet.
-        const events::NativeEventTextFrameMode frameMode =
-            events::resolveNativeEventTextFrameMode(text.cachedWords()[0]);
+        // +0x30 chooses left/right; the separate +0x16 latch follows the
+        // native show/add/touchEnd/skip lifecycle above.
         const bool rightLayout =
-            frameMode == events::NativeEventTextFrameMode::right;
+            text.cachedWords()[0] == 1;
+        const events::NativeEventTextFrameMode frameMode =
+            events::resolveNativeEventTextFrameMode(
+                text.cachedWords()[0],
+                eventTextFrameVisibility_.suppressed());
         const SDL_FRect panel =
             eventTextPanelRect(width, height, rightLayout);
         const SDL_FRect messageBody =
@@ -2195,7 +2236,8 @@ private:
         const bool hasNativeFrame =
             frameMode != events::NativeEventTextFrameMode::none &&
             drawEventTextWindowFrame(width, height, rightLayout);
-        if (!hasNativeFrame) {
+        if (frameMode != events::NativeEventTextFrameMode::none &&
+            !hasNativeFrame) {
             (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 238);
             (void)SDL_RenderFillRect(renderer_, &panel);
             (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
@@ -2468,6 +2510,7 @@ private:
     bool manualSendActive_{false};
     bool messageVisible_{false};
     bool messageAdvanceRequested_{false};
+    bool eventTextTouchEndPending_{false};
     events::NativeEventTextPageQueue eventTextPages_{};
     events::NativeEventTextAnimation eventTextAnimation_{};
     events::NativeEventTextPageTransition messagePageTransition_{};
@@ -2483,6 +2526,11 @@ private:
     std::optional<script::NativeEventDataRecord> messagePageRawRecord_{};
     std::string_view messagePageSource_{};
     bool messagePageInitialized_{false};
+    events::NativeEventTextFrameVisibility eventTextFrameVisibility_{};
+    std::size_t eventTextFrameLastRecordCount_{0u};
+    std::optional<std::int32_t> eventTextFrameLastMapIndex_{};
+    std::optional<std::int32_t> eventTextFrameLastModeSelector_{};
+    bool eventTextFrameContextInitialized_{false};
     bool selectVisible_{false};
     bool eventSceneEnded_{false};
     std::size_t pendingVisualServiceCount_{0};
