@@ -201,6 +201,54 @@ enum class BattleFuncExecutionStatus {
     get_base_path_failed
 };
 
+enum class ComputerAvoidBombStatus {
+    success,
+    state_not_entered,
+    state_ruined,
+    invalid_state_index,
+    difficulty_unavailable,
+    general_id_unavailable,
+    invalid_general_id,
+    game_random_unavailable,
+    army_snapshot_unavailable,
+    bomb_state_unavailable,
+    base_state_unavailable,
+    dispatch_pool_unavailable,
+    neighbor_state_unavailable,
+    passability_state_unavailable,
+    route_setup_failed,
+    chain_state_unavailable,
+    speed_timer_unavailable,
+    speed_update_failed,
+    script_event_unavailable,
+    script_event_failed,
+    dispatch_commit_failed
+};
+
+struct ComputerAvoidBombEvacuation {
+    std::size_t armySlot{0};
+    std::int32_t bombOwnerState{-1};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t targetBaseIndex{-1};
+    std::int32_t direction{-1};
+    std::int32_t soldierCount{0};
+};
+
+struct ComputerAvoidBombResult {
+    ComputerAvoidBombStatus status{ComputerAvoidBombStatus::success};
+    std::int32_t stateIndex{-1};
+    std::int32_t difficultyIndex{-1};
+    std::int32_t generalId{-1};
+    std::int32_t randomThreshold{0};
+    std::int32_t randomRoll{-1};
+    std::array<ComputerAvoidBombEvacuation, game::kStateCount> evacuations{};
+    std::size_t evacuationCount{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerAvoidBombStatus::success;
+    }
+};
+
 struct BattleFuncExecutionResult {
     BattleFuncExecutionStatus status{
         BattleFuncExecutionStatus::movement_pass_failed};
@@ -961,6 +1009,333 @@ public:
         }
 
         result.status = ManualArmySendStatus::success;
+        return result;
+    }
+
+    // One bounded ComputerFunc substep. The caller owns outer AI cadence and
+    // ComputerMoveHead/MakeBaseList ordering; this method owns the actual
+    // Bomb-target scan, Game-local RNG draw, army row, source debits and route.
+    [[nodiscard]] ComputerAvoidBombResult runNativeComputerAvoidBomb(
+        std::int32_t stateIndex,
+        const script::ScriptEventPredicateHost& eventHost) {
+        ComputerAvoidBombResult result{};
+        result.stateIndex = stateIndex;
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = ComputerAvoidBombStatus::invalid_state_index;
+            return result;
+        }
+
+        const std::uint32_t stateBit =
+            std::uint32_t{1} << static_cast<unsigned int>(stateIndex);
+        if (!state_.enteredStateMaskA7EC.has_value() ||
+            ((*state_.enteredStateMaskA7EC & stateBit) == 0u)) {
+            result.status = ComputerAvoidBombStatus::state_not_entered;
+            return result;
+        }
+        if (!state_.ruinStateFlagsA810.has_value() ||
+            (*state_.ruinStateFlagsA810)[static_cast<std::size_t>(stateIndex)]) {
+            result.status = ComputerAvoidBombStatus::state_ruined;
+            return result;
+        }
+        if (!state_.difficultyIndexA7F0.has_value()) {
+            result.status = ComputerAvoidBombStatus::difficulty_unavailable;
+            return result;
+        }
+        result.difficultyIndex = *state_.difficultyIndexA7F0;
+        if (result.difficultyIndex < 0 || result.difficultyIndex > 4) {
+            result.status = ComputerAvoidBombStatus::difficulty_unavailable;
+            return result;
+        }
+
+        const auto generalId =
+            mapRuntime_.stateDataRuntime().generalIndex(stateIndex);
+        if (!generalId.has_value()) {
+            result.status = ComputerAvoidBombStatus::general_id_unavailable;
+            return result;
+        }
+        result.generalId = *generalId;
+        // Exact m_generalDat row+0x10 values. Keep the column unnamed: this
+        // is not proven to be a user-facing escape/defense percentage.
+        static constexpr std::array<std::int32_t, 12> kGeneralDataPlus10{{
+            3, 2, 1, 4, 5, 6, 0, 3, 2, 1, 5, 0
+        }};
+        if (result.generalId < 0 ||
+            result.generalId >= static_cast<std::int32_t>(
+                kGeneralDataPlus10.size())) {
+            result.status = ComputerAvoidBombStatus::invalid_general_id;
+            return result;
+        }
+        result.randomThreshold = 5 * result.difficultyIndex +
+            kGeneralDataPlus10[static_cast<std::size_t>(result.generalId)];
+
+        if (!mapRuntime_.hasCompleteNativeArmyDataSnapshot()) {
+            result.status = ComputerAvoidBombStatus::army_snapshot_unavailable;
+            return result;
+        }
+        for (std::size_t bombState = 0;
+             bombState < game::kStateCount; ++bombState) {
+            if (!mapRuntime_.stateDataRuntime().bombTargetBaseIndex(
+                    static_cast<std::int32_t>(bombState)).has_value() ||
+                !mapRuntime_.stateDataRuntime().bombDurationSlot7(
+                    static_cast<std::int32_t>(bombState)).has_value()) {
+                result.status = ComputerAvoidBombStatus::bomb_state_unavailable;
+                return result;
+            }
+        }
+
+        // Every reached native invocation consumes exactly one Random(100)
+        // output before looking at Bomb records or owned-base candidates.
+        const auto roll = gameLocalRandomValue(100);
+        if (!roll.has_value()) {
+            result.status = ComputerAvoidBombStatus::game_random_unavailable;
+            return result;
+        }
+        result.randomRoll = *roll;
+        if (result.randomRoll >= result.randomThreshold) return result;
+
+        const auto findArmyCounts = [](
+            const game::MapRouteRuntime& map,
+            std::int32_t ownerState,
+            std::optional<std::size_t>& freeSlot,
+            std::int32_t& ownerArmyCount) -> bool {
+            freeSlot.reset();
+            ownerArmyCount = 0;
+            if (!map.hasCompleteNativeArmyDataSnapshot()) return false;
+            for (std::size_t slot = 0;
+                 slot < game::kNativeArmyDataRecordCount; ++slot) {
+                const game::ArmyRouteState* army = map.armyRoute(slot);
+                if (army == nullptr) return false;
+                if (army->ownerStateIndex == -1 && !freeSlot.has_value()) {
+                    freeSlot = slot;
+                }
+                if (army->ownerStateIndex == ownerState) ++ownerArmyCount;
+            }
+            return true;
+        };
+
+        // Bomb-owner states are visited in native order 0,1,2,3. Each
+        // successful send commits before the next owner is examined.
+        for (std::size_t bombState = 0;
+             bombState < game::kStateCount; ++bombState) {
+            const std::int32_t bombOwner = static_cast<std::int32_t>(bombState);
+            const auto target =
+                mapRuntime_.stateDataRuntime().bombTargetBaseIndex(bombOwner);
+            const auto countdown =
+                mapRuntime_.stateDataRuntime().bombDurationSlot7(bombOwner);
+            if (!target.has_value() || !countdown.has_value()) {
+                result.status = ComputerAvoidBombStatus::bomb_state_unavailable;
+                return result;
+            }
+            if (*target < 0 || *countdown != 1) continue;
+
+            // MakeBaseList(state) is the ascending owner-equality scan. The
+            // Bomb target must be among that state's owned bases.
+            std::int32_t sourceBase = -1;
+            for (std::size_t baseIndex = 0;
+                 baseIndex < game::kBaseCount; ++baseIndex) {
+                const game::BaseRuntimeRecord* base =
+                    mapRuntime_.baseRuntime().base(
+                        static_cast<std::int32_t>(baseIndex));
+                if (base == nullptr) {
+                    result.status = ComputerAvoidBombStatus::base_state_unavailable;
+                    return result;
+                }
+                if (base->ownerStateIndex == stateIndex &&
+                    static_cast<std::int32_t>(baseIndex) == *target) {
+                    sourceBase = static_cast<std::int32_t>(baseIndex);
+                    break;
+                }
+            }
+            if (sourceBase < 0) continue;
+
+            std::optional<std::size_t> freeArmySlot{};
+            std::int32_t ownerArmyCount = 0;
+            if (!findArmyCounts(
+                    mapRuntime_, stateIndex, freeArmySlot, ownerArmyCount)) {
+                result.status = ComputerAvoidBombStatus::army_snapshot_unavailable;
+                return result;
+            }
+            if (!freeArmySlot.has_value() ||
+                ownerArmyCount > result.difficultyIndex) {
+                continue;
+            }
+
+            const auto sourceSoldiers =
+                mapRuntime_.baseSoldierSlot(sourceBase, stateIndex);
+            if (!sourceSoldiers.has_value()) {
+                result.status = ComputerAvoidBombStatus::base_state_unavailable;
+                return result;
+            }
+            if (*sourceSoldiers <= 1) continue;
+
+            std::int32_t bestDirection = -1;
+            std::int32_t bestDistanceSquared = 200;
+            for (std::int32_t direction = 0;
+                 direction < static_cast<std::int32_t>(
+                     game::kMapDirectionSlotCount);
+                 ++direction) {
+                const auto passability = mapRuntime_.evaluatePassabilityRule(
+                    sourceBase, stateIndex, direction);
+                if (passability.status ==
+                    game::PassabilityRuleStatus::needs_state_counter) {
+                    result.status =
+                        ComputerAvoidBombStatus::passability_state_unavailable;
+                    return result;
+                }
+                if (!passability.isPassable()) continue;
+                if (!passability.neighbor.neighborBaseIndex.has_value()) continue;
+
+                const auto reserved = mapRuntime_.isDirectionReserved(
+                    sourceBase, direction, stateIndex);
+                if (!reserved.has_value()) {
+                    result.status = ComputerAvoidBombStatus::neighbor_state_unavailable;
+                    return result;
+                }
+                if (*reserved) continue;
+
+                const std::int32_t neighborIndex =
+                    static_cast<std::int32_t>(
+                        *passability.neighbor.neighborBaseIndex);
+                const game::BaseRuntimeRecord* neighbor =
+                    mapRuntime_.baseRuntime().base(neighborIndex);
+                if (neighbor == nullptr || !neighbor->occupied()) continue;
+
+                const std::int32_t neighborOwner = neighbor->ownerStateIndex;
+                bool friendlyOrUnion = neighborOwner == stateIndex;
+                if (!friendlyOrUnion && neighborOwner >= 0 &&
+                    neighborOwner < static_cast<std::int32_t>(game::kStateCount)) {
+                    const auto ownerTeam =
+                        mapRuntime_.stateDataRuntime().teamIndex(neighborOwner);
+                    const auto activeTeam =
+                        mapRuntime_.stateDataRuntime().teamIndex(stateIndex);
+                    if (!ownerTeam.has_value() || !activeTeam.has_value()) {
+                        result.status =
+                            ComputerAvoidBombStatus::neighbor_state_unavailable;
+                        return result;
+                    }
+                    friendlyOrUnion = *ownerTeam == *activeTeam;
+                }
+                if (!friendlyOrUnion) continue;
+
+                const std::int32_t sourceRow = sourceBase / 10;
+                const std::int32_t sourceColumn = sourceBase - sourceRow * 10;
+                const std::int32_t neighborRow = neighborIndex / 10;
+                const std::int32_t neighborColumn =
+                    neighborIndex - neighborRow * 10;
+                const std::int32_t rowDelta = sourceRow - neighborRow;
+                const std::int32_t columnDelta =
+                    sourceColumn - neighborColumn;
+                const std::int32_t distanceSquared =
+                    rowDelta * rowDelta + columnDelta * columnDelta;
+                if (bestDirection < 0
+                    ? distanceSquared <= 199
+                    : distanceSquared < bestDistanceSquared) {
+                    bestDirection = direction;
+                    bestDistanceSquared = distanceSquared;
+                }
+            }
+            if (bestDirection < 0) continue;
+
+            const std::int32_t amount = *sourceSoldiers - 1;
+            game::MapRouteRuntime stagedMap = mapRuntime_;
+            auto words = stagedMap.armyRecordRawWords(*freeArmySlot);
+            const auto dispatchPool =
+                stagedMap.baseDispatchPool(sourceBase, stateIndex);
+            if (!words.has_value() || !dispatchPool.has_value()) {
+                result.status = ComputerAvoidBombStatus::dispatch_pool_unavailable;
+                return result;
+            }
+            // Native caller pre-debits both fields; SetArmyMove's common
+            // dispatch commit then performs the second +0x8C debit.
+            (*words)[0] = stateIndex;
+            (*words)[1] = -1;
+            (*words)[2] = amount;
+            (*words)[3] = sourceBase;
+            if (!stagedMap.restoreArmyRecordRawWords(*freeArmySlot, *words) ||
+                !stagedMap.setBaseSoldierSlot(
+                    sourceBase, stateIndex, *sourceSoldiers - amount) ||
+                !stagedMap.setBaseDispatchPool(
+                    sourceBase, stateIndex, *dispatchPool - amount)) {
+                result.status = ComputerAvoidBombStatus::dispatch_pool_unavailable;
+                return result;
+            }
+
+            const auto route =
+                stagedMap.issueRouteSegment(*freeArmySlot, bestDirection);
+            if (!route.has_value() || !static_cast<bool>(*route)) {
+                result.status = ComputerAvoidBombStatus::route_setup_failed;
+                return result;
+            }
+            const auto chain =
+                stagedMap.findChainDirection(sourceBase, route->nextBaseIndex);
+            const std::int32_t chainIndex =
+                chain.direction.has_value()
+                    ? static_cast<std::int32_t>(*chain.direction) : -1;
+            if (!stagedMap.setArmyChainIndex(*freeArmySlot, chainIndex)) {
+                result.status = ComputerAvoidBombStatus::chain_state_unavailable;
+                return result;
+            }
+
+            const auto speedTimer =
+                stagedMap.stateDataRuntime().processPassEffectCounter(
+                    stateIndex, 0u);
+            if (!speedTimer.has_value()) {
+                result.status = ComputerAvoidBombStatus::speed_timer_unavailable;
+                return result;
+            }
+            const auto speed =
+                stagedMap.updateArmySpeed(*freeArmySlot, *speedTimer, true);
+            if (!speed) {
+                result.status = ComputerAvoidBombStatus::speed_update_failed;
+                return result;
+            }
+
+            if (!scriptEventSnapshot_.has_value()) {
+                result.status = ComputerAvoidBombStatus::script_event_unavailable;
+                return result;
+            }
+            const auto previousScriptSnapshot = scriptEventSnapshot_;
+            const auto mainHead =
+                stagedMap.stateDataRuntime().mainHeadBaseIndex(stateIndex);
+            if (!mainHead.has_value()) {
+                result.status = ComputerAvoidBombStatus::script_event_unavailable;
+                return result;
+            }
+            script::ScriptEventCheckRequest eventRequest{};
+            eventRequest.eventType = 2;
+            eventRequest.descriptorSelector = 2;
+            eventRequest.predicateValue = *mainHead;
+            eventRequest.auxiliaryValue = stateIndex;
+            const auto eventResult = runScriptEventCheck(eventRequest, eventHost);
+            const bool eventCompleted =
+                eventResult.status == script::ScriptEventCheckStatus::reserved_active ||
+                eventResult.status == script::ScriptEventCheckStatus::queued ||
+                eventResult.status == script::ScriptEventCheckStatus::not_found ||
+                eventResult.status == script::ScriptEventCheckStatus::winner_present;
+            if (!eventCompleted) {
+                scriptEventSnapshot_ = previousScriptSnapshot;
+                result.status = ComputerAvoidBombStatus::script_event_failed;
+                return result;
+            }
+
+            const auto dispatchCommit =
+                stagedMap.commitArmyDispatch(*freeArmySlot);
+            if (!dispatchCommit.has_value() ||
+                *dispatchCommit != game::ArmyDispatchAccountingStatus::success) {
+                scriptEventSnapshot_ = previousScriptSnapshot;
+                result.status = ComputerAvoidBombStatus::dispatch_commit_failed;
+                return result;
+            }
+
+            mapRuntime_ = std::move(stagedMap);
+            result.evacuations[result.evacuationCount++] =
+                ComputerAvoidBombEvacuation{
+                    *freeArmySlot, bombOwner, sourceBase,
+                    route->nextBaseIndex, bestDirection, amount
+                };
+        }
+
         return result;
     }
 
