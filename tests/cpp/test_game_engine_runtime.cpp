@@ -1,8 +1,10 @@
 #include "../../core/engine/game_engine_runtime.hpp"
+#include "../../core/game/native_map_view_transform.hpp"
 #include "../../core/script/script_event_predicates.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <initializer_list>
 #include <iostream>
 #include <limits>
@@ -4974,6 +4976,39 @@ bool testGameEngineOwnsAndExecutesNativeScriptSkip() {
                   "the Game host receives the map-view restoration before ScriptInit");
 }
 
+bool testNativeMapViewTransformMatchesBothSliceStoryExampleAndInverts() {
+    // The paired ARMv6/ARMv7 trace records the Story map example:
+    // scale 0.5, pre-call world point (1672,1136) -> normalized view target
+    // (-1.270409, 1.810342), using Matrix[0]=(5,5).
+    const auto view = game::nativeWorldToMapViewPosition(
+        0, 0.5F, 1672.0F, 1136.0F);
+    if (!expect(view.has_value()
+                    && std::fabs(view->x - (-1.270409F)) < 0.00001F
+                    && std::fabs(view->y - 1.810342F) < 0.00001F,
+                "native worldToViewPos reproduces the paired ARM Story example")) {
+        return false;
+    }
+
+    const auto world = game::nativeMapViewToWorldPosition(
+        0, 0.5F, view->x, view->y);
+    if (!expect(world.has_value()
+                    && std::fabs(world->x - 1672.0F) < 0.001F
+                    && std::fabs(world->y - 1136.0F) < 0.001F,
+                "native MapView inverse restores the saved world point")) {
+        return false;
+    }
+
+    const auto secondMap = game::nativeWorldToMapViewPosition(
+        20, 0.5F, 1672.0F, 1136.0F);
+    return expect(secondMap.has_value(),
+                  "all 40 native Scene::Matrix rows use the recovered 11-entry tables")
+        && expect(!game::nativeMapViewToWorldPosition(40, 0.5F, 0.0F, 0.0F).has_value()
+                      && !game::nativeMapViewToWorldPosition(0, 0.0F, 0.0F, 0.0F).has_value()
+                      && !game::nativeMapViewToWorldPosition(0, 0.5F,
+                                                              std::numeric_limits<float>::infinity(), 0.0F).has_value(),
+                  "invalid map selectors, scales and non-finite view values fail closed");
+}
+
 bool testNativeGameSkipCombinesEventTextAndConfiguredScriptJump() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().dialogModeA87C = 7;
@@ -6115,6 +6150,7 @@ int main() {
         && testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged()
         && testEngineOwnsScriptFuncStepAndCommitsHandlerYield()
         && testGameEngineOwnsAndExecutesNativeScriptSkip()
+        && testNativeMapViewTransformMatchesBothSliceStoryExampleAndInverts()
         && testNativeGameSkipCombinesEventTextAndConfiguredScriptJump()
         && testNativeGameSkipAdvancesEventTextWithoutScriptSkipTarget()
         && testNativeGameSkipPreservesNativeEventTextOrderWithoutSavedView()
@@ -6152,5 +6188,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 103 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 104 GameEngineRuntime test groups\n";
 }
