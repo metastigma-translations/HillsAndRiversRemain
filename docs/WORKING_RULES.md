@@ -40,7 +40,7 @@ This file is mandatory for every implementation and resumed session in this repo
 ## Scope guard — explicit owner direction controls
 
 - `docs/HANDOFF.md` selects exactly one active workstream. Follow that workstream; do not create parallel task queues.
-- **Current owner direction (2026-12-30): prioritize implementation of a working, playable game.** This supersedes the earlier 2026-12-17 reverse-engineering-first direction.
+- **Current owner direction (reaffirmed 2026-12-31): priority #1 is a working, runnable game for hands-on testing and bug fixes.** This supersedes the earlier 2026-12-17 reverse-engineering-first direction.
 - Reverse-engineer the original binary only when a specific implementation step is blocked by missing or ambiguous native behavior. Reuse existing confirmed ARMv6/ARMv7 notes first; inspect only the smallest missing caller/data path, then return to implementation immediately.
 - Do not replace gameplay implementation with standalone reverse-engineering, documentation expansion, CI housekeeping, status reporting, or platform/build detours. Renderer and platform work are in scope only when they directly move the playable application forward.
 - The active deliverable is working runtime behavior connected to a launchable application: game state, gameplay/update flow, input, rendering and real resource loading. A green test suite or a map preview alone is not playable-port completion.
