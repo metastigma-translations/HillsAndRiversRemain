@@ -344,3 +344,25 @@ The denominator therefore includes both garrisoned and in-flight soldiers. The n
 | GetSoldier(int) entry | 0x130DC | 0x13B24 |
 
 Both slices agree on the accumulator source, zero initialization, call order, difficulty multiplier, GetSoldier denominator, timer deductions, Random bound and strict threshold comparison. The value is accurately described as the active-attack-base garrison total; preserve the raw summation source and integer formula rather than substituting total ARMY_DATA troops or a generic item-use probability.
+
+### 8.7 Confirmed GetItemIndex and implemented combat-bonus selection substep
+
+The original universal Mach-O was checked in both ARMv6 and ARMv7 slices. The `GetItemIndex(state,itemID)` helper agrees in both slices:
+
+- It first returns -1 when `STATE_DATA[state] +0x18 != -1`.
+- It next returns -1 when the raw word at `STATE_DATA[state] +0x24` is positive. Its higher-level meaning is not assigned here.
+- Otherwise it computes signed `itemID % 10`, scans the five raw inventory words at `STATE_DATA +0x28..+0x38` in slot order, compares each signed `storedItemID % 10`, and returns the first matching raw slot 0..4. No compacted inventory index is used.
+- ARMv7 `GetItemIndex` starts at 0x1FE44; ARMv6 starts at 0x1081C. `ComputerUseItem(state,int)` enters at ARMv7 0x1A324 and ARMv6 0x1AF74. The category-3/2/1 candidate flow and combat-bonus arithmetic agree between slices.
+
+The portable engine now implements only the category-3/2/1 combat-bonus selection substep, under the precondition that the preceding category-4 Hold logic did not already select or write an item slot:
+
+1. It checks effect counters in native order 3, 2, 1. A category is eligible for item lookup only when its timer equals zero. A found later candidate replaces an earlier one, so category 1 has final priority over 2 and 3.
+2. With a candidate, it calculates `trunc_toward_zero(accumulator * (40 + 4*d) / GetSoldier(state))`, then subtracts 10 for each positive timer among indices 3, 2 and 1.
+3. It consumes one Game-local `Random(100)` and accepts only when `threshold > roll`. Equality fails. The accepted path repeats `GetItemIndex(state,selectedItemID)` and writes that raw slot (including the native -1 return) to +0x18.
+4. No category-3/2/1 candidate means this substep returns before GetSoldier or Random(100); the Game-local MT stream remains untouched.
+
+`GetSoldier(state)` reuses the already implemented native projection: all occupied BASE_DATA garrisons for the state plus ARMY_DATA +0x08 from each row whose owner is the state. The portable engine preserves 32-bit multiplication wrap and signed division truncation, and refuses zero/overflow division rather than invoking undefined C++ behavior.
+
+Regression uses Game seed 0. The accepted case has numerator 400, GetSoldier 25, threshold 16 and roll 2; the equality case has threshold 2 and roll 2 and therefore does not write +0x18; a positive raw +0x24 gate blocks GetItemIndex and preserves the RNG snapshot. Both ARM slices agree on the arithmetic, timer order, helper checks, strict comparison and selected-slot write.
+
+**Scope boundary — not full ComputerUseItem:** the preceding category-4 Hold branch, later item selection/application paths, parameterless `ComputerUseItem()`, and automatic `ComputerFunc` cadence remain open. This substep must not be used as evidence that the whole AI item path is complete.

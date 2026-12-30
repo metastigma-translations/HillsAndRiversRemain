@@ -8,3 +8,11 @@
 - Confirmed native EventText body-text texture creation on ARMv6/ARMv7: `changeText()` resizes `EventText+0x48` and fills one shared `ipl::Texture` per NSString through `ipl::createTextPtr()`; call operands to `Texture::createText()` are `(16,1)` on V6 and `(16,0)` on V7. `drawMessage()` consumes the existing texture vector and `getTextWidth()` reads a 64-bit metric at Texture+0x34. Semantic names of the integer args, the color reference and exact display-size fields remain Open.
 - Research-only Stage0–3 score remains 65.4% (17/26).
 
+
+
+## Implementation checkpoint — ComputerUseItem combat-bonus selection — 2026-12-30
+
+- Implemented `GetItemIndex(state,itemID)` raw STATE_DATA gates (+0x18 and +0x24) and first matching modulo-10 slot from the five-word inventory, based on paired ARMv6/ARMv7 evidence.
+- Added only the category-3/2/1 combat-bonus substep of `ComputerUseItem(state,int)`: candidate priority, signed integer threshold using the Inroad accumulator and `GetSoldier`, -10 per positive timer, `Random(100)`, strict comparison, and +0x18 slot write.
+- Regression covers threshold16/roll2 acceptance, threshold2/roll2 equality rejection, and the positive +0x24 gate preserving the Game RNG snapshot. The category4 Hold branch, later item branches, parameterless application and automatic ComputerFunc cadence remain Open.
+- This is an implementation checkpoint, not a change to the Stage0–3 research accounting: **65.4% (17/26)** remains unchanged.
