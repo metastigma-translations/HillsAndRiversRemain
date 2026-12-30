@@ -123,6 +123,9 @@ struct GameEngineState {
     // Game +0xA87C is the EventText dialog mode consumed by Game::skip().
     // EventText appends enter mode 7; Game::skip clears it after EventText::skip.
     std::optional<std::int32_t> dialogModeA87C{};
+    // EventText::skipEnd sets Game +0xBE3; Game::updateDialog consumes the
+    // latch and calls Game::skip. Kept distinct from the dialog-mode field.
+    bool eventTextSkipEndLatchBE3{false};
     // Game-owned MapView values restored from the five-word outer camera
     // auxiliary block: scale A644 and normalized scroll position A648/A64C.
     std::optional<float> cameraScaleA644{};
@@ -2250,6 +2253,14 @@ public:
         return result;
     }
 
+    // EventText::skipEnd is the release-inside action from the original Skip
+    // Button. Game::updateDialog consumes the resulting +0xBE3 latch and enters
+    // Game::skip; this composition keeps the latch observable for tests.
+    void finishEventTextSkipButtonPress() noexcept {
+        eventTextRuntime_.skipEnd();
+        state_.eventTextSkipEndLatchBE3 = true;
+    }
+
     [[nodiscard]] std::optional<script::ScriptSkipResult>
     runNativeScriptSkip(script::ScriptSkipExecutionHost& host) {
         if (!scriptEventSnapshot_.has_value()) {
@@ -2265,6 +2276,9 @@ public:
     // EventText::skip() history step.
     [[nodiscard]] std::optional<script::ScriptSkipResult>
     runNativeGameSkip(script::ScriptSkipExecutionHost& host) {
+        // Game::updateDialog consumes EventText::skipEnd's +0xBE3 latch before
+        // entering Game::skip. Keep it separate from +0xA87C dialog mode.
+        state_.eventTextSkipEndLatchBE3 = false;
         // Game::skip calls EventText::skip first when dialog mode 7 is active,
         // clears that mode, and only then calls Script::skip unconditionally.
         // The EventText step therefore remains observable even when this
