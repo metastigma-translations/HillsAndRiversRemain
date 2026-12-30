@@ -2797,6 +2797,406 @@ public:
         return result;
     }
 
+
+    // Native ComputerRetreat(state): walk the owner's MakeBaseList entries in
+    // order, apply one Random(200) gate per eligible source before inspecting
+    // its +0x1C marker, then evacuate an attacked/overmatched source to the
+    // strongest passable, unreserved same-owner/union neighbor. A successful
+    // send leaves one soldier at the source and uses SetArmyMove's single
+    // dispatch-pool debit. updateSortedArmyData has no portable projection yet;
+    // that presentation refresh is surfaced explicitly in the result.
+    [[nodiscard]] ComputerRetreatResult runNativeComputerRetreat(
+        std::int32_t stateIndex,
+        battle::NativeBattleSlice slice,
+        const script::ScriptEventPredicateHost& eventHost) {
+        using battle::battle_math_detail::wrapAdd;
+
+        ComputerRetreatResult result{};
+        result.stateIndex = stateIndex;
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = ComputerRetreatStatus::invalid_state_index;
+            return result;
+        }
+        if (!state_.enteredStateMaskA7EC.has_value()) {
+            result.status =
+                ComputerRetreatStatus::entered_state_mask_unavailable;
+            return result;
+        }
+        const std::uint32_t enteredBit =
+            std::uint32_t{1} << static_cast<unsigned int>(stateIndex);
+        if ((*state_.enteredStateMaskA7EC & enteredBit) == 0u) {
+            result.status = ComputerRetreatStatus::state_not_entered;
+            return result;
+        }
+        if (!state_.activeStateIndexA7E8.has_value()) {
+            result.status = ComputerRetreatStatus::active_state_unavailable;
+            return result;
+        }
+        if (*state_.activeStateIndexA7E8 == stateIndex) {
+            result.status =
+                ComputerRetreatStatus::active_state_is_computer_state;
+            return result;
+        }
+        if (!state_.ruinStateFlagsA810.has_value()) {
+            result.status = ComputerRetreatStatus::ruin_flags_unavailable;
+            return result;
+        }
+        if ((*state_.ruinStateFlagsA810)[static_cast<std::size_t>(stateIndex)]) {
+            result.status = ComputerRetreatStatus::state_ruined;
+            return result;
+        }
+        if (!state_.difficultyIndexA7F0.has_value() ||
+            *state_.difficultyIndexA7F0 < 0 ||
+            *state_.difficultyIndexA7F0 > 4) {
+            result.status = ComputerRetreatStatus::difficulty_unavailable;
+            return result;
+        }
+        result.difficultyIndex = *state_.difficultyIndexA7F0;
+        if (!mapRuntime_.hasNativeBaseDataSnapshot()) {
+            result.status = ComputerRetreatStatus::base_snapshot_unavailable;
+            return result;
+        }
+        if (!mapRuntime_.hasCompleteNativeArmyDataSnapshot()) {
+            result.status = ComputerRetreatStatus::army_snapshot_unavailable;
+            return result;
+        }
+
+        const auto generalId =
+            mapRuntime_.stateDataRuntime().generalIndex(stateIndex);
+        if (!generalId.has_value()) {
+            result.status = ComputerRetreatStatus::general_id_unavailable;
+            return result;
+        }
+        result.generalId = *generalId;
+        if (result.generalId < 0 || result.generalId >= 12) {
+            result.status = ComputerRetreatStatus::invalid_general_id;
+            return result;
+        }
+        const auto activeTeam =
+            mapRuntime_.stateDataRuntime().teamIndex(stateIndex);
+        if (!activeTeam.has_value()) {
+            result.status = ComputerRetreatStatus::team_index_unavailable;
+            return result;
+        }
+
+        static constexpr std::array<std::int32_t, 12> kGeneralDataPlus10{{
+            3, 2, 1, 4, 5, 6, 0, 3, 2, 1, 5, 0
+        }};
+        result.randomThreshold =
+            kGeneralDataPlus10[static_cast<std::size_t>(result.generalId)];
+
+        // MakeBaseList(state): exactly the BASE_DATA owner-equality walk,
+        // ascending 0..99. This list is fixed for this invocation.
+        for (std::size_t baseIndex = 0;
+             baseIndex < game::kBaseCount;
+             ++baseIndex) {
+            const auto* base = mapRuntime_.baseRuntime().base(
+                static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr) {
+                result.status = ComputerRetreatStatus::source_state_unavailable;
+                return result;
+            }
+            if (base->ownerStateIndex == stateIndex && base->occupied()) {
+                result.ownedBaseCandidates[result.ownedBaseCandidateCount++] =
+                    static_cast<std::int32_t>(baseIndex);
+            }
+        }
+
+        for (std::size_t candidateIndex = 0;
+             candidateIndex < result.ownedBaseCandidateCount;
+             ++candidateIndex) {
+            const std::int32_t sourceBaseIndex =
+                result.ownedBaseCandidates[candidateIndex];
+
+            // GetFreeArmy/GetArmy are reacquired for every source. A previous
+            // successful retreat can therefore close the limit for later bases.
+            std::optional<std::size_t> freeArmySlot{};
+            std::int32_t inFlightArmyCount = 0;
+            for (std::size_t slot = 0;
+                 slot < game::kNativeArmyDataRecordCount;
+                 ++slot) {
+                const auto* army = mapRuntime_.armyRoute(slot);
+                if (army == nullptr) {
+                    result.status =
+                        ComputerRetreatStatus::army_snapshot_unavailable;
+                    return result;
+                }
+                if (army->ownerStateIndex == -1 &&
+                    !freeArmySlot.has_value()) {
+                    freeArmySlot = slot;
+                }
+                if (army->ownerStateIndex == stateIndex &&
+                    army->movementProgress.rawValue() >= 0) {
+                    ++inFlightArmyCount;
+                }
+            }
+            result.finalInFlightArmyCount = inFlightArmyCount;
+            if (!freeArmySlot.has_value() ||
+                inFlightArmyCount > result.difficultyIndex) {
+                // Both native admission failures occur before Random(200).
+                continue;
+            }
+
+            // This draw intentionally precedes the source +0x1C attacker test.
+            ++result.randomGateCount;
+            const auto randomRoll = gameLocalRandomValue(200);
+            if (!randomRoll.has_value()) {
+                result.status = ComputerRetreatStatus::game_random_unavailable;
+                return result;
+            }
+            if (result.randomDrawCount < result.randomRolls.size()) {
+                result.randomRolls[result.randomDrawCount++] = *randomRoll;
+            }
+            if (*randomRoll >= result.randomThreshold) continue;
+
+            const auto* source =
+                mapRuntime_.baseRuntime().base(sourceBaseIndex);
+            if (source == nullptr ||
+                !source->battleAttackerStateIndex.has_value()) {
+                result.status = ComputerRetreatStatus::source_state_unavailable;
+                return result;
+            }
+            const std::int32_t attackerState =
+                *source->battleAttackerStateIndex;
+            if (attackerState == -1) continue;
+            if (attackerState < 0 ||
+                attackerState >= static_cast<std::int32_t>(game::kStateCount)) {
+                result.status = ComputerRetreatStatus::source_state_unavailable;
+                return result;
+            }
+
+            const auto sourceSoldiers =
+                mapRuntime_.baseSoldierSlot(sourceBaseIndex, stateIndex);
+            if (!sourceSoldiers.has_value()) {
+                result.status = ComputerRetreatStatus::source_garrison_unavailable;
+                return result;
+            }
+            if (*sourceSoldiers <= 1) continue;
+
+            const auto sourcePower = getNativeBaseSolPow(
+                mapRuntime_, sallyModeRuntimeState_,
+                state_.enteredStateMaskA7EC, state_.activeStateIndexA7E8,
+                sourceBaseIndex, stateIndex, slice);
+            if (!sourcePower) {
+                result.status = ComputerRetreatStatus::base_power_unavailable;
+                result.basePowerStatus = sourcePower.status;
+                return result;
+            }
+            const std::int32_t threatenedBalance =
+                wrapAdd(sourcePower.value, *sourceSoldiers);
+            if (threatenedBalance >= 0) continue;
+
+            std::int32_t bestDirection = -1;
+            std::int32_t bestDestination = -1;
+            std::int32_t bestPower = 0;
+            for (std::int32_t direction = 0;
+                 direction < static_cast<std::int32_t>(
+                     game::kMapDirectionSlotCount);
+                 ++direction) {
+                const auto passability =
+                    mapRuntime_.evaluatePassabilityRule(
+                        sourceBaseIndex, stateIndex, direction);
+                if (passability.status ==
+                        game::PassabilityRuleStatus::needs_state_counter ||
+                    passability.status ==
+                        game::PassabilityRuleStatus::invalid_base_index ||
+                    passability.status ==
+                        game::PassabilityRuleStatus::source_unoccupied ||
+                    passability.status ==
+                        game::PassabilityRuleStatus::invalid_direction ||
+                    passability.status ==
+                        game::PassabilityRuleStatus::invalid_owner_state) {
+                    result.status =
+                        ComputerRetreatStatus::passability_unavailable;
+                    return result;
+                }
+                if (!passability.isPassable()) continue;
+                if (!passability.neighbor.neighborBaseIndex.has_value()) {
+                    result.status =
+                        ComputerRetreatStatus::passability_unavailable;
+                    return result;
+                }
+
+                const auto reserved = mapRuntime_.isDirectionReserved(
+                    sourceBaseIndex, direction, stateIndex);
+                if (!reserved.has_value()) {
+                    result.status =
+                        ComputerRetreatStatus::passability_unavailable;
+                    return result;
+                }
+                if (*reserved) continue;
+
+                const std::int32_t destinationBaseIndex =
+                    static_cast<std::int32_t>(
+                        *passability.neighbor.neighborBaseIndex);
+                const auto* destination =
+                    mapRuntime_.baseRuntime().base(destinationBaseIndex);
+                if (destination == nullptr || !destination->occupied()) {
+                    result.status =
+                        ComputerRetreatStatus::source_state_unavailable;
+                    return result;
+                }
+
+                if (destination->ownerStateIndex != stateIndex) {
+                    const auto unionOwner =
+                        game::base_soldier_power_detail::isNativeUnion(
+                            mapRuntime_, destination->ownerStateIndex,
+                            stateIndex);
+                    if (!unionOwner.has_value()) {
+                        result.status =
+                            ComputerRetreatStatus::team_index_unavailable;
+                        return result;
+                    }
+                    if (!*unionOwner) continue;
+                }
+
+                const auto destinationPower = getNativeBaseSolPow(
+                    mapRuntime_, sallyModeRuntimeState_,
+                    state_.enteredStateMaskA7EC, state_.activeStateIndexA7E8,
+                    destinationBaseIndex, stateIndex, slice);
+                if (!destinationPower) {
+                    result.status =
+                        ComputerRetreatStatus::destination_power_unavailable;
+                    result.basePowerStatus = destinationPower.status;
+                    return result;
+                }
+                if (destinationPower.value > bestPower) {
+                    bestPower = destinationPower.value;
+                    bestDirection = direction;
+                    bestDestination = destinationBaseIndex;
+                }
+            }
+
+            if (bestDirection < 0 || bestDestination < 0) continue;
+
+            const auto dispatchPoolBefore =
+                mapRuntime_.baseDispatchPool(sourceBaseIndex, stateIndex);
+            const auto mainHead =
+                mapRuntime_.stateDataRuntime().mainHeadBaseIndex(stateIndex);
+            const auto speedTimer =
+                mapRuntime_.stateDataRuntime().processPassEffectCounter(
+                    stateIndex, 0u);
+            if (!dispatchPoolBefore.has_value()) {
+                result.status = ComputerRetreatStatus::source_state_unavailable;
+                return result;
+            }
+            if (!mainHead.has_value() || !scriptEventSnapshot_.has_value()) {
+                result.status = ComputerRetreatStatus::script_event_unavailable;
+                return result;
+            }
+            if (!speedTimer.has_value()) {
+                result.status = ComputerRetreatStatus::speed_timer_unavailable;
+                return result;
+            }
+
+            const std::int32_t soldierAmount = *sourceSoldiers - 1;
+            game::MapRouteRuntime stagedMap = mapRuntime_;
+            auto armyWords = stagedMap.armyRecordRawWords(*freeArmySlot);
+            if (!armyWords.has_value()) {
+                result.status = ComputerRetreatStatus::army_snapshot_unavailable;
+                return result;
+            }
+            (*armyWords)[0] = stateIndex;
+            (*armyWords)[1] = -1;
+            (*armyWords)[2] = soldierAmount;
+            (*armyWords)[3] = sourceBaseIndex;
+            if (!stagedMap.restoreArmyRecordRawWords(
+                    *freeArmySlot, *armyWords) ||
+                !stagedMap.setBaseSoldierSlot(
+                    sourceBaseIndex, stateIndex, 1)) {
+                result.status = ComputerRetreatStatus::source_garrison_unavailable;
+                return result;
+            }
+
+            const auto route = stagedMap.issueRouteSegment(
+                *freeArmySlot, bestDirection);
+            if (!route.has_value() || !static_cast<bool>(*route)) {
+                result.status = ComputerRetreatStatus::route_setup_failed;
+                return result;
+            }
+            const auto chain = stagedMap.findChainDirection(
+                sourceBaseIndex, route->nextBaseIndex);
+            const std::int32_t chainIndex = chain.direction.has_value()
+                ? static_cast<std::int32_t>(*chain.direction) : -1;
+            if (!stagedMap.setArmyChainIndex(*freeArmySlot, chainIndex)) {
+                result.status = ComputerRetreatStatus::chain_state_unavailable;
+                return result;
+            }
+            if (!stagedMap.updateArmySpeed(
+                    *freeArmySlot, *speedTimer, true)) {
+                result.status = ComputerRetreatStatus::speed_update_failed;
+                return result;
+            }
+
+            const auto previousScriptSnapshot = scriptEventSnapshot_;
+            script::ScriptEventCheckRequest eventRequest{};
+            eventRequest.eventType = 2;
+            eventRequest.descriptorSelector = 2;
+            eventRequest.predicateValue = *mainHead;
+            eventRequest.auxiliaryValue = stateIndex;
+            const auto eventResult = runScriptEventCheck(eventRequest, eventHost);
+            const bool eventCompleted =
+                eventResult.status ==
+                    script::ScriptEventCheckStatus::reserved_active ||
+                eventResult.status == script::ScriptEventCheckStatus::queued ||
+                eventResult.status == script::ScriptEventCheckStatus::not_found ||
+                eventResult.status == script::ScriptEventCheckStatus::winner_present;
+            if (!eventCompleted) {
+                scriptEventSnapshot_ = previousScriptSnapshot;
+                result.status = ComputerRetreatStatus::script_event_failed;
+                return result;
+            }
+
+            const auto committed =
+                stagedMap.commitArmyDispatch(*freeArmySlot);
+            if (!committed.has_value() ||
+                *committed != game::ArmyDispatchAccountingStatus::success) {
+                scriptEventSnapshot_ = previousScriptSnapshot;
+                result.status = ComputerRetreatStatus::dispatch_commit_failed;
+                return result;
+            }
+
+            ComputerRetreatSend& send = result.sends[result.sendCount++];
+            send.armySlot = *freeArmySlot;
+            send.sourceBaseIndex = sourceBaseIndex;
+            send.destinationBaseIndex = route->nextBaseIndex;
+            send.direction = bestDirection;
+            send.sourceSoldiersBefore = *sourceSoldiers;
+            send.sourcePower = sourcePower.value;
+            send.destinationPower = bestPower;
+            send.randomRoll = *randomRoll;
+            send.randomThreshold = result.randomThreshold;
+            send.soldierAmount = soldierAmount;
+            send.dispatchPoolBefore = dispatchPoolBefore;
+            send.dispatchPoolAfter =
+                stagedMap.baseDispatchPool(sourceBaseIndex, stateIndex);
+            send.eventCheck = eventResult;
+            send.routeCommitted = true;
+            send.sortedArmyRefreshPending = true;
+            result.sortedArmyRefreshPending = true;
+
+            mapRuntime_ = std::move(stagedMap);
+        }
+
+        result.finalInFlightArmyCount = 0;
+        for (std::size_t slot = 0;
+             slot < game::kNativeArmyDataRecordCount;
+             ++slot) {
+            const auto* army = mapRuntime_.armyRoute(slot);
+            if (army == nullptr) {
+                result.status = ComputerRetreatStatus::army_snapshot_unavailable;
+                return result;
+            }
+            if (army->ownerStateIndex == stateIndex &&
+                army->movementProgress.rawValue() >= 0) {
+                ++result.finalInFlightArmyCount;
+            }
+        }
+        result.status = ComputerRetreatStatus::success;
+        return result;
+    }
+
     // Full native ordering for the modeled BattleFunc movement tail:
     // movement -> EventCheck(3,0,army,0) -> EventCheck(2,2,target,0)
     // -> ArmyArrival(army). EventCheck uses the same engine-owned descriptors,
