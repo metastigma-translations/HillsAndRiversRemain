@@ -153,21 +153,21 @@ bool testTextCommandHostUsesNativeOpcodeReturnAndCursorContracts() {
     script::ScriptEventTextCommandHost host(generals, sink);
 
     auto opcode0 = activeSnapshot(command(0, {12, 0, 7, 0, 0, 0xFF}));
-    const auto sync = script::runScriptFuncStep(opcode0, &host);
-    if (!expect(sync.status ==
-                    script::ScriptFuncStepStatus::synchronous_command_completed
+    const auto yielded0 = script::runScriptFuncStep(opcode0, &host);
+    if (!expect(yielded0.status ==
+                    script::ScriptFuncStepStatus::command_handler_yielded
                     && opcode0.queue.commandCursor == 1
-                    && opcode0.queue.operationState == -1,
-                "opcode 0 returns zero and gets exactly one common cursor increment")) {
+                    && opcode0.queue.operationState == 0,
+                "opcode 0 messageScript sets +0x110=0, advances +0x10C itself and yields")) {
         return false;
     }
 
     auto opcode1 = activeSnapshot(command(1, {21, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 21}));
-    const auto yielded = script::runScriptFuncStep(opcode1, &host);
-    return expect(yielded.status == script::ScriptFuncStepStatus::command_handler_yielded
+    const auto yielded1 = script::runScriptFuncStep(opcode1, &host);
+    return expect(yielded1.status == script::ScriptFuncStepStatus::command_handler_yielded
                       && opcode1.queue.commandCursor == 1
                       && opcode1.queue.operationState == 0,
-                  "opcode 1 increments its own cursor, resets operation state and returns nonzero")
+                  "opcode 1 generalMessageScript has the same native yield/cursor contract")
         && expect(sink.requests.size() == 2
                       && sink.requests[0].fields ==
                           std::array<std::int32_t, 4>{{7, 12, -1, 0}}
