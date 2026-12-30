@@ -764,11 +764,6 @@ struct NativeIsTeleportResult {
         result.status = NativeIsTeleportStatus::invalid_destination_base_index;
         return result;
     }
-    if (sourceBaseIndex == destinationBaseIndex) {
-        result.status = NativeIsTeleportStatus::same_source_and_destination;
-        return result;
-    }
-
     CompleteNativeBaseDataSnapshot rawBaseData{};
     if (!runtime.copyNativeBaseDataSnapshot(rawBaseData)) {
         result.status = NativeIsTeleportStatus::base_data_unavailable;
@@ -782,6 +777,10 @@ struct NativeIsTeleportResult {
     }
     if (!destination->occupied()) {
         result.status = NativeIsTeleportStatus::destination_unoccupied;
+        return result;
+    }
+    if (sourceBaseIndex == destinationBaseIndex) {
+        result.status = NativeIsTeleportStatus::same_source_and_destination;
         return result;
     }
     result.destinationOwnerStateIndex = destination->ownerStateIndex;

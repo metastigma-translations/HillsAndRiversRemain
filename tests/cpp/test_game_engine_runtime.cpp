@@ -6716,15 +6716,19 @@ bool testNativeIsTeleportDestinationPredicates() {
         runtime.mapRuntime(), 0, 0, 0);
     const auto emptyDestination = game::nativeIsTeleport(
         runtime.mapRuntime(), 0, 0, 3);
+    const auto emptySameBase = game::nativeIsTeleport(
+        runtime.mapRuntime(), 0, 3, 3);
     const auto invalidState = game::nativeIsTeleport(
         runtime.mapRuntime(), 4, 0, 1);
     if (!expect(sameBase.status ==
                     game::NativeIsTeleportStatus::same_source_and_destination
                     && emptyDestination.status ==
                     game::NativeIsTeleportStatus::destination_unoccupied
+                    && emptySameBase.status ==
+                    game::NativeIsTeleportStatus::destination_unoccupied
                     && invalidState.status ==
                     game::NativeIsTeleportStatus::invalid_state_index,
-                "IsTeleport rejects same base, unoccupied destination and invalid state")) {
+                "IsTeleport first requires an occupied destination, then rejects same base and invalid state")) {
         return false;
     }
 
@@ -7571,5 +7575,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 115 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 116 GameEngineRuntime test groups\n";
 }
