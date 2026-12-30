@@ -442,13 +442,18 @@ bool testSkipableFlagIsOwnedAndSnapshotRestored() {
 
     script::ScriptEventTextRuntime restored;
     restored.restoreState(snapshot);
-    return expect(snapshot.skipable && restored.skipable(),
+    const bool restoredBeforeSkipEnd =
+        snapshot.skipable && restored.skipable();
+    restored.skipEnd();
+    return expect(restoredBeforeSkipEnd,
                   "EventText skip flag mirrors the imported Script::isSkipable value")
+        && expect(!restored.skipable() && source.skipable(),
+                  "native EventText::skipEnd clears only the active object's +0x1B4 flag")
         && expect(restored.recordCount() == 1
                       && restored.record(0) ==
                           std::optional<script::NativeEventDataRecord>{
                               script::NativeEventDataRecord{{0, 4, 2, 1}}},
-                  "skip flag round-trip preserves the corresponding raw EventData record");
+                  "skipEnd leaves the corresponding raw EventData record untouched");
 }
 
 bool testEventTextRuntimeImplementsInjectedTextCommandSink() {
