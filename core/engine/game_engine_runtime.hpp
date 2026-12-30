@@ -2268,16 +2268,11 @@ public:
         if (!scriptEventSnapshot_.has_value()) {
             return std::nullopt;
         }
-        const std::int32_t target = scriptEventSnapshot_->queue.skipTarget11C;
-        if (target != -1 &&
-            (!scriptEventSnapshot_->skipMapViewX754.has_value() ||
-             !scriptEventSnapshot_->skipMapViewY758.has_value())) {
-            return script::ScriptSkipResult{
-                script::ScriptSkipStatus::map_view_position_unavailable,
-                std::nullopt
-            };
-        }
-
+        // Game::skip calls EventText::skip first when dialog mode 7 is active,
+        // clears that mode, and only then calls Script::skip unconditionally.
+        // executeScriptSkip performs its own saved-view preflight before
+        // committing the Script snapshot, so a missing view leaves Script state
+        // untouched without reordering the native EventText step.
         if (state_.dialogModeA87C.has_value() &&
             *state_.dialogModeA87C == 7) {
             (void)eventTextRuntime_.skipToNextRecord();
