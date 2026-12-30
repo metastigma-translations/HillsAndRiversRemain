@@ -907,29 +907,35 @@ private:
     }
 
     [[nodiscard]] static SDL_FRect eventTextLogButtonRect(
-        const SDL_FRect& panel) noexcept {
-        return {panel.x + 12.0F, panel.y + 8.0F, 128.0F, 48.0F};
+        int width, int height) noexcept {
+        // Native Control::Button rect: (5,3,128,48) in a 480x320 stage.
+        const float scaleX = static_cast<float>(width) / 480.0F;
+        const float scaleY = static_cast<float>(height) / 320.0F;
+        return {
+            5.0F * scaleX, 3.0F * scaleY,
+            128.0F * scaleX, 48.0F * scaleY
+        };
     }
 
     [[nodiscard]] static SDL_FRect eventTextSeekBarTrackRect(
-        const SDL_FRect& panel) noexcept {
+        int width, int height) noexcept {
+        // Native Control::Slider rect: (121,282,238,16) in 480x320.
+        const float scaleX = static_cast<float>(width) / 480.0F;
+        const float scaleY = static_cast<float>(height) / 320.0F;
         return {
-            panel.x + panel.w * (121.0F / 480.0F),
-            panel.y + panel.h * (282.0F / 320.0F),
-            panel.w * (238.0F / 480.0F),
-            panel.h * (16.0F / 320.0F)
+            121.0F * scaleX, 282.0F * scaleY,
+            238.0F * scaleX, 16.0F * scaleY
         };
     }
 
     [[nodiscard]] static SDL_FRect eventTextSeekBarHitRect(
-        const SDL_FRect& panel) noexcept {
-        // Control::Slider::getTouchRect() around rect (121,282,238,16):
-        // native hit rectangle is (117,282,224,26) in 480x320 coordinates.
+        int width, int height) noexcept {
+        // Slider::getTouchRect() is (117,282,224,26), not the visual rect.
+        const float scaleX = static_cast<float>(width) / 480.0F;
+        const float scaleY = static_cast<float>(height) / 320.0F;
         return {
-            panel.x + panel.w * (117.0F / 480.0F),
-            panel.y + panel.h * (282.0F / 320.0F),
-            panel.w * (224.0F / 480.0F),
-            panel.h * (26.0F / 320.0F)
+            117.0F * scaleX, 282.0F * scaleY,
+            224.0F * scaleX, 26.0F * scaleY
         };
     }
 
@@ -985,9 +991,9 @@ private:
         const SDL_FRect panel = eventTextPanelRect(width, height);
         switch (eventTextPointerTarget_) {
         case EventTextPointerTarget::log_button:
-            return eventTextLogButtonRect(panel);
+            return eventTextLogButtonRect(width, height);
         case EventTextPointerTarget::seek_bar:
-            return eventTextSeekBarHitRect(panel);
+            return eventTextSeekBarHitRect(width, height);
         case EventTextPointerTarget::message_body:
             return panel;
         case EventTextPointerTarget::none:
@@ -996,7 +1002,7 @@ private:
         return {};
     }
 
-    void selectEventTextRecordAt(float x, const SDL_FRect& panel) {
+    void selectEventTextRecordAt(float x, int width, int height) {
         if (runtime_ == nullptr || runtime_->eventTextRuntime().skipable() ||
             eventTextSeekBar_.offset() !=
                 events::NativeEventTextSeekBar::kShownOffset) {
@@ -1006,7 +1012,7 @@ private:
             runtime_->eventTextRuntime().recordCount();
         if (recordCount <= 1u) return;
 
-        const SDL_FRect hit = eventTextSeekBarHitRect(panel);
+        const SDL_FRect hit = eventTextSeekBarHitRect(width, height);
         const auto selected = eventTextSeekBar_.selectAt(
             x, hit.x, hit.w, recordCount);
         if (!selected.has_value()) return;
@@ -1031,22 +1037,23 @@ private:
         int height = 0;
         if (!SDL_GetRenderOutputSize(renderer_, &width, &height)) return false;
         const SDL_FRect panel = eventTextPanelRect(width, height);
-        if (!pointInside(panel, x, y)) return false;
 
         EventTextPointerTarget target = EventTextPointerTarget::none;
         if (eventTextSeekBar_.visible()) {
             if (runtime_->eventTextRuntime().skipable() ||
                 eventTextSeekBar_.offset() !=
                     events::NativeEventTextSeekBar::kShownOffset ||
-                !pointInside(eventTextSeekBarHitRect(panel), x, y)) {
+                !pointInside(eventTextSeekBarHitRect(width, height), x, y)) {
                 return false;
             }
             target = EventTextPointerTarget::seek_bar;
         } else if (logButtonTexture_ != nullptr &&
-                   pointInside(eventTextLogButtonRect(panel), x, y)) {
+                   pointInside(eventTextLogButtonRect(width, height), x, y)) {
             target = EventTextPointerTarget::log_button;
-        } else {
+        } else if (pointInside(panel, x, y)) {
             target = EventTextPointerTarget::message_body;
+        } else {
+            return false;
         }
 
         if (target == EventTextPointerTarget::none ||
@@ -1060,7 +1067,7 @@ private:
         if (target == EventTextPointerTarget::seek_bar) {
             // Native touchBegin immediately calls touchSeekBar at the down
             // position; subsequent in-range moves update the same slider.
-            selectEventTextRecordAt(x, panel);
+            selectEventTextRecordAt(x, width, height);
         }
         return true;
     }
@@ -1087,7 +1094,7 @@ private:
         eventTextPointerGesture_.move(inside);
         if (eventTextPointerTarget_ == EventTextPointerTarget::seek_bar &&
             inside) {
-            selectEventTextRecordAt(x, eventTextPanelRect(width, height));
+            selectEventTextRecordAt(x, width, height);
         }
     }
 
@@ -1563,9 +1570,11 @@ private:
         drawCursorEffectMarkers(width, height);
 
         (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
-        drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
-        drawText(18.0F, 29.0F,
-            "Click source / target   Up/Down: soldiers   Enter: send   Right click or ESC: cancel");
+        if (!messageVisible_) {
+            drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
+            drawText(18.0F, 29.0F,
+                "Click source / target   Up/Down: soldiers   Enter: send   Right click or ESC: cancel");
+        }
 
         char selection[256]{};
         if (selectedBase_ < 0) {
@@ -1719,8 +1728,9 @@ private:
         messagePageInitialized_ = true;
     }
 
-    void drawEventTextSeekBar(const SDL_FRect& panel) {
-        const SDL_FRect track = eventTextSeekBarTrackRect(panel);
+    void drawEventTextSeekBar(
+        int width, int height, const SDL_FRect& panel) {
+        const SDL_FRect track = eventTextSeekBarTrackRect(width, height);
         const float alpha = std::clamp(eventTextSeekBar_.alpha(), 0.0F, 1.0F);
         const Uint8 opacity = static_cast<Uint8>(alpha * 230.0F);
         // sound_seekbar.png is named in the original binary but is absent from
@@ -1742,11 +1752,11 @@ private:
         if (runtime_ != nullptr) {
             const auto cursor = runtime_->eventTextRuntime().currentRecordCursor();
             const auto count = runtime_->eventTextRuntime().recordCount();
-            const std::string label =
+                const std::string label =
                 "History " + std::to_string(cursor.has_value() ? *cursor + 1u : 0u) +
                 "/" + std::to_string(count) +
                 "  -  drag to seek; release to close";
-            drawText(panel.x + 154.0F, panel.y + panel.h - 32.0F, label);
+            drawText(track.x, panel.y + panel.h - 32.0F, label);
         }
     }
 
@@ -1775,7 +1785,7 @@ private:
         (void)SDL_RenderRect(renderer_, &panel);
 
         if (eventTextSeekBar_.visible()) {
-            drawEventTextSeekBar(panel);
+            drawEventTextSeekBar(width, height, panel);
         } else {
             // Native drawSkipButton shows the Log Button while EventText+0x1C==0.
         // The separate Skip Button remains hidden because no native writer of
@@ -1785,7 +1795,7 @@ private:
             static_cast<float>(assets::kEventTextButtonWidth),
             static_cast<float>(assets::kEventTextButtonVisibleHeight)
         };
-        const SDL_FRect logDestination = eventTextLogButtonRect(panel);
+        const SDL_FRect logDestination = eventTextLogButtonRect(width, height);
         if (logButtonTexture_ != nullptr) {
             (void)SDL_RenderTexture(
                 renderer_, logButtonTexture_, &logSource, &logDestination);
