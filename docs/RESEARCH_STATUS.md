@@ -1,11 +1,12 @@
-## Implementation checkpoint — Map32 EventText and startup integration — 2026-12-30
+## Implementation checkpoint — Map32 startup, Event0 and localized EventText — 2026-12-30
 
-- The Windows x64 SDL3 viewer now invokes the native `RunStartScript` transition before its process-9 loop. EventDataInit's immediate type-0 event remains active; deferred type-1 is appended after it; Script +0x118 is cleared and +0xB48 is enabled. A Windows test verifies this queue state.
-- The original archive is available in Library. Real Map32 data: `freemap.dat` 329,995 bytes, 16 events in section33. Its type-1 dialogue indices111–118 map to `FreeTxt31.strings` keys1–8; key0 is a separate intro narration. ARMv6/ARMv7 selector mapping is documented in `docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md`.
-- **Native correction now in code:** both `messageScript` opcode0 and `generalMessageScript` opcode1 set Script +0x110=0, increment +0x10C themselves and return1. The previous opcode0 common-postamble model was wrong. Paired `Script::MessageFunc` consumes Game +0xBE1 and sets +0x110=-1. Regression test updated for both yield contracts.
-- Windows x64 run [52654047786](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52654047786) passed configure, build, 5/5 CTest, native progression, Python and artifact upload. It predates the opcode-0 correction; a new Windows run is required on the current head.
-- **Next implementation gap:** Map32 type-0 EventData command path must complete before deferred type-1 dialogue is reached. First unmatched command is opcode37 `ifScript`; Event0 also uses EventFlag, opcode35, opcode31, sentenceScript and wait. Implement only proven native behavior in this path.
-- **Research-only score unchanged:** 65.4% (17/26 weighted Stage0–3). This does not measure application or playable-port readiness.
+- Real source asset: `freemap.dat`, 329,995 bytes, SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; Map32 is Section33 with 16 events. Event1's message-vector indexes111–118 select `FreeTxt31.strings` keys1–8; key0 is a separate intro narration.
+- SDL viewer calls native `RunStartScript` before process9. The immediate type0 event remains active and deferred type1 is queued behind it; +0x118 clears and +0xB48 enables. Windows test covers the exact queue transition.
+- Map32 Event0 opcode37 `ifScript` type1 now checks group2 bit49 using native EventFlag check semantics, branching to target8 only when the bit is clear. Opcode35/31/2/28/41/42 are accounted for; BGM track2 is recorded as a request but actual audio is not connected.
+- Paired ARMv6/ARMv7 `messageScript` and `generalMessageScript` yield after setting +0x110=0 and incrementing +0x10C themselves. Paired `MessageFunc` releases that wait via Game +0xBE1 → Script +0x110=-1. Integration tests exercise the successive update/ack/end lifecycle.
+- Windows x64 run [52655813489](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52655813489) on commit `f9cf276b4ef70d870ae94c49de519c74e1a8f723`: MSVC configure/build success, 5/5 CTest, Windows viewer artifact upload success (artifact `18199894242`); native-progression tests and Python tests also passed.
+- A bundled Windows x64 viewer + original `freemap.dat` + full English localization folder is present as `hnr-free-map-32-windows-x64.zip`. CI success is not a live playthrough; complete process7 animation, audio and other gameplay handlers remain open.
+- **Research-only score unchanged:** 65.4% (17/26 weighted Stage0–3). It is not a playability percentage.
 
 
 ## Historical research status
