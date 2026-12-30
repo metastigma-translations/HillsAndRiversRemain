@@ -12,7 +12,7 @@
 - Script saved view coordinates are restored by the existing Script suspend adapter from words54/55 (signed int32 /100). Game camera scale/A648/A64C restore from outer payload words4127/4128/4129 (signed int32 /100) into GameEngineState.
 - native_map_view_transform.hpp contains all 40 native Matrix index pairs and six 11-entry stage/scroll tables. The forward Story fixture and inverse round-trip are covered. FreeMapViewHost::restoreMapViewPosition applies the inverse using Game mapIndex A7E0 and scale A644, then converts the world center to its existing SDL camera offsets.
 - SDL view remains a base-graph projection, not native pixel-exact MapView rendering. Native pinch/zoom input and all opaque ScriptInit fields beyond the bounded snapshot remain open.
-- Windows/native CI current code HEAD 9e1c6736 is pending (push 52707144782 / PR 52707154405); previous fully green checkpoint 952b2918 is older. Research-only Stage0–3 score remains 65.4% (17/26).
+- Windows/native verification: implementation HEAD fb805fda606a1ba6117a9e38ff09f671439c11a2 passed Python tests, native progression, Windows/MSVC viewer build, Windows CTest and EXE artifact upload in push run [52708094840](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52708094840). Supplementary Apple Foundation job remained queued. Research-only Stage0–3 score remains 65.4% (17/26).
 
 ## Implementation checkpoint — native EventText Skip and Log controls — 2026-12-30
 
