@@ -1,6 +1,7 @@
 #include "../../core/script/script_event_text_runtime.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
 #include "../../core/events/event_text_pointer_gesture.hpp"
+#include "../../core/events/event_text_seek_bar.hpp"
 #include "../../core/resources/item_localization.hpp"
 
 #include <array>
@@ -56,6 +57,90 @@ bool testEventTextPointerGestureMirrorsNativeButtonDownCancelUp() {
                   "touchEnd inside after an uncancelled Button.down invokes the Log action")
         && expect(!gesture.end(true),
                   "one native button release can activate at most once");
+}
+
+bool testNativeEventTextSeekBarOpensClosesAndAutoHides() {
+    events::NativeEventTextSeekBar seekBar;
+    seekBar.open();
+    if (!expect(seekBar.visible()
+                    && seekBar.command() ==
+                        events::NativeEventTextSeekBar::kOpenCommand
+                    && seekBar.offset() == 0
+                    && seekBar.alpha() == 0.0F,
+                "Log button starts the native seek-bar open sequence")) {
+        return false;
+    }
+
+    for (int frame = 0; frame < 20; ++frame) seekBar.update();
+    if (!expect(seekBar.visible() && seekBar.offset() == 40
+                    && seekBar.alpha() == 0.0F,
+                "seek-bar opens vertically by two units per frame for 20 frames")) {
+        return false;
+    }
+    seekBar.update();
+    if (!expect(seekBar.offset() == 42 && seekBar.alpha() > 0.0F,
+                "the 21st frame clamps seek-bar offset to 42 and begins fade-in")) {
+        return false;
+    }
+
+    int openingFrames = 21;
+    while (!seekBar.fullyOpen() && openingFrames < 130) {
+        seekBar.update();
+        ++openingFrames;
+    }
+    if (!expect(seekBar.fullyOpen() && seekBar.alpha() == 1.0F
+                    && seekBar.offset() == 42,
+                "seek-bar alpha reaches one before entering idle-visible state")) {
+        return false;
+    }
+
+    for (int frame = 0; frame < 90; ++frame) seekBar.update();
+    if (!expect(seekBar.command() ==
+                    events::NativeEventTextSeekBar::kIdleCommand
+                    && seekBar.idleFrames() == 90 && seekBar.visible(),
+                "seek-bar remains visible through 90 idle frames")) {
+        return false;
+    }
+    seekBar.update();
+    if (!expect(seekBar.command() ==
+                    events::NativeEventTextSeekBar::kClosedCommand
+                    && seekBar.idleFrames() == 0,
+                "the 91st idle frame triggers native automatic hide")) {
+        return false;
+    }
+
+    int closeFrames = 0;
+    while (seekBar.visible() && closeFrames < 140) {
+        seekBar.update();
+        ++closeFrames;
+    }
+    return expect(!seekBar.visible() && seekBar.offset() == 0
+                      && seekBar.alpha() == 0.0F
+                      && seekBar.command() ==
+                          events::NativeEventTextSeekBar::kIdleCommand,
+                  "native close sequence fades alpha before collapsing the 42-unit offset")
+        && expect(closeFrames < 140,
+                  "native seek-bar close sequence reaches its hidden state");
+}
+
+bool testNativeEventTextSeekBarUsesSliderPositionToSelectRecord() {
+    events::NativeEventTextSeekBar seekBar;
+    const auto first = seekBar.selectAt(117.0F, 117.0F, 224.0F, 5u);
+    const auto second = seekBar.selectAt(117.0F + 224.0F * 0.2F,
+                                         117.0F, 224.0F, 5u);
+    const float priorValue = seekBar.sliderValue();
+    const auto rightEdge = seekBar.selectAt(341.0F, 117.0F, 224.0F, 5u);
+    const auto leftOutside = seekBar.selectAt(116.0F, 117.0F, 224.0F, 5u);
+    const auto singleRecord = seekBar.selectAt(117.0F, 117.0F, 224.0F, 1u);
+
+    return expect(first == std::optional<std::size_t>{0}
+                      && second == std::optional<std::size_t>{1}
+                      && priorValue == 0.25F,
+                  "native slider maps the left and 20-percent positions to EventData indices 0 and 1")
+        && expect(!rightEdge.has_value() && !leftOutside.has_value()
+                      && !singleRecord.has_value()
+                      && seekBar.sliderValue() == priorValue,
+                  "slider rejects out-of-range and single-record positions without changing its value");
 }
 
 bool testNativeEventTextPageQueueGroupsThreeNSStringLines() {
@@ -891,6 +976,8 @@ bool testEventTextLocalizationLoadsEnglishLprojFiles() {
 int main() {
     const bool passed =
         testEventTextPointerGestureMirrorsNativeButtonDownCancelUp()
+        && testNativeEventTextSeekBarOpensClosesAndAutoHides()
+        && testNativeEventTextSeekBarUsesSliderPositionToSelectRecord()
         && testNativeEventTextPageQueueGroupsThreeNSStringLines()
         && testNativeEventTextPageQueuePreservesCRLFBlankLines()
         && testNativeEventTextPageQueueMatchesNSStringTrailingLineRules()
@@ -921,5 +1008,5 @@ int main() {
         && testItemLocalizationUsesFullNameIdAndModuloTenDescriptionTemplate()
         && testItemLocalizationDoesNotPresentUnsubstitutedNativeMacros();
     if (!passed) return 1;
-    std::cout << "[PASS] 31 Script EventText page, speaker and ItemGet localization tests\n";
+    std::cout << "[PASS] 33 Script EventText seek-bar, page, speaker and ItemGet localization tests\n";
 }
