@@ -77,6 +77,10 @@ public:
 
     [[nodiscard]] bool skipable() const noexcept { return skipable_; }
 
+    // EventText::skipEnd(): successful release inside the native Skip Button
+    // restores multi-tap handling and clears EventText +0x1B4 eligibility.
+    void skipEnd() noexcept { skipable_ = false; }
+
     // EventText::add(): append the exact four raw words and immediately apply
     // change(back()), which mirrors all four words and updates the name key.
     void addEventText(const ScriptEventTextArguments& arguments) override {
