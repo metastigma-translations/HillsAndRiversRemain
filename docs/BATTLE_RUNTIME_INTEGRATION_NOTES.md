@@ -364,6 +364,22 @@ There are useful native call-graph notes, but they are not source integration po
 Therefore live Sound, ItemDrop, EventCheck, PopupSetIn and BGM dispatch cannot be wired from this repository alone. Do not fabricate a portable callback owner. The next required integration input is the actual game/engine source or a binding layer that owns \`Scene::Game\`, Manager/current-scene dispatch and those native callback functions. Until then continue only verifiable portable contracts and native tests; the existing boolean callback acknowledgements must remain documented as caller-provided, not as live engine execution.
 
 
+
+## Game-owned ComputerAvoidBomb evacuation — 2026-12-30
+
+`GameEngineRuntime::runNativeComputerAvoidBomb(state,eventHost)` now implements the bounded `ComputerAvoidBomb(state)` substep from the existing ARMv6/ARMv7 trace. It does not pretend to be the complete `ComputerFunc` or automatically run on every process-9 frame.
+
+- The caller-selected state must be in Game +0xA7EC and not ruined in +0xA810. Difficulty comes from Game +0xA7F0; the raw general ID comes from the same owned STATE_DATA +0x14 record used by the game.
+- The exact compiled-in 12-row `m_generalDat` raw +0x10 column is used without assigning it a user-facing semantic label: `[3,2,1,4,5,6,0,3,2,1,5,0]`. The step computes `5*d + row[+0x10]`, consumes exactly one Game-local `Random(100)` draw on each reached invocation, and continues the scan only for the native strict comparison `roll < threshold`.
+- Bomb-owner states are scanned 0..3. Each one uses its STATE_DATA +0x08 target and +0x3C[7] countdown; only countdown exactly 1 proceeds. The candidate must be an occupied base owned by the selected acting state.
+- The army limit and free-slot helpers now follow `docs/ARMY_DATA_NOTES.md`: `GetFreeArmy()` selects the first ARMY_DATA row whose +0x00 owner is -1; `GetArmy(state)` counts only rows whose +0x00 owner matches and whose movement progress +0x1C is nonnegative. An allocated Sally provisional row with +0x1C=-1 is not counted as a moving army.
+- The evacuation direction scan preserves numeric order 0..3, native passability, per-owner outgoing reservation, same-owner/IsUnion destination eligibility and squared 10×10 BASE_DATA-index distance. Strictly smaller distance replaces the current best, so earlier directions win ties.
+- A successful move initializes the selected ARMY_DATA row (+0x00/+0x04/+0x08/+0x0C), leaves one soldier at the bombed source, pre-debits the source dispatch pool, sets up/reserves the route, calculates chain and army speed, dispatches EventCheck(2,2), then performs SetArmyMove's second dispatch-pool debit and clears pending-send. The duplicate debit is the confirmed ComputerAvoidBomb caller/helper sequence and is intentionally not normalized to the single-debit ComputerSendArmy path.
+- Windows viewer input: `1`–`4` select the acting AI state, `A` runs one explicit ComputerAvoidBomb step. Status differentiates a failed native random gate from a passed gate with no eligible evacuation. This is a manual substep control for validation; it is not the native ComputerFunc/updateComputer cadence.
+- `testGameEngineComputerAvoidBombMovesBombedBaseAway` uses a seeded Game-local stream and two equidistant neighbors. It checks the exact threshold/roll, direction-0 tie choice, nine-soldier evacuation, ARMY_DATA and reservation writes, the remaining one-soldier garrison, dispatch pool 82 after the two nine-soldier debits, pending-send clear, and exclusion of an inactive Sally row from GetArmy.
+
+Remaining AI integration boundary: wire the native outer `updateComputer`/`ComputerFunc` scheduling and its optional `ComputerMoveHead` gate before enabling this automatically. `ComputerInroad`, `ComputerSendArmy` and `ComputerRetreat` still depend on their separately modeled GetBaseSolPow/GetImportantBase score paths; do not substitute a generic strategy score or run this single substep as a whole AI turn.
+
 ## Current verified portable battle status — 2026-12-10
 
 CI #1470 passed at source/test commit \`1e476fd32aaf68023a100b7e96aafcac4774f0e2\`: 270 native test groups, including 43 BattleRuntime integration groups, and 52 Python tests; both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48621603156.
