@@ -5986,6 +5986,7 @@ bool testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder() {
             static_cast<std::int32_t>(state));
         writeInt32LE(stateData[state], kGeneralIndexOffset, 1);
         writeInt32LE(stateData[state], kMainHeadBaseIndexOffset, -1);
+        writeInt32LE(stateData[state], kFieldHqBaseIndexOffset, -1);
     }
     writeInt32LE(
         stateData[0],
@@ -6023,7 +6024,47 @@ bool testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder() {
                       && selected.candidateScores[1] == 17,
                   "GetImportantBase applies neighbor-type bias and neutral-owner power bonus")
         && expect(selected.selectedBaseIndex == 0,
-                  "strict greater-than score comparison keeps the first MakeBaseList candidate on ties");
+                  "strict greater-than score comparison keeps the first MakeBaseList candidate on ties")
+        && [&]() {
+            script::ScriptEventRuntimeSnapshot scriptSnapshot{};
+            scriptSnapshot.descriptorTable.descriptors.push_back(
+                makeNativeTimerEventDescriptor(2, 5, 0, 0));
+            runtime.restoreNativeScriptEventSnapshot(scriptSnapshot);
+            RecordingGameEngineScriptEventHost eventHost;
+            eventHost.otherPredicate = true;
+
+            const auto moved = runtime.runNativeComputerMoveHead(
+                0, battle::NativeBattleSlice::armv7, eventHost);
+            const auto committedHead =
+                runtime.mapRuntime().stateDataRuntime().mainHeadBaseIndex(0);
+            if (!expect(static_cast<bool>(moved)
+                            && moved.mainHeadWritten
+                            && moved.selectedBaseIndex == 0
+                            && moved.eventCheckRequired
+                            && moved.eventCheck.has_value()
+                            && moved.eventCheck->status ==
+                                script::ScriptEventCheckStatus::reserved_active
+                            && moved.eventCheck->matchedEventIndex ==
+                                std::optional<std::size_t>{0}
+                            && committedHead ==
+                                std::optional<std::int32_t>{0},
+                        "ComputerMoveHead writes STATE_DATA +0x04 before reserving EventCheck(2,5,base,state)")) {
+                return false;
+            }
+
+            if (!runtime.mapRuntime().stateDataRuntime().setFieldHqBaseIndex(0, 0)) {
+                return false;
+            }
+            const auto sameFieldHq = runtime.runNativeComputerMoveHead(
+                0, battle::NativeBattleSlice::armv7, eventHost);
+            return expect(static_cast<bool>(sameFieldHq)
+                              && !sameFieldHq.mainHeadWritten
+                              && !sameFieldHq.eventCheckRequired
+                              && runtime.mapRuntime().stateDataRuntime()
+                                     .mainHeadBaseIndex(0) ==
+                                  std::optional<std::int32_t>{0},
+                          "ComputerMoveHead skips both write and EventCheck when GetImportantBase equals STATE_DATA +0x10");
+        }() ;
 }
 
 bool testNativeBaseSolPowUsesOwnedCoalitionAndSallyArmy() {
