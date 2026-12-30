@@ -129,7 +129,9 @@ public:
 
                     const auto computer = game.runNativeComputerArmyUpdate(
                         gameHost.scriptIsRunning(),
-                        battle::NativeBattleSlice::armv7, *this);
+                        battle::NativeBattleSlice::armv7,
+                        *this,
+                        managerFramesPerSecondForNativeItemCadence());
                     if (!computer) {
                         statusText_ =
                             "Automatic AI army update paused at state " +
@@ -380,6 +382,15 @@ public:
 
     [[nodiscard]] std::uint64_t automaticBattleClockMs() const noexcept {
         return lastAutomaticBattleUpdateMs_;
+    }
+
+    [[nodiscard]] std::int32_t managerFramesPerSecondForNativeItemCadence()
+        const noexcept {
+        if (managerFpsA138_ <= 1.0F) return 1;
+        const double bounded = std::min(
+            static_cast<double>(managerFpsA138_),
+            static_cast<double>(std::numeric_limits<std::int32_t>::max()));
+        return static_cast<std::int32_t>(bounded);
     }
 
     // One playable-test combat step per second, scanning every active battle.
@@ -995,7 +1006,42 @@ public:
         std::int32_t requestedSceneId) override {
         manager.setActiveSceneId(requestedSceneId);
     }
-    void updateFps() override {}
+
+    // Native Manager::updateFps is called after the active scene update. Keep
+    // the same one-second sampling window and minimum 1 FPS clamp; ComputerUseItem
+    // consumes the previous sample on the next Game update.
+    void updateFps() override {
+        const std::uint64_t now = SDL_GetPerformanceCounter();
+        const std::uint64_t frequency = SDL_GetPerformanceFrequency();
+        if (frequency == 0u) {
+            managerFpsA138_ = 1.0F;
+            managerFpsWindowStartCounter_ = now;
+            managerFpsFrameCount_ = 0u;
+            managerFpsClockStarted_ = true;
+            return;
+        }
+
+        if (!managerFpsClockStarted_ || now < managerFpsWindowStartCounter_) {
+            managerFpsWindowStartCounter_ = now;
+            managerFpsFrameCount_ = 1u;
+            managerFpsClockStarted_ = true;
+            managerFpsA138_ = 1.0F;
+            return;
+        }
+
+        ++managerFpsFrameCount_;
+        const std::uint64_t elapsed = now - managerFpsWindowStartCounter_;
+        if (elapsed <= frequency) return;
+
+        const double elapsedSeconds =
+            static_cast<double>(elapsed) / static_cast<double>(frequency);
+        const double measuredFramesPerSecond =
+            static_cast<double>(managerFpsFrameCount_) / elapsedSeconds;
+        managerFpsA138_ = static_cast<float>(
+            std::max(1.0, measuredFramesPerSecond));
+        managerFpsWindowStartCounter_ = now;
+        managerFpsFrameCount_ = 0u;
+    }
 
     // GamePlatformServices.
     void onPlatformEvent(const PlatformEvent& event) override {
@@ -3563,6 +3609,10 @@ private:
     }
     std::uint32_t randomSeed_{0};
     battle::NativeMt19937 scriptRandom_{0};
+    float managerFpsA138_{1.0F};
+    std::uint64_t managerFpsWindowStartCounter_{0u};
+    std::uint64_t managerFpsFrameCount_{0u};
+    bool managerFpsClockStarted_{false};
     std::optional<std::uint32_t> enteredStateMaskA7EC_{};
     std::uint32_t participantSetupMask_{0x01u};
     bool participantSetupVisible_{false};
