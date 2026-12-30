@@ -1671,6 +1671,80 @@ private:
         messagePageInitialized_ = true;
     }
 
+    void drawEventTextHistoryPanel(
+        int width, int height, const SDL_FRect& panel) {
+        if (runtime_ == nullptr) return;
+        const auto& text = runtime_->eventTextRuntime();
+        const std::size_t count = text.recordCount();
+        constexpr std::size_t kVisibleRows = 5u;
+        const std::size_t maximumOffset =
+            count > kVisibleRows ? count - kVisibleRows : 0u;
+        eventTextLogFirstVisible_ =
+            std::min(eventTextLogFirstVisible_, maximumOffset);
+
+        drawText(panel.x + 14.0F, panel.y + 16.0F, "Dialogue history");
+        const SDL_FRect close = eventTextHistoryCloseRect(panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 70, 78, 92, 255);
+        (void)SDL_RenderRect(renderer_, &close);
+        drawText(close.x + 22.0F, close.y + 14.0F, "Close");
+
+        const auto cursor = text.currentRecordCursor();
+        const std::size_t visibleCount = std::min(
+            kVisibleRows,
+            count > eventTextLogFirstVisible_
+                ? count - eventTextLogFirstVisible_ : 0u);
+        for (std::size_t row = 0; row < visibleCount; ++row) {
+            const std::size_t recordIndex = eventTextLogFirstVisible_ + row;
+            const SDL_FRect rowRect = eventTextHistoryRowRect(panel, row);
+            const bool selected =
+                cursor.has_value() && *cursor == recordIndex;
+            if (selected) {
+                (void)SDL_SetRenderDrawColor(renderer_, 56, 76, 105, 235);
+                (void)SDL_RenderFillRect(renderer_, &rowRect);
+            }
+            (void)SDL_SetRenderDrawColor(renderer_, 108, 121, 142, 255);
+            (void)SDL_RenderRect(renderer_, &rowRect);
+
+            std::string label{};
+            const auto nameId = text.resolveNameIdAt(recordIndex);
+            const auto speaker = eventTextLocalization_.lookupSpeakerName(
+                nameId.has_value() ? nameId->finalNameId : std::nullopt);
+            if (speaker && speaker.value.has_value()) {
+                label.assign(speaker.value->data(), speaker.value->size());
+            } else {
+                label = "Dialogue";
+            }
+            label += ": ";
+
+            const auto message =
+                text.resolveMessageAt(recordIndex, eventTextLocalization_);
+            if (message.has_value() &&
+                message->localizedText.value.has_value()) {
+                const std::string_view value = *message->localizedText.value;
+                for (const char character : value) {
+                    if (character == '\\n' || character == '\\r') {
+                        label.push_back(' ');
+                    } else {
+                        label.push_back(character);
+                    }
+                }
+            } else {
+                label += "(text unavailable)";
+            }
+            (void)drawWrappedText(
+                label, rowRect.x + 6.0F, rowRect.y + 5.0F,
+                rowRect.w - 12.0F, 1u);
+        }
+
+        const std::string footer =
+            "Records " + std::to_string(count == 0u ? 0u :
+                eventTextLogFirstVisible_ + 1u) + "-" +
+            std::to_string(eventTextLogFirstVisible_ + visibleCount) +
+            " / " + std::to_string(count) +
+            "   Wheel: scroll  Up/Down: scroll  Enter/Esc: close";
+        drawText(panel.x + 14.0F, panel.y + panel.h - 18.0F, footer);
+    }
+
     void drawEventTextPanel(int width, int height) {
         if (runtime_ == nullptr || !messageVisible_) return;
         synchronizeEventTextPageQueue();
@@ -1689,26 +1763,42 @@ private:
         // selection is separate; its freemap_face_*.png files are not in the
         // supplied archive, so render the real localized name without a
         // substitute portrait.
-        const SDL_FRect panel{
-            24.0F, static_cast<float>(height) - 210.0F,
-            static_cast<float>(width) - 48.0F, 186.0F
-        };
+        const SDL_FRect panel = eventTextPanelRect(width, height);
         (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 238);
         (void)SDL_RenderFillRect(renderer_, &panel);
         (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
         (void)SDL_RenderRect(renderer_, &panel);
 
+        if (eventTextLogVisible_) {
+            drawEventTextHistoryPanel(width, height, panel);
+            return;
+        }
+
+        // Native drawSkipButton shows the Log Button while EventText+0x1C==0.
+        // The separate Skip Button remains hidden because no native writer of
+        // EventText+0x1B4=1 has been identified in either ARM slice.
+        const SDL_FRect logSource{
+            0.0F, 0.0F,
+            static_cast<float>(assets::kEventTextButtonWidth),
+            static_cast<float>(assets::kEventTextButtonVisibleHeight)
+        };
+        const SDL_FRect logDestination = eventTextLogButtonRect(panel);
+        if (logButtonTexture_ != nullptr) {
+            (void)SDL_RenderTexture(
+                renderer_, logButtonTexture_, &logSource, &logDestination);
+        }
+
         const std::string speakerLabel =
             speaker && speaker.value.has_value()
                 ? std::string(speaker.value->data(), speaker.value->size())
                 : "Dialogue";
-        drawText(panel.x + 16.0F, panel.y + 12.0F, speakerLabel);
+        drawText(panel.x + 154.0F, panel.y + 20.0F, speakerLabel);
 
         const float textWidth = panel.w - 32.0F;
-        float textX = panel.x + 16.0F;
-        float textY = panel.y + 36.0F;
+        const float textX = panel.x + 16.0F;
+        float textY = panel.y + 78.0F;
         std::size_t renderedRows = 0u;
-        constexpr std::size_t kMaxRenderedRows = 7u;
+        constexpr std::size_t kMaxRenderedRows = 4u;
         constexpr float kDebugGlyphWidth = 8.0F;
         constexpr float kNativeRowStep = 20.0F;
 
@@ -1729,23 +1819,22 @@ private:
                 const float projectedBlockWidth =
                     static_cast<float>(maximumLineBytes) * kDebugGlyphWidth;
                 if (projectedBlockWidth <= textWidth) {
+                    // Center within the message area to the right of Log.
                     textX = panel.x + (panel.w - projectedBlockWidth) * 0.5F;
                 }
 
-                // Native drawMessage centers its line block vertically with
-                // y = 161 - 10*lineCount and then advances each texture by 20.
-                // Keep the 20px row spacing in this SDL panel; wrapped long
-                // lines remain a viewport fallback, not native texture parity.
+                // Native rows share one x origin and advance by 20 units.
+                // Keep a 20px projection in SDL; wrapped long lines are a
+                // viewport fallback, not original ipl::Texture font parity.
                 const std::size_t logicalLineCount = page->lines.size();
                 const float bodyCenterY =
-                    panel.y + 36.0F + (panel.h - 58.0F) * 0.5F;
+                    panel.y + 74.0F + (panel.h - 106.0F) * 0.5F;
                 textY = bodyCenterY -
                     10.0F * static_cast<float>(logicalLineCount);
 
                 for (const events::EventTextLine& line : page->lines) {
                     if (renderedRows >= kMaxRenderedRows) break;
                     if (line.text.empty()) {
-                        // An empty NSString line range is a visible blank row.
                         textY += kNativeRowStep;
                         ++renderedRows;
                         continue;
@@ -1753,7 +1842,8 @@ private:
                     const std::size_t used = drawWrappedText(
                         line.text, textX, textY, textWidth,
                         kMaxRenderedRows - renderedRows);
-                    const std::size_t actualRows = std::max<std::size_t>(1u, used);
+                    const std::size_t actualRows =
+                        std::max<std::size_t>(1u, used);
                     textY += static_cast<float>(actualRows) * kNativeRowStep;
                     renderedRows += actualRows;
                 }
@@ -1800,9 +1890,9 @@ private:
         const std::size_t pageCount = eventTextPages_.pageCount();
         const std::string footer = eventTextPages_.hasNextPage()
             ? "Page " + std::to_string(pageNumber) + "/" +
-                std::to_string(pageCount) + "  ·  Enter / Space / tap: next"
+                std::to_string(pageCount) + "  -  Enter / Space / tap: next"
             : "Page " + std::to_string(pageNumber) + "/" +
-                std::to_string(pageCount) + "  ·  Enter / Space / tap: continue";
+                std::to_string(pageCount) + "  -  Enter / Space / tap: continue";
         drawText(panel.x + 16.0F, panel.y + panel.h - 18.0F, footer);
     }
     std::uint32_t randomSeed_{0};
