@@ -1040,6 +1040,47 @@ private:
     std::optional<events::EventFlagState> initialEventFlagState_{};
 };
 
+
+enum class ComputerArmyUpdateStatus {
+    success,
+    skipped_script_running,
+    skipped_dialog,
+    skipped_network_mode,
+    entered_state_mask_unavailable,
+    active_state_unavailable,
+    ruin_flags_unavailable,
+    head_bomb_failed,
+    inroad_failed,
+    send_army_failed,
+    retreat_failed
+};
+
+struct ComputerArmyStateUpdateResult {
+    std::int32_t stateIndex{-1};
+    bool eligible{false};
+    std::optional<ComputerFuncHeadBombResult> headAndBomb{};
+    std::optional<ComputerInroadResult> inroad{};
+    std::optional<ComputerSendArmyResult> sendArmy{};
+    std::optional<ComputerRetreatResult> retreat{};
+};
+
+struct ComputerArmyUpdateResult {
+    ComputerArmyUpdateStatus status{ComputerArmyUpdateStatus::success};
+    std::array<ComputerArmyStateUpdateResult, game::kStateCount> states{};
+    std::size_t updatedStateCount{0};
+    std::int32_t failedStateIndex{-1};
+    // Item-selection/application is deliberately deferred until ItemUsed and
+    // process-13 have a real presentation/transaction owner in the app.
+    bool itemUseDeferred{true};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerArmyUpdateStatus::success ||
+            status == ComputerArmyUpdateStatus::skipped_script_running ||
+            status == ComputerArmyUpdateStatus::skipped_dialog ||
+            status == ComputerArmyUpdateStatus::skipped_network_mode;
+    }
+};
+
 class GameEngineRuntime : public script::ScriptEventTextSink,
                           private game::GameSuspendOverrideMapReplayHost {
 public:
@@ -3286,6 +3327,107 @@ public:
             }
         }
         result.status = ComputerRetreatStatus::success;
+        return result;
+    }
+
+
+    // Automatic Free Map AI army pass. This is the recovered updateComputer /
+    // ComputerFunc state loop, limited to the army operations whose runtime
+    // transactions are fully implemented. Native order is state 0..3, optional
+    // A744-gated MoveHead->AvoidBomb, then Inroad->SendArmy->Retreat.
+    //
+    // Item selection/application is intentionally not called here yet:
+    // category-4 Hold, ItemUsed/process-13 presentation and category-6
+    // Teleporter dispatch still need their concrete runtime owner.
+    [[nodiscard]] ComputerArmyUpdateResult runNativeComputerArmyUpdate(
+        bool scriptIsRunning,
+        battle::NativeBattleSlice slice,
+        const script::ScriptEventPredicateHost& eventHost) {
+        ComputerArmyUpdateResult result{};
+
+        if (scriptIsRunning) {
+            result.status =
+                ComputerArmyUpdateStatus::skipped_script_running;
+            return result;
+        }
+        if (state_.dialogModeA87C.has_value() &&
+            *state_.dialogModeA87C != 0) {
+            result.status = ComputerArmyUpdateStatus::skipped_dialog;
+            return result;
+        }
+        if (state_.dialogExceptionValue == game::kGameNetworkModeSelector) {
+            result.status = ComputerArmyUpdateStatus::skipped_network_mode;
+            return result;
+        }
+        if (!state_.enteredStateMaskA7EC.has_value()) {
+            result.status =
+                ComputerArmyUpdateStatus::entered_state_mask_unavailable;
+            return result;
+        }
+        if (!state_.activeStateIndexA7E8.has_value() ||
+            *state_.activeStateIndexA7E8 < 0 ||
+            *state_.activeStateIndexA7E8 >=
+                static_cast<std::int32_t>(game::kStateCount)) {
+            result.status =
+                ComputerArmyUpdateStatus::active_state_unavailable;
+            return result;
+        }
+        if (!state_.ruinStateFlagsA810.has_value()) {
+            result.status = ComputerArmyUpdateStatus::ruin_flags_unavailable;
+            return result;
+        }
+
+        const std::int32_t activeState = *state_.activeStateIndexA7E8;
+        const std::uint32_t enteredMask = *state_.enteredStateMaskA7EC;
+        for (std::size_t index = 0; index < game::kStateCount; ++index) {
+            const std::uint32_t stateBit =
+                std::uint32_t{1} << static_cast<unsigned int>(index);
+            if ((enteredMask & stateBit) == 0u ||
+                static_cast<std::int32_t>(index) == activeState ||
+                (*state_.ruinStateFlagsA810)[index]) {
+                continue;
+            }
+
+            ComputerArmyStateUpdateResult& stateResult = result.states[index];
+            stateResult.stateIndex = static_cast<std::int32_t>(index);
+            stateResult.eligible = true;
+
+            stateResult.headAndBomb = runNativeComputerFuncHeadAndBomb(
+                stateResult.stateIndex, slice, eventHost);
+            if (!*stateResult.headAndBomb) {
+                result.status = ComputerArmyUpdateStatus::head_bomb_failed;
+                result.failedStateIndex = stateResult.stateIndex;
+                return result;
+            }
+
+            stateResult.inroad = runNativeComputerInroad(
+                stateResult.stateIndex, slice, eventHost);
+            if (!*stateResult.inroad) {
+                result.status = ComputerArmyUpdateStatus::inroad_failed;
+                result.failedStateIndex = stateResult.stateIndex;
+                return result;
+            }
+
+            stateResult.sendArmy = runNativeComputerSendArmy(
+                stateResult.stateIndex, slice, eventHost);
+            if (!*stateResult.sendArmy) {
+                result.status = ComputerArmyUpdateStatus::send_army_failed;
+                result.failedStateIndex = stateResult.stateIndex;
+                return result;
+            }
+
+            stateResult.retreat = runNativeComputerRetreat(
+                stateResult.stateIndex, slice, eventHost);
+            if (!*stateResult.retreat) {
+                result.status = ComputerArmyUpdateStatus::retreat_failed;
+                result.failedStateIndex = stateResult.stateIndex;
+                return result;
+            }
+
+            ++result.updatedStateCount;
+        }
+
+        result.status = ComputerArmyUpdateStatus::success;
         return result;
     }
 
