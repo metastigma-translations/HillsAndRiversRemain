@@ -6065,14 +6065,76 @@ bool testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder() {
             }
             const auto fieldHqSkip = runtime.runNativeComputerMoveHead(
                 0, battle::NativeBattleSlice::armv7, eventHost);
-            return expect(static_cast<bool>(fieldHqSkip)
-                              && !fieldHqSkip.mainHeadWritten
-                              && !fieldHqSkip.eventCheckRequired
-                              && !fieldHqSkip.eventCheck.has_value()
-                              && runtime.mapRuntime().stateDataRuntime()
-                                     .mainHeadBaseIndex(0) ==
-                                  std::optional<std::int32_t>{0},
-                          "ComputerMoveHead skips the write and EventCheck when selected base equals STATE_DATA +0x10");
+            if (!expect(static_cast<bool>(fieldHqSkip)
+                            && !fieldHqSkip.mainHeadWritten
+                            && !fieldHqSkip.eventCheckRequired
+                            && !fieldHqSkip.eventCheck.has_value()
+                            && runtime.mapRuntime().stateDataRuntime()
+                                   .mainHeadBaseIndex(0) ==
+                                std::optional<std::int32_t>{0},
+                        "ComputerMoveHead skips the write and EventCheck when selected base equals STATE_DATA +0x10")) {
+                return false;
+            }
+
+            // ComputerFunc state1 is non-active and entered. Its current
+            // Game +0xA744 value is set to the exact difficulty-2 threshold 31.
+            runtime.state().enteredStateMaskA7EC = 0x03u;
+            runtime.state().activeStateIndexA7E8 = 0;
+            runtime.state().ruinStateFlagsA810 =
+                std::array<bool, game::kStateCount>{{false, false, false, false}};
+            runtime.state().difficultyIndexA7F0 = 2;
+            runtime.state().dialogModeA87C = 0;
+            runtime.turnEndCountdownRuntime().restoreSuspendValue(31);
+
+            game::NativeArmyDataSnapshot emptyArmies{};
+            const auto emptyArmyRow = game::ArmyRouteState{}.rawWords();
+            for (auto& row : emptyArmies) row = emptyArmyRow;
+            if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(emptyArmies),
+                        "ComputerFunc prefix fixture restores complete empty ARMY_DATA")
+                ) {
+                return false;
+            }
+
+            script::ScriptEventRuntimeSnapshot idleScript{};
+            idleScript.queue.activeEventIndex = -1;
+            idleScript.queue.deferredStartIndex = -1;
+            runtime.restoreNativeScriptEventSnapshot(idleScript);
+            runtime.seedGameLocalRandom(5489u);
+
+            const auto prefix = runtime.runNativeComputerFuncHeadAndBomb(
+                1, battle::NativeBattleSlice::armv7, eventHost);
+            if (!expect(static_cast<bool>(prefix)
+                            && prefix.status ==
+                                engine::ComputerFuncHeadBombStatus::success
+                            && prefix.countdownValue == 31
+                            && prefix.requiredCountdownValue == 31
+                            && prefix.moveHead.has_value()
+                            && prefix.moveHead->selectedBaseIndex == -1
+                            && !prefix.moveHead->mainHeadWritten
+                            && prefix.avoidBomb.has_value()
+                            && prefix.avoidBomb->randomThreshold == 12
+                            && prefix.avoidBomb->randomRoll == 25
+                            && prefix.avoidBomb->evacuationCount == 0,
+                        "matching A744 gate calls MoveHead first, then one Random(100) Bomb-avoidance scan")) {
+                return false;
+            }
+
+            const auto randomBeforeMiss = runtime.copyGameLocalRandomSnapshot();
+            runtime.turnEndCountdownRuntime().restoreSuspendValue(30);
+            const auto missedGate = runtime.runNativeComputerFuncHeadAndBomb(
+                1, battle::NativeBattleSlice::armv7, eventHost);
+            const auto randomAfterMiss = runtime.copyGameLocalRandomSnapshot();
+            return expect(static_cast<bool>(missedGate)
+                              && missedGate.status ==
+                                  engine::ComputerFuncHeadBombStatus::countdown_gate_not_reached
+                              && missedGate.countdownValue == 30
+                              && missedGate.requiredCountdownValue == 31
+                              && !missedGate.moveHead.has_value()
+                              && !missedGate.avoidBomb.has_value()
+                              && randomBeforeMiss.has_value()
+                              && randomAfterMiss.has_value()
+                              && *randomBeforeMiss == *randomAfterMiss,
+                          "A744 mismatch skips both ComputerFunc calls and consumes no Game-local RNG");
         }();
 }
 
