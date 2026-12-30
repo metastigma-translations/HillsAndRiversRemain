@@ -2259,20 +2259,19 @@ public:
     }
 
     // Game::skip() performs the EventText history step only while Game +0xA87C
-    // equals 7, clears that mode, then always invokes Script::skip(). Preflight
-    // the Script saved view position before mutating EventText so an incomplete
-    // SDL MapView adapter cannot partially skip dialogue/history.
+    // equals 7, clears that mode, then always invokes Script::skip(). Restore
+    // map-view coordinates are required only when Script has a real destination:
+    // a -1 target is a native no-op, but it does not suppress the preceding
+    // EventText::skip() history step.
     [[nodiscard]] std::optional<script::ScriptSkipResult>
     runNativeGameSkip(script::ScriptSkipExecutionHost& host) {
         if (!scriptEventSnapshot_.has_value()) {
             return std::nullopt;
         }
         const std::int32_t target = scriptEventSnapshot_->queue.skipTarget11C;
-        if (target == -1) {
-            return runNativeScriptSkip(host);
-        }
-        if (!scriptEventSnapshot_->skipMapViewX754.has_value() ||
-            !scriptEventSnapshot_->skipMapViewY758.has_value()) {
+        if (target != -1 &&
+            (!scriptEventSnapshot_->skipMapViewX754.has_value() ||
+             !scriptEventSnapshot_->skipMapViewY758.has_value())) {
             return script::ScriptSkipResult{
                 script::ScriptSkipStatus::map_view_position_unavailable,
                 std::nullopt
