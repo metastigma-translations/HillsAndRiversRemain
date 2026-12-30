@@ -6,6 +6,35 @@ Status: base-local application, calculation/application of dual-side rounds, out
 
 Native binary correction (2026-12-12): the Sally nonzero-pending DamageCalculate branch stores 0 to BASE_DATA +0xA0 + 4*activeState, not -1. The portable planner and runtime write now use zero, and both direct and end-to-end transfer tests assert it. Paired ARMv6/ARMv7 evidence is in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 28.
 
+
+## Engine-owned DamageCalculate round and Map32 capture EventCheck bridge — 2026-12-30
+
+`GameEngineRuntime::runNativeDamageCalculateRound` now composes the existing calculation/application/outcome layers into one caller-driven native round:
+- Reads the attacker state from the live battle base's `BASE_DATA +0x1C` marker. It does not accept a second attacker index that could disagree with the owner field.
+- Uses the engine-owned Game-local MT stream to call `calculateNativeBattleRound`, then applies both sides through the existing atomic `applyBattleRoundCasualties` transaction.
+- If calculation or casualty application fails before commit, restores the pre-round Game RNG snapshot so a rejected portable round does not consume random draws.
+- Re-evaluates native coalition totals after application. Attacker elimination clears only `+0x1C`; a continuing battle clears `+0x20` and keeps the marker; defender elimination returns `settlement_required` without changing either settlement field.
+- Inputs still supplied by the animation/Game caller are explicit: entered-state mask, four ruin flags, STATE_DATA battle-effect counters, temporary Sally army bonus and ARMv6/ARMv7 calculation profile. The method is a single `DamageCalculate` pass and must be called only at the native `AttackAnimation::isPlayEnd()` boundary, not every rendered frame.
+
+`GameEngineRuntime::dispatchBattleCaptureEventCheck24` now bridges the ordinary capture path:
+- Requires the plan's exact `Sound(4) → ItemDrop → EventCheck(2,4) → BASE_DATA +0x1C=-1 → SetBaseUser → EventCheck(2,6)` action prefix and separate caller acknowledgements for the Sound and ItemDrop callbacks.
+- Revalidates the live base, original owner, attacker marker, raw `+0x20`, post-loss outcome, all five soldier slots and four team indices before dispatch.
+- Passes the exact pre-reset `BASE_DATA +0x1C` value as `ScriptEventCheckRequest::auxiliaryValue`; it does not normalize or replace it with a default.
+- Calls the engine-owned `runScriptEventCheck`. The SDL FreeMapViewHost's existing type-2 predicate uses `evaluateCheckBaseEvent`, so Map32 descriptors use their real grid rectangle and +19 auxiliary filter.
+- Accepts only native completion states (`reserved_active`, `queued`, `not_found`, `winner_present`). Queue-full/unknown predicate/unknown winner failures leave `+0x1C` untouched. After EventCheck returns, the existing `prepareBattleCaptureSetBaseUserTransition` prepares SetBaseUser and clears +0x1C at the confirmed point.
+- Sally transfer/zero-pending cleanup remains on its separate existing plan paths; this ordinary bridge does not force either Sally branch through EventCheck(2,4).
+
+Map32 regression coverage uses the real section-33 descriptor fields:
+- Base11 grid (4,4) with EventFlag group0 bit0 clear selects Event10 (index10).
+- Base15 grid (16,4) with EventFlag group0 bit5 clear selects Event11 (index11).
+- Both descriptors require selector4 and auxiliary +19=0. The test passes old marker 0 through unchanged; an old marker value 2 produces `not_found`, then the native ordinary path still clears +0x1C after that completed nonmatching EventCheck.
+- Tests also prove that Sound(4) acknowledgement is required before EventCheck is allowed to run, and that the attacker marker remains intact when that precondition is missing.
+
+CI for commit `3c771a92ae570ff25065c1ce171f3b20ff155a63` passed: Windows x64/MSVC configure and build, all 5 CTest tests, native progression (`[PASS] 97 GameEngineRuntime test groups`) and Python tests. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52660576596. The Windows viewer artifact is `18202459106`; its ZIP contains `hnr_sdl3_free_map_viewer.exe` (PE32+ x86-64, 2,975,232 bytes; SHA-256 `3a3c1dba6120d5fb415ac777c0eae4023cdc7b763b0c6c74b4039742ca36e116`). This confirms compilation/tests, not a live playthrough.
+
+**Still open — live engine callback owner:** the repository has no production `Scene::Game`, `Manager`, `AttackAnimation` or concrete `GamePlayProcess9Host::updateCharacter()` implementation. The new round method is a callable engine boundary, not yet invoked by a live animation callback. Sound(4), ItemDrop, SetBaseUser EventCheck/PopupSetIn notifications, SetNewHead, BGM and the final post-capture sequence still require their owning game/binding callbacks; acknowledgement booleans are not dispatch. Do not invent a fake portable callback dispatcher.
+
+
 ## Confirmed existing components
 
 - `core/battle/battle_math.hpp` exposes `resolveCasualtyLossPartnerSelection` and `tryApplyCoalitionLosses`.
