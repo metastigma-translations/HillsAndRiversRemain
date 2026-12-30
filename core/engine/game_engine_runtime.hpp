@@ -345,6 +345,8 @@ struct ComputerInroadResult {
     std::int32_t difficultyIndex{-1};
     std::int32_t inFlightArmyCount{0};
     std::optional<std::size_t> freeArmySlot{};
+    bool entryBlockedByArmyLimit{false};
+    bool noFreeArmySlot{false};
     std::int32_t accumulatedAttackGarrison{0};
     std::array<std::int32_t, game::kBaseCount> candidateBaseIndices{};
     std::array<std::int32_t, game::kBaseCount> candidateScores{};
