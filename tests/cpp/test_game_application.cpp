@@ -2406,6 +2406,7 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
     map.actualMapId = 32;
     map.bases[11].baseTypeIndex = 1;
     map.bases[11].ownerStateIndex = 1;
+    map.armyRoutes.resize(game::kNativeArmyDataRecordCount);
     engine::GameEngineRuntime runtime(std::move(map), 0);
 
     const auto baseData = makeMap32BattleCaptureBaseDataSnapshot();
