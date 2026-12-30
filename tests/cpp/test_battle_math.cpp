@@ -241,6 +241,38 @@ bool testGetUpParamAggregatesOwnedBaseTypesAndSelectors() {
                   "only bases owned by the requested state contribute; both slices share the same coefficients");
 }
 
+bool testGetSolPowMatchesNativeFormulaAndNeutralBranch() {
+    BaseTypeOwnerRecords oneTypeOneBase{};
+    oneTypeOneBase[0] = {1, 0};
+
+    const auto armv7 = getSolPowForState(
+        NativeBattleSlice::armv7, 10, 0, oneTypeOneBase);
+    const auto armv6 = getSolPowForState(
+        NativeBattleSlice::armv6, 10, 0, oneTypeOneBase);
+    const auto negative = getSolPowForState(
+        NativeBattleSlice::armv7, -5, 0, oneTypeOneBase);
+
+    BaseTypeOwnerRecords twoTypeOneBases = oneTypeOneBase;
+    twoTypeOneBases[1] = {1, 0};
+    const auto increased = getSolPowForState(
+        NativeBattleSlice::armv7, 10, 0, twoTypeOneBases);
+    const auto neutral = getSolPowForState(
+        NativeBattleSlice::armv7, -17, -1, oneTypeOneBase);
+    const auto invalidState = getSolPowForState(
+        NativeBattleSlice::armv7, 10, 4, oneTypeOneBase);
+
+    return expect(armv7 == 12 && armv6 == 12,
+                  "one owned type-1 base gives u=150, coefficient=60 and GetSolPow(10)=12 in both slices")
+        && expect(negative == -6,
+                  "GetSolPow keeps signed multiplication and division truncation toward zero")
+        && expect(increased == 13,
+                  "two owned type-1 bases give u=200 and coefficient truncates to 66 before scaling")
+        && expect(neutral == -17,
+                  "GetSolPow(state=-1) returns the neutral soldier count without scaling")
+        && expect(invalidState == 0,
+                  "invalid faction state follows native GetUpParam zero-return behavior");
+}
+
 bool testGetUpParamRejectsUnboundedNativeInputsSafely() {
     BaseTypeOwnerRecords bases{};
     bases[0] = {8, 2};
@@ -702,6 +734,7 @@ int main() {
         && testSallyArmyContributionIsAnExplicitTemporaryBonus()
         && testGetUpParamTablesPreserveBothNativeSlices()
         && testGetUpParamAggregatesOwnedBaseTypesAndSelectors()
+        && testGetSolPowMatchesNativeFormulaAndNeutralBranch()
         && testGetUpParamRejectsUnboundedNativeInputsSafely()
         && testGetUnionParamNativePartnerGatesAndAverage()
         && testGetUnionParamNativeNeutralAndInvalidInputs()
