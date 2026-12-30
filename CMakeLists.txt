@@ -95,6 +95,13 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_custom_target(hnr_event_text_button_assets
         DEPENDS ${HNR_EVENT_TEXT_BUTTON_HEADER})
 
+    # free_map_view_host.hpp is shared by the viewer and SDL application
+    # regression tests. Publish the generated header and its build dependency
+    # through the platform library so every consumer compiles identically.
+    add_dependencies(hnr_sdl3_platform hnr_event_text_button_assets)
+    target_include_directories(hnr_sdl3_platform
+        PUBLIC ${HNR_EVENT_TEXT_BUTTON_GENERATED_DIR})
+
     add_executable(hnr_sdl3_free_map_viewer
         apps/sdl3/free_map_viewer.cpp)
     add_dependencies(hnr_sdl3_free_map_viewer hnr_event_text_button_assets)
