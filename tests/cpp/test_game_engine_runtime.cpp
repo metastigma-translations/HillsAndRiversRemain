@@ -89,6 +89,8 @@ game::CompleteNativeBaseDataSnapshot makeNativeItemDropBaseDataSnapshot(
     return snapshot;
 }
 
+game::NativeStateDataSnapshot makeScriptSubstituteStateDataSnapshot();
+
 game::NativeStateDataSnapshot makeNativeItemDropStateDataSnapshot(
     const game::StateDataItemInventorySnapshot& inventories) {
     auto snapshot = makeScriptSubstituteStateDataSnapshot();
@@ -5621,10 +5623,14 @@ bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
     const auto beforeMissing = missing.copyGameLocalRandomSnapshot();
     const auto unavailable = missing.runNativeItemDrop(7);
     const auto afterMissing = missing.copyGameLocalRandomSnapshot();
+    const bool randomUnchanged =
+        beforeMissing.has_value() && afterMissing.has_value() &&
+        beforeMissing->words == afterMissing->words &&
+        beforeMissing->index == afterMissing->index;
     return expect(unavailable.status ==
                       engine::NativeItemDropStatus::native_state_data_unavailable
                     && unavailable.randomRollCount == 0
-                    && beforeMissing == afterMissing,
+                    && randomUnchanged,
                   "ItemDrop preflights the complete native inventory before consuming random values");
 }
 
