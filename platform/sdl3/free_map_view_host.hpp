@@ -930,7 +930,9 @@ public:
                 static_cast<std::int32_t>(event.code - SDLK_1);
             statusText_ = "Selected Computer state " +
                 std::to_string(selectedComputerState_ + 1) +
-                ". Press A for one native ComputerAvoidBomb step.";
+                ". Press M to update main-head; A runs one Bomb-avoidance step.";
+        } else if (event.code == SDLK_M) {
+            runSelectedComputerMoveHead();
         } else if (event.code == SDLK_A) {
             runSelectedComputerAvoidBomb();
         } else if (event.code == SDLK_UP || event.code == SDLK_KP_PLUS) {
@@ -2045,6 +2047,41 @@ private:
             " is queued without music playback.";
     }
 
+    void runSelectedComputerMoveHead() {
+        if (runtime_ == nullptr) {
+            statusText_ = "Free Map runtime is not attached.";
+            return;
+        }
+        const auto result = runtime_->runNativeComputerMoveHead(
+            selectedComputerState_, battle::NativeBattleSlice::armv7, *this);
+        if (!result) {
+            statusText_ = "ComputerMoveHead failed for state " +
+                std::to_string(selectedComputerState_ + 1) +
+                " (status " +
+                std::to_string(static_cast<int>(result.status)) + ").";
+            return;
+        }
+        if (!result.mainHeadWritten) {
+            if (result.selectedBaseIndex == -1) {
+                statusText_ = "ComputerMoveHead: GetImportantBase found no candidate; main-head and EventCheck unchanged.";
+            } else {
+                statusText_ = "ComputerMoveHead: selected base " +
+                    std::to_string(result.selectedBaseIndex) +
+                    " is already the state's Field-HQ target; no write or EventCheck.";
+            }
+            return;
+        }
+        statusText_ = "ComputerMoveHead state " +
+            std::to_string(selectedComputerState_ + 1) +
+            ": main-head changed from " +
+            std::to_string(result.previousMainHeadBaseIndex.value_or(-1)) +
+            " to " + std::to_string(result.selectedBaseIndex) +
+            "; EventCheck(2,5) " +
+            (result.eventCheck.has_value()
+                ? std::to_string(static_cast<int>(result.eventCheck->status))
+                : std::string("not dispatched")) + ".";
+    }
+
     void runSelectedComputerAvoidBomb() {
         if (runtime_ == nullptr) {
             statusText_ = "Free Map runtime is not attached.";
@@ -2538,7 +2575,7 @@ private:
         if (!messageVisible_) {
             drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
             drawText(18.0F, 29.0F,
-                "Click base / target   Up/Down: soldiers   Enter: send   R: battle round   C: settle   1-4: AI state   A: AI bomb step   ESC: cancel");
+                "Click base / target   Up/Down: soldiers   Enter: send   R: battle round   C: settle   1-4: AI state   M: AI main-head   A: AI bomb step   ESC: cancel");
         }
 
         char selection[256]{};
