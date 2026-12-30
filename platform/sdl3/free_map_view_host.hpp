@@ -1380,21 +1380,49 @@ private:
                 : "Dialogue";
         drawText(panel.x + 16.0F, panel.y + 12.0F, speakerLabel);
 
-        const float textX = panel.x + 16.0F;
         const float textWidth = panel.w - 32.0F;
+        float textX = panel.x + 16.0F;
         float textY = panel.y + 36.0F;
         std::size_t renderedRows = 0u;
         constexpr std::size_t kMaxRenderedRows = 7u;
+        constexpr float kDebugGlyphWidth = 8.0F;
+        constexpr float kNativeRowStep = 20.0F;
 
         if (message.has_value() && message->resolved() &&
             message->localizedText.value.has_value()) {
             const events::EventTextPage* page = eventTextPages_.currentPage();
             if (page != nullptr) {
+                std::size_t maximumLineBytes = 0u;
+                for (const events::EventTextLine& line : page->lines) {
+                    maximumLineBytes = std::max(
+                        maximumLineBytes, line.text.size());
+                }
+
+                // Native drawMessage uses one shared X origin for all line
+                // textures and centers the maximum texture width in the
+                // 480-unit base viewport. SDL's debug font is fixed-width;
+                // use its 8px cell width only as a viewer projection.
+                const float projectedBlockWidth =
+                    static_cast<float>(maximumLineBytes) * kDebugGlyphWidth;
+                if (projectedBlockWidth <= textWidth) {
+                    textX = panel.x + (panel.w - projectedBlockWidth) * 0.5F;
+                }
+
+                // Native drawMessage centers its line block vertically with
+                // y = 161 - 10*lineCount and then advances each texture by 20.
+                // Keep the 20px row spacing in this SDL panel; wrapped long
+                // lines remain a viewport fallback, not native texture parity.
+                const std::size_t logicalLineCount = page->lines.size();
+                const float bodyCenterY =
+                    panel.y + 36.0F + (panel.h - 58.0F) * 0.5F;
+                textY = bodyCenterY -
+                    10.0F * static_cast<float>(logicalLineCount);
+
                 for (const events::EventTextLine& line : page->lines) {
                     if (renderedRows >= kMaxRenderedRows) break;
                     if (line.text.empty()) {
                         // An empty NSString line range is a visible blank row.
-                        textY += 14.0F;
+                        textY += kNativeRowStep;
                         ++renderedRows;
                         continue;
                     }
@@ -1402,7 +1430,7 @@ private:
                         line.text, textX, textY, textWidth,
                         kMaxRenderedRows - renderedRows);
                     const std::size_t actualRows = std::max<std::size_t>(1u, used);
-                    textY += static_cast<float>(actualRows) * 14.0F;
+                    textY += static_cast<float>(actualRows) * kNativeRowStep;
                     renderedRows += actualRows;
                 }
             }
