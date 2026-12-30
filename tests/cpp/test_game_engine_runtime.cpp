@@ -6133,7 +6133,8 @@ bool testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder() {
                               && !missedGate.avoidBomb.has_value()
                               && randomBeforeMiss.has_value()
                               && randomAfterMiss.has_value()
-                              && *randomBeforeMiss == *randomAfterMiss,
+                              && randomBeforeMiss->index == randomAfterMiss->index
+                              && randomBeforeMiss->words == randomAfterMiss->words,
                           "A744 mismatch skips both ComputerFunc calls and consumes no Game-local RNG");
         }();
 }
