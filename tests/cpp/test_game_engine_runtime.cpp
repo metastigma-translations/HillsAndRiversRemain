@@ -109,6 +109,35 @@ game::NativeStateDataSnapshot makeComputerInroadStateDataSnapshot() {
     return snapshot;
 }
 
+game::CompleteNativeBaseDataSnapshot makeComputerRetreatBaseDataSnapshot() {
+    using namespace game::base_data_native_snapshot_detail;
+    auto snapshot = makeComputerInroadBaseDataSnapshot(0u, 2, 1, 100);
+    auto& source = snapshot[0];
+    writeInt32LE(source, kBattleAttackerStateOffset, 1);
+    writeInt32LE(source, kSoldierCountsOffset + sizeof(std::int32_t), 100);
+    writeInt32LE(source, kNeighborLinksOffset + sizeof(std::int32_t), 2);
+    writeInt32LE(source, kPassabilityRulesOffset + sizeof(std::int32_t), 0);
+
+    auto& firstFriendly = snapshot[1];
+    writeSignedByte(firstFriendly, kOwnerStateIndexOffset, 0);
+    writeInt32LE(firstFriendly, kSoldierCountsOffset, 5);
+
+    auto& secondFriendly = snapshot[2];
+    writeSignedByte(secondFriendly, kTypeIndexOffset, 1);
+    writeSignedByte(secondFriendly, kOwnerStateIndexOffset, 0);
+    writeInt32LE(secondFriendly, kBattleAttackerStateOffset, -1);
+    writeInt32LE(secondFriendly, kSoldierCountsOffset, 5);
+    return snapshot;
+}
+
+game::NativeStateDataSnapshot makeComputerRetreatStateDataSnapshot() {
+    auto snapshot = makeComputerInroadStateDataSnapshot();
+    using namespace game::state_data_native_snapshot_detail;
+    writeInt32LE(snapshot[0], kGeneralIndexOffset, 5);
+    return snapshot;
+}
+
+
 
 game::CompleteNativeBaseDataSnapshot makeScriptSubstituteBaseDataSnapshot(
     std::size_t selectedBaseIndex = 7u) {
