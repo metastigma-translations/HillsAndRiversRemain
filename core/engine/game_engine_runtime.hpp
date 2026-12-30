@@ -3326,8 +3326,7 @@ public:
             if (*slot == -1) continue;
             if (*slot < 0 ||
                 *slot >= static_cast<std::int32_t>(
-                    game::state_data_native_snapshot_detail::
-                        kItemInventorySlotCount)) {
+                    game::kItemInventorySlotCount)) {
                 result.status =
                     ComputerUseItemSelectionStatus::invalid_selected_inventory_slot;
                 return result;
