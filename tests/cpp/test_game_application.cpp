@@ -284,6 +284,116 @@ game::CompleteNativeBaseDataSnapshot makeNativeBaseDataSnapshot() {
     }
     return snapshot;
 }
+    
+game::CompleteNativeBaseDataSnapshot makeMap32BattleCaptureBaseDataSnapshot() {
+    using namespace game::base_data_native_snapshot_detail;
+    game::CompleteNativeBaseDataSnapshot snapshot{};
+    for (auto& base : snapshot) {
+        writeSignedByte(base, kTypeIndexOffset, -1);
+        writeSignedByte(base, kOwnerStateIndexOffset, -1);
+        writeInt32LE(base, kBattleAttackerStateOffset, -1);
+        writeInt32LE(base, kRawBattleWordOffset, 0);
+        writeUInt32LE(base, kItemDropGuardOffset, 0u);
+        for (std::size_t slot = 0; slot < game::kBaseSoldierSlotCount; ++slot) {
+            writeInt32LE(base,
+                kSoldierCountsOffset + slot * sizeof(std::int32_t), 0);
+        }
+        for (std::size_t direction = 0; direction < 4; ++direction) {
+            writeInt32LE(base,
+                kNeighborLinksOffset + direction * sizeof(std::int32_t), -1);
+            writeUInt32LE(base,
+                kPassabilityRulesOffset + direction * sizeof(std::uint32_t), 0u);
+            writeUInt32LE(base,
+                kDirectionReservationMasksOffset +
+                    direction * sizeof(std::uint32_t), 0u);
+        }
+        for (std::size_t drop = 0; drop < 3; ++drop) {
+            writeInt32LE(base,
+                kItemDropCodesOffset + drop * sizeof(std::int32_t), -1);
+            writeInt32LE(base,
+                kItemDropThresholdsOffset + drop * sizeof(std::int32_t), 0);
+        }
+        for (std::size_t slot = 0; slot < game::kBaseDispatchSlotCount; ++slot) {
+            writeInt32LE(base,
+                kDispatchPoolOffset + slot * sizeof(std::int32_t), 100);
+            writeInt32LE(base,
+                kPendingSendOffset + slot * sizeof(std::int32_t), -1);
+        }
+    }
+
+    constexpr std::size_t battleBaseIndex = 11u;
+    auto& target = snapshot[battleBaseIndex];
+    writeSignedByte(target, kTypeIndexOffset, 1);
+    writeSignedByte(target, kOwnerStateIndexOffset, 1);
+    writeInt32LE(target, kBattleAttackerStateOffset, 0);
+    writeInt32LE(target, kRawBattleWordOffset, 0);
+    writeUInt32LE(target, kItemDropGuardOffset, 0u);
+    for (std::size_t slot = 0; slot < game::kBaseSoldierSlotCount; ++slot) {
+        writeInt32LE(target,
+            kSoldierCountsOffset + slot * sizeof(std::int32_t),
+            slot == 0u ? 20 : 0);
+    }
+    return snapshot;
+}
+
+game::NativeStateDataSnapshot makeMap32BattleCaptureStateDataSnapshot() {
+    using namespace game::state_data_native_snapshot_detail;
+    game::NativeStateDataSnapshot snapshot{};
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        auto& raw = snapshot[state];
+        writeInt32LE(raw, kTeamIndexOffset, static_cast<std::int32_t>(state));
+        writeInt32LE(raw, kMainHeadBaseIndexOffset, -1);
+        writeInt32LE(raw, kFieldHqBaseIndexOffset, -1);
+        for (std::size_t slot = 0; slot < game::kItemInventorySlotCount; ++slot) {
+            writeInt32LE(raw,
+                kItemInventorySlotsOffset + slot * sizeof(std::int32_t), -1);
+        }
+    }
+    return snapshot;
+}
+
+game::NativeArmyDataSnapshot makeEmptyNativeArmyDataSnapshot() {
+    game::NativeArmyDataSnapshot snapshot{};
+    const auto emptyRow = game::ArmyRouteState{}.rawWords();
+    for (auto& row : snapshot) row = emptyRow;
+    return snapshot;
+}
+
+script::ScriptEventRuntimeSnapshot makeMap32BattleCaptureScriptSnapshot() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.descriptorTable.descriptors.resize(12);
+
+    script::ScriptEventDescriptorRaw event10{};
+    event10[0] = 0x08;
+    event10[1] = 0x02;
+    event10[2] = 0x04;
+    event10[3] = 0x04;
+    event10[4] = 0x01;
+    event10[5] = 0x01;
+    event10[6] = 0x01;
+    event10[7] = 0x01;
+    event10[18] = 0x04;
+    event10[19] = 0x00;
+    snapshot.descriptorTable.descriptors[10] = event10;
+
+    script::ScriptEventDescriptorRaw event11{};
+    event11[0] = 0x09;
+    event11[1] = 0x02;
+    event11[2] = 0x10;
+    event11[3] = 0x04;
+    event11[4] = 0x01;
+    event11[5] = 0x01;
+    event11[6] = 0x01;
+    event11[7] = 0x01;
+    event11[9] = 0x05;
+    event11[18] = 0x04;
+    event11[19] = 0x00;
+    snapshot.descriptorTable.descriptors[11] = event11;
+    snapshot.queue.activeEventIndex = -1;
+    snapshot.queue.deferredStartIndex = -1;
+    return snapshot;
+}
+
 
 std::vector<std::uint8_t> makeFreeMapDat(
     bool seedTeamIndexes = true,
@@ -2291,6 +2401,90 @@ bool testFreeMapViewHostAcceptsOnlyFourParticipantBits() {
                   "unsupported participant bits are rejected without replacing the accepted mask");
 }
 
+bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
+    game::MapState map{};
+    map.actualMapId = 32;
+    map.bases[11].baseTypeIndex = 1;
+    map.bases[11].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(std::move(map), 0);
+
+    const auto baseData = makeMap32BattleCaptureBaseDataSnapshot();
+    const auto stateData = makeMap32BattleCaptureStateDataSnapshot();
+    const auto armyData = makeEmptyNativeArmyDataSnapshot();
+    if (!expect(runtime.mapRuntime().restoreNativeBaseDataSnapshot(baseData) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeStateDataSnapshot(stateData) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(armyData) ==
+                    game::NativeArmyDataSnapshotStatus::success,
+                "battle fixture installs complete BASE_DATA, STATE_DATA and ARMY_DATA images")) {
+        return false;
+    }
+
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), static_cast<std::int32_t>(state)) ||
+            !runtime.mapRuntime().stateDataRuntime().setMainHeadBaseIndex(
+                static_cast<std::int32_t>(state), -1)) {
+            return false;
+        }
+    }
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 0;
+    runtime.state().dialogExceptionValue = 0;
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+    runtime.restoreNativeScriptEventSnapshot(
+        makeMap32BattleCaptureScriptSnapshot());
+    runtime.seedGameLocalRandom(5489u);
+
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.setEnteredStateMaskA7EC(0x01u)
+                    && host.attachRuntime(runtime),
+                "Free Map host attaches after its explicit active-player mask is supplied")
+        || !expect(host.selectBaseByIndex(11),
+                   "the active battle base can be selected without a renderer")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent advance{};
+    advance.type = platform::sdl3::PlatformEventType::key_down;
+    advance.code = SDLK_R;
+    host.onPlatformEvent(advance);
+    const auto battleOutcome = game::evaluateBattleRoundOutcome(
+        runtime.mapRuntime(), 11);
+    if (!expect(static_cast<bool>(battleOutcome)
+                    && battleOutcome.outcome ==
+                        game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement
+                    && host.statusText().find("press C") != std::string::npos,
+                "R applies one battle round and exposes the defender-elimination settlement action")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent settle{};
+    settle.type = platform::sdl3::PlatformEventType::key_down;
+    settle.code = SDLK_C;
+    host.onPlatformEvent(settle);
+
+    const auto* captured = runtime.mapRuntime().baseRuntime().base(11);
+    const auto scripts = runtime.copyNativeScriptEventSnapshot();
+    return expect(captured != nullptr && captured->ownerStateIndex == 0,
+                  "C completes SetBaseUser and transfers Map32 base11 to the surviving attacker")
+        && expect(captured != nullptr
+                      && captured->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{-1},
+                  "the capture pipeline clears the battle marker only after EventCheck(2,4)")
+        && expect(host.statusText().find("Base captured by state 0") != std::string::npos,
+                  "the Windows host reports a completed capture rather than a pending fake notification")
+        && expect(scripts.has_value()
+                      && scripts->queue.activeEventIndex == 10,
+                  "the same host Script queue reserves Map32 Event10 during the capture callback");
+}
+
 bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
     platform::sdl3::FreeMapViewHost host;
     script::ScriptEventRuntimeSnapshot snapshot{};
@@ -2376,9 +2570,10 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors()
         && testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine()
         && testFreeMapViewHostAcceptsOnlyFourParticipantBits()
+        && testFreeMapViewHostRunsBattleRoundAndCaptureFromInput()
         && testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback()
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 39 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 40 GameApplication bootstrap and Free Map startup test groups\n";
 }
