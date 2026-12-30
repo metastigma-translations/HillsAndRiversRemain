@@ -1290,11 +1290,14 @@ private:
         if (!cursor.has_value()) return;
         const auto message =
             text.resolveMessageAt(*cursor, eventTextLocalization_);
+        const auto nameId = text.resolveNameIdAt(*cursor);
+        const auto speaker = eventTextLocalization_.lookupSpeakerName(
+            nameId.has_value() ? nameId->finalNameId : std::nullopt);
 
-        // EventData field2/name-ID resolves a numeric face-atlas cell, not a
-        // human-readable speaker string. The original face atlas is absent
-        // from this source tree, so keep the dialogue panel free of invented
-        // names or substitute portraits.
+        // Native getName() resolves Name%d through Chara.strings. Face image
+        // selection is separate; its freemap_face_*.png files are not in the
+        // supplied archive, so render the real localized name without a
+        // substitute portrait.
         const SDL_FRect panel{
             24.0F, static_cast<float>(height) - 210.0F,
             static_cast<float>(width) - 48.0F, 186.0F
@@ -1304,7 +1307,11 @@ private:
         (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
         (void)SDL_RenderRect(renderer_, &panel);
 
-        drawText(panel.x + 16.0F, panel.y + 12.0F, "Dialogue");
+        const std::string speakerLabel =
+            speaker && speaker.value.has_value()
+                ? std::string(speaker.value->data(), speaker.value->size())
+                : "Dialogue";
+        drawText(panel.x + 16.0F, panel.y + 12.0F, speakerLabel);
         const float messageY = panel.y + 36.0F;
         if (message.has_value() && message->resolved() &&
             message->localizedText.value.has_value()) {
