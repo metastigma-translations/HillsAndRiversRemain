@@ -8,12 +8,12 @@
 - `drawRight()` uses the +0x18C boolean as a one-pixel vertical offset for the page-icon subregion in the CommonWindow texture at +0x38: y=139 or y=140. It does not choose a sprite/frame index.
 - The CommonWindow +0x38 resource key/bitmap alias remains Open; the supplied archive does not contain a path named `freemap_page_icon.png`. Do not draw a substitute icon.
 
-## Confirmed portable call point
+## Implemented Windows SDL projection
 
-- `GameEngineRuntime::update()` calls `GameEngineHost::updateDialog()` before its EventCtrl pass on each eligible Game update.
-- `FreeMapViewHost::updateDialog()` currently returns false without work. This is the correct SDL host point to advance the native EventText animation projection once per Game update while leaving the existing EventCtrl/message/page timing in its separate owner.
-- `FreeMapViewHost::messageFunc()` already synchronizes the NSString-derived page queue and drives the separate +0x1C0/+0x1C4 page-transition countdown. A transition that advances to the next deque segment replaces the current line-text vector; the animation projection must reset its per-line channels on that page change.
-- `synchronizeEventTextPageQueue()` detects EventData cursor/map/mode/raw-record/localized-source changes. It is the existing point where a new message's per-line animation state can be initialized. A page-index change within the same source is handled separately after `eventTextPages_.advance()`.
+- `GameEngineRuntime::update()` calls `GameEngineHost::updateDialog()` before its EventCtrl pass. `FreeMapViewHost::updateDialog()` now calls `eventTextAnimation_.update(false)` exactly once per visible EventText Game update.
+- `messageFunc()` retains the separate +0x1C0/+0x1C4 page countdown. After its 11th update advances the page queue, the host resizes/resets the per-line channel vector to the new three-line segment. `synchronizeEventTextPageQueue()` does the same on EventData cursor/map/mode/raw-record/localized-source changes. The +0x18C EventText-level 8-call phase is preserved when only the page segment changes.
+- Each current page line looks up its own RGB triplet and multiplies the SDL debug-font base colour (215,224,236). The footer resets to the base colour after the line loop. This is deliberately labelled a colour projection, not original `ipl::Texture` rendering/blend parity.
+- Added native tests for the 14th/15th update boundary, 8th/16th indicator phase, multi-line gate, reset on new segment and bypass-to-one. Windows/Native CI source HEAD `fc06b6d43aba801b8b95811abf0a0341d730b781`, run [52753916652](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52753916652): Python, native progression, Windows/MSVC viewer/runtime build, Windows CTest and viewer artifact upload all succeeded. Artifact [18242241579](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52753916652/artifacts/18242241579). Apple Foundation job was queued at last observation.
 
 ## Implementation boundary
 
@@ -24,4 +24,4 @@
 
 ## Next bounded implementation step
 
-Add a small portable EventText animation state with per-line RGB triplets, +0.07f saturated update, the every-eight-call 0↔1 offset, and the all-lines-visible predicate. Tick it from `FreeMapViewHost::updateDialog()`, reset it on new EventText/page segments, apply its per-line modulation to SDL debug text, and add tests for 14/15 update completion, 8/16 update toggle, multi-line gating and +0x30 bypass. Do not touch the unresolved CommonWindow asset in this slice.
+Trace the one 8-character PC-relative resource key passed by native `EventText::createTexture` to `Manager::getTexture` for the CommonWindow object at EventText +0x38, on both ARMv6 and ARMv7. Follow only that lookup key through Manager's resource mapping and the supplied extracted archive. Confirm whether it selects `freemap_page_icon.png`, a larger CommonWindow atlas or a missing resource. Preserve the exact key, PCs and archive lookup result. If no corresponding asset exists, record the absence and move back to the next playable SDL task; do not invent a sprite or texture alias.
