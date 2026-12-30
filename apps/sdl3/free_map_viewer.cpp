@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <optional>
 #include <string_view>
 
 namespace {
@@ -23,15 +24,37 @@ bool parseMapId(std::string_view text, std::size_t& output) {
     return true;
 }
 
+bool parseEnteredStateMask(
+    std::string_view text, std::uint32_t& output) {
+    int base = 10;
+    if (text.size() >= 2u && text[0] == '0' &&
+        (text[1] == 'x' || text[1] == 'X')) {
+        text.remove_prefix(2u);
+        base = 16;
+    }
+    if (text.empty()) return false;
+    std::uint32_t value = 0;
+    const auto parsed = std::from_chars(
+        text.data(), text.data() + text.size(), value, base);
+    if (parsed.ec != std::errc{} ||
+        parsed.ptr != text.data() + text.size() ||
+        (value & ~std::uint32_t{0x0F}) != 0u) {
+        return false;
+    }
+    output = value;
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     using namespace hills_and_rivers;
     using namespace hills_and_rivers::platform::sdl3;
 
-    if (argc != 3 && argc != 4) {
+    if (argc < 3 || argc > 6) {
         std::fprintf(stderr,
-            "Usage: hnr_sdl3_free_map_viewer <freemap.dat> <section-id 0..39> [English.lproj]\n");
+            "Usage: hnr_sdl3_free_map_viewer <freemap.dat> <section-id 0..39> "
+            "[English.lproj] [--entered-state-mask 0x0F]\n");
         return 2;
     }
 
@@ -41,7 +64,48 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    std::filesystem::path englishLprojDirectory =
+        std::filesystem::path(argv[1]).parent_path() / "English.lproj";
+    bool customEnglishDirectory = false;
+    std::optional<std::uint32_t> enteredStateMask{};
+    for (int argument = 3; argument < argc;) {
+        const std::string_view value(argv[argument]);
+        if (value == "--entered-state-mask") {
+            if (enteredStateMask.has_value() || argument + 1 >= argc) {
+                std::fprintf(stderr,
+                    "--entered-state-mask requires one value in range 0x0..0x0F.\n");
+                return 2;
+            }
+            std::uint32_t parsedMask = 0;
+            if (!parseEnteredStateMask(argv[argument + 1], parsedMask)) {
+                std::fprintf(stderr,
+                    "Invalid entered-state mask '%s'; use decimal or 0x0..0x0F.\n",
+                    argv[argument + 1]);
+                return 2;
+            }
+            enteredStateMask = parsedMask;
+            argument += 2;
+            continue;
+        }
+        if (!value.empty() && value[0] == '-') {
+            std::fprintf(stderr, "Unknown option: %s\n", argv[argument]);
+            return 2;
+        }
+        if (customEnglishDirectory) {
+            std::fprintf(stderr, "Only one English.lproj path may be supplied.\n");
+            return 2;
+        }
+        englishLprojDirectory = std::filesystem::path(argv[argument]);
+        customEnglishDirectory = true;
+        ++argument;
+    }
+
     FreeMapViewHost gameHost;
+    if (enteredStateMask.has_value() &&
+        !gameHost.setEnteredStateMaskA7EC(*enteredStateMask)) {
+        std::fprintf(stderr, "Entered-state mask must use only the four Free Map state bits.\n");
+        return 2;
+    }
     auto created = GameApplication::createFromFreeMapFile(
         argv[1], mapId, 4, game::kNativeArmyDataRecordCount,
         gameHost, gameHost, gameHost);
@@ -65,10 +129,6 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const std::filesystem::path englishLprojDirectory =
-        argc == 4
-            ? std::filesystem::path(argv[3])
-            : std::filesystem::path(argv[1]).parent_path() / "English.lproj";
     const auto localization = gameHost.loadEnglishLocalization(
         englishLprojDirectory, static_cast<std::int32_t>(mapId));
     if (!localization.gameLoaded()) {
@@ -123,6 +183,12 @@ int main(int argc, char** argv) {
         "Loaded Free Map section %zu through GameApplication. "
         "Native map events and EventDataInit were processed.\n",
         mapId);
+    if (enteredStateMask.has_value()) {
+        std::printf("Game +0xA7EC entered-state mask: 0x%02X.\n",
+            static_cast<unsigned int>(*enteredStateMask));
+    } else {
+        std::printf("Game +0xA7EC entered-state mask: unavailable; battle rounds remain gated.\n");
+    }
 
     while (application.iterate()) {
         // GameApplicationHost runs Manager -> GameEngineScene -> GameEngineRuntime.
