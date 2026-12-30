@@ -32,6 +32,83 @@ game::NativeArmyDataSnapshot emptyNativeArmySnapshot() {
     for (auto& row : snapshot) row = emptyRow;
     return snapshot;
 }
+game::CompleteNativeBaseDataSnapshot makeComputerInroadBaseDataSnapshot(
+    std::uint32_t targetFlags = 0u,
+    std::int32_t sourceSoldiers = 20,
+    std::int32_t neutralSoldiers = 1,
+    std::int32_t sourceDispatchPool = 100) {
+    using namespace game::base_data_native_snapshot_detail;
+    game::CompleteNativeBaseDataSnapshot snapshot{};
+    for (auto& raw : snapshot) {
+        writeSignedByte(raw, kTypeIndexOffset, -1);
+        writeSignedByte(raw, kOwnerStateIndexOffset, -1);
+        writeInt32LE(raw, kBattleAttackerStateOffset, -1);
+        writeInt32LE(raw, kRawBattleWordOffset, 0);
+        writeUInt32LE(raw, kItemDropGuardOffset, 0u);
+        writeInt32LE(raw, kTurnEndCounterOffset, 0);
+        writeInt32LE(raw, kCannonTargetOffset, -1);
+        writeInt32LE(raw, kShieldDurationOffset, 0);
+        writeInt32LE(raw, kMatrixColumnOffset, 0);
+        writeInt32LE(raw, kMatrixRowOffset, 0);
+        writeFloat32LE(raw, kWorldXOffset, 0.0F);
+        writeFloat32LE(raw, kWorldYOffset, 0.0F);
+        for (std::size_t slot = 0; slot < game::kBaseSoldierSlotCount; ++slot) {
+            writeInt32LE(raw, kSoldierCountsOffset + slot * 4u, 0);
+        }
+        for (std::size_t direction = 0; direction < 4u; ++direction) {
+            writeInt32LE(raw, kNeighborLinksOffset + direction * 4u, -1);
+            writeInt32LE(raw, kPassabilityRulesOffset + direction * 4u, 0);
+            writeUInt32LE(raw, kDirectionReservationMasksOffset + direction * 4u, 0u);
+        }
+        for (std::size_t drop = 0; drop < 3u; ++drop) {
+            writeInt32LE(raw, kItemDropCodesOffset + drop * 4u, -1);
+            writeInt32LE(raw, kItemDropThresholdsOffset + drop * 4u, 0);
+        }
+        for (std::size_t slot = 0; slot < game::kBaseDispatchSlotCount; ++slot) {
+            writeInt32LE(raw, kDispatchPoolOffset + slot * 4u, 100);
+            writeInt32LE(raw, kPendingSendOffset + slot * 4u, -1);
+        }
+    }
+
+    auto& source = snapshot[0];
+    writeSignedByte(source, kTypeIndexOffset, 1);
+    writeSignedByte(source, kOwnerStateIndexOffset, 0);
+    writeInt32LE(source, kBattleAttackerStateOffset, -1);
+    writeInt32LE(source, kSoldierCountsOffset, sourceSoldiers);
+    writeInt32LE(source, kNeighborLinksOffset, 1);
+    writeInt32LE(source, kPassabilityRulesOffset, 0);
+    writeInt32LE(source, kDispatchPoolOffset, sourceDispatchPool);
+
+    auto& target = snapshot[1];
+    writeSignedByte(target, kTypeIndexOffset, 1);
+    writeSignedByte(target, kOwnerStateIndexOffset, -1);
+    writeInt32LE(target, kBattleAttackerStateOffset, -1);
+    writeInt32LE(target, kSoldierCountsOffset + 4u * 4u, neutralSoldiers);
+    writeUInt32LE(target, kItemDropGuardOffset, targetFlags);
+    return snapshot;
+}
+
+game::NativeStateDataSnapshot makeComputerInroadStateDataSnapshot() {
+    using namespace game::state_data_native_snapshot_detail;
+    game::NativeStateDataSnapshot snapshot{};
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        writeInt32LE(snapshot[state], kTeamIndexOffset,
+            static_cast<std::int32_t>(state));
+        writeInt32LE(snapshot[state], kMainHeadBaseIndexOffset, -1);
+        writeInt32LE(snapshot[state], kFieldHqBaseIndexOffset, -1);
+        writeInt32LE(snapshot[state], kGeneralIndexOffset, 1);
+        for (std::size_t counter = 0; counter < kEffectCounterCount; ++counter) {
+            writeInt32LE(snapshot[state],
+                kEffectCountersOffset + counter * 4u, 0);
+        }
+        for (std::size_t counter = 0; counter < kBaseTypeCounterCount; ++counter) {
+            writeInt32LE(snapshot[state],
+                kBaseTypeCountersOffset + counter * 4u, 0);
+        }
+    }
+    return snapshot;
+}
+
 
 game::CompleteNativeBaseDataSnapshot makeScriptSubstituteBaseDataSnapshot(
     std::size_t selectedBaseIndex = 7u) {
