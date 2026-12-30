@@ -1,20 +1,14 @@
-## Implementation checkpoint — original EventText Log control on Windows SDL — 2026-12-30
+## Implementation checkpoint — native EventText Skip and Log controls — 2026-12-30
 
-- Both original 128×64 CgBI assets were verified in the supplied archive. Canonical straight-RGBA copies are checked in with SHA-256 guards: Skip `fa641ad015cab3afe84e533c3b92c6a9a7bbad890bc9e028ff2d8918998cf802`, Log `8236afc0c7f6fde0753332eb188ff5a56cf298726cfe858ea033273cf993d8a9`.
-- CMake generates and embeds the two original pixel assets through the public SDL platform target; no runtime Python or SDL_image dependency.
-- SDL Log button now has mouse/touch down→cancel-on-leave→release-inside behavior and a history panel backed by EventData records. Row selection calls `touchSeekBar`; scrolling changes the visible five-record window. This is a host projection, not claimed native visual/gesture parity.
-- Latest tested HEAD `952b29188bd79decf42cb254a8ad043c2aec8f5b`: Python suite, native progression and Windows/MSVC viewer + CTest succeeded; viewer artifact upload succeeded (push run [52701103883](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52701103883)). Supplementary Apple Foundation job remained queued.
-- Skip UI stays hidden. `+0x1B4` has no confirmed writer of 1; `Script::isSkipable` is `+0x1C0` and means auto page transition.
-- Next bounded task: recover exact native seek-bar gesture semantics and the true Skip visibility owner, using paired ARMv6/ARMv7 only where implementation data is missing.
+- EventText object base is Game+0xBCC (the EventText+0x17 latch is Game+0xBE3); therefore Game+0xD80 aliases EventText+0x1B4.
+- Game::addEventText stores Script::isSkipable() at Game+0xD80 after EventText::show clears the field. Thus +0x1B4 is the native Skip-button eligibility flag. The previous checkpoint's mapping to +0x1C0 was incorrect.
+- +0x1C0 is a separate queued-page transition flag; Game+0xA87C is a separate Game dialog mode gate used by Game::skip.
+- Original native button hit rectangles: Skip (347,3,128,48), Log (5,3,128,48) in 480×320. Slider rect (121,282,238,16), touch rect (117,282,224,26).
+- SDL now renders/hit-tests Skip when EventTextRuntime::skipable() is true and sends release-inside to GameEngineRuntime::runNativeGameSkip. Log/Slider are independent and are no longer incorrectly gated by skipable.
+- Game::skip: if Game+0xA87C==7, EventText::skip advances the EventData cursor and clears A87C; then Script::skip follows the opcode35 destination.
+- The SDL host implements only the ScriptInit fields already represented by the bounded state. The saved MapView floats Script+0x754/+0x758 are still unavailable from the active MapView owner; the engine preflights them and returns map_view_position_unavailable before mutating EventText/Script. UI is present but successful Script jump remains blocked until authoritative MapView inputs are wired.
+- Last green Windows/MSVC checkpoint remains HEAD 952b29188bd79decf42cb254a8ad043c2aec8f5b (run [52701103883](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52701103883)). New Skip changes at HEAD 670d9d6a041a476606ec724191dff5dc3e927891 are under CI, not yet verified.
 - Research-only Stage0–3 score remains 65.4% (17/26); this implementation checkpoint does not change it.
-
-## Implementation checkpoint — Skipable is not the Skip-button visibility flag — 2026-12-30
-
-- Game::addEventText stores Script::isSkipable() at Game+0xD80 = embedded EventText+0x1C0. This controls automatic page transition; it does not set +0x1B4.
-- Exhaustive direct-field scan on both ARMv6 and ARMv7 found only two +0x1B4 stores and both clear it: EventText::show (V7 0x82E9C / V6 0x84784) and skipEnd (V7 0x82644 / V6 0x83F14). Constructor does not set the field. The owner that might enable it remains Open.
-- Skip is therefore not displayed from Script::isSkipable(). The Log button is natively visible while +0x1C==0; release inside its rect writes +0x24=1 and +0x1C=1.
-- Next implementation slice: original Log image and pointer down/move/up input + history navigation. Keep Skip dormant until the native +0x1B4 activation is established.
-- Research-only Stage0–3 score remains 65.4% (17/26).
 
 ## Implementation checkpoint — original EventText Skip/Log artwork — 2026-12-30
 
