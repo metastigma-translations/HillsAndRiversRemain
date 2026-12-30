@@ -178,6 +178,18 @@ restoreGameSuspendAfterGameStart(
             plan.payload.words()[cameraRange.offset + index];
     }
     result.cameraAuxiliaryCaptured = true;
+
+    // suspendLoad() restores the first three Game-owned camera auxiliary words
+    // as signed hundredths before setScrollLimit(): A644 scale, A648 scroll X,
+    // A64C scroll Y. Retain the raw block above as well, but publish only these
+    // three independently confirmed float owners into the staged Game state.
+    stagedGlobals.game.cameraScaleA644 =
+        static_cast<float>(result.cameraAuxiliaryRawWords[0]) / 100.0F;
+    stagedGlobals.game.mapViewPositionA648 =
+        static_cast<float>(result.cameraAuxiliaryRawWords[1]) / 100.0F;
+    stagedGlobals.game.mapViewPositionA64C =
+        static_cast<float>(result.cameraAuxiliaryRawWords[2]) / 100.0F;
+
     if (plan.payload.tailKind() ==
         game::GameSuspendPayloadTailKind::result) {
         game::GameSuspendResultProjectionStatus resultStatus{};
