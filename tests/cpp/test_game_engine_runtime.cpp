@@ -328,9 +328,18 @@ bool testTextureGateUsesStrictGreaterThanFifteenAndStillDraws() {
     runtime.state().gameSceneGateValue = 15;
 
     const auto frame = runtime.runFrame(host);
-    return expect(frame.update.disposition ==
-                      engine::SceneUpdateDisposition::texture_loading,
-                  "gate value 15 stays in the map-texture path")
+    if (!expect(frame.update.disposition ==
+                    engine::SceneUpdateDisposition::texture_loading
+                && runtime.state().gameUpdateCounterA690 == 1,
+                "Game +0xA690 advances before the first texture-loading gate")) {
+        return false;
+    }
+    runtime.state().gameUpdateCounterA690 = 2147483644;
+    const auto rollover = runtime.update(host);
+    return expect(rollover.disposition ==
+                      engine::SceneUpdateDisposition::texture_loading
+                  && runtime.state().gameUpdateCounterA690 == 0,
+                  "Game +0xA690 resets to zero when its increment exceeds 2147483644")
         && expect(frame.drawCalled && callsAre(host, {"texture", "draw"}),
                   "manager draw follows the texture-loading update");
 }
@@ -7289,6 +7298,42 @@ bool testNativeComputerUseItemHoldPreselectionUsesOtherUnheldHostileArmies() {
         return true;
     };
 
+    engine::GameEngineRuntime offCadence(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(offCadence, 6, true),
+                "off-cadence Hold fixture imports eligible inventory and hostile armies")) {
+        return false;
+    }
+    offCadence.state().gameUpdateCounterA690 = 1;
+    const auto offCadenceRandomBefore = offCadence.copyGameLocalRandomSnapshot();
+    const auto offCadenceResult =
+        offCadence.runNativeComputerUseItemHoldPreselection(0, 1);
+    const auto offCadenceRandomAfter = offCadence.copyGameLocalRandomSnapshot();
+    game::NativeStateDataSnapshot offCadenceStates{};
+    if (!expect(offCadence.mapRuntime().copyNativeStateDataSnapshot(
+                    offCadenceStates),
+                "off-cadence Hold preselection exports STATE_DATA")) {
+        return false;
+    }
+    if (!expect(static_cast<bool>(offCadenceResult)
+                    && !offCadenceResult.invocationCadencePassed
+                    && offCadenceResult.decision ==
+                        engine::ComputerUseItemHoldDecision::skipped_by_native_cadence
+                    && offCadenceResult.gameUpdateCounter == 1
+                    && offCadenceResult.managerFramesPerSecond == 1
+                    && offCadenceResult.cadenceDivisor == 3
+                    && offCadenceResult.cadenceRemainder == 1
+                    && !offCadenceResult.randomDrawConsumed
+                    && readInt32LE(
+                        offCadenceStates[0], kComputerItemSelectionSlotOverrideOffset) == -1
+                    && offCadenceRandomBefore.has_value()
+                    && offCadenceRandomAfter.has_value()
+                    && offCadenceRandomBefore->index == offCadenceRandomAfter->index
+                    && offCadenceRandomBefore->words == offCadenceRandomAfter->words,
+                "ComputerUseItem(state,int) is gated by A690 modulo FPS*(5-difficulty) before GetItemIndex or RNG")) {
+        return false;
+    }
+
     engine::GameEngineRuntime selected(
         game::MapState{}, game::kNativeArmyDataRecordCount);
     if (!expect(configure(selected, 6, true),
@@ -7297,7 +7342,7 @@ bool testNativeComputerUseItemHoldPreselectionUsesOtherUnheldHostileArmies() {
     }
     const auto beforeRandom = selected.copyGameLocalRandomSnapshot();
     const auto result =
-        selected.runNativeComputerUseItemHoldPreselection(0, true);
+        selected.runNativeComputerUseItemHoldPreselection(0, 1);
     const auto afterRandom = selected.copyGameLocalRandomSnapshot();
     game::NativeStateDataSnapshot selectedStates{};
     if (!expect(selected.mapRuntime().copyNativeStateDataSnapshot(
@@ -7312,6 +7357,9 @@ bool testNativeComputerUseItemHoldPreselectionUsesOtherUnheldHostileArmies() {
                         engine::ComputerUseItemHoldDecision::selected
                     && result.turnCount == 6
                     && result.difficultyIndex == 2
+                    && result.invocationCadencePassed
+                    && result.cadenceDivisor == 3
+                    && result.cadenceRemainder == 0
                     && result.holdInventorySlot == 0
                     && result.qualifyingStateMask == (1u << 1u)
                     && result.qualifyingInFlightArmyCount == 2
@@ -7335,7 +7383,7 @@ bool testNativeComputerUseItemHoldPreselectionUsesOtherUnheldHostileArmies() {
         return false;
     }
     const auto gatedRandomBefore = turnGated.copyGameLocalRandomSnapshot();
-    const auto gated = turnGated.runNativeComputerUseItemHoldPreselection(0, true);
+    const auto gated = turnGated.runNativeComputerUseItemHoldPreselection(0, 1);
     const auto gatedRandomAfter = turnGated.copyGameLocalRandomSnapshot();
     game::NativeStateDataSnapshot gatedStates{};
     if (!expect(turnGated.mapRuntime().copyNativeStateDataSnapshot(gatedStates),
@@ -7363,7 +7411,7 @@ bool testNativeComputerUseItemHoldPreselectionUsesOtherUnheldHostileArmies() {
         return false;
     }
     const auto rejectedResult =
-        rejected.runNativeComputerUseItemHoldPreselection(0, true);
+        rejected.runNativeComputerUseItemHoldPreselection(0, 1);
     game::NativeStateDataSnapshot rejectedStates{};
     if (!expect(rejected.mapRuntime().copyNativeStateDataSnapshot(rejectedStates),
                 "rejected Hold preselection exports STATE_DATA")) {
@@ -7681,8 +7729,11 @@ bool testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates() {
                     && update.status ==
                         engine::ComputerArmyUpdateStatus::success
                     && update.updatedStateCount == 1
-                    && update.itemUseDeferred,
-                "automatic AI update visits only the entered non-active, non-ruined state and keeps item use deferred")) {
+                    && update.itemUseDeferred
+                    && update.itemSelectionPass.has_value()
+                    && static_cast<bool>(*update.itemSelectionPass)
+                    && update.itemSelectionPass->itemApplicationPending,
+                "automatic AI update runs the per-state loop and the A850-gated no-argument item selection pass")) {
         return false;
     }
 
@@ -7698,8 +7749,15 @@ bool testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates() {
                     && stateZero.sendArmy.has_value()
                     && static_cast<bool>(*stateZero.sendArmy)
                     && stateZero.retreat.has_value()
-                    && static_cast<bool>(*stateZero.retreat),
-                "one automatic ComputerFunc runs optional A744 prefix, Inroad, SendArmy and Retreat in native order")
+                    && static_cast<bool>(*stateZero.retreat)
+                    && stateZero.holdPreselection.has_value()
+                    && static_cast<bool>(*stateZero.holdPreselection)
+                    && stateZero.holdPreselection->invocationCadencePassed
+                    && stateZero.holdPreselection->cadenceDivisor == 3
+                    && stateZero.combatBonus.has_value()
+                    && static_cast<bool>(*stateZero.combatBonus)
+                    && !stateZero.combatBonus->candidateAvailable,
+                "ComputerFunc runs Inroad, SendArmy, Retreat, then cadence-gated Hold and combat-bonus item selection")
         && expect(!activeState.eligible
                     && !activeState.inroad.has_value()
                     && !update.states[2].eligible
@@ -7708,7 +7766,17 @@ bool testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates() {
         && expect(dispatchedArmy != nullptr
                     && dispatchedArmy->ownerStateIndex == 0
                     && dispatchedArmy->nextBaseIndex == 1,
-                  "automatic process-level AI changes the owned ARMY_DATA route without a debug key");
+                  "automatic process-level AI changes the owned ARMY_DATA route without a debug key")
+        && [&runtime, &eventHost]() {
+            runtime.state().stateLoopGateA850 = 2;
+            const auto winnerUpdate = runtime.runNativeComputerArmyUpdate(
+                false, battle::NativeBattleSlice::armv7, eventHost);
+            return expect(static_cast<bool>(winnerUpdate)
+                              && winnerUpdate.updatedStateCount == 1
+                              && winnerUpdate.noArgumentSelectionSkippedByWinner
+                              && !winnerUpdate.itemSelectionPass.has_value(),
+                          "A850 winner skips only the no-argument item pass while per-state AI continues");
+        }();
 }
 
 } // namespace
