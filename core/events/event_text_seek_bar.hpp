@@ -79,7 +79,7 @@ public:
         command_ = kIdleCommand;
         alpha_ = 0.0F;
         idleFrames_ = 0;
-        sliderValue_ = 0.0F;
+        sliderValue_ = 1.0F;
     }
 
     [[nodiscard]] bool visible() const noexcept { return visible_; }
@@ -130,7 +130,7 @@ private:
     int command_{kIdleCommand};
     float alpha_{0.0F};
     int idleFrames_{0};
-    float sliderValue_{0.0F};
+    float sliderValue_{1.0F};
 };
 
 } // namespace hills_and_rivers::events
