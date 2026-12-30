@@ -265,6 +265,39 @@ bool testOpcode35DisableClearsSkipableFlag() {
                   "opcode 35 with zero permission clears the configured skip target");
 }
 
+bool testMap32IfScriptChecksGroupTwoBit49AndBranchesNatively() {
+    script::ScriptIfCommandHost host;
+    auto unsetFlag = activeSnapshot(command(37, {1, 0, 8, 0, 49, 2}));
+    const auto branchTaken = script::runScriptFuncStep(unsetFlag, &host);
+    if (!expect(branchTaken.status ==
+                    script::ScriptFuncStepStatus::synchronous_command_completed
+                    && unsetFlag.queue.commandCursor == 8,
+                "Map32 type-1 ifScript jumps to command 8 when EventFlag group2 bit49 is clear")) {
+        return false;
+    }
+
+    auto setFlag = activeSnapshot(command(37, {1, 0, 8, 0, 49, 2}));
+    setFlag.eventFlags.group2[1] = std::uint32_t{1} << 17u;
+    const auto branchNotTaken = script::runScriptFuncStep(setFlag, &host);
+    if (!expect(branchNotTaken.status ==
+                    script::ScriptFuncStepStatus::synchronous_command_completed
+                    && setFlag.queue.commandCursor == 1,
+                "Map32 type-1 ifScript does not jump when EventFlag group2 bit49 is set")) {
+        return false;
+    }
+
+    auto unsupported = activeSnapshot(command(37, {0, 0, 8, 0, 49, 2}));
+    const auto rejected = host.executeCommand(
+        0, 0, 37,
+        unsupported.nestedCommandsByEvent[0][0].nativeStringBytes(),
+        unsupported);
+    return expect(!rejected.has_value()
+                      && host.lastError() ==
+                          script::ScriptIfCommandError::unsupported_condition_type
+                      && unsupported.queue.commandCursor == 0,
+                  "non-Map32 ConditionCheck families remain explicit unsupported results");
+}
+
 bool testTextCommandHostRejectsCursorMismatchBeforeQueueing() {
     RecordingEventTextSink sink;
     auto generals = unknownGenerals();
@@ -297,7 +330,8 @@ int main() {
         && testOpcode35RejectsShortOrWrongNativeStrings()
         && testOpcode35HandlerWritesSkipTargetAndUsesCommonCursorPostamble()
         && testOpcode35DisableClearsSkipableFlag()
+        && testMap32IfScriptChecksGroupTwoBit49AndBranchesNatively()
         && testTextCommandHostRejectsCursorMismatchBeforeQueueing();
     if (!passed) return 1;
-    std::cout << "[PASS] 13 Script EventText/skip command tests\\n";
+    std::cout << "[PASS] 14 Script EventText/skip command tests\\n";
 }
