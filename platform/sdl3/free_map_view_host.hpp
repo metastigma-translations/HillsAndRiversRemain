@@ -935,6 +935,8 @@ public:
             runSelectedComputerMoveHead();
         } else if (event.code == SDLK_A) {
             runSelectedComputerFuncHeadBomb();
+        } else if (event.code == SDLK_S) {
+            runSelectedComputerSendArmy();
         } else if (event.code == SDLK_B) {
             runSelectedComputerAvoidBomb();
         } else if (event.code == SDLK_I) {
@@ -2215,6 +2217,51 @@ private:
         }
     }
 
+    void runSelectedComputerSendArmy() {
+        if (runtime_ == nullptr) {
+            statusText_ = "Free Map runtime is not attached.";
+            return;
+        }
+        if (scriptIsRunning()) {
+            statusText_ = "ComputerSendArmy blocked while Script is running.";
+            return;
+        }
+        const auto dialogMode = runtime_->state().dialogModeA87C;
+        if (dialogMode.has_value() && *dialogMode != 0) {
+            statusText_ = "ComputerSendArmy blocked by Game +0xA87C dialog mode.";
+            return;
+        }
+
+        const auto result =
+            runtime_->runNativeComputerSendArmy(
+                selectedComputerState_, battle::NativeBattleSlice::armv7, *this);
+        if (!result) {
+            statusText_ = "ComputerSendArmy failed for state " +
+                std::to_string(selectedComputerState_ + 1) +
+                " (status " +
+                std::to_string(static_cast<int>(result.status)) + ").";
+            return;
+        }
+        if (!result.routeCommitted) {
+            statusText_ = "ComputerSendArmy state " +
+                std::to_string(selectedComputerState_ + 1) +
+                ": target " + std::to_string(result.importantBaseIndex) +
+                ", source " + std::to_string(result.sourceBaseIndex) +
+                ", metric " + std::to_string(result.pathMetric) +
+                "; no army dispatched.";
+            return;
+        }
+        statusText_ = "ComputerSendArmy state " +
+            std::to_string(selectedComputerState_ + 1) +
+            ": target " + std::to_string(result.importantBaseIndex) +
+            ", source " + std::to_string(result.sourceBaseIndex) +
+            ", route " + std::to_string(result.pathDirection) +
+            " -> " + std::to_string(result.targetBaseIndex) +
+            ", dispatched " + std::to_string(result.dispatchedSoldiers) +
+            ", Random(" + std::to_string(result.randomBound) + ") loss " +
+            std::to_string(result.randomLoss) + ".";
+    }
+
     void runSelectedComputerAvoidBomb() {
         if (runtime_ == nullptr) {
             statusText_ = "Free Map runtime is not attached.";
@@ -2708,7 +2755,7 @@ private:
         if (!messageVisible_) {
             drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
             drawText(18.0F, 29.0F,
-                "Click base / target   Up/Down: soldiers   Enter: send   R: battle round   C: settle   1-4: AI state   M: MoveHead   A: ComputerFunc prefix   B: Bomb step   ESC: cancel");
+                "Click base / target   Up/Down: soldiers   Enter: send   R: battle round   C: settle   1-4: AI state   M: MoveHead   A: ComputerFunc prefix   S: SendArmy   B: Bomb step   ESC: cancel");
         }
 
         char selection[256]{};
