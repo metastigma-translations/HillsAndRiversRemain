@@ -394,6 +394,7 @@ struct ComputerRetreatResult {
     std::int32_t stateIndex{-1};
     std::int32_t generalId{-1};
     std::int32_t difficultyIndex{-1};
+    std::int32_t randomThreshold{0};
     std::array<std::int32_t, game::kBaseCount> ownedBaseCandidates{};
     std::size_t ownedBaseCandidateCount{0};
     std::int32_t randomGateCount{0};
@@ -2974,10 +2975,8 @@ public:
             }
             if (*sourceSoldiers <= 1) continue;
 
-            const auto sourcePower = getNativeBaseSolPow(
-                mapRuntime_, sallyModeRuntimeState_,
-                state_.enteredStateMaskA7EC, state_.activeStateIndexA7E8,
-                sourceBaseIndex, stateIndex, slice);
+            const auto sourcePower =
+                getNativeBaseSolPow(sourceBaseIndex, stateIndex, slice);
             if (!sourcePower) {
                 result.status = ComputerRetreatStatus::base_power_unavailable;
                 result.basePowerStatus = sourcePower.status;
@@ -3051,10 +3050,8 @@ public:
                     if (!*unionOwner) continue;
                 }
 
-                const auto destinationPower = getNativeBaseSolPow(
-                    mapRuntime_, sallyModeRuntimeState_,
-                    state_.enteredStateMaskA7EC, state_.activeStateIndexA7E8,
-                    destinationBaseIndex, stateIndex, slice);
+                const auto destinationPower =
+                    getNativeBaseSolPow(destinationBaseIndex, stateIndex, slice);
                 if (!destinationPower) {
                     result.status =
                         ComputerRetreatStatus::destination_power_unavailable;
