@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Decode the game's Apple CgBI PNG buttons into a small embedded RGBA header.
+"""Validate the game's original button artwork and embed its RGBA pixels.
 
-The released assets use raw-DEFLATE PNG image data and premultiplied BGRA
-pixels. This build-time converter deliberately uses only Python's standard
-library; the Windows executable has no Python or SDL_image runtime dependency.
+The original files were Apple CgBI PNGs. They are checked in as canonical,
+pixel-identical straight-RGBA PNGs after exact offline decoding. This build-time
+converter uses only Python's standard library; the Windows executable has no
+Python or SDL_image runtime dependency.
 """
 
 from __future__ import annotations
@@ -176,7 +177,7 @@ def main() -> int:
 
     try:
         expected_hashes = {
-            args.skip_png: "958b6d780c18b6646b7084d1773d6252681ce30eaa330f1661e7122371702e0f",
+            args.skip_png: "fa641ad015cab3afe84e533c3b92c6a9a7bbad890bc9e028ff2d8918998cf802",
             args.log_png: "8236afc0c7f6fde0753332eb188ff5a56cf298726cfe858ea033273cf993d8a9",
         }
         for asset_path, expected_hash in expected_hashes.items():
