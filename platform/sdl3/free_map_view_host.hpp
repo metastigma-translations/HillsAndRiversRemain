@@ -1217,6 +1217,9 @@ private:
         if (!activated) return;
         switch (target) {
         case EventTextPointerTarget::skip_button:
+            if (runtime_ != nullptr) {
+                runtime_->finishEventTextSkipButtonPress();
+            }
             performNativeEventTextSkip();
             break;
         case EventTextPointerTarget::log_button:
