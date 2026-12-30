@@ -1132,8 +1132,8 @@ private:
         case EventTextPointerTarget::log_button:
             eventTextLogFirstVisible_ =
                 runtime_ != nullptr &&
-                runtime_->eventTextRuntime().recordCount() > 6u
-                    ? runtime_->eventTextRuntime().recordCount() - 6u : 0u;
+                runtime_->eventTextRuntime().recordCount() > 5u
+                    ? runtime_->eventTextRuntime().recordCount() - 5u : 0u;
             eventTextLogVisible_ = true;
             statusText_ = "Dialogue history opened.";
             break;
