@@ -147,10 +147,10 @@ public:
     virtual void addEventText(const ScriptEventTextArguments& arguments) = 0;
 };
 
-// Executes only the two confirmed text-producing handlers. Opcode 0 returns
-// zero so ScriptFunc applies the common +1 cursor postamble. Opcode 1 sets
-// Script +0x110 to zero, increments +0x10C itself, and returns nonzero so
-// ScriptFunc does not apply the common postamble a second time.
+// Executes the two confirmed text-producing handlers. Both native
+// messageScript() and generalMessageScript() set Script +0x110 to zero,
+// increment +0x10C themselves and return one, yielding to MessageFunc rather
+// than receiving ScriptFunc's common cursor postamble.
 class ScriptEventTextCommandHost final : public ScriptCommandExecutionHost {
 public:
     ScriptEventTextCommandHost(
@@ -192,10 +192,6 @@ public:
 
         sink_.setSkipable(snapshot.queue.skipTarget11C != -1);
         sink_.addEventText(built.arguments);
-        if (opcode == 0u) {
-            return 0;
-        }
-
         snapshot.queue.operationState = 0;
         ++(*snapshot.queue.commandCursor);
         return 1;
