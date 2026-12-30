@@ -2,7 +2,7 @@
 
 Date: 2026-12-10
 
-Status: native-profile round calculation/application, outcome classification, non-settlement transitions, ordered settlement planning, both Sally pending branches, GameEngine ItemDrop, and the ordinary-capture EventCheck(2,4) bridge are implemented. The live AttackAnimation/Game callback owner and presentation dispatch remain external.
+Status: native-profile round calculation/application, outcome classification, non-settlement transitions, engine-owned settlement planning, both Sally pending branches and their runtime mutation adapters, GameEngine ItemDrop, and ordinary/Sally-zero-pending EventCheck(2,4) continuation are implemented. The live AttackAnimation/Game callback owner and actual audio/UI callback dispatch remain external.
 
 Native binary correction (2026-12-12): the Sally nonzero-pending DamageCalculate branch stores 0 to BASE_DATA +0xA0 + 4*activeState, not -1. The portable planner and runtime write now use zero, and both direct and end-to-end transfer tests assert it. Paired ARMv6/ARMv7 evidence is in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 28.
 
@@ -23,7 +23,7 @@ Native binary correction (2026-12-12): the Sally nonzero-pending DamageCalculate
 - Calls the engine-owned `runScriptEventCheck`. The SDL FreeMapViewHost's existing type-2 predicate uses `evaluateCheckBaseEvent`, so Map32 descriptors use their real grid rectangle and +19 auxiliary filter.
 - Accepts only native completion states (`reserved_active`, `queued`, `not_found`, `winner_present`). Queue-full/unknown predicate/unknown winner failures leave `+0x1C` untouched. After EventCheck returns, the existing `prepareBattleCaptureSetBaseUserTransition` prepares SetBaseUser and clears +0x1C at the confirmed point.
 - The returned `BattleCaptureEventCheck24Result` contains the exact `NativeItemDropResult`. `success`, `no_reward` and `already_processed` are valid ItemDrop outcomes; raw-table/RNG/mutation failures stop before EventCheck and do not clear +0x1C. ItemGet SE/dialog/Game+0xA880/+0xA884 are returned as presentation requests, not falsely executed by the core.
-- Sally transfer/zero-pending cleanup remains on its separate existing plan paths; this ordinary bridge does not force either Sally branch through EventCheck(2,4).
+- Sally nonzero-pending transfer remains a separate terminal branch and is not accepted by this EventCheck bridge. Sally zero-pending cleanup is now accepted only after its ordered cleanup prefix has actually completed; the bridge validates the resulting owner, raw Sally fields, pending value, ArmyInit row and +0x20 before ItemDrop/EventCheck.
 
 ## Engine-owned battle settlement plan derivation — 2026-12-30
 
@@ -35,7 +35,16 @@ Native binary correction (2026-12-12): the Sally nonzero-pending DamageCalculate
 - Before reading the pending word, the builder now requires the imported full native BASE_DATA image. `BaseDispatchRuntime` constructor zeros are not treated as proof of a native zero pending word; absence returns `native_base_data_unavailable`.
 - Four regression groups cover inactive ordinary capture, negative nonzero Sally transfer (and bypass), zero-pending Sally cleanup plus ordinary capture, and fail-closed handling of unknown Sally/raw BASE_DATA inputs.
 
-The planner derives an ordered request only; it does not pretend to dispatch SetBaseUser callbacks or start an AttackAnimation. The next bounded step is an engine-owned adapter for applying the two Sally cleanup transactions after any required SetBaseUser transition has genuinely completed.
+
+
+## Engine-owned Sally settlement application and zero-pending capture continuation — 2026-12-30
+
+- GameEngineRuntime::applyNativeBattleSallySettlement(plan) now consumes only the two Sally plan branches and delegates to the existing state-validated transfer/cleanup transactions. The caller must complete the plan's optional SetBaseUser(base, activeState) owner transition first; an absent or wrong owner is rejected by the lower-level transaction.
+- On both branches, the adapter mirrors the native ArmyInit Game +0xA800 match-index clear only when the owned selector is known and exactly equals plan.currentArmyIndex. An unrelated or unknown selector is not replaced with a default.
+- Nonzero pending-send preserves its raw signed word (including negative values), writes it to the active soldier slot then overwrites dispatch from that soldier value, clears pending to zero, applies ArmyInit/raw Game cleanup and clears BASE_DATA +0x20. It bypasses the ordinary Sound(4)/ItemDrop/EventCheck(2,4) sequence and retains the battle attacker marker.
+- Zero pending performs ArmyInit/raw Game cleanup and clears +0x20, then the capture bridge recognizes the completed cleanup prefix. It validates the active owner, cleared Sally state, zero pending, reset army row and +0x20 before running native ItemDrop and EventCheck(2,4); only after EventCheck returns does SetBaseUser preparation clear BASE_DATA +0x1C.
+- End-to-end GameEngineRuntime groups now exercise inactive ordinary capture, negative nonzero Sally transfer, zero-pending Sally cleanup followed by Map32 Event10, and fail-closed missing-input cases. The native progression target is expected to report 102 GameEngineRuntime groups.
+- These are portable runtime mutations/requests. Sound(4), SetBaseUser notifications/PopupSetIn, EventText presentation callbacks and live AttackAnimation scheduling still require their real application owner; no acknowledgement is described as actual dispatch.
 
 Map32 regression coverage uses the real section-33 descriptor fields:
 - Base11 grid (4,4) with EventFlag group0 bit0 clear selects Event10 (index10).
