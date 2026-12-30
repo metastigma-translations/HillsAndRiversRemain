@@ -222,3 +222,33 @@ The static input routing does **not** justify claiming that scale is frozen for 
 - Selector 4 maps to `MapView::touchMove()`, whose implementation is an immediate `bx lr`; it is not itself a pinch path.
 
 Therefore a direct pinch-driven scale change is statically possible while `Script::isRun()` is true if the active child selector is 6 or 16 and the touch admission/dialog gates permit it. This is a conditional reachability result, not proof that a particular Story mode-3 event actually has one of those selectors active. The event-specific active selector and gate values are still needed to calculate its exact scale.
+
+
+## Implementation checkpoint — native MapView inverse wired to SDL skip restore — 2026-12-30
+
+The exact forward/inverse transform recovered above is now implemented in core/game/native_map_view_transform.hpp:
+
+- nativeWorldToMapViewPosition(mapIndex, scale, worldX, worldY)
+- nativeMapViewToWorldPosition(mapIndex, scale, viewX, viewY)
+
+The header contains all 40 Scene::Matrix index pairs and the six 11-entry arrays: stage widths/heights, scroll maxima X/Y and scroll-offset maxima X/Y. The formula preserves the original operation order:
+
+    oneMinusScale = 1 - s
+    xIntercept = -1.2 * oneMinusScale
+    xCoefficient = Mx + Ox * oneMinusScale - xIntercept
+    yIntercept = oneMinusScale
+    yCoefficient = (My - Oy * oneMinusScale) - oneMinusScale
+
+    viewX = xIntercept + xCoefficient * (worldX / stageWidth[xIndex])
+    viewY = yIntercept + yCoefficient * (worldY / stageHeight[yIndex])
+
+The inverse recovers the world point represented by the native normalized MapView position:
+
+    worldX = (viewX - xIntercept) * stageWidth[xIndex] / xCoefficient
+    worldY = (viewY - yIntercept) * stageHeight[yIndex] / yCoefficient
+
+A regression test reproduces the paired ARM Story example for Matrix[0]=(5,5), scale 0.5: world (1672,1136) maps to approximately (-1.270409,1.810342) and the inverse returns the original world point. Invalid map indices, non-positive scale and non-finite inputs fail closed.
+
+The SDL FreeMapViewHost::restoreMapViewPosition() now consumes Script+0x754/+0x758 after successful Script::skip, uses the restored Game scale A644 and map index A7E0, then translates the inverse world point into the SDL graph's already-used center-minus-world camera convention (world center 992,840). The raw native A648/A64C values remain in GameEngineState. This is an exact native coordinate transform feeding the existing SDL world-graph presentation; it is not a claim that the graph renderer reproduces the original MapView drawing/clip pipeline pixel-for-pixel.
+
+The initial GameSceneInit scale is 0.5f; suspend restore overrides it with the saved Game+A644 value. The native zoom range is [0.5,1.0]; the current viewer seeds only the initial scale and does not claim full native pinch/zoom input parity.
