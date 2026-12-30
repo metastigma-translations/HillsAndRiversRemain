@@ -1,3 +1,11 @@
+## Implementation checkpoint — EventText Chara speaker localization — 2026-12-30
+
+- EventText::getName is paired ARMv6 VA 0x8403C / ARMv7 VA 0x8276C. It obtains the map/event-specific final name ID, applies the native per-event overrides, formats Name%d and resolves it through NSBundle localizedStringForKey:value:table: with table Chara.
+- EventText::change is paired ARMv6 VA 0x85F88 / ARMv7 VA 0x8467C. It creates the localized speaker-name texture at EventText +0x54 using ipl::Texture::createText at font size16 when the cached name ID changes; portrait map +0xA0 is a separate lookup keyed by the same ID.
+- EventTextLocalizationCatalog now loads Chara.strings and resolves the decimal name-ID key. SDL resolves the ScriptEventTextRuntime final name ID and displays the actual localized label with the message. Native IDs0–6 point to seven freemap_face_*.png files, but none of those seven paths occurs in the supplied 347-entry original extracted archive; SDL does not invent portraits.
+- Two regression tests verify Chara key0→Alan and Map32 EventData→final name ID0. On HEAD 219eff8bc178d78ab146f81c7cba4b36d3d58626, native progression and Python pass; Windows/MSVC build, 5/5 CTest and viewer artifact upload pass. Push run 52680380942 uploaded artifact 18210563683. Apple preference-store CI remains queued as a separate supplementary check.
+- No Stage0–3 research milestone changed; the research-only score remains 65.4% (17/26). This implementation checkpoint does not represent live native portrait or glyph animation parity.
+
 ## Implementation checkpoint — Sally settlement application and zero-pending capture continuation — 2026-12-30
 
 - GameEngineRuntime::applyNativeBattleSallySettlement(plan) now calls the existing validated Sally nonzero-pending and zero-pending cleanup transactions. It is intentionally called after any required SetBaseUser(base, activeState) owner transition; the native branch helpers reject an uncompleted owner handoff.
