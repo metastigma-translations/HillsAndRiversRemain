@@ -150,6 +150,10 @@ public:
         return targetBase_;
     }
 
+    [[nodiscard]] const std::string& statusText() const noexcept {
+        return statusText_;
+    }
+
     [[nodiscard]] bool hasRoutePreview() const noexcept {
         return routePreviewDirection_ >= 0;
     }
