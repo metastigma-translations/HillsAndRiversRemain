@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -203,7 +204,18 @@ public:
         std::int32_t commandIndex,
         std::uint8_t opcode,
         const std::vector<std::uint8_t>& nativeCommandBytes,
-        script::ScriptEventRuntimeSnapshot&) override {
+        script::ScriptEventRuntimeSnapshot& snapshot) override {
+        if (opcode == 31u || opcode == 30u ||
+            opcode == 24u || opcode == 18u) {
+            if (!snapshot.queue.commandCursor.has_value() ||
+                *snapshot.queue.commandCursor != commandIndex ||
+                commandIndex == std::numeric_limits<std::int32_t>::max()) {
+                statusText_ =
+                    "Native Script command cursor is unavailable, mismatched or overflowing.";
+                return std::nullopt;
+            }
+        }
+
         if (opcode == 31u) {
             // Script::bgmPlayScript reads signed cmd[1], forwards it to
             // Manager::playBgm(track), then returns zero for ScriptFunc's
@@ -313,9 +325,7 @@ public:
             pendingMapScrollTargetBase_ = targetBase;
             mapScrollActive_ = true;
             snapshot.queue.operationState = 24;
-            if (snapshot.queue.commandCursor.has_value()) {
-                ++(*snapshot.queue.commandCursor);
-            }
+            ++(*snapshot.queue.commandCursor);
             statusText_ = "Native map scroll toward " +
                 (targetBase.has_value()
                     ? std::string("BASE_DATA[") + std::to_string(*targetBase) + "]"
@@ -359,9 +369,7 @@ public:
                 if (signedCommandByte(nativeCommandBytes[10]) != 0) {
                     cursorEffectWaitActive_ = true;
                     snapshot.queue.operationState = 18;
-                    if (snapshot.queue.commandCursor.has_value()) {
-                        ++(*snapshot.queue.commandCursor);
-                    }
+                    ++(*snapshot.queue.commandCursor);
                     return 1;
                 }
                 return 0;
