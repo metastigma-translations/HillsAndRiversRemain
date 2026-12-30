@@ -264,57 +264,6 @@ struct ManualArmySendSelectionResult {
     }
 };
 
-enum class BattleCaptureEventCheck24Status {
-    success,
-    invalid_plan,
-    callbacks_not_dispatched,
-    stale_runtime_state,
-    event_check_failed,
-    set_base_user_preparation_failed
-};
-
-struct BattleCaptureEventCheck24Result {
-    BattleCaptureEventCheck24Status status{
-        BattleCaptureEventCheck24Status::invalid_plan};
-    std::int32_t oldBattleAttackerMarker{-1};
-    script::ScriptEventCheckResult eventCheck{};
-    game::BattleCaptureSetBaseUserPreparationResult setBaseUserPreparation{};
-
-    [[nodiscard]] explicit operator bool() const noexcept {
-        return status == BattleCaptureEventCheck24Status::success;
-    }
-};
-
-enum class NativeDamageCalculateRoundStatus {
-    success,
-    settlement_required,
-    invalid_battle_base,
-    attacker_marker_unavailable,
-    game_random_unavailable,
-    round_calculation_failed,
-    casualty_application_failed,
-    outcome_unavailable_after_application,
-    outcome_transition_failed,
-    game_random_restore_failed
-};
-
-struct NativeDamageCalculateRoundResult {
-    NativeDamageCalculateRoundStatus status{
-        NativeDamageCalculateRoundStatus::invalid_battle_base};
-    std::int32_t battleBaseIndex{-1};
-    std::int32_t attackerStateIndex{-1};
-    game::BattleRoundCalculationResult calculation{};
-    game::BattleRoundApplicationResult application{};
-    game::BattleRoundOutcomeResult outcome{};
-    game::BattleRoundOutcomeTransitionResult outcomeTransition{};
-    bool gameRandomRestoredAfterFailure{false};
-
-    [[nodiscard]] explicit operator bool() const noexcept {
-        return status == NativeDamageCalculateRoundStatus::success ||
-            status == NativeDamageCalculateRoundStatus::settlement_required;
-    }
-};
-
 enum class NativeItemDropStatus {
     success,
     no_reward,
@@ -355,6 +304,59 @@ struct NativeItemDropResult {
         return status == NativeItemDropStatus::success ||
             status == NativeItemDropStatus::no_reward ||
             status == NativeItemDropStatus::already_processed;
+    }
+};
+
+enum class BattleCaptureEventCheck24Status {
+    success,
+    invalid_plan,
+    callbacks_not_dispatched,
+    item_drop_failed,
+    stale_runtime_state,
+    event_check_failed,
+    set_base_user_preparation_failed
+};
+
+struct BattleCaptureEventCheck24Result {
+    BattleCaptureEventCheck24Status status{
+        BattleCaptureEventCheck24Status::invalid_plan};
+    std::int32_t oldBattleAttackerMarker{-1};
+    NativeItemDropResult itemDrop{};
+    script::ScriptEventCheckResult eventCheck{};
+    game::BattleCaptureSetBaseUserPreparationResult setBaseUserPreparation{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == BattleCaptureEventCheck24Status::success;
+    }
+};
+
+enum class NativeDamageCalculateRoundStatus {
+    success,
+    settlement_required,
+    invalid_battle_base,
+    attacker_marker_unavailable,
+    game_random_unavailable,
+    round_calculation_failed,
+    casualty_application_failed,
+    outcome_unavailable_after_application,
+    outcome_transition_failed,
+    game_random_restore_failed
+};
+
+struct NativeDamageCalculateRoundResult {
+    NativeDamageCalculateRoundStatus status{
+        NativeDamageCalculateRoundStatus::invalid_battle_base};
+    std::int32_t battleBaseIndex{-1};
+    std::int32_t attackerStateIndex{-1};
+    game::BattleRoundCalculationResult calculation{};
+    game::BattleRoundApplicationResult application{};
+    game::BattleRoundOutcomeResult outcome{};
+    game::BattleRoundOutcomeTransitionResult outcomeTransition{};
+    bool gameRandomRestoredAfterFailure{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeDamageCalculateRoundStatus::success ||
+            status == NativeDamageCalculateRoundStatus::settlement_required;
     }
 };
 
@@ -1125,14 +1127,13 @@ public:
     // Native ordinary DamageCalculate settlement order:
     // Sound(4) -> ItemDrop -> EventCheck(2,4,base,old BASE_DATA+0x1C)
     // -> prepare SetBaseUser (which clears +0x1C only after EventCheck).
-    // The caller must acknowledge the two presentation/reward callbacks;
-    // this method never fabricates either one. Sally transfer branches are
-    // deliberately left to their separate settlement adapters.
+    // Sound(4) remains an external presentation callback; this method runs
+    // the engine-owned native ItemDrop between that acknowledgement and
+    // EventCheck. Sally transfer branches remain separate.
     [[nodiscard]] BattleCaptureEventCheck24Result
     dispatchBattleCaptureEventCheck24(
         const game::BattleSettlementPlan& plan,
         bool captureSound4Dispatched,
-        bool itemDropCompleted,
         const script::ScriptEventPredicateHost& eventHost)
     {
         BattleCaptureEventCheck24Result result{};
@@ -1169,7 +1170,7 @@ public:
             result.status = BattleCaptureEventCheck24Status::invalid_plan;
             return result;
         }
-        if (!captureSound4Dispatched || !itemDropCompleted) {
+        if (!captureSound4Dispatched) {
             result.status = BattleCaptureEventCheck24Status::callbacks_not_dispatched;
             return result;
         }
@@ -1207,6 +1208,28 @@ public:
 
         result.oldBattleAttackerMarker =
             *base->battleAttackerStateIndex;
+
+        // ItemDrop is the next native call after Sound(4). Its Game-local
+        // Random(255) checks and BASE_DATA +0x2C / STATE_DATA writes are
+        // engine-owned; never substitute a caller-supplied "completed" flag.
+        result.itemDrop = runNativeItemDrop(plan.baseIndex);
+        if (!static_cast<bool>(result.itemDrop) ||
+            result.itemDrop.baseIndex != plan.baseIndex) {
+            result.status = BattleCaptureEventCheck24Status::item_drop_failed;
+            return result;
+        }
+
+        // ItemDrop commits a staged MapRouteRuntime, so reacquire the BASE_DATA
+        // projection and verify its +0x1C marker is still the exact pre-check
+        // auxiliary value before the subsequent native EventCheck.
+        base = mapRuntime_.baseRuntime().base(plan.baseIndex);
+        if (base == nullptr ||
+            !base->battleAttackerStateIndex.has_value() ||
+            *base->battleAttackerStateIndex != result.oldBattleAttackerMarker) {
+            result.status = BattleCaptureEventCheck24Status::stale_runtime_state;
+            return result;
+        }
+
         script::ScriptEventCheckRequest request{};
         request.eventType = 2;
         request.descriptorSelector = 4;
