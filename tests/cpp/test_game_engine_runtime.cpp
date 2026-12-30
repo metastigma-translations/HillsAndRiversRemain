@@ -5066,6 +5066,7 @@ bool testNativeGameSkipAdvancesEventTextWithoutScriptSkipTarget() {
     runtime.state().dialogModeA87C = 7;
     runtime.addEventText(script::ScriptEventTextArguments{{10, 11, 12, 13}});
     runtime.addEventText(script::ScriptEventTextArguments{{20, 21, 22, 23}});
+    (void)runtime.eventTextRuntime().touchSeekBar(0u);
     runtime.eventTextRuntime().setSkipable(true);
     runtime.finishEventTextSkipButtonPress();
 
