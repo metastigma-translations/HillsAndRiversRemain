@@ -123,7 +123,9 @@ inline constexpr std::array<std::int32_t, 12> kGeneralDataPlus0C{{
     std::int32_t stateIndex,
     std::int32_t generalId,
     std::int32_t difficultyIndex,
-    battle::NativeBattleSlice slice) noexcept
+    battle::NativeBattleSlice slice,
+    const std::array<std::int32_t, kBaseCount>* orderedCandidateOverride = nullptr,
+    std::size_t orderedCandidateCount = 0u) noexcept
 {
     using namespace native_important_base_detail;
 
@@ -168,17 +170,36 @@ inline constexpr std::array<std::int32_t, 12> kGeneralDataPlus0C{{
         return result;
     }
 
-    // MakeBaseList(state): exactly owner == state, in BASE_DATA order.
-    for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
-        const BaseRuntimeRecord* base =
-            runtime.baseRuntime().base(static_cast<std::int32_t>(baseIndex));
-        if (base == nullptr) {
+    if (orderedCandidateOverride != nullptr) {
+        if (orderedCandidateCount > kBaseCount) {
             result.status = NativeImportantBaseStatus::missing_neighbor;
             return result;
         }
-        if (base->ownerStateIndex == stateIndex) {
-            result.candidateBaseIndices[result.candidateCount++] =
-                static_cast<std::int32_t>(baseIndex);
+        for (std::size_t candidate = 0;
+             candidate < orderedCandidateCount;
+             ++candidate) {
+            const std::int32_t baseIndex =
+                (*orderedCandidateOverride)[candidate];
+            if (baseIndex < 0 ||
+                baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+                result.status = NativeImportantBaseStatus::missing_neighbor;
+                return result;
+            }
+            result.candidateBaseIndices[result.candidateCount++] = baseIndex;
+        }
+    } else {
+        // MakeBaseList(state): exactly owner == state, in BASE_DATA order.
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* base =
+                runtime.baseRuntime().base(static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr) {
+                result.status = NativeImportantBaseStatus::missing_neighbor;
+                return result;
+            }
+            if (base->ownerStateIndex == stateIndex) {
+                result.candidateBaseIndices[result.candidateCount++] =
+                    static_cast<std::int32_t>(baseIndex);
+            }
         }
     }
 
