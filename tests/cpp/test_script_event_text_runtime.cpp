@@ -1,5 +1,6 @@
 #include "../../core/script/script_event_text_runtime.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
+#include "../../core/events/native_event_text_animation.hpp"
 #include "../../core/events/event_text_pointer_gesture.hpp"
 #include "../../core/events/event_text_seek_bar.hpp"
 #include "../../core/resources/item_localization.hpp"
@@ -23,6 +24,76 @@ bool expect(bool condition, const std::string& message) {
         return false;
     }
     return true;
+}
+
+bool testNativeEventTextAnimationFadesLinesAndBobsEveryEightUpdates() {
+    events::NativeEventTextAnimation animation;
+    animation.setLineCount(2u);
+    const auto first = animation.lineChannels(0u);
+    if (!expect(first.has_value()
+                    && (*first)[0] == 0.0F
+                    && (*first)[1] == 0.0F
+                    && (*first)[2] == 0.0F
+                    && !animation.pageIconVisible()
+                    && animation.pageIndicatorY() == 139
+                    && animation.updatesUntilIndicatorToggle() == 8u,
+                "a new text page starts its SDL fade projection at zero with the native indicator origin")) {
+        return false;
+    }
+
+    for (int update = 0; update < 14; ++update) {
+        animation.update(false);
+    }
+    const auto penultimate = animation.lineChannels(0u);
+    const auto secondLine = animation.lineChannels(1u);
+    if (!expect(penultimate.has_value() && secondLine.has_value()
+                    && (*penultimate)[0] >= 0.97F
+                    && (*penultimate)[0] < 1.0F
+                    && (*secondLine)[2] >= 0.97F
+                    && (*secondLine)[2] < 1.0F
+                    && !animation.pageIconVisible(),
+                "all line channels advance by the native 0.07 step and remain below the page-icon gate after 14 calls")
+        || !expect(animation.pageIndicatorY() == 140
+                        && animation.updatesUntilIndicatorToggle() == 2u,
+                    "the native +0x18C indicator offset toggles after eight update calls")) {
+        return false;
+    }
+
+    animation.update(false);
+    const auto complete = animation.lineChannels(1u);
+    if (!expect(complete.has_value()
+                    && (*complete)[0] == 1.0F
+                    && (*complete)[1] == 1.0F
+                    && (*complete)[2] == 1.0F
+                    && animation.pageIconVisible(),
+                "the 15th update clamps all line channels and opens the native page-icon visibility gate")) {
+        return false;
+    }
+
+    animation.update(false);
+    if (!expect(animation.pageIndicatorY() == 139
+                    && animation.updatesUntilIndicatorToggle() == 8u,
+                "the page-indicator offset toggles back after 16 total update calls")) {
+        return false;
+    }
+
+    animation.setLineCount(3u);
+    const auto resetLine = animation.lineChannels(2u);
+    if (!expect(resetLine.has_value()
+                    && (*resetLine)[0] == 0.0F
+                    && !animation.pageIconVisible()
+                    && animation.pageIndicatorY() == 139,
+                "loading the next three-line segment resets per-line fade but preserves the EventText-level eight-frame phase")) {
+        return false;
+    }
+    animation.update(true);
+    const auto bypassed = animation.lineChannels(0u);
+    return expect(bypassed.has_value()
+                      && (*bypassed)[0] == 1.0F
+                      && (*bypassed)[1] == 1.0F
+                      && (*bypassed)[2] == 1.0F
+                      && animation.pageIconVisible(),
+                  "the native +0x30>1.0 bypass input fills all current line channels immediately");
 }
 
 bool testEventTextPointerGestureMirrorsNativeButtonDownCancelUp() {
@@ -1050,7 +1121,8 @@ bool testEventTextLocalizationLoadsEnglishLprojFiles() {
 
 int main() {
     const bool passed =
-        testEventTextPointerGestureMirrorsNativeButtonDownCancelUp()
+        testNativeEventTextAnimationFadesLinesAndBobsEveryEightUpdates()
+        && testEventTextPointerGestureMirrorsNativeButtonDownCancelUp()
         && testNativeEventTextSeekBarOpensClosesAndAutoHides()
         && testNativeEventTextSeekBarUsesSliderPositionToSelectRecord()
         && testNativeEventTextPageQueueGroupsThreeNSStringLines()
@@ -1084,5 +1156,5 @@ int main() {
         && testItemLocalizationUsesFullNameIdAndModuloTenDescriptionTemplate()
         && testItemLocalizationDoesNotPresentUnsubstitutedNativeMacros();
     if (!passed) return 1;
-    std::cout << "[PASS] 34 Script EventText seek-bar, skip, page, speaker and ItemGet localization tests\n";
+    std::cout << "[PASS] 35 Script EventText animation, seek-bar, skip, page, speaker and ItemGet localization tests\n";
 }
