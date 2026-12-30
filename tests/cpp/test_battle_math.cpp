@@ -170,14 +170,14 @@ bool testSallyArmyContributionIsAnExplicitTemporaryBonus() {
 
 bool testGetUpParamTablesPreserveBothNativeSlices() {
     const GetUpParamTable expectedArmv7{{
-        1, 1, 0,
-        0, 0, 0,
-        1, 0, 0,
-        0, 0, 0,
-        0, 1, 0,
-        0, 0, 0,
-        0, 0, 0,
-        0, 0, 0
+        50, 0, 0,
+        50, 50, 0,
+        50, 0, 100,
+        50, 0, 0,
+        50, 0, 0,
+        50, 0, 0,
+        50, 0, 0,
+        50, 0, 0
     }};
     const GetUpParamTable expectedArmv6{{
         50, 0, 0,
@@ -191,15 +191,15 @@ bool testGetUpParamTablesPreserveBothNativeSlices() {
     }};
 
     return expect(kGetUpParamArmv7 == expectedArmv7,
-                  "ARMv7 GetUpParam table matches the extracted 24 words")
+                  "ARMv7 GetUpParam table matches the original Mach-O bytes")
         && expect(kGetUpParamArmv6 == expectedArmv6,
-                  "ARMv6 GetUpParam table matches its separate extracted 24 words")
-        && expect(kGetUpParamArmv7 != kGetUpParamArmv6,
-                  "architecture-specific table differences remain explicit")
+                  "ARMv6 GetUpParam table matches the original Mach-O bytes")
+        && expect(kGetUpParamArmv7 == kGetUpParamArmv6,
+                  "the two slice pointers resolve to byte-identical coefficient tables")
         && expect(getUpParamTable(NativeBattleSlice::armv7) == &kGetUpParamArmv7,
-                  "ARMv7 selects its own static table")
+                  "ARMv7 keeps its independently addressed table profile")
         && expect(getUpParamTable(NativeBattleSlice::armv6) == &kGetUpParamArmv6,
-                  "ARMv6 selects its own static table");
+                  "ARMv6 keeps its independently addressed table profile");
 }
 
 bool testGetUpParamAggregatesOwnedBaseTypesAndSelectors() {
@@ -227,18 +227,18 @@ bool testGetUpParamAggregatesOwnedBaseTypesAndSelectors() {
     const auto anotherOwner =
         getUpParamForState(NativeBattleSlice::armv7, 1, 1, bases);
 
-    return expect(armv7Selector1 == 102,
-                  "ARMv7 selector 1 starts at 100 and adds type 0 and type 4")
+    return expect(armv7Selector1 == 150,
+                  "ARMv7 selector 1 starts at 100 and adds the type-1 coefficient 50")
         && expect(armv6Selector1 == 150,
                   "ARMv6 selector 1 starts at 100 and adds type 1's 50")
-        && expect(armv7Selector0 == 2,
-                  "selector 0 starts at zero and sums ARMv7 first-column values")
+        && expect(armv7Selector0 == 250,
+                  "selector 0 sums five owned-base first-column values of 50")
         && expect(armv6Selector0 == 250,
                   "selector 0 sums ARMv6 first-column values for five owned bases")
-        && expect(armv7Selector2 == 100 && armv6Selector2 == 200,
+        && expect(armv7Selector2 == 200 && armv6Selector2 == 200,
                   "selector 2 uses the third column and nonzero base 100")
         && expect(anotherOwner == 101,
-                  "only bases owned by the requested state contribute");
+                  "only bases owned by the requested state contribute; both slices share the same coefficients");
 }
 
 bool testGetUpParamRejectsUnboundedNativeInputsSafely() {
@@ -273,13 +273,13 @@ bool testGetUpParamRejectsUnboundedNativeInputsSafely() {
 
 bool testGetUnionParamNativePartnerGatesAndAverage() {
     BaseTypeOwnerRecords bases{};
-    // Distinct per-state GetUpParam results in the two original slices.
+    // Owned type-1 bases add 50 for selector 1 in both original slices.
     bases[0] = {0, 0};
-    bases[1] = {4, 0}; // ARMv7 state 0 => 102; ARMv6 => 100.
+    bases[1] = {4, 0}; // State 0 => 100.
     bases[2] = {1, 1};
-    bases[3] = {2, 1}; // ARMv7 state 1 => 100; ARMv6 => 150.
+    bases[3] = {2, 1}; // State 1 => 150.
     bases[4] = {2, 2}; // State 2 is a different team and must be excluded.
-    bases[5] = {4, 3}; // ARMv7 state 3 => 101; ARMv6 => 100.
+    bases[5] = {4, 3}; // State 3 => 100.
 
     UnionParamContext context{};
     context.enteredStateMask = 0x0F;
@@ -295,10 +295,10 @@ bool testGetUnionParamNativePartnerGatesAndAverage() {
         NativeBattleSlice::armv7, 42, 0, 1, bases, context);
     const auto armv6 = getUnionParamForState(
         NativeBattleSlice::armv6, 42, 0, 1, bases, context);
-    if (!expect(armv7 == 101,
-                "ARMv7 averages anchor 102, partner 1 value 100 and partner 3 value 101") ||
+    if (!expect(armv7 == 116,
+                "ARMv7 averages anchor 100, partner 1 value 150 and partner 3 value 100") ||
         !expect(armv6 == 116,
-                "ARMv6 averages anchor 100, partner 1 value 150 and partner 3 value 100")) {
+                "ARMv6 uses the same native coefficient average")) {
         return false;
     }
 
@@ -307,7 +307,7 @@ bool testGetUnionParamNativePartnerGatesAndAverage() {
     excluded.enteredStateMask &= ~(std::uint32_t{1} << 1);
     const auto notEntered = getUnionParamForState(
         NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
-    if (!expect(notEntered == 101,
+    if (!expect(notEntered == 100,
                 "missing entered-state bit excludes partner 1")) {
         return false;
     }
@@ -316,7 +316,7 @@ bool testGetUnionParamNativePartnerGatesAndAverage() {
     excluded.states[3].ruined = true;
     const auto ruined = getUnionParamForState(
         NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
-    if (!expect(ruined == 101,
+    if (!expect(ruined == 125,
                 "ruined-state flag excludes partner 3")) {
         return false;
     }
@@ -325,7 +325,7 @@ bool testGetUnionParamNativePartnerGatesAndAverage() {
     excluded.baseSoldiers[1] = 0;
     const auto noSoldiers = getUnionParamForState(
         NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
-    if (!expect(noSoldiers == 101,
+    if (!expect(noSoldiers == 100,
                 "zero soldier count at the selected base excludes partner 1")) {
         return false;
     }
@@ -334,7 +334,7 @@ bool testGetUnionParamNativePartnerGatesAndAverage() {
     excluded.states[1].teamIndex = 99;
     const auto notUnion = getUnionParamForState(
         NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
-    if (!expect(notUnion == 101,
+    if (!expect(notUnion == 100,
                 "team-index mismatch excludes partner 1")) {
         return false;
     }
@@ -343,7 +343,7 @@ bool testGetUnionParamNativePartnerGatesAndAverage() {
     excluded.enteredStateMask = 0;
     const auto noneEntered = getUnionParamForState(
         NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
-    if (!expect(noneEntered == 102,
+    if (!expect(noneEntered == 100,
                 "anchor value is returned unchanged when no partners qualify")) {
         return false;
     }
@@ -354,7 +354,7 @@ bool testGetUnionParamNativePartnerGatesAndAverage() {
     excluded.enteredStateMask = 0x01;
     const auto selfOnly = getUnionParamForState(
         NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
-    return expect(selfOnly == 102,
+    return expect(selfOnly == 100,
                   "self bit does not duplicate the anchor in the average");
 }
 
