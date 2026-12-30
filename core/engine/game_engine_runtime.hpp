@@ -264,6 +264,27 @@ struct ManualArmySendSelectionResult {
     }
 };
 
+enum class BattleCaptureEventCheck24Status {
+    success,
+    invalid_plan,
+    callbacks_not_dispatched,
+    stale_runtime_state,
+    event_check_failed,
+    set_base_user_preparation_failed
+};
+
+struct BattleCaptureEventCheck24Result {
+    BattleCaptureEventCheck24Status status{
+        BattleCaptureEventCheck24Status::invalid_plan};
+    std::int32_t oldBattleAttackerMarker{-1};
+    script::ScriptEventCheckResult eventCheck{};
+    game::BattleCaptureSetBaseUserPreparationResult setBaseUserPreparation{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == BattleCaptureEventCheck24Status::success;
+    }
+};
+
 struct GameEngineFrameResult {
     SceneUpdateResult update{};
     bool drawCalled{false};
@@ -1026,6 +1047,117 @@ public:
         return game::applyBattleRoundCasualties(
             mapRuntime_, round, *state_.activeStateIndexA7E8,
             sallyModeRuntimeState_, bombItemRuntimeState_);
+    }
+
+    // Native ordinary DamageCalculate settlement order:
+    // Sound(4) -> ItemDrop -> EventCheck(2,4,base,old BASE_DATA+0x1C)
+    // -> prepare SetBaseUser (which clears +0x1C only after EventCheck).
+    // The caller must acknowledge the two presentation/reward callbacks;
+    // this method never fabricates either one. Sally transfer branches are
+    // deliberately left to their separate settlement adapters.
+    [[nodiscard]] BattleCaptureEventCheck24Result
+    dispatchBattleCaptureEventCheck24(
+        const game::BattleSettlementPlan& plan,
+        bool captureSound4Dispatched,
+        bool itemDropCompleted,
+        const script::ScriptEventPredicateHost& eventHost)
+    {
+        BattleCaptureEventCheck24Result result{};
+        if (!plan ||
+            plan.branch != game::BattleSettlementBranch::ordinary_capture ||
+            plan.baseIndex < 0 ||
+            plan.baseIndex >= static_cast<std::int32_t>(game::kBaseCount) ||
+            plan.attackerStateIndex < 0 ||
+            plan.attackerStateIndex >= static_cast<std::int32_t>(game::kStateCount) ||
+            plan.ownerBeforeSettlement != plan.defenderStateIndex ||
+            plan.actionCount < 8u ||
+            plan.actions[0].kind != game::BattleSettlementActionKind::play_capture_sound ||
+            plan.actions[0].arg0 != 4 ||
+            plan.actions[1].kind != game::BattleSettlementActionKind::item_drop ||
+            plan.actions[1].arg0 != plan.baseIndex ||
+            plan.actions[2].kind != game::BattleSettlementActionKind::event_check ||
+            plan.actions[2].arg0 != plan.baseIndex ||
+            plan.actions[2].arg1 != 2 ||
+            plan.actions[2].arg2 != 4 ||
+            plan.actions[2].arg3 != plan.attackerStateIndex ||
+            plan.actions[3].kind != game::BattleSettlementActionKind::write_base_word ||
+            plan.actions[3].arg0 != plan.baseIndex ||
+            plan.actions[3].arg1 != 0x1C ||
+            plan.actions[3].arg2 != -1) {
+            result.status = BattleCaptureEventCheck24Status::invalid_plan;
+            return result;
+        }
+        if (!captureSound4Dispatched || !itemDropCompleted) {
+            result.status = BattleCaptureEventCheck24Status::callbacks_not_dispatched;
+            return result;
+        }
+
+        const game::BaseRuntimeRecord* base =
+            mapRuntime_.baseRuntime().base(plan.baseIndex);
+        const auto currentOutcome =
+            game::evaluateBattleRoundOutcome(mapRuntime_, plan.baseIndex);
+        std::array<std::int32_t, game::kStateCount> currentTeams{};
+        if (base == nullptr || !base->occupied() ||
+            base->ownerStateIndex != plan.ownerBeforeSettlement ||
+            base->baseTypeIndex != plan.baseTypeIndex ||
+            !base->battleAttackerStateIndex.has_value() ||
+            *base->battleAttackerStateIndex != plan.attackerStateIndex ||
+            !base->rawBattleWord20.has_value() ||
+            !currentOutcome ||
+            currentOutcome.outcome !=
+                game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement ||
+            currentOutcome.attackerStateIndex != plan.attackerStateIndex ||
+            currentOutcome.defenderStateIndex != plan.defenderStateIndex ||
+            currentOutcome.attackerSideTotal != plan.actions[2].arg3 * 0 +
+                currentOutcome.attackerSideTotal ||
+            !mapRuntime_.stateDataRuntime().copyTeamIndexByState(currentTeams) ||
+            currentTeams != plan.teamIndexByState) {
+            result.status = BattleCaptureEventCheck24Status::stale_runtime_state;
+            return result;
+        }
+        for (std::size_t slot = 0; slot < plan.battleSoldierSlots.size(); ++slot) {
+            const auto soldiers = mapRuntime_.baseSoldierSlot(
+                plan.baseIndex, static_cast<std::int32_t>(slot));
+            if (!soldiers.has_value() ||
+                *soldiers != plan.battleSoldierSlots[slot]) {
+                result.status = BattleCaptureEventCheck24Status::stale_runtime_state;
+                return result;
+            }
+        }
+
+        result.oldBattleAttackerMarker =
+            *base->battleAttackerStateIndex;
+        script::ScriptEventCheckRequest request{};
+        request.eventType = 2;
+        request.descriptorSelector = 4;
+        request.predicateValue = plan.baseIndex;
+        // Preserve the pre-reset BASE_DATA +0x1C word exactly. Map32
+        // Event10/11 select only when this is zero; do not normalize it.
+        request.auxiliaryValue = result.oldBattleAttackerMarker;
+        result.eventCheck = runScriptEventCheck(request, eventHost);
+
+        switch (result.eventCheck.status) {
+        case script::ScriptEventCheckStatus::reserved_active:
+        case script::ScriptEventCheckStatus::queued:
+        case script::ScriptEventCheckStatus::not_found:
+        case script::ScriptEventCheckStatus::winner_present:
+            break;
+        default:
+            result.status = BattleCaptureEventCheck24Status::event_check_failed;
+            return result;
+        }
+
+        result.setBaseUserPreparation =
+            game::prepareBattleCaptureSetBaseUserTransition(
+                mapRuntime_, plan, true, &sallyModeRuntimeState_);
+        if (!result.setBaseUserPreparation) {
+            result.status =
+                BattleCaptureEventCheck24Status::set_base_user_preparation_failed;
+            return result;
+        }
+
+        result.status = BattleCaptureEventCheck24Status::success;
+        return result;
     }
 
     // The original Scene::Game Common::Rand is a translation-unit-local
