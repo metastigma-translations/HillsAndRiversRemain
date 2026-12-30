@@ -999,7 +999,6 @@ private:
                 std::to_string(static_cast<int>(startScript->status)) + ").";
             return false;
         }
-        startScriptScheduled_ = true;
         lastRuntimeAttachError_.clear();
         return true;
     }
@@ -2726,7 +2725,6 @@ private:
     std::optional<std::uint32_t> enteredStateMaskA7EC_{};
     std::uint32_t participantSetupMask_{0x01u};
     bool participantSetupVisible_{false};
-    bool startScriptScheduled_{false};
     engine::GameEngineRuntime* runtime_{nullptr};
     resources::EventTextLocalizationCatalog eventTextLocalization_{};
     resources::ItemLocalizationCatalog itemLocalization_{};
