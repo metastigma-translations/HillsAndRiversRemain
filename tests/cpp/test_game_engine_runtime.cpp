@@ -334,13 +334,16 @@ bool testTextureGateUsesStrictGreaterThanFifteenAndStillDraws() {
                 "Game +0xA690 advances before the first texture-loading gate")) {
         return false;
     }
+    const bool frameDrawOrder =
+        frame.drawCalled && callsAre(host, {"texture", "draw"});
+    host.calls.clear();
     runtime.state().gameUpdateCounterA690 = 2147483644;
     const auto rollover = runtime.update(host);
     return expect(rollover.disposition ==
                       engine::SceneUpdateDisposition::texture_loading
                   && runtime.state().gameUpdateCounterA690 == 0,
                   "Game +0xA690 resets to zero when its increment exceeds 2147483644")
-        && expect(frame.drawCalled && callsAre(host, {"texture", "draw"}),
+        && expect(frameDrawOrder,
                   "manager draw follows the texture-loading update");
 }
 
