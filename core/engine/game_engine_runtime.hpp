@@ -2265,14 +2265,10 @@ public:
     // EventText::skip() history step.
     [[nodiscard]] std::optional<script::ScriptSkipResult>
     runNativeGameSkip(script::ScriptSkipExecutionHost& host) {
-        if (!scriptEventSnapshot_.has_value()) {
-            return std::nullopt;
-        }
         // Game::skip calls EventText::skip first when dialog mode 7 is active,
         // clears that mode, and only then calls Script::skip unconditionally.
-        // executeScriptSkip performs its own saved-view preflight before
-        // committing the Script snapshot, so a missing view leaves Script state
-        // untouched without reordering the native EventText step.
+        // The EventText step therefore remains observable even when this
+        // portable runtime has not imported a Script snapshot yet.
         if (state_.dialogModeA87C.has_value() &&
             *state_.dialogModeA87C == 7) {
             (void)eventTextRuntime_.skipToNextRecord();
