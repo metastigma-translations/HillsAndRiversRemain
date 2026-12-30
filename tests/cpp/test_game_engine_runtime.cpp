@@ -5049,7 +5049,7 @@ bool testNativeGameSkipAdvancesEventTextWithoutScriptSkipTarget() {
                   "no-target Script skip does not mutate its cursor or call map-view restoration");
 }
 
-bool testNativeGameSkipFailsClosedBeforeEventTextMutationWithoutSavedView() {
+bool testNativeGameSkipPreservesNativeEventTextOrderWithoutSavedView() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().dialogModeA87C = 7;
     runtime.addEventText(script::ScriptEventTextArguments{{10, 11, 12, 13}});
@@ -5069,16 +5069,18 @@ bool testNativeGameSkipFailsClosedBeforeEventTextMutationWithoutSavedView() {
                       && result->status ==
                           script::ScriptSkipStatus::map_view_position_unavailable,
                   "Game::skip reports missing native Script +0x754/+0x758 inputs")
-        && expect(runtime.state().dialogModeA87C == 7
+        && expect(runtime.state().dialogModeA87C == 0
                       && runtime.eventTextRuntime().currentRecordCursor() ==
-                          std::optional<std::size_t>{0u}
+                          std::optional<std::size_t>{1u}
+                      && runtime.eventTextRuntime().cachedWords() ==
+                          script::NativeEventDataRecord{{20, 21, 22, 23}}
                       && runtime.eventTextRuntime().recordCount() == 2u,
-                  "missing saved-view coordinates do not partially advance EventText or clear dialog mode")
+                  "Game::skip commits its native EventText step before Script reports unavailable saved-view coordinates")
         && expect(after.has_value()
                       && after->queue.commandCursor == 3
                       && after->queue.skipTarget11C == 14
                       && host.calls.empty(),
-                  "missing saved-view coordinates do not mutate the Script snapshot or call host effects");
+                  "missing saved-view coordinates leave the Script snapshot and MapView host untouched");
 }
 
 bool testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip() {
@@ -6115,7 +6117,7 @@ int main() {
         && testGameEngineOwnsAndExecutesNativeScriptSkip()
         && testNativeGameSkipCombinesEventTextAndConfiguredScriptJump()
         && testNativeGameSkipAdvancesEventTextWithoutScriptSkipTarget()
-        && testNativeGameSkipFailsClosedBeforeEventTextMutationWithoutSavedView()
+        && testNativeGameSkipPreservesNativeEventTextOrderWithoutSavedView()
         && testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip()
         && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache()
         && testNativeGameGlobalsSnapshotPreservesMapFillOverrideChips()
