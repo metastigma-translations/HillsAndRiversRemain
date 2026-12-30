@@ -1,5 +1,14 @@
 # Reconstruction roadmap
 
+> # **!!! PLATFORM PRIORITY — WINDOWS FIRST, ANDROID SECOND, LINUX THIRD !!!**
+>
+> **1. WINDOWS x64 — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
+> **2. ANDROID — SECOND TARGET. IT MUST NOT BE DROPPED OR SKIPPED.**
+> **3. LINUX — THIRD TARGET. START AFTER ANDROID.**
+>
+> **macOS IS NOT A PROJECT TARGET. DO NOT ADD macOS PORT OR CI WORK.**
+
+
 ## Guiding principle
 
 Rebuild the game as a portable implementation whose observable behavior is checked against the original iOS executable. Do not attempt to run or recompile the ARM Mach-O on desktop/Android, and do not start by recreating every menu and visual effect.
@@ -156,11 +165,11 @@ Use deterministic seeds and fixed-step tests. Keep simulation time separate from
 
 Choose a renderer after the audit: a small SDL-based shell with a suitable graphics backend is a candidate, not a decision yet.
 
-## Stage 6 — Desktop ports
+## Stage 6 — Windows x64 application (PRIMARY TARGET)
 
-**Status: not started.**
+**Status: in progress.** The Windows x64 SDL3 viewer shell builds in CI; the complete playable-game milestone is still open.
 
-Bring up Linux and Windows using the same C++ core and resource layer.
+Deliver the first playable application on Windows x64 using the shared C++ game core and resource layer.
 
 Minimum first playable milestone:
 - title/menu entry;
@@ -168,17 +177,26 @@ Minimum first playable milestone:
 - player input;
 - army movement and battle;
 - victory/defeat;
-- save/load.
+- save/load;
+- a verified Windows x64 build and an actual playable run.
 
-Keyboard/mouse support must coexist with touch-style controls.
+Keyboard/mouse support must coexist with touch-style controls so the same game core can be reused on Android.
 
-## Stage 7 — Android port
+## Stage 7 — Android application (SECOND TARGET; REQUIRED)
 
 **Status: not started.**
 
-Reuse the exact same GameCore and resource readers. Implement only the Android window/input/storage/lifecycle adapter. Validate touch gestures and aspect-ratio behavior on multiple screen sizes.
+Android is the required second application target, immediately after the Windows playable milestone. Do not omit it, demote it, or let Linux work jump ahead of it.
 
-## Stage 8 — Optional systems and parity
+Reuse the exact same GameCore and resource readers. Implement the Android build, Activity/window/input/storage/lifecycle adapter, touch controls and packaging. Validate gestures, suspend/resume and aspect-ratio behavior on multiple screen sizes.
+
+## Stage 8 — Linux application (THIRD TARGET)
+
+**Status: not started.**
+
+Start Linux application work only after the Android target has been brought up. Reuse the same GameCore and resource readers; implement and package the Linux window/input/storage adapter. Linux headless/native CI does not count as completion of the Linux application target.
+
+## Stage 9 — Optional systems and parity
 
 **Status: not started.**
 
@@ -188,9 +206,9 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 - Additional scenarios and full content.
 - Performance, controller support, packaging and release automation.
 
-## Stage 5–8 presentation and port scoring crosswalk — 2026-12-16
+## Historical Stage 5–8 presentation and port scoring snapshot — 2026-12-16
 
-These stage snapshots use separate, explicit stage-local workstreams. Complete = 1, partial = 0.5, open = 0. They are not averaged with Stage 0–4 because the workstreams have different scope and readiness criteria.
+This table preserves the old 2026-12-16 scoring labels and is not the current platform sequence. The owner-set implementation order is now **Windows x64 → Android → Linux** (current roadmap Stages 6–8); the old desktop/Linux-first label below must not override that order. These stage snapshots use separate, explicit stage-local workstreams. Complete = 1, partial = 0.5, open = 0. They are not averaged with Stage 0–4 because the workstreams have different scope and readiness criteria.
 
 | Stage | Control points | Complete | Partial | Open | Weighted points | Snapshot |
 |---|---:|---:|---:|---:|---:|---:|
