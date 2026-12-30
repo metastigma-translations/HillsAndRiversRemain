@@ -102,6 +102,17 @@ bool testNativeEventTextSeekBarOpensClosesAndAutoHides() {
                 "seek-bar remains visible through 90 idle frames")) {
         return false;
     }
+    if (!expect(seekBar.selectAt(117.0F, 117.0F, 224.0F, 5u) ==
+                    std::optional<std::size_t>{0}
+                    && seekBar.idleFrames() == 0,
+                "a native Slider touch resets the +0x2C idle-frame counter")) {
+        return false;
+    }
+    for (int frame = 0; frame < 90; ++frame) seekBar.update();
+    if (!expect(seekBar.idleFrames() == 90 && seekBar.visible(),
+                "slider interaction grants a fresh 90-frame idle window")) {
+        return false;
+    }
     seekBar.update();
     if (!expect(seekBar.command() ==
                     events::NativeEventTextSeekBar::kClosedCommand
@@ -120,8 +131,8 @@ bool testNativeEventTextSeekBarOpensClosesAndAutoHides() {
                       && seekBar.command() ==
                           events::NativeEventTextSeekBar::kIdleCommand,
                   "native close sequence fades alpha before collapsing the 42-unit offset")
-        && expect(closeFrames < 140,
-                  "native seek-bar close sequence reaches its hidden state");
+        && expect(closeFrames == 30,
+                  "native close uses ten 0.1 alpha steps then twenty 2-unit collapse steps");
 }
 
 bool testNativeEventTextSeekBarUsesSliderPositionToSelectRecord() {
