@@ -6658,6 +6658,85 @@ bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
 
 
 
+
+bool testNativeIsTeleportDestinationPredicates() {
+    using namespace game::base_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot();
+    // Friendly base0 is intentionally marked as under attack. IsTeleport
+    // accepts the friendly branch before inspecting +0x1C.
+    writeInt32LE(bases[0], kBattleAttackerStateOffset, 2);
+    // Base1 is neutral and initially has no attacker marker.
+    writeInt32LE(bases[1], kBattleAttackerStateOffset, -1);
+    // Base2 is enemy-owned, but its battle marker is clear.
+    writeSignedByte(bases[2], kTypeIndexOffset, 1);
+    writeSignedByte(bases[2], kOwnerStateIndexOffset, 1);
+    writeInt32LE(bases[2], kBattleAttackerStateOffset, -1);
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success,
+                "IsTeleport fixture imports friendly, neutral and enemy destination records")) {
+        return false;
+    }
+    const auto friendly = game::nativeIsTeleport(
+        runtime.mapRuntime(), 0, 3, 0);
+    const auto neutral = game::nativeIsTeleport(
+        runtime.mapRuntime(), 0, 0, 1);
+    const auto enemy = game::nativeIsTeleport(
+        runtime.mapRuntime(), 0, 0, 2);
+    if (!expect(static_cast<bool>(friendly)
+                    && friendly.destinationOwnerStateIndex == 0
+                    && friendly.destinationBattleAttackerStateIndex ==
+                        std::optional<std::int32_t>{2}
+                    && static_cast<bool>(neutral)
+                    && neutral.destinationOwnerStateIndex == -1
+                    && !static_cast<bool>(enemy),
+                "friendly destination bypasses +0x1C marker, neutral destination requires -1 marker, enemy destination is rejected")) {
+        return false;
+    }
+
+    auto blockedNeutral = bases;
+    writeInt32LE(blockedNeutral[1], kBattleAttackerStateOffset, 1);
+    if (runtime.mapRuntime().restoreNativeBaseDataSnapshot(blockedNeutral) !=
+            game::NativeBaseDataSnapshotStatus::success) {
+        return false;
+    }
+    const auto neutralUnderAttack = game::nativeIsTeleport(
+        runtime.mapRuntime(), 0, 0, 1);
+    if (!expect(!static_cast<bool>(neutralUnderAttack)
+                    && neutralUnderAttack.status ==
+                        game::NativeIsTeleportStatus::unavailable,
+                "neutral destination with non--1 BASE_DATA +0x1C marker is rejected")) {
+        return false;
+    }
+
+    const auto sameBase = game::nativeIsTeleport(
+        runtime.mapRuntime(), 0, 0, 0);
+    const auto emptyDestination = game::nativeIsTeleport(
+        runtime.mapRuntime(), 0, 0, 3);
+    const auto invalidState = game::nativeIsTeleport(
+        runtime.mapRuntime(), 4, 0, 1);
+    if (!expect(sameBase.status ==
+                    game::NativeIsTeleportStatus::same_source_and_destination
+                    && emptyDestination.status ==
+                    game::NativeIsTeleportStatus::destination_unoccupied
+                    && invalidState.status ==
+                    game::NativeIsTeleportStatus::invalid_state_index,
+                "IsTeleport rejects same base, unoccupied destination and invalid state")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime missing(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    const auto unknown = game::nativeIsTeleport(
+        missing.mapRuntime(), 0, 0, 1);
+    return expect(unknown.status ==
+            game::NativeIsTeleportStatus::base_data_unavailable,
+        "IsTeleport refuses to infer destination occupancy or battle marker without a complete native BASE_DATA snapshot");
+}
+
 bool testNativeIsItemUseAvailabilityPredicates() {
     using namespace game::base_data_native_snapshot_detail;
     using namespace game::state_data_native_snapshot_detail;
@@ -7485,11 +7564,12 @@ int main() {
         && testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator()
         && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
         && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
+        && testNativeIsTeleportDestinationPredicates()
         && testNativeIsItemUseAvailabilityPredicates()
         && testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold()
         && testNativeComputerRetreatConsumesRandomBeforeAttackerMarker()
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 114 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 115 GameEngineRuntime test groups\n";
 }

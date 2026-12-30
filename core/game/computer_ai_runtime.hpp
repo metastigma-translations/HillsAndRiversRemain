@@ -711,4 +711,104 @@ struct NativeIsItemUseResult {
     return result;
 }
 
+enum class NativeIsTeleportStatus {
+    available,
+    unavailable,
+    invalid_state_index,
+    invalid_source_base_index,
+    invalid_destination_base_index,
+    same_source_and_destination,
+    destination_unoccupied,
+    base_data_unavailable
+};
+
+struct NativeIsTeleportResult {
+    NativeIsTeleportStatus status{NativeIsTeleportStatus::base_data_unavailable};
+    std::int32_t stateIndex{-1};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t destinationBaseIndex{-1};
+    std::int32_t destinationOwnerStateIndex{-1};
+    std::optional<std::int32_t> destinationBattleAttackerStateIndex{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeIsTeleportStatus::available;
+    }
+};
+
+// Paired ARMv6/ARMv7 Game::IsTeleport(state,source,destination).
+// No source-occupancy or source-owner condition is added: the native helper
+// checks distinct valid indices, then the destination's occupancy/owner and
+// (only for a non-friendly destination) its raw BASE_DATA +0x1C marker.
+[[nodiscard]] inline NativeIsTeleportResult nativeIsTeleport(
+    const MapRouteRuntime& runtime,
+    std::int32_t stateIndex,
+    std::int32_t sourceBaseIndex,
+    std::int32_t destinationBaseIndex) noexcept {
+    NativeIsTeleportResult result{};
+    result.stateIndex = stateIndex;
+    result.sourceBaseIndex = sourceBaseIndex;
+    result.destinationBaseIndex = destinationBaseIndex;
+
+    if (stateIndex < 0 ||
+        stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+        result.status = NativeIsTeleportStatus::invalid_state_index;
+        return result;
+    }
+    if (sourceBaseIndex < 0 ||
+        sourceBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+        result.status = NativeIsTeleportStatus::invalid_source_base_index;
+        return result;
+    }
+    if (destinationBaseIndex < 0 ||
+        destinationBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+        result.status = NativeIsTeleportStatus::invalid_destination_base_index;
+        return result;
+    }
+    if (sourceBaseIndex == destinationBaseIndex) {
+        result.status = NativeIsTeleportStatus::same_source_and_destination;
+        return result;
+    }
+
+    CompleteNativeBaseDataSnapshot rawBaseData{};
+    if (!runtime.copyNativeBaseDataSnapshot(rawBaseData)) {
+        result.status = NativeIsTeleportStatus::base_data_unavailable;
+        return result;
+    }
+    const BaseRuntimeRecord* destination =
+        runtime.baseRuntime().base(destinationBaseIndex);
+    if (destination == nullptr) {
+        result.status = NativeIsTeleportStatus::base_data_unavailable;
+        return result;
+    }
+    if (!destination->occupied()) {
+        result.status = NativeIsTeleportStatus::destination_unoccupied;
+        return result;
+    }
+    result.destinationOwnerStateIndex = destination->ownerStateIndex;
+
+    // Friendly destinations are accepted immediately, even when +0x1C is
+    // occupied by an active attacker marker.
+    if (destination->ownerStateIndex == stateIndex) {
+        result.destinationBattleAttackerStateIndex =
+            destination->battleAttackerStateIndex;
+        result.status = NativeIsTeleportStatus::available;
+        return result;
+    }
+
+    if (!destination->battleAttackerStateIndex.has_value()) {
+        result.status = NativeIsTeleportStatus::base_data_unavailable;
+        return result;
+    }
+    result.destinationBattleAttackerStateIndex =
+        destination->battleAttackerStateIndex;
+    if (*destination->battleAttackerStateIndex != -1) {
+        result.status = NativeIsTeleportStatus::unavailable;
+        return result;
+    }
+    result.status = destination->ownerStateIndex == -1
+        ? NativeIsTeleportStatus::available
+        : NativeIsTeleportStatus::unavailable;
+    return result;
+}
+
 } // namespace hills_and_rivers::game
