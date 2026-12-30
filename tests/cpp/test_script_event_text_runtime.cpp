@@ -150,16 +150,28 @@ bool testNativeEventTextSeekBarUsesSliderPositionToSelectRecord() {
     const float priorValue = seekBar.sliderValue();
     const auto rightEdge = seekBar.selectAt(341.0F, 117.0F, 224.0F, 5u);
     const auto leftOutside = seekBar.selectAt(116.0F, 117.0F, 224.0F, 5u);
-    const auto singleRecord = seekBar.selectAt(117.0F, 117.0F, 224.0F, 1u);
+
+    events::NativeEventTextSeekBar singleRecordBar;
+    singleRecordBar.open();
+    for (int frame = 0; frame < 30; ++frame) singleRecordBar.update();
+    singleRecordBar.update();
+    singleRecordBar.update();
+    singleRecordBar.update();
+    const int priorIdleFrames = singleRecordBar.idleFrames();
+    const auto singleRecord =
+        singleRecordBar.selectAt(117.0F, 117.0F, 224.0F, 1u);
 
     return expect(first == std::optional<std::size_t>{0}
                       && second == std::optional<std::size_t>{1}
                       && priorValue == 0.25F,
                   "native slider maps the left and 20-percent positions to EventData indices 0 and 1")
         && expect(!rightEdge.has_value() && !leftOutside.has_value()
-                      && !singleRecord.has_value()
                       && seekBar.sliderValue() == priorValue,
-                  "slider rejects out-of-range and single-record positions without changing its value");
+                  "slider rejects out-of-range positions without changing its selected value")
+        && expect(priorIdleFrames == 3 && !singleRecord.has_value()
+                      && singleRecordBar.idleFrames() == 0
+                      && singleRecordBar.sliderValue() == 1.0F,
+                  "native touchSeekBar resets its idle timer before the single-record index guard");
 }
 
 bool testNativeEventTextPageQueueGroupsThreeNSStringLines() {
