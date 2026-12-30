@@ -111,17 +111,78 @@ public:
         if (!runtime.registerProcessHandler(
                 9,
                 [this](engine::GameEngineRuntime& game,
-                       engine::GameEngineHost&) {
+                       engine::GameEngineHost& gameHost) {
                     if (participantSetupVisible_) {
                         return engine::ProcessHandlerStatus::completed;
                     }
-                    const auto result =
+                    // Native updateGamePlay order begins with updateCharacter
+                    // (BattleFunc movement/arrivals), then updateComputer.
+                    const auto movement =
                         game.runBattleFuncMovementAndArrivals(false, *this);
                     lastBattleFuncStatus_ =
-                        static_cast<std::int32_t>(result.status);
-                    if (!result) {
+                        static_cast<std::int32_t>(movement.status);
+                    if (!movement) {
                         statusText_ = "Gameplay update requires an unresolved native Script predicate.";
                         return engine::ProcessHandlerStatus::failed;
+                    }
+
+                    const auto computer = game.runNativeComputerArmyUpdate(
+                        gameHost.scriptIsRunning(),
+                        battle::NativeBattleSlice::armv7, *this);
+                    if (!computer) {
+                        statusText_ =
+                            "Automatic AI army update paused at state " +
+                            std::to_string(computer.failedStateIndex + 1) +
+                            " (runtime status " +
+                            std::to_string(static_cast<int>(computer.status)) +
+                            "); map movement continues.";
+                    } else if (computer.status ==
+                               engine::ComputerArmyUpdateStatus::success) {
+                        std::string dispatchSummary;
+                        for (const auto& state : computer.states) {
+                            if (!state.eligible) continue;
+                            const std::string stateLabel =
+                                "AI state " + std::to_string(state.stateIndex + 1);
+                            if (state.inroad.has_value() &&
+                                state.inroad->dispatched) {
+                                dispatchSummary +=
+                                    stateLabel + " sent " +
+                                    std::to_string(state.inroad->soldierAmount) +
+                                    " from base " +
+                                    std::to_string(state.inroad->selectedSourceBase) +
+                                    " toward " +
+                                    std::to_string(state.inroad->selectedTargetBase) +
+                                    ". ";
+                            }
+                            if (state.sendArmy.has_value() &&
+                                state.sendArmy->routeCommitted) {
+                                dispatchSummary +=
+                                    stateLabel + " sent " +
+                                    std::to_string(state.sendArmy->dispatchedSoldiers) +
+                                    " from base " +
+                                    std::to_string(state.sendArmy->sourceBaseIndex) +
+                                    " toward " +
+                                    std::to_string(state.sendArmy->targetBaseIndex) +
+                                    ". ";
+                            }
+                            if (state.retreat.has_value()) {
+                                for (std::size_t send = 0;
+                                     send < state.retreat->sendCount; ++send) {
+                                    const auto& retreat = state.retreat->sends[send];
+                                    dispatchSummary +=
+                                        stateLabel + " evacuated " +
+                                        std::to_string(retreat.soldierAmount) +
+                                        " from base " +
+                                        std::to_string(retreat.sourceBaseIndex) +
+                                        " to " +
+                                        std::to_string(retreat.destinationBaseIndex) +
+                                        ". ";
+                                }
+                            }
+                        }
+                        if (!dispatchSummary.empty()) {
+                            statusText_ = std::move(dispatchSummary);
+                        }
                     }
                     return engine::ProcessHandlerStatus::completed;
                 })) {
