@@ -47,29 +47,64 @@ public:
         destroyRenderer();
     }
 
-    void attachRuntime(engine::GameEngineRuntime& runtime) {
+    [[nodiscard]] bool attachRuntime(engine::GameEngineRuntime& runtime) {
         runtime_ = &runtime;
         // Game::Common::Rand and Script::Common::Rand are separate native
         // translation-unit streams; each static initializer seeds from time(0).
         runtime.seedGameLocalRandom(randomSeed_);
+
+        // Free Map startup reaches RunStartScript from updateMapView before the
+        // ordinary process-9 loop. It moves EventDataInit's deferred type-1
+        // record (+0x118) behind any immediately reserved type-0 record and
+        // enables Script +0xB48. The compact SDL viewer omits the native
+        // MapView/YAS presentation stages, so perform that same scheduling
+        // transition here before entering its process-9 loop.
+        const auto startScript = runtime.runNativeScriptStart();
+        if (!startScript.has_value()) {
+            lastRuntimeAttachError_ =
+                "Native RunStartScript requires a loaded Script event snapshot.";
+            return false;
+        }
+        if (!*startScript) {
+            lastRuntimeAttachError_ =
+                "Native RunStartScript could not reserve the deferred Script event (status " +
+                std::to_string(static_cast<int>(startScript->status)) + ").";
+            return false;
+        }
+
         // Free Map process selector 9 is the gameplay update. Each SDL frame
         // now advances the owned native army table and dispatches its Script
         // EventCheck/ArmyArrival tail through this same host.
-        (void)runtime.setProcessSelector(9);
-        (void)runtime.registerProcessHandler(
-            9,
-            [this](engine::GameEngineRuntime& game,
-                   engine::GameEngineHost&) {
-                const auto result =
-                    game.runBattleFuncMovementAndArrivals(false, *this);
-                lastBattleFuncStatus_ =
-                    static_cast<std::int32_t>(result.status);
-                if (!result) {
-                    statusText_ = "Gameplay update requires an unresolved native Script predicate.";
-                    return engine::ProcessHandlerStatus::failed;
-                }
-                return engine::ProcessHandlerStatus::completed;
-            });
+        if (runtime.setProcessSelector(9) !=
+            engine::ProcessSelectorStatus::success) {
+            lastRuntimeAttachError_ =
+                "Free Map process selector 9 is outside the native dispatch table.";
+            return false;
+        }
+        if (!runtime.registerProcessHandler(
+                9,
+                [this](engine::GameEngineRuntime& game,
+                       engine::GameEngineHost&) {
+                    const auto result =
+                        game.runBattleFuncMovementAndArrivals(false, *this);
+                    lastBattleFuncStatus_ =
+                        static_cast<std::int32_t>(result.status);
+                    if (!result) {
+                        statusText_ = "Gameplay update requires an unresolved native Script predicate.";
+                        return engine::ProcessHandlerStatus::failed;
+                    }
+                    return engine::ProcessHandlerStatus::completed;
+                })) {
+            lastRuntimeAttachError_ =
+                "Failed to register the Free Map process-9 runtime handler.";
+            return false;
+        }
+        lastRuntimeAttachError_.clear();
+        return true;
+    }
+
+    [[nodiscard]] const std::string& lastRuntimeAttachError() const noexcept {
+        return lastRuntimeAttachError_;
     }
 
     [[nodiscard]] resources::EventTextLocalizationLoadReport
@@ -933,6 +968,7 @@ private:
     resources::EventTextLocalizationCatalog eventTextLocalization_{};
     SDL_Renderer* renderer_{nullptr};
     std::string lastRendererError_{};
+    std::string lastRuntimeAttachError_{};
     std::int32_t selectedBase_{-1};
     std::int32_t targetBase_{-1};
     std::int32_t routePreviewDirection_{-1};
