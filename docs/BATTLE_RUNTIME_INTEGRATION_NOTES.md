@@ -25,6 +25,18 @@ Native binary correction (2026-12-12): the Sally nonzero-pending DamageCalculate
 - The returned `BattleCaptureEventCheck24Result` contains the exact `NativeItemDropResult`. `success`, `no_reward` and `already_processed` are valid ItemDrop outcomes; raw-table/RNG/mutation failures stop before EventCheck and do not clear +0x1C. ItemGet SE/dialog/Game+0xA880/+0xA884 are returned as presentation requests, not falsely executed by the core.
 - Sally transfer/zero-pending cleanup remains on its separate existing plan paths; this ordinary bridge does not force either Sally branch through EventCheck(2,4).
 
+## Engine-owned battle settlement plan derivation — 2026-12-30
+
+`GameEngineRuntime::buildNativeBattleSettlementPlan(outcome)` now derives the ordered settlement branch from the engine's owned state instead of asking the caller to supply `IsSallyBase` results, active-state index, pending-send word, provisional army index or attacker main-head base:
+- It reads Game +0xA698/+0xA620/+0xA7E8/+0xABB8 through `SallyModeRuntimeState` and `GameEngineState`, the target BASE_DATA owner, both STATE_DATA team indices, the active state's BASE_DATA pending-send word, the selected ARMY_DATA row owner, and the attacker's STATE_DATA +0x04 main-head base.
+- The first `IsSallyBase(baseIndex)` predicate keeps its native short-circuit order. Non-Sally/owner-neutral paths do not require Sally army or pending-send inputs. An active Sally mode with unresolved active/team/selected-base data returns a typed error; it never falls through to ordinary capture.
+- Sally pending is consumed as a raw signed word. Every nonzero value, including negative values, selects `sally_nonzero_pending_transfer` and its plan excludes ordinary Sound(4), ItemDrop and EventCheck(2,4).
+- When pending is exactly zero, the plan performs the second `IsSallyBase` recheck and preserves whether it selects the Sally cleanup prefix before the ordinary capture tail.
+- Before reading the pending word, the builder now requires the imported full native BASE_DATA image. `BaseDispatchRuntime` constructor zeros are not treated as proof of a native zero pending word; absence returns `native_base_data_unavailable`.
+- Four regression groups cover inactive ordinary capture, negative nonzero Sally transfer (and bypass), zero-pending Sally cleanup plus ordinary capture, and fail-closed handling of unknown Sally/raw BASE_DATA inputs.
+
+The planner derives an ordered request only; it does not pretend to dispatch SetBaseUser callbacks or start an AttackAnimation. The next bounded step is an engine-owned adapter for applying the two Sally cleanup transactions after any required SetBaseUser transition has genuinely completed.
+
 Map32 regression coverage uses the real section-33 descriptor fields:
 - Base11 grid (4,4) with EventFlag group0 bit0 clear selects Event10 (index10).
 - Base15 grid (16,4) with EventFlag group0 bit5 clear selects Event11 (index11).
