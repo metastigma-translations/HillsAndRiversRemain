@@ -1484,6 +1484,47 @@ private:
             width, height);
     }
 
+    [[nodiscard]] bool baseHasActiveBattle(
+        std::int32_t baseIndex) const noexcept {
+        if (runtime_ == nullptr) return false;
+        const game::BaseRuntimeRecord* base =
+            runtime_->mapRuntime().baseRuntime().base(baseIndex);
+        return base != nullptr && base->battleAttackerStateIndex.has_value() &&
+            *base->battleAttackerStateIndex >= 0;
+    }
+
+    void selectSourceBase(std::int32_t baseIndex) {
+        selectedBase_ = baseIndex;
+        targetBase_ = -1;
+        routePreviewDirection_ = -1;
+        selectedSoldierCount_ = 0;
+        selectedArmySlot_ = -1;
+        manualSendActive_ = false;
+
+        if (baseHasActiveBattle(baseIndex)) {
+            const auto* base =
+                runtime_->mapRuntime().baseRuntime().base(baseIndex);
+            statusText_ = "Battle at base " + std::to_string(baseIndex) +
+                ": attacker state " +
+                std::to_string(*base->battleAttackerStateIndex) +
+                " vs owner state " + std::to_string(base->ownerStateIndex) +
+                ". Press Enter for status; round resolution awaits Game +0xA7EC.";
+            return;
+        }
+
+        if (runtime_ != nullptr) {
+            const auto begun = runtime_->beginManualArmySend(baseIndex);
+            if (begun) {
+                selectedArmySlot_ = begun.armySlot;
+                manualSendActive_ = true;
+                statusText_ = "Source selected. Choose a road, then use Up/Down to select soldiers.";
+                (void)runtime_->selectManualArmySendAmount(0);
+            } else {
+                statusText_ = "This base cannot start a Sally send in the current Game state.";
+            }
+        }
+    }
+
     void selectAt(float x, float y) {
         const auto* map = mapRuntime();
         if (map == nullptr || renderer_ == nullptr) return;
@@ -1518,22 +1559,17 @@ private:
         }
 
         if (selectedBase_ < 0) {
-            selectedBase_ = nearestBase;
-            targetBase_ = -1;
-            routePreviewDirection_ = -1;
-            selectedSoldierCount_ = 0;
-            selectedArmySlot_ = -1;
-            manualSendActive_ = false;
-            if (runtime_ != nullptr) {
-                const auto begun = runtime_->beginManualArmySend(nearestBase);
-                if (begun) {
-                    selectedArmySlot_ = begun.armySlot;
-                    manualSendActive_ = true;
-                    statusText_ = "Source selected. Choose a road, then use Up/Down to select soldiers.";
-                    (void)runtime_->selectManualArmySendAmount(0);
-                } else {
-                    statusText_ = "This base cannot start a Sally send in the current Game state.";
-                }
+            selectSourceBase(nearestBase);
+            return;
+        }
+
+        // A selected battle base is inspected, not treated as a Sally source.
+        // Clicking another base starts a fresh source selection.
+        if (baseHasActiveBattle(selectedBase_)) {
+            if (nearestBase == selectedBase_) {
+                clearSelection();
+            } else {
+                selectSourceBase(nearestBase);
             }
             return;
         }
@@ -1574,6 +1610,11 @@ private:
     }
 
     void commitSelectedRoute() {
+        if (selectedBase_ >= 0 && baseHasActiveBattle(selectedBase_)) {
+            statusText_ =
+                "Battle is selected. Round resolution is unavailable until Game +0xA7EC is supplied by the Free Map start owner.";
+            return;
+        }
         if (!manualSendActive_ || runtime_ == nullptr ||
             selectedBase_ < 0 || targetBase_ < 0 ||
             routePreviewDirection_ < 0) {
@@ -1847,6 +1888,18 @@ private:
             };
             (void)SDL_RenderFillRect(renderer_, &node);
 
+            const bool activeBattle =
+                base->battleAttackerStateIndex.has_value() &&
+                *base->battleAttackerStateIndex >= 0;
+            if (activeBattle) {
+                (void)SDL_SetRenderDrawColor(renderer_, 255, 111, 82, 255);
+                const SDL_FRect battleRing{
+                    point.x - 12.0F, point.y - 12.0F, 24.0F, 24.0F
+                };
+                (void)SDL_RenderRect(renderer_, &battleRing);
+                drawText(point.x + 8.0F, point.y + 7.0F, "B");
+            }
+
             if (static_cast<std::int32_t>(baseIndex) == selectedBase_) {
                 (void)SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 255);
                 const SDL_FRect highlight{
@@ -1921,6 +1974,21 @@ private:
         if (selectedBase_ < 0) {
             std::snprintf(selection, sizeof(selection),
                           "Select a base owned by the active state to start a Sally send.");
+        } else if (baseHasActiveBattle(selectedBase_)) {
+            const auto* battleBase =
+                map->baseRuntime().base(selectedBase_);
+            const std::int32_t attacker =
+                *battleBase->battleAttackerStateIndex;
+            const std::int32_t defender = battleBase->ownerStateIndex;
+            const auto attackerSoldiers =
+                map->baseSoldierSlot(selectedBase_, attacker);
+            const auto defenderSoldiers =
+                map->baseSoldierSlot(selectedBase_, defender);
+            std::snprintf(selection, sizeof(selection),
+                          "BATTLE %d | attacker state %d: %d | defender state %d: %d",
+                          selectedBase_, attacker,
+                          attackerSoldiers.value_or(-1), defender,
+                          defenderSoldiers.value_or(-1));
         } else if (targetBase_ < 0) {
             std::snprintf(selection, sizeof(selection),
                           "Source %d. Select a connected target.", selectedBase_);
