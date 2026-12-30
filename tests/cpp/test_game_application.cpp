@@ -2401,6 +2401,92 @@ bool testFreeMapViewHostAcceptsOnlyFourParticipantBits() {
                   "unsupported participant bits are rejected without replacing the accepted mask");
 }
 
+bool testGameEngineComputerAvoidBombMovesBombedBaseAway() {
+    game::MapState map{};
+    map.actualMapId = 32;
+    for (const std::size_t baseIndex : {10u, 11u, 12u}) {
+        map.bases[baseIndex].baseTypeIndex = 0;
+        map.bases[baseIndex].ownerStateIndex = 1;
+    }
+    map.bases[11].neighborBaseIndices[0] = 10;
+    map.bases[11].neighborBaseIndices[1] = 12;
+
+    engine::GameEngineRuntime runtime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state),
+                static_cast<std::int32_t>(state)) ||
+            !runtime.mapRuntime().stateDataRuntime().setMainHeadBaseIndex(
+                static_cast<std::int32_t>(state), 5)) {
+            return false;
+        }
+    }
+    if (!expect(runtime.mapRuntime().stateDataRuntime().setGeneralIndex(1, 5)
+                    && runtime.mapRuntime().stateDataRuntime()
+                        .setBombTargetAndDuration(0, 11, 1)
+                    && runtime.mapRuntime().setBaseSoldierSlot(11, 1, 10)
+                    && runtime.mapRuntime().setBaseDispatchPool(11, 1, 100),
+                "AI fixture seeds general, Bomb target/counter and source garrison")) {
+        return false;
+    }
+
+    game::NativeArmyDataSnapshot armies{};
+    const auto emptyArmy = game::ArmyRouteState{}.rawWords();
+    for (auto& row : armies) row = emptyArmy;
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies),
+                "AI fixture restores all thirty empty ARMY_DATA records")) {
+        return false;
+    }
+
+    runtime.state().difficultyIndexA7F0 = 4;
+    runtime.state().enteredStateMaskA7EC = 0x02u;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.seedGameLocalRandom(5489u);
+    script::ScriptEventRuntimeSnapshot scriptSnapshot{};
+    scriptSnapshot.queue.activeEventIndex = -1;
+    scriptSnapshot.queue.deferredStartIndex = -1;
+    runtime.restoreNativeScriptEventSnapshot(scriptSnapshot);
+
+    platform::sdl3::FreeMapViewHost eventHost;
+    const auto result =
+        runtime.runNativeComputerAvoidBomb(1, eventHost);
+    if (!expect(static_cast<bool>(result),
+                "ComputerAvoidBomb completes from Game-owned inputs (status " +
+                    std::to_string(static_cast<int>(result.status)) + ")")) {
+        return false;
+    }
+
+    const auto* army = runtime.mapRuntime().armyRoute(0);
+    const auto sourceSoldiers = runtime.mapRuntime().baseSoldierSlot(11, 1);
+    const auto sourceDispatch = runtime.mapRuntime().baseDispatchPool(11, 1);
+    const auto reserved = runtime.mapRuntime().isDirectionReserved(11, 0, 1);
+    const auto pending = runtime.mapRuntime().pendingBaseSendAmount(11, 1);
+    return expect(result.randomThreshold == 26 && result.randomRoll == 25,
+                  "native general row +0x10 and difficulty gate consume one Random(100)")
+        && expect(result.evacuationCount == 1
+                      && result.evacuations[0].armySlot == 0
+                      && result.evacuations[0].sourceBaseIndex == 11
+                      && result.evacuations[0].targetBaseIndex == 10
+                      && result.evacuations[0].direction == 0
+                      && result.evacuations[0].soldierCount == 9,
+                  "equal nearest neighbors retain direction 0 and evacuate all but one soldier")
+        && expect(army != nullptr && army->ownerStateIndex == 1
+                      && army->importantBaseIndex == -1
+                      && army->soldierCount == 9
+                      && army->sourceBaseIndex == 11
+                      && army->nextBaseIndex == 10,
+                  "the native ARMY_DATA owner/target/count/source fields and route are committed")
+        && expect(sourceSoldiers == std::optional<std::int32_t>{1},
+                  "the bombed source retains exactly one soldier")
+        && expect(sourceDispatch == std::optional<std::int32_t>{82},
+                  "ComputerAvoidBomb preserves the caller debit plus SetArmyMove debit")
+        && expect(reserved == std::optional<bool>{true}
+                      && pending == std::optional<std::int32_t>{0},
+                  "SetArmyMove reserves the selected direction and clears pending-send");
+}
+
 bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
     game::MapState map{};
     map.actualMapId = 32;
@@ -2580,10 +2666,11 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors()
         && testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine()
         && testFreeMapViewHostAcceptsOnlyFourParticipantBits()
+        && testGameEngineComputerAvoidBombMovesBombedBaseAway()
         && testFreeMapViewHostRunsBattleRoundAndCaptureFromInput()
         && testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback()
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 40 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 41 GameApplication bootstrap and Free Map startup test groups\n";
 }
