@@ -27,6 +27,7 @@ struct EventTextLocalizationLoadReport {
     EventTextTableLoadStatus freeText{EventTextTableLoadStatus::not_attempted};
     EventTextTableLoadStatus tutorial{EventTextTableLoadStatus::not_attempted};
     EventTextTableLoadStatus epilogue{EventTextTableLoadStatus::not_attempted};
+    EventTextTableLoadStatus chara{EventTextTableLoadStatus::not_attempted};
 
     [[nodiscard]] bool gameLoaded() const noexcept {
         return game == EventTextTableLoadStatus::loaded;
@@ -48,10 +49,15 @@ struct EventTextLocalizationLoadReport {
         return epilogue == EventTextTableLoadStatus::loaded;
     }
 
+    [[nodiscard]] bool charaLoaded() const noexcept {
+        return chara == EventTextTableLoadStatus::loaded;
+    }
+
     [[nodiscard]] bool anyLoaded() const noexcept {
         return gameLoaded() || commonSentenceLoaded() ||
                storyText == EventTextTableLoadStatus::loaded ||
-               freeTextLoaded() || tutorialLoaded() || epilogueLoaded();
+               freeTextLoaded() || tutorialLoaded() || epilogueLoaded() ||
+               charaLoaded();
     }
 };
 
@@ -72,6 +78,26 @@ struct EventTextStringLookupResult {
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == EventTextStringLookupStatus::resolved &&
+               value.has_value();
+    }
+};
+
+enum class EventTextSpeakerLookupStatus {
+    resolved,
+    no_name,
+    name_id_unavailable,
+    table_not_loaded,
+    key_not_found
+};
+
+struct EventTextSpeakerLookupResult {
+    EventTextSpeakerLookupStatus status{
+        EventTextSpeakerLookupStatus::name_id_unavailable};
+    std::int32_t nameId{-1};
+    std::optional<std::string_view> value{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == EventTextSpeakerLookupStatus::resolved &&
                value.has_value();
     }
 };
@@ -113,6 +139,10 @@ public:
             tutorial_, englishLprojDirectory / "Tutorial.strings");
         report_.epilogue = loadFile(
             epilogue_, englishLprojDirectory / "Epilogue.strings");
+        // EventText::getName formats "Name%d" then calls
+        // NSBundle::localizedStringForKey:value:table: with table "Chara".
+        report_.chara = loadFile(
+            chara_, englishLprojDirectory / "Chara.strings");
         return report_;
     }
 
@@ -150,6 +180,12 @@ public:
         const std::vector<std::uint8_t>& bytes) {
         report_.epilogue = loadBytes(epilogue_, bytes);
         return report_.epilogue;
+    }
+
+    [[nodiscard]] EventTextTableLoadStatus loadCharaBytes(
+        const std::vector<std::uint8_t>& bytes) {
+        report_.chara = loadBytes(chara_, bytes);
+        return report_.chara;
     }
 
     [[nodiscard]] const EventTextLocalizationLoadReport& loadReport() const noexcept {
@@ -223,6 +259,42 @@ public:
         };
     }
 
+    // Native EventText::getName() converts the final name ID to the key
+    // "Name%d" and resolves it through the Chara.strings table. The image
+    // atlas lookup is separate and remains a presentation resource.
+    [[nodiscard]] EventTextSpeakerLookupResult lookupSpeakerName(
+        std::optional<std::int32_t> nameId) const {
+        if (!nameId.has_value()) {
+            return {
+                EventTextSpeakerLookupStatus::name_id_unavailable,
+                -1, std::nullopt
+            };
+        }
+        if (*nameId < 0) {
+            return {
+                EventTextSpeakerLookupStatus::no_name,
+                *nameId, std::nullopt
+            };
+        }
+        if (report_.chara != EventTextTableLoadStatus::loaded) {
+            return {
+                EventTextSpeakerLookupStatus::table_not_loaded,
+                *nameId, std::nullopt
+            };
+        }
+        const auto value = chara_.find(std::to_string(*nameId));
+        if (!value.has_value()) {
+            return {
+                EventTextSpeakerLookupStatus::key_not_found,
+                *nameId, std::nullopt
+            };
+        }
+        return {
+            EventTextSpeakerLookupStatus::resolved,
+            *nameId, value
+        };
+    }
+
 private:
     [[nodiscard]] static EventTextTableLoadStatus loadFile(
         BinaryPlistStringTable& table,
@@ -254,6 +326,7 @@ private:
     BinaryPlistStringTable freeText_{};
     BinaryPlistStringTable tutorial_{};
     BinaryPlistStringTable epilogue_{};
+    BinaryPlistStringTable chara_{};
     EventTextLocalizationLoadReport report_{};
 };
 
