@@ -1071,6 +1071,7 @@ public:
             plan.attackerStateIndex >= static_cast<std::int32_t>(game::kStateCount) ||
             plan.ownerBeforeSettlement != plan.defenderStateIndex ||
             plan.actionCount < 6u ||
+            plan.actionCount > plan.actions.size() ||
             plan.actions[0].kind != game::BattleSettlementActionKind::play_capture_sound ||
             plan.actions[0].arg0 != 4 ||
             plan.actions[1].kind != game::BattleSettlementActionKind::item_drop ||
