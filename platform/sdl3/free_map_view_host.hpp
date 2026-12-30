@@ -41,7 +41,8 @@ class FreeMapViewHost final : public engine::GameEngineHost,
                               public script::ScriptEventPredicateHost,
                               public script::ScriptCommandExecutionHost,
                               public script::ScriptEventControllerServices,
-                              public script::ScriptCommonRandomHost {
+                              public script::ScriptCommonRandomHost,
+                              public script::ScriptSkipExecutionHost {
 public:
     FreeMapViewHost()
         : randomSeed_(static_cast<std::uint32_t>(std::time(nullptr))),
@@ -842,6 +843,31 @@ public:
         (void)attachWindow(window);
     }
 
+    // Script::skip restores the saved Game +0xA648/+0xA64C pair before
+    // ScriptInit. Keep the native values in GameEngineState; their transform
+    // into the SDL camera's pixel offsets remains a separate MapView seam.
+    void restoreMapViewPosition(float x, float y) override {
+        if (runtime_ == nullptr) return;
+        runtime_->state().mapViewPositionA648 = x;
+        runtime_->state().mapViewPositionA64C = y;
+    }
+
+    // Paired ARMv6/ARMv7 ScriptInit writes: Script +0x0C=0, +0x10=0,
+    // +0x120=-1, +0x13C=0 and +0x150=-1. Other ScriptInit side effects
+    // (ShakeInit and opaque fields +0x194/+0x198/+0x75C/+0x760/+0x764/+0xB44)
+    // are not represented by this bounded snapshot and are not fabricated.
+    void scriptInit(script::ScriptEventRuntimeSnapshot& snapshot) override {
+        if (runtime_ != nullptr) {
+            runtime_->state().scriptTimerFlagsA710 = 0u;
+            runtime_->state().scriptTimerValueA714 = 0;
+        }
+        if (snapshot.visualEffects.has_value()) {
+            snapshot.visualEffects->fadeDirection120 = -1;
+            snapshot.visualEffects->flashCountdown13C = 0;
+            snapshot.visualEffects->toneDirection150 = -1;
+        }
+    }
+
 private:
     enum class EventTextPointerKind {
         none,
@@ -851,6 +877,7 @@ private:
 
     enum class EventTextPointerTarget {
         none,
+        skip_button,
         log_button,
         message_body,
         seek_bar
@@ -903,6 +930,17 @@ private:
         return {
             24.0F, static_cast<float>(height) - 210.0F,
             static_cast<float>(width) - 48.0F, 186.0F
+        };
+    }
+
+    [[nodiscard]] static SDL_FRect eventTextSkipButtonRect(
+        int width, int height) noexcept {
+        // Native Control::Button rect: (347,3,128,48) in a 480x320 stage.
+        const float scaleX = static_cast<float>(width) / 480.0F;
+        const float scaleY = static_cast<float>(height) / 320.0F;
+        return {
+            347.0F * scaleX, 3.0F * scaleY,
+            128.0F * scaleX, 48.0F * scaleY
         };
     }
 
@@ -990,6 +1028,8 @@ private:
         int width, int height) const noexcept {
         const SDL_FRect panel = eventTextPanelRect(width, height);
         switch (eventTextPointerTarget_) {
+        case EventTextPointerTarget::skip_button:
+            return eventTextSkipButtonRect(width, height);
         case EventTextPointerTarget::log_button:
             return eventTextLogButtonRect(width, height);
         case EventTextPointerTarget::seek_bar:
@@ -1003,7 +1043,7 @@ private:
     }
 
     void selectEventTextRecordAt(float x, int width, int height) {
-        if (runtime_ == nullptr || runtime_->eventTextRuntime().skipable() ||
+        if (runtime_ == nullptr ||
             eventTextSeekBar_.offset() !=
                 events::NativeEventTextSeekBar::kShownOffset) {
             return;
@@ -1039,9 +1079,15 @@ private:
         const SDL_FRect panel = eventTextPanelRect(width, height);
 
         EventTextPointerTarget target = EventTextPointerTarget::none;
-        if (eventTextSeekBar_.visible()) {
-            if (runtime_->eventTextRuntime().skipable() ||
-                eventTextSeekBar_.offset() !=
+        // Native touchBegin checks the independent +0x1B4 Skip Button first.
+        if (runtime_->eventTextRuntime().skipable() &&
+            skipButtonTexture_ != nullptr &&
+            pointInside(eventTextSkipButtonRect(width, height), x, y)) {
+            target = EventTextPointerTarget::skip_button;
+        } else if (eventTextSeekBar_.visible()) {
+            // Native Slider input is gated by EventText +0x1C and +0x20==42;
+            // it is not gated by Script::isSkipable (+0x1B4).
+            if (eventTextSeekBar_.offset() !=
                     events::NativeEventTextSeekBar::kShownOffset ||
                 !pointInside(eventTextSeekBarHitRect(width, height), x, y)) {
                 return false;
@@ -1134,6 +1180,9 @@ private:
         }
         if (!activated) return;
         switch (target) {
+        case EventTextPointerTarget::skip_button:
+            performNativeEventTextSkip();
+            break;
         case EventTextPointerTarget::log_button:
             eventTextSeekBar_.open();
             statusText_ = "Dialogue seek bar opening.";
@@ -1145,6 +1194,38 @@ private:
         case EventTextPointerTarget::none:
             break;
         }
+    }
+
+    void performNativeEventTextSkip() {
+        if (runtime_ == nullptr) return;
+        const auto result = runtime_->runNativeGameSkip(*this);
+        if (!result.has_value()) {
+            statusText_ = "Native Script skip is unavailable.";
+            return;
+        }
+        if (result->status == script::ScriptSkipStatus::map_view_position_unavailable) {
+            statusText_ =
+                "Skip target is configured, but saved native MapView coordinates "
+                "are unavailable; no EventText or Script state was changed.";
+            return;
+        }
+        if (result->status == script::ScriptSkipStatus::no_skip_target) {
+            statusText_ = "No native Script skip destination is configured.";
+            return;
+        }
+
+        eventTextSeekBar_.reset();
+        messagePageTransition_.reset();
+        messageAdvanceRequested_ = false;
+        const auto cursor = runtime_->eventTextRuntime().currentRecordCursor();
+        if (!cursor.has_value() ||
+            *cursor >= runtime_->eventTextRuntime().recordCount()) {
+            messageVisible_ = false;
+        } else {
+            synchronizeEventTextPageQueue();
+        }
+        statusText_ = "Native Script skip jumped to command " +
+            std::to_string(result->targetCommandIndex.value_or(-1)) + ".";
     }
 
     void cancelEventTextPointer() noexcept {
@@ -1784,22 +1865,28 @@ private:
         (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
         (void)SDL_RenderRect(renderer_, &panel);
 
-        if (eventTextSeekBar_.visible()) {
-            drawEventTextSeekBar(width, height, panel);
-        } else {
-            // Native drawSkipButton shows the Log Button while EventText+0x1C==0.
-        // The separate Skip Button remains hidden because no native writer of
-        // EventText+0x1B4=1 has been identified in either ARM slice.
-        const SDL_FRect logSource{
+        const SDL_FRect buttonSource{
             0.0F, 0.0F,
             static_cast<float>(assets::kEventTextButtonWidth),
             static_cast<float>(assets::kEventTextButtonVisibleHeight)
         };
-        const SDL_FRect logDestination = eventTextLogButtonRect(width, height);
-        if (logButtonTexture_ != nullptr) {
+
+        // +0x1B4 is set by Game::addEventText from Script::isSkipable().
+        // The original Skip bitmap is rendered at its native (347,3,128,48).
+        if (text.skipable() && skipButtonTexture_ != nullptr) {
+            const SDL_FRect skipDestination = eventTextSkipButtonRect(width, height);
             (void)SDL_RenderTexture(
-                renderer_, logButtonTexture_, &logSource, &logDestination);
+                renderer_, skipButtonTexture_, &buttonSource, &skipDestination);
         }
+
+        if (eventTextSeekBar_.visible()) {
+            drawEventTextSeekBar(width, height, panel);
+        } else if (logButtonTexture_ != nullptr) {
+            // The original Log bitmap occupies native (5,3,128,48) while
+            // EventText +0x1C is clear. The seek-bar replaces it in log mode.
+            const SDL_FRect logDestination = eventTextLogButtonRect(width, height);
+            (void)SDL_RenderTexture(
+                renderer_, logButtonTexture_, &buttonSource, &logDestination);
         }
 
         const std::string speakerLabel =
