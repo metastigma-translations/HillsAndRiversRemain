@@ -1178,6 +1178,177 @@ public:
             sallyModeRuntimeState_, bombItemRuntimeState_);
     }
 
+    // Build the defender-elimination settlement directly from this Game's
+    // owned Sally globals, BASE_DATA pending-send word, ARMY_DATA row,
+    // STATE_DATA team/head-base fields. No caller-supplied Sally booleans or
+    // pending-send values can accidentally route a Sally transfer through
+    // ordinary ItemDrop/EventCheck(2,4).
+    [[nodiscard]] NativeBattleSettlementPlanResult
+    buildNativeBattleSettlementPlan(
+        const game::BattleRoundOutcomeResult& outcome) const noexcept {
+        NativeBattleSettlementPlanResult result{};
+        if (!outcome ||
+            outcome.outcome !=
+                game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement) {
+            result.status = NativeBattleSettlementPlanStatus::invalid_outcome;
+            return result;
+        }
+
+        const game::BaseRuntimeRecord* base =
+            mapRuntime_.baseRuntime().base(outcome.baseIndex);
+        if (base == nullptr || !base->occupied()) {
+            result.status =
+                NativeBattleSettlementPlanStatus::battle_base_unavailable;
+            return result;
+        }
+
+        const auto& sally = sallyModeRuntimeState_.rawFields();
+        if (!sally.modeFlag.has_value()) {
+            result.status = NativeBattleSettlementPlanStatus::sally_mode_unknown;
+            return result;
+        }
+
+        bool firstIsSallyBase = false;
+        bool zeroPendingRecheck = false;
+        std::int32_t activeStateIndex =
+            state_.activeStateIndexA7E8.value_or(-1);
+        std::int32_t pendingSendWord = 0;
+        std::int32_t provisionalArmyIndex = -1;
+
+        if (*sally.modeFlag != 0 && base->ownerStateIndex != -1) {
+            if (!state_.activeStateIndexA7E8.has_value() ||
+                *state_.activeStateIndexA7E8 < 0 ||
+                *state_.activeStateIndexA7E8 >=
+                    static_cast<std::int32_t>(game::kStateCount)) {
+                result.status =
+                    NativeBattleSettlementPlanStatus::active_state_unavailable;
+                return result;
+            }
+            activeStateIndex = *state_.activeStateIndexA7E8;
+            if (!sally.activeStateIndex.has_value()) {
+                result.status =
+                    NativeBattleSettlementPlanStatus::sally_state_unavailable;
+                return result;
+            }
+            if (*sally.activeStateIndex != activeStateIndex) {
+                result.status =
+                    NativeBattleSettlementPlanStatus::active_state_mismatch;
+                return result;
+            }
+
+            const auto ownerTeam =
+                mapRuntime_.stateDataRuntime().teamIndex(base->ownerStateIndex);
+            if (!ownerTeam.has_value()) {
+                result.status =
+                    NativeBattleSettlementPlanStatus::owner_team_unavailable;
+                return result;
+            }
+            const auto activeTeam =
+                mapRuntime_.stateDataRuntime().teamIndex(activeStateIndex);
+            if (!activeTeam.has_value()) {
+                result.status =
+                    NativeBattleSettlementPlanStatus::active_team_unavailable;
+                return result;
+            }
+            const auto firstPredicate =
+                sallyModeRuntimeState_.evaluateIsSallyBase(
+                    outcome.baseIndex, base->ownerStateIndex,
+                    ownerTeam, activeTeam);
+            if (!firstPredicate.has_value()) {
+                result.status =
+                    NativeBattleSettlementPlanStatus::sally_state_unavailable;
+                return result;
+            }
+            firstIsSallyBase = *firstPredicate;
+
+            if (firstIsSallyBase) {
+                // BASE_DATA's +0xA0 pending-send array is part of the native
+                // raw image. BaseDispatchRuntime's constructor zeros are not
+                // evidence that the game supplied a zero pending value.
+                if (!mapRuntime_.hasNativeBaseDataSnapshot()) {
+                    result.status =
+                        NativeBattleSettlementPlanStatus::native_base_data_unavailable;
+                    return result;
+                }
+                const auto pending =
+                    mapRuntime_.pendingBaseSendAmount(
+                        outcome.baseIndex, activeStateIndex);
+                if (!pending.has_value()) {
+                    result.status =
+                        NativeBattleSettlementPlanStatus::pending_send_unavailable;
+                    return result;
+                }
+                pendingSendWord = *pending;
+
+                if (!sally.provisionalArmyIndex.has_value() ||
+                    *sally.provisionalArmyIndex < 0 ||
+                    *sally.provisionalArmyIndex >=
+                        static_cast<std::int32_t>(
+                            game::kNativeArmyDataRecordCount)) {
+                    result.status =
+                        NativeBattleSettlementPlanStatus::provisional_army_unavailable;
+                    return result;
+                }
+                provisionalArmyIndex = *sally.provisionalArmyIndex;
+                const auto army = mapRuntime_.armyRecordRawWords(
+                    static_cast<std::size_t>(provisionalArmyIndex));
+                if (!army.has_value()) {
+                    result.status =
+                        NativeBattleSettlementPlanStatus::provisional_army_unavailable;
+                    return result;
+                }
+                if ((*army)[0] != activeStateIndex) {
+                    result.status =
+                        NativeBattleSettlementPlanStatus::provisional_army_owner_mismatch;
+                    return result;
+                }
+
+                // No owner/Sally mutation occurs between the two native
+                // IsSallyBase checks on the zero-pending path.
+                if (pendingSendWord == 0) {
+                    const auto zeroPredicate =
+                        sallyModeRuntimeState_.evaluateIsSallyBase(
+                            outcome.baseIndex, base->ownerStateIndex,
+                            ownerTeam, activeTeam);
+                    if (!zeroPredicate.has_value()) {
+                        result.status =
+                            NativeBattleSettlementPlanStatus::sally_state_unavailable;
+                        return result;
+                    }
+                    zeroPendingRecheck = *zeroPredicate;
+                }
+            }
+        }
+
+        const auto attackerHeadBase =
+            mapRuntime_.stateDataRuntime().mainHeadBaseIndex(
+                outcome.attackerStateIndex);
+        if (!attackerHeadBase.has_value()) {
+            result.status =
+                NativeBattleSettlementPlanStatus::attacker_main_head_base_unavailable;
+            return result;
+        }
+
+        result.plan = game::buildBattleSettlementPlan(
+            mapRuntime_, outcome, firstIsSallyBase, zeroPendingRecheck,
+            activeStateIndex, pendingSendWord, provisionalArmyIndex,
+            *attackerHeadBase);
+        if (!result.plan) {
+            result.status = NativeBattleSettlementPlanStatus::planner_failed;
+            return result;
+        }
+
+        result.firstIsSallyBase = firstIsSallyBase;
+        if (firstIsSallyBase && pendingSendWord == 0) {
+            result.zeroPendingIsSallyBaseRecheck = zeroPendingRecheck;
+        }
+        result.activeStateIndex = activeStateIndex;
+        result.rawPendingSendWord = pendingSendWord;
+        result.provisionalArmyIndex = provisionalArmyIndex;
+        result.status = NativeBattleSettlementPlanStatus::success;
+        return result;
+    }
+
     // Apply the internal Sally settlement prefix only after the caller has
     // completed the plan's optional SetBaseUser(base, activeState) transition.
     // The underlying transaction validates that owner/mode boundary and all
