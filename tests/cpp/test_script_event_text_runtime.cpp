@@ -1,4 +1,5 @@
 #include "../../core/script/script_event_text_runtime.hpp"
+#include "../../core/events/event_text_page_queue.hpp"
 #include "../../core/resources/item_localization.hpp"
 
 #include <array>
@@ -20,6 +21,88 @@ bool expect(bool condition, const std::string& message) {
         return false;
     }
     return true;
+}
+
+bool testNativeEventTextPageQueueGroupsThreeNSStringLines() {
+    events::NativeEventTextPageQueue queue;
+    queue.load("first\\nsecond\\nthird\\nfourth");
+
+    const auto* first = queue.currentPage();
+    if (!expect(queue.pageCount() == 2u
+                    && first != nullptr
+                    && first->lines.size() == 3u
+                    && first->lines[0].text == "first"
+                    && first->lines[1].text == "second"
+                    && first->lines[2].text == "third",
+                "native EventText queue groups its first three NSString line ranges")) {
+        return false;
+    }
+
+    if (!expect(queue.hasNextPage()
+                    && queue.currentPageIndex() == 0u
+                    && queue.advance()
+                    && queue.currentPageIndex() == 1u
+                    && !queue.hasNextPage()
+                    && !queue.advance(),
+                "native page queue advances only while another three-line segment exists")) {
+        return false;
+    }
+
+    const auto* last = queue.currentPage();
+    return expect(last != nullptr
+                      && last->lines.size() == 1u
+                      && last->lines[0].text == "fourth",
+                  "last incomplete native page is retained as a one-line segment");
+}
+
+bool testNativeEventTextPageQueuePreservesCRLFBlankLines() {
+    const auto pages =
+        events::splitNativeEventTextPages("first\\r\\n\\r\\nthird\\nfourth\\nfifth");
+    return expect(pages.size() == 2u
+                      && pages[0].lines.size() == 3u
+                      && pages[0].lines[0].text == "first"
+                      && pages[0].lines[1].text.empty()
+                      && pages[0].lines[2].text == "third",
+                  "a standalone native CRLF range occupies one empty line in the three-line page")
+        && expect(pages[1].lines.size() == 2u
+                      && pages[1].lines[0].text == "fourth"
+                      && pages[1].lines[1].text == "fifth",
+                  "line count after a CRLF blank line continues across page boundaries");
+}
+
+bool testNativeEventTextPageQueueMatchesNSStringTrailingLineRules() {
+    const auto trailing = events::splitNativeEventTextPages("last\\n");
+    const auto empty = events::splitNativeEventTextPages("");
+    const auto blankLines = events::splitNativeEventTextPages("\\n\\n");
+
+    return expect(trailing.size() == 1u
+                      && trailing[0].lines.size() == 1u
+                      && trailing[0].lines[0].text == "last",
+                  "a trailing line terminator does not synthesize another NSString line range")
+        && expect(empty.size() == 1u
+                      && empty[0].lines.size() == 1u
+                      && empty[0].lines[0].text.empty(),
+                  "an empty NSString still creates one empty line range")
+        && expect(blankLines.size() == 1u
+                      && blankLines[0].lines.size() == 2u
+                      && blankLines[0].lines[0].text.empty()
+                      && blankLines[0].lines[1].text.empty(),
+                  "consecutive LF terminators preserve each real blank NSString line");
+}
+
+bool testNativeEventTextPageQueueRecognizesUnicodeLineTerminators() {
+    const std::string text =
+        "one\\xE2\\x80\\xA8two\\xC2\\x85three\\ffour";
+    const auto pages = events::splitNativeEventTextPages(text);
+    return expect(pages.size() == 2u
+                      && pages[0].lines.size() == 3u
+                      && pages[0].lines[0].text == "one"
+                      && pages[0].lines[1].text == "two"
+                      && pages[0].lines[2].text == "three",
+                  "NSString Unicode line and paragraph separators count as line ranges")
+        && expect(pages[1].lines.size() == 1u
+                      && pages[1].lines[0].text == "four",
+                  "form-feed is also preserved as a native line boundary");
 }
 
 bool testShowStoresModeAndMapWithoutClearingRecords() {
@@ -728,7 +811,11 @@ bool testEventTextLocalizationLoadsEnglishLprojFiles() {
 
 int main() {
     const bool passed =
-        testShowStoresModeAndMapWithoutClearingRecords()
+        testNativeEventTextPageQueueGroupsThreeNSStringLines()
+        && testNativeEventTextPageQueuePreservesCRLFBlankLines()
+        && testNativeEventTextPageQueueMatchesNSStringTrailingLineRules()
+        && testNativeEventTextPageQueueRecognizesUnicodeLineTerminators()
+        && testShowStoresModeAndMapWithoutClearingRecords()
         && testShowInvalidatesNameCacheOnlyWhenMapIndexChanges()
         && testAddAppendsFourRawWordsAndRunsChangeOnBack()
         && testTouchSeekBarSelectsWithoutMutatingOrResizingVector()
@@ -753,5 +840,5 @@ int main() {
         && testItemLocalizationUsesFullNameIdAndModuloTenDescriptionTemplate()
         && testItemLocalizationDoesNotPresentUnsubstitutedNativeMacros();
     if (!passed) return 1;
-    std::cout << "[PASS] 24 Script EventText and ItemGet localization tests\n";
+    std::cout << "[PASS] 28 Script EventText page, speaker and ItemGet localization tests\n";
 }
