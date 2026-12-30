@@ -325,6 +325,10 @@ bool callsAre(const Host& host, std::initializer_list<const char*> expected) {
 bool testTextureGateUsesStrictGreaterThanFifteenAndStillDraws() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     RecordingHost host;
+    if (!expect(runtime.state().gameUpdateCounterA690 == 0,
+                "Game constructor initializes native update counter +0xA690 to zero")) {
+        return false;
+    }
     runtime.state().gameSceneGateValue = 15;
 
     const auto frame = runtime.runFrame(host);
