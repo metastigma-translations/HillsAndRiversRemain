@@ -1,10 +1,19 @@
+## Implementation checkpoint — Sally settlement application and zero-pending capture continuation — 2026-12-30
+
+- GameEngineRuntime::applyNativeBattleSallySettlement(plan) now calls the existing validated Sally nonzero-pending and zero-pending cleanup transactions. It is intentionally called after any required SetBaseUser(base, activeState) owner transition; the native branch helpers reject an uncompleted owner handoff.
+- The adapter clears Game +0xA800 only when the engine-owned match-army selector exactly names the row being reset. Unknown/unrelated values remain unchanged.
+- The nonzero-pending branch transfers the raw signed value (negative included) to soldier and dispatch words, clears pending, applies ArmyInit/raw Game cleanup and +0x20 clear, and bypasses ordinary capture callbacks while preserving +0x1C.
+- The zero-pending branch applies its Sally cleanup prefix, then dispatchBattleCaptureEventCheck24 validates the completed cleanup state and continues through ItemDrop/EventCheck(2,4); +0x1C is cleared only after the EventCheck result is accepted.
+- End-to-end tests include the Sally zero-pending continuation selecting Map32 Event10. The current native and Windows reruns target HEAD 6e10647b2f0aa59f5cb46a0b69544f111d7f16aa; they are pending, not yet green.
+- No live AttackAnimation/Scene::Game owner or actual Sound/Popup/UI callback implementation has been added. Research-only Stage0–3 score remains 65.4% (17/26).
+
 ## Implementation checkpoint — engine-owned Sally battle settlement planning — 2026-12-30
 
 - `GameEngineRuntime::buildNativeBattleSettlementPlan(outcome)` now derives the battle settlement plan from owned runtime state: target BASE_DATA owner, Sally mode/selected base/active state/provisional army, Game +0xA7E8, STATE_DATA team indices and attacker main-head base.
 - The first native `IsSallyBase` check is evaluated with the existing short-circuit predicate. A Sally nonzero pending-send word is passed raw (including negative values) into `sally_nonzero_pending_transfer` and contains no ordinary capture Sound(4)/ItemDrop/EventCheck(2,4) actions. For pending zero, the engine performs the second Sally predicate check and selects the zero-cleanup prefix plus ordinary capture tail when it matches.
 - Missing Sally mode, active/team/selected-base state, provisional army row or attacker head-base data is rejected explicitly. Sally planning also requires the full native BASE_DATA snapshot before reading the +0xA0 pending-send word; it does not mistake `BaseDispatchRuntime` constructor zeros for an imported native zero.
 - Four new `GameEngineRuntime` groups cover inactive ordinary capture, negative nonzero Sally bypass, zero-pending Sally cleanup/capture ordering and missing raw BASE_DATA rejection. These tests are present in the branch; their Windows CI run is queued and not yet green.
-- This is a portable settlement planner, not a live `AttackAnimation`/Scene::Game callback or a playable battle. Sally cleanup application and actual SetBaseUser/audio/UI callback owners remain separate work.
+- GameEngineRuntime::applyNativeBattleSallySettlement(plan) now applies the nonzero transfer and zero-pending cleanup transactions after any required SetBaseUser(active) owner transition. It conditionally clears Game +0xA800 only for the matching army row. Nonzero pending bypasses ordinary capture; zero pending cleanup continues through native ItemDrop/EventCheck(2,4), and +0x1C is cleared only after the EventCheck call returns. These are portable runtime state changes, not live audio/UI/AttackAnimation dispatch.
 - Research-only Stage0–3 score remains 65.4% (17/26); no research milestone changed.
 
 ## Implementation checkpoint — Map32 battle round and type-2 trigger bridge — 2026-12-30
