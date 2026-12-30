@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/engine/game_engine_runtime.hpp"
+#include "../../core/resources/item_localization.hpp"
 #include "../../core/engine/manager_runtime.hpp"
 #include "../../core/battle/native_mt19937.hpp"
 #include "../../core/game/map_navigation.hpp"
@@ -114,6 +115,69 @@ public:
         std::int32_t mapIndex) {
         return eventTextLocalization_.loadEnglishDirectory(
             englishLprojDirectory, mapIndex);
+    }
+
+    [[nodiscard]] resources::ItemLocalizationLoadReport
+    loadItemLocalization(
+        const std::filesystem::path& englishLprojDirectory) {
+        return itemLocalization_.loadEnglishDirectory(englishLprojDirectory);
+    }
+
+    // Consume only the presentation requests produced by native ItemDrop.
+    // StateData/base mutations have already happened in GameEngineRuntime.
+    // The viewer displays the localized item name; it deliberately omits an
+    // ItemText template while its native [sec]/[rate]/[num] macro is unresolved.
+    [[nodiscard]] bool presentNativeItemDrop(
+        const engine::NativeItemDropResult& result) {
+        if (!result.requestedDialogMode.has_value() ||
+            *result.requestedDialogMode != 3 ||
+            !result.requestedItemGetStyle.has_value() ||
+            *result.requestedItemGetStyle != 4 ||
+            !result.requestedGameA884.has_value()) {
+            return false;
+        }
+
+        itemGetId_ = *result.requestedGameA884;
+        itemGetName_ = "Item ID " + std::to_string(itemGetId_);
+        itemGetDescription_.reset();
+        itemGetDescriptionOmittedForNativeMacro_ = false;
+        itemGetInventoryFull_ =
+            result.requestedGameA880.has_value() &&
+            *result.requestedGameA880 != 0;
+        itemGetSoundEffect_ = result.requestedSoundEffect;
+        itemGetSendStateDataRequested_ = result.requestedSendStateData;
+
+        const auto localized = itemLocalization_.lookup(itemGetId_);
+        if (localized && localized.name.has_value()) {
+            itemGetName_.assign(localized.name->data(), localized.name->size());
+            if (localized.descriptionReadyForPresentation() &&
+                localized.descriptionTemplate.has_value()) {
+                itemGetDescription_ = std::string(
+                    localized.descriptionTemplate->data(),
+                    localized.descriptionTemplate->size());
+            } else if (localized.descriptionHasUnresolvedNativeMacro) {
+                itemGetDescriptionOmittedForNativeMacro_ = true;
+            }
+        }
+
+        itemGetVisible_ = true;
+        statusText_ = "ItemGet displayed: " + itemGetName_ + ".";
+        if (itemGetSoundEffect_.has_value()) {
+            statusText_ += " SE" + std::to_string(*itemGetSoundEffect_) +
+                " requested; this viewer has no audio backend.";
+        }
+        if (itemGetSendStateDataRequested_) {
+            statusText_ += " Native sendStateData request is not connected.";
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool itemGetVisible() const noexcept {
+        return itemGetVisible_;
+    }
+
+    void dismissItemGetPresentation() noexcept {
+        itemGetVisible_ = false;
     }
 
     [[nodiscard]] bool attachWindow(SDL_Window* window) {
@@ -604,6 +668,23 @@ public:
 
     // GamePlatformServices.
     void onPlatformEvent(const PlatformEvent& event) override {
+        if (itemGetVisible_) {
+            if (event.type == PlatformEventType::mouse_button_down ||
+                event.type == PlatformEventType::touch_down) {
+                dismissItemGetPresentation();
+                return;
+            }
+            if (event.type == PlatformEventType::key_down) {
+                if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE ||
+                    event.code == SDLK_RETURN || event.code == SDLK_KP_ENTER ||
+                    event.code == SDLK_SPACE) {
+                    dismissItemGetPresentation();
+                }
+                return;
+            }
+            return;
+        }
+
         if ((event.type == PlatformEventType::mouse_button_down &&
              event.code == SDL_BUTTON_LEFT) ||
             event.type == PlatformEventType::touch_down) {
@@ -1133,6 +1214,7 @@ private:
         drawText(18.0F, static_cast<float>(height) - 24.0F, statusText_);
 
         drawEventTextPanel(width, height);
+        drawItemGetPanel(width, height);
         (void)SDL_RenderPresent(renderer_);
     }
 
@@ -1157,6 +1239,46 @@ private:
             (void)SDL_RenderRect(renderer_, &outer);
             (void)SDL_RenderRect(renderer_, &inner);
         }
+    }
+
+    void drawItemGetPanel(int width, int height) {
+        if (!itemGetVisible_) return;
+
+        constexpr float panelWidth = 390.0F;
+        constexpr float panelHeight = 144.0F;
+        const SDL_FRect panel{
+            std::max(16.0F, static_cast<float>(width) - panelWidth - 24.0F),
+            66.0F,
+            std::min(panelWidth, std::max(180.0F, static_cast<float>(width) - 48.0F)),
+            panelHeight
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 245);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 229, 194, 112, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+
+        const float left = panel.x + 16.0F;
+        drawText(left, panel.y + 14.0F, "Item acquired");
+        (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+        drawWrappedText(itemGetName_, left, panel.y + 36.0F,
+                        panel.w - 32.0F, 2u);
+
+        float nextY = panel.y + 68.0F;
+        if (itemGetDescription_.has_value()) {
+            drawWrappedText(*itemGetDescription_, left, nextY,
+                            panel.w - 32.0F, 2u);
+            nextY += 30.0F;
+        } else if (itemGetDescriptionOmittedForNativeMacro_) {
+            drawText(left, nextY,
+                "Effect parameters require native ItemGet macros.");
+            nextY += 16.0F;
+        }
+
+        if (itemGetInventoryFull_) {
+            drawText(left, nextY, "Inventory full.");
+        }
+        drawText(left, panel.y + panel.h - 18.0F,
+            "Click / Enter / Escape: close");
     }
 
     void drawEventTextPanel(int width, int height) {
@@ -1275,6 +1397,7 @@ private:
     battle::NativeMt19937 scriptRandom_{0};
     engine::GameEngineRuntime* runtime_{nullptr};
     resources::EventTextLocalizationCatalog eventTextLocalization_{};
+    resources::ItemLocalizationCatalog itemLocalization_{};
     SDL_Renderer* renderer_{nullptr};
     std::string lastRendererError_{};
     std::string lastRuntimeAttachError_{};
@@ -1286,6 +1409,14 @@ private:
     std::int32_t selectedSoldierCount_{0};
     std::int32_t lastBattleFuncStatus_{0};
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
+    std::int32_t itemGetId_{-1};
+    std::string itemGetName_{};
+    std::optional<std::string> itemGetDescription_{};
+    std::optional<std::int32_t> itemGetSoundEffect_{};
+    bool itemGetDescriptionOmittedForNativeMacro_{false};
+    bool itemGetInventoryFull_{false};
+    bool itemGetSendStateDataRequested_{false};
+    bool itemGetVisible_{false};
     float cameraOffsetX_{0.0F};
     float cameraOffsetY_{0.0F};
     float targetCameraOffsetX_{0.0F};
