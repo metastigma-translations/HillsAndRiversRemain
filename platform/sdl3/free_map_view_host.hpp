@@ -74,6 +74,7 @@ public:
 
     [[nodiscard]] bool attachRuntime(engine::GameEngineRuntime& runtime) {
         runtime_ = &runtime;
+        lastAutomaticBattleUpdateMs_ = SDL_GetTicks();
         // Game::Common::Rand and Script::Common::Rand are separate native
         // translation-unit streams; each static initializer seeds from time(0).
         runtime.seedGameLocalRandom(randomSeed_);
@@ -183,6 +184,13 @@ public:
                         if (!dispatchSummary.empty()) {
                             statusText_ = std::move(dispatchSummary);
                         }
+                    }
+
+                    // Test-build pacing only: native AttackAnimation timing is
+                    // not yet owned by this SDL host. Never advance battles
+                    // while Script is presenting/yielding.
+                    if (!gameHost.scriptIsRunning()) {
+                        (void)updateAutomaticBattles(SDL_GetTicks());
                     }
                     return engine::ProcessHandlerStatus::completed;
                 })) {
@@ -362,6 +370,106 @@ public:
 
     [[nodiscard]] const std::string& statusText() const noexcept {
         return statusText_;
+    }
+
+    static constexpr std::uint64_t kAutomaticBattleRoundIntervalMs = 1000u;
+
+    [[nodiscard]] bool automaticBattlesEnabled() const noexcept {
+        return automaticBattlesEnabled_;
+    }
+
+    [[nodiscard]] std::uint64_t automaticBattleClockMs() const noexcept {
+        return lastAutomaticBattleUpdateMs_;
+    }
+
+    // One playable-test combat step per second, scanning every active battle.
+    // The caller supplies SDL's monotonic clock so tests can drive the exact
+    // same runtime path without sleeping. This is explicitly a port pacing
+    // policy, not a claim about native AttackAnimation frame timing.
+    [[nodiscard]] bool updateAutomaticBattles(std::uint64_t nowMs) {
+        if (runtime_ == nullptr || !automaticBattlesEnabled_) return false;
+        if (runtime_->state().dialogModeA87C.has_value() &&
+            *runtime_->state().dialogModeA87C != 0) {
+            return false;
+        }
+        if (nowMs < lastAutomaticBattleUpdateMs_) {
+            lastAutomaticBattleUpdateMs_ = nowMs;
+            return false;
+        }
+        if (nowMs - lastAutomaticBattleUpdateMs_ <
+            kAutomaticBattleRoundIntervalMs) {
+            return false;
+        }
+        lastAutomaticBattleUpdateMs_ = nowMs;
+
+        const std::int32_t previousSelection = selectedBase_;
+        bool battleUpdated = false;
+        std::int32_t lastUpdatedBase = -1;
+        std::string lastBattleStatus{};
+
+        const auto updateOneBattle = [this, &battleUpdated,
+                                      &lastUpdatedBase, &lastBattleStatus](
+                                         std::int32_t baseIndex) {
+            selectedBase_ = baseIndex;
+            battleUpdated = true;
+            lastUpdatedBase = baseIndex;
+
+            if (battleSettlementAttemptedBase_ == baseIndex) {
+                lastBattleStatus =
+                    "automatic settlement is locked after a previous callback failure";
+                return false;
+            }
+
+            if (pendingBattleSettlementBase_ == baseIndex) {
+                settleSelectedBattle();
+            } else if (baseHasActiveBattle(baseIndex)) {
+                advanceSelectedBattle(true);
+                if (pendingBattleSettlementBase_ == baseIndex &&
+                    battleSettlementAttemptedBase_ != baseIndex) {
+                    settleSelectedBattle();
+                }
+            }
+
+            lastBattleStatus = statusText_;
+            // Only one pending settlement slot is owned by this host. If a
+            // capture callback failed, do not advance another battle into it.
+            return pendingBattleSettlementBase_ != baseIndex;
+        };
+
+        // A manually advanced battle may already be awaiting settlement.
+        if (pendingBattleSettlementBase_.has_value()) {
+            const std::int32_t pending = *pendingBattleSettlementBase_;
+            if (pending >= 0 &&
+                static_cast<std::size_t>(pending) < game::kBaseCount) {
+                if (!updateOneBattle(pending)) {
+                    selectedBase_ = previousSelection;
+                    statusText_ = "Automatic battle paused at base " +
+                        std::to_string(pending) + ": " + lastBattleStatus;
+                    return true;
+                }
+            }
+        }
+
+        for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+            const std::int32_t baseIndex = static_cast<std::int32_t>(index);
+            if (pendingBattleSettlementBase_ == baseIndex ||
+                !baseHasActiveBattle(baseIndex)) {
+                continue;
+            }
+            if (!updateOneBattle(baseIndex)) {
+                selectedBase_ = previousSelection;
+                statusText_ = "Automatic battle paused at base " +
+                    std::to_string(baseIndex) + ": " + lastBattleStatus;
+                return true;
+            }
+        }
+
+        selectedBase_ = previousSelection;
+        if (battleUpdated) {
+            statusText_ = "Automatic battle at base " +
+                std::to_string(lastUpdatedBase) + ": " + lastBattleStatus;
+        }
+        return battleUpdated;
     }
 
     [[nodiscard]] bool hasRoutePreview() const noexcept {
@@ -981,6 +1089,12 @@ public:
 
         if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE) {
             clearSelection();
+        } else if (event.code == SDLK_F && !event.repeat) {
+            automaticBattlesEnabled_ = !automaticBattlesEnabled_;
+            lastAutomaticBattleUpdateMs_ = SDL_GetTicks();
+            statusText_ = automaticBattlesEnabled_
+                ? "Automatic battles enabled: one round per second; R/C remain manual controls."
+                : "Automatic battles paused; use R/C for manual battle testing.";
         } else if (event.code == SDLK_R) {
             advanceSelectedBattle();
         } else if (event.code == SDLK_C) {
@@ -1742,7 +1856,9 @@ private:
                 ": attacker state " +
                 std::to_string(*base->battleAttackerStateIndex) +
                 " vs owner state " + std::to_string(base->ownerStateIndex) +
-                ". Press R to advance one round (port control).";
+                (automaticBattlesEnabled_
+                    ? ". Automatic round/settlement is ON; R/C remain manual controls."
+                    : ". Press R to advance a round and C to settle.");
             return;
         }
 
@@ -2408,7 +2524,7 @@ private:
         }
     }
 
-    void advanceSelectedBattle() {
+    void advanceSelectedBattle(bool automatic = false) {
         if (runtime_ == nullptr || selectedBase_ < 0 ||
             !baseHasActiveBattle(selectedBase_)) {
             statusText_ = "Select a base marked BATTLE before pressing R.";
@@ -2477,12 +2593,15 @@ private:
             pendingBattleSettlementBase_.reset();
             statusText_ = "Battle round applied. Losses " +
                 std::to_string(side0Losses) + "/" +
-                std::to_string(side1Losses) + ". Press R for the next round.";
+                std::to_string(side1Losses) +
+                (automatic ? "." : ". Press R for the next round.");
             break;
         case game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement:
             pendingBattleSettlementBase_ = selectedBase_;
-            statusText_ = "Defender eliminated. Capture settlement is ready: press C. "
-                "Further rounds are blocked. Losses " +
+            statusText_ = automatic
+                ? "Defender eliminated. Applying capture settlement automatically. Losses "
+                : "Defender eliminated. Capture settlement is ready: press C. "
+                  "Further rounds are blocked. Losses ";
                 std::to_string(side0Losses) + "/" +
                 std::to_string(side1Losses) + ".";
             break;
@@ -2861,7 +2980,9 @@ private:
         if (!messageVisible_) {
             drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
             drawText(18.0F, 29.0F,
-                "Click base / target   Up/Down: soldiers   Enter: send   R: battle round   C: settle   1-4: AI state   M: MoveHead   A: ComputerFunc prefix   S: SendArmy   B: Bomb step   ESC: cancel");
+                automaticBattlesEnabled_
+                    ? "Click base / target   Up/Down: soldiers   Enter: send   F: auto battles ON (1s)   R/C: manual battle controls   1-4: AI state   ESC: cancel"
+                    : "Click base / target   Up/Down: soldiers   Enter: send   F: auto battles OFF   R: battle round   C: settle   1-4: AI state   ESC: cancel");
         }
 
         char selection[256]{};
@@ -3465,6 +3586,8 @@ private:
     std::int32_t selectedSoldierCount_{0};
     std::optional<std::int32_t> pendingBattleSettlementBase_{};
     std::optional<std::int32_t> battleSettlementAttemptedBase_{};
+    bool automaticBattlesEnabled_{true};
+    std::uint64_t lastAutomaticBattleUpdateMs_{0u};
     std::int32_t selectedComputerState_{1};
     std::string lastCapturePopupText_{};
     std::int32_t lastBattleFuncStatus_{0};
