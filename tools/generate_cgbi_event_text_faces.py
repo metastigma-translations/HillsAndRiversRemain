@@ -70,7 +70,7 @@ def generate_header(source_zip: pathlib.Path, output: pathlib.Path) -> None:
                 png_path = pathlib.Path(temporary) / filename
                 png_path.write_bytes(png_bytes)
                 width, height, rgba = decode_cgbi_rgba(
-                    png_path, expected_dimensions=None
+                    png_path, allow_standard_png=True, expected_dimensions=None
                 )
             if len(rgba) != width * height * 4:
                 raise ValueError(f"{filename}: decoded RGBA byte count is inconsistent")
@@ -91,7 +91,8 @@ def generate_header(source_zip: pathlib.Path, output: pathlib.Path) -> None:
         f"inline constexpr std::size_t kEventTextFaceCount = {len(extracted)}u;\n\n",
     ]
     for face_id, filename, _width, _height, rgba in extracted:
-        header_parts.append(f"// Native name ID {face_id}: {filename}\\n")
+        header_parts.append(f"// Native name ID {face_id}: {filename}")
+        header_parts.append(chr(10))
         header_parts.append(_format_array(f"kEventTextFace{face_id}Rgba", rgba))
         header_parts.append("\n")
     header_parts.append(

@@ -48,7 +48,7 @@ class CgBIEventTextFacesTests(unittest.TestCase):
                     png_path = pathlib.Path(temporary) / filename
                     png_path.write_bytes(png_bytes)
                     width, height, rgba = decoder.decode_cgbi_rgba(
-                        png_path, expected_dimensions=None
+                        png_path, allow_standard_png=True, expected_dimensions=None
                     )
                 self.assertGreater(width, 0, filename)
                 self.assertGreater(height, 0, filename)
@@ -69,6 +69,9 @@ class CgBIEventTextFacesTests(unittest.TestCase):
         for face_id, filename, _crc in FACE_ASSETS:
             self.assertIn(f"kEventTextFace{face_id}Rgba", header)
             self.assertIn(filename.split("_")[-1].split(".")[0], header)
+            self.assertIn(
+                f"// Native name ID {face_id}: {filename}\n", header
+            )
 
 
 if __name__ == "__main__":
