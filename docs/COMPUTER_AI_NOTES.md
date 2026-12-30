@@ -352,7 +352,7 @@ The original universal Mach-O was checked in both ARMv6 and ARMv7 slices. The `G
 - It first returns -1 when `STATE_DATA[state] +0x18 != -1`.
 - It next returns -1 when the raw word at `STATE_DATA[state] +0x24` is positive. Its higher-level meaning is not assigned here.
 - Otherwise it computes signed `itemID % 10`, scans the five raw inventory words at `STATE_DATA +0x28..+0x38` in slot order, compares each signed `storedItemID % 10`, and returns the first matching raw slot 0..4. No compacted inventory index is used.
-- ARMv7 `GetItemIndex` starts at 0x1FE44; ARMv6 starts at 0x1081C. `ComputerUseItem(state,int)` enters at ARMv7 0x1A324 and ARMv6 0x1AF74. The category-3/2/1 candidate flow and combat-bonus arithmetic agree between slices.
+- Address correction: ARMv7 `GetItemIndex` starts at 0xFE44 (not 0x1FE44; that extra leading `1` was a transcription error in this checkpoint); ARMv6 starts at 0x1081C. `ComputerUseItem(state,int)` enters at ARMv7 0x1A324 and ARMv6 0x1AF74. The category-3/2/1 candidate flow and combat-bonus arithmetic agree between slices.
 
 The portable engine now implements only the category-3/2/1 combat-bonus selection substep, under the precondition that the preceding category-4 Hold logic did not already select or write an item slot:
 
