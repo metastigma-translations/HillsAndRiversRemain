@@ -559,7 +559,7 @@ public:
         return state_data_native_snapshot_detail::readInt32LE(
             nativeRecords_[static_cast<std::size_t>(stateIndex)],
             state_data_native_snapshot_detail::
-                kComputerItemSelectionGateWordOffset);
+                kComputerItemCooldownOffset);
     }
 
     [[nodiscard]] bool setNativeComputerItemSelectionSlotOverride(
