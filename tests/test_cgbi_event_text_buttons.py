@@ -55,6 +55,21 @@ def make_cgbi_png(width: int, height: int, rgba: bytes) -> bytes:
     )
 
 
+def make_standard_png(width: int, height: int, rgba: bytes) -> bytes:
+    stride = width * 4
+    filtered = bytearray()
+    for y in range(height):
+        filtered.append(0)
+        filtered.extend(rgba[y * stride : (y + 1) * stride])
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (
+        b"\\x89PNG\\r\\n\\x1a\\n"
+        + png_chunk(b"IHDR", ihdr)
+        + png_chunk(b"IDAT", zlib.compress(bytes(filtered), 9))
+        + png_chunk(b"IEND", b"")
+    )
+
+
 class CgBIEventTextButtonTests(unittest.TestCase):
     def make_exact_rgba_fixture(self) -> bytes:
         pixels = bytearray()
@@ -77,6 +92,19 @@ class CgBIEventTextButtonTests(unittest.TestCase):
             source = pathlib.Path(temporary) / "button.png"
             source.write_bytes(encoded)
             width, height, actual = MODULE.decode_cgbi_rgba(source)
+
+        self.assertEqual((width, height), (128, 64))
+        self.assertEqual(actual, expected)
+
+    def test_decodes_canonical_standard_rgba_png_without_pixel_changes(self):
+        expected = self.make_exact_rgba_fixture()
+        encoded = make_standard_png(128, 64, expected)
+        with tempfile.TemporaryDirectory() as temporary:
+            source = pathlib.Path(temporary) / "canonical.png"
+            source.write_bytes(encoded)
+            width, height, actual = MODULE.decode_cgbi_rgba(
+                source, allow_standard_png=True
+            )
 
         self.assertEqual((width, height), (128, 64))
         self.assertEqual(actual, expected)
