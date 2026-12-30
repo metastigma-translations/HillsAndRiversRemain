@@ -1,4 +1,5 @@
 #include "../../core/events/event_face_coordinates.hpp"
+#include "../../core/events/event_face_texture_rect.hpp"
 
 #include <array>
 #include <cstdint>
@@ -111,6 +112,41 @@ bool testHighNameIdsUseRegularTwoColumnGridAndIgnoreField3() {
                   "name ID 10 selects column 1, row 1 independent of field3");
 }
 
+bool testFaceTextureCropMapsToPixelRectWithoutClamping() {
+    for (std::size_t nameId = 0;
+         nameId < kEventFaceOffsetByNameId.size();
+         ++nameId) {
+        const auto native = resolveEventFaceCoordinates(
+            kEventFaceOffsetByNameId[nameId],
+            static_cast<std::int32_t>(nameId));
+        if (!expect(native.rect.has_value(),
+                    "native portrait crop is available for low name ID")) {
+            return false;
+        }
+        const auto pixels = hills_and_rivers::events::resolveEventFacePixelRect(
+            *native.rect, 256, 256);
+        if (!expect(pixels.has_value()
+                        && pixels->x == 0.0F
+                        && pixels->y == 0.0F
+                        && pixels->width == kEventFaceWidth * 256.0F
+                        && pixels->height == kEventFaceHeight * 256.0F,
+                    "normalized EventText face crop projects to the corresponding source pixels")) {
+            return false;
+        }
+    }
+
+    const auto negative = resolveEventFaceCoordinates(4, 1);
+    const auto outOfBounds =
+        hills_and_rivers::events::resolveEventFacePixelRect(
+            *negative.rect, 256, 256);
+    return expect(!outOfBounds.has_value(),
+                  "invalid negative native crop is omitted rather than clamped")
+        && expect(!hills_and_rivers::events::resolveEventFacePixelRect(
+                      *resolveEventFaceCoordinates(0, 0).rect, 0, 256)
+                      .has_value(),
+                  "a zero-sized portrait texture cannot produce a crop");
+}
+
 bool testNativeBinary32DimensionsAndMissingNameStates() {
     const auto resolved = resolveEventFaceCoordinates(12, 8);
     const auto noName = resolveEventFaceCoordinates(12, -1);
@@ -138,7 +174,8 @@ int main() {
         testAllSevenLowNameOffsetsUseNativeGridArithmetic()
         && testLowNameNegativeDeltaPreservesSignedRemainderAndTruncation()
         && testHighNameIdsUseRegularTwoColumnGridAndIgnoreField3()
+        && testFaceTextureCropMapsToPixelRectWithoutClamping()
         && testNativeBinary32DimensionsAndMissingNameStates();
     if (!passed) return 1;
-    std::cout << "[PASS] 4 EventText face-coordinate test groups\n";
+    std::cout << "[PASS] 5 EventText face-coordinate test groups\n";
 }

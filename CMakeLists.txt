@@ -117,20 +117,45 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_custom_target(hnr_event_text_window_assets
         DEPENDS ${HNR_EVENT_TEXT_WINDOW_HEADER})
 
+    # The seven named Free Map portraits are preserved in their original
+    # ZIP-LZMA/Store entries. Extract and decode them at build time.
+    set(HNR_EVENT_TEXT_FACE_GENERATED_DIR
+        ${CMAKE_CURRENT_BINARY_DIR}/generated/event_text_faces)
+    set(HNR_EVENT_TEXT_FACE_HEADER
+        ${HNR_EVENT_TEXT_FACE_GENERATED_DIR}/event_text_face_images.hpp)
+    add_custom_command(
+        OUTPUT ${HNR_EVENT_TEXT_FACE_HEADER}
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            ${HNR_EVENT_TEXT_FACE_GENERATED_DIR}
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/generate_cgbi_event_text_faces.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/resources/sdl3/event_text/freemap_faces.zip
+            ${HNR_EVENT_TEXT_FACE_HEADER}
+        DEPENDS
+            tools/generate_cgbi_event_text_faces.py
+            tools/generate_cgbi_event_text_buttons.py
+            resources/sdl3/event_text/freemap_faces.zip
+        VERBATIM)
+    add_custom_target(hnr_event_text_face_assets
+        DEPENDS ${HNR_EVENT_TEXT_FACE_HEADER})
+
     # free_map_view_host.hpp is shared by the viewer and SDL application
     # regression tests. Publish generated headers and build dependencies
     # through the platform library so every consumer compiles identically.
     add_dependencies(hnr_sdl3_platform
-        hnr_event_text_button_assets hnr_event_text_window_assets)
+        hnr_event_text_button_assets hnr_event_text_window_assets
+        hnr_event_text_face_assets)
     target_include_directories(hnr_sdl3_platform
         PUBLIC
             ${HNR_EVENT_TEXT_BUTTON_GENERATED_DIR}
-            ${HNR_EVENT_TEXT_WINDOW_GENERATED_DIR})
+            ${HNR_EVENT_TEXT_WINDOW_GENERATED_DIR}
+            ${HNR_EVENT_TEXT_FACE_GENERATED_DIR})
 
     add_executable(hnr_sdl3_free_map_viewer
         apps/sdl3/free_map_viewer.cpp)
     add_dependencies(hnr_sdl3_free_map_viewer
-        hnr_event_text_button_assets hnr_event_text_window_assets)
+        hnr_event_text_button_assets hnr_event_text_window_assets
+        hnr_event_text_face_assets)
     target_include_directories(hnr_sdl3_free_map_viewer
         PRIVATE ${HNR_EVENT_TEXT_BUTTON_GENERATED_DIR})
     target_link_libraries(hnr_sdl3_free_map_viewer
@@ -152,7 +177,8 @@ if(HNR_BUILD_SDL3_PLATFORM)
 
     add_executable(test_game_application tests/cpp/test_game_application.cpp)
     add_dependencies(test_game_application
-        hnr_event_text_button_assets hnr_event_text_window_assets)
+        hnr_event_text_button_assets hnr_event_text_window_assets
+        hnr_event_text_face_assets)
     target_link_libraries(test_game_application PRIVATE hnr_sdl3_platform)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(test_game_application PRIVATE

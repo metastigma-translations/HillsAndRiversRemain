@@ -37,7 +37,7 @@ def decode_cgbi_rgba(
     path: pathlib.Path,
     *,
     allow_standard_png: bool = False,
-    expected_dimensions: tuple[int, int] = (128, 64),
+    expected_dimensions: tuple[int, int] | None = (128, 64),
 ) -> tuple[int, int, bytes]:
     data = path.read_bytes()
     if not data.startswith(PNG_SIGNATURE):
@@ -78,12 +78,18 @@ def decode_cgbi_rgba(
 
     if not saw_cgbi and not allow_standard_png:
         raise ValueError(f"{path}: expected original Apple CgBI encoding")
-    expected_width, expected_height = expected_dimensions
-    if (width, height, bit_depth, colour_type, interlace) != (
-        expected_width, expected_height, 8, 6, 0
-    ):
+    if expected_dimensions is None:
+        valid_dimensions = (
+            width is not None and height is not None and width > 0 and height > 0
+        )
+        expected_label = "positive"
+    else:
+        expected_width, expected_height = expected_dimensions
+        valid_dimensions = (width, height) == (expected_width, expected_height)
+        expected_label = f"{expected_width}x{expected_height}"
+    if not valid_dimensions or bit_depth != 8 or colour_type != 6 or interlace != 0:
         raise ValueError(
-            f"{path}: expected non-interlaced {expected_width}x{expected_height} RGBA8, got "
+            f"{path}: expected non-interlaced {expected_label} RGBA8, got "
             f"{width}x{height}, depth={bit_depth}, colour={colour_type}, "
             f"interlace={interlace}"
         )

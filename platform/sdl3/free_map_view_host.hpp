@@ -13,16 +13,19 @@
 #include "../../core/events/event_text_page_queue.hpp"
 #include "../../core/events/native_event_text_animation.hpp"
 #include "../../core/events/event_text_seek_bar.hpp"
+#include "../../core/events/event_face_texture_rect.hpp"
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
 #include "event_text_button_images.hpp"
 #include "event_text_window_image.hpp"
+#include "event_text_face_images.hpp"
 
 #include "../../core/events/event_text_pointer_gesture.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -210,7 +213,8 @@ public:
         window_ = window;
         (void)SDL_SetRenderVSync(renderer_, 1);
         if (!createEventTextButtonTextures() ||
-            !createEventTextWindowTexture()) {
+            !createEventTextWindowTexture() ||
+            !createEventTextFaceTextures()) {
             lastRendererError_ = SDL_GetError();
             destroyRenderer();
             return false;
@@ -232,6 +236,12 @@ public:
         if (eventTextWindowTexture_ != nullptr) {
             SDL_DestroyTexture(eventTextWindowTexture_);
             eventTextWindowTexture_ = nullptr;
+        }
+        for (SDL_Texture*& texture : eventTextFaceTextures_) {
+            if (texture != nullptr) {
+                SDL_DestroyTexture(texture);
+                texture = nullptr;
+            }
         }
         if (renderer_ != nullptr) {
             SDL_DestroyRenderer(renderer_);
@@ -995,6 +1005,32 @@ private:
             return false;
         }
         eventTextWindowTexture_ = texture;
+        return true;
+    }
+
+    [[nodiscard]] bool createEventTextFaceTextures() {
+        for (std::size_t index = 0;
+             index < assets::kEventTextFaces.size(); ++index) {
+            const assets::EventTextFaceImageView& face =
+                assets::kEventTextFaces[index];
+            if (face.width <= 0 || face.height <= 0 ||
+                face.pixels == nullptr ||
+                face.byteCount != static_cast<std::size_t>(face.width) *
+                    static_cast<std::size_t>(face.height) * 4u) {
+                return false;
+            }
+            SDL_Texture* texture = SDL_CreateTexture(
+                renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+                face.width, face.height);
+            if (texture == nullptr) return false;
+            if (!SDL_UpdateTexture(
+                    texture, nullptr, face.pixels, face.width * 4) ||
+                !SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND)) {
+                SDL_DestroyTexture(texture);
+                return false;
+            }
+            eventTextFaceTextures_[index] = texture;
+        }
         return true;
     }
 
@@ -1951,6 +1987,41 @@ private:
         }
     }
 
+    [[nodiscard]] bool drawEventTextSpeakerFace(
+        const SDL_FRect& panel,
+        const script::ScriptEventTextFaceResolution& face) {
+        if (!face.nameId.finalNameId.has_value() ||
+            !face.faceCoordinates.rect.has_value()) {
+            return false;
+        }
+        const std::int32_t nameId = *face.nameId.finalNameId;
+        if (nameId < 0 ||
+            static_cast<std::size_t>(nameId) >= eventTextFaceTextures_.size()) {
+            return false;
+        }
+        const std::size_t faceIndex = static_cast<std::size_t>(nameId);
+        SDL_Texture* texture = eventTextFaceTextures_[faceIndex];
+        if (texture == nullptr) return false;
+
+        const assets::EventTextFaceImageView& image =
+            assets::kEventTextFaces[faceIndex];
+        const auto sourcePixels = events::resolveEventFacePixelRect(
+            *face.faceCoordinates.rect, image.width, image.height);
+        if (!sourcePixels.has_value()) return false;
+
+        const SDL_FRect source{
+            sourcePixels->x, sourcePixels->y,
+            sourcePixels->width, sourcePixels->height
+        };
+        // This is the viewer's speaker-card projection. Texture selection and
+        // source crop come from the native final name ID / getFaceCoord path;
+        // the surrounding native drawLeft screen layout remains distinct.
+        const SDL_FRect destination{
+            panel.x + 16.0F, panel.y + 12.0F, 124.0F, 72.0F
+        };
+        return SDL_RenderTexture(renderer_, texture, &source, &destination);
+    }
+
     void drawEventTextPanel(int width, int height) {
         if (runtime_ == nullptr || !messageVisible_) return;
         synchronizeEventTextPageQueue();
@@ -1965,15 +2036,18 @@ private:
         const auto speaker = eventTextLocalization_.lookupSpeakerName(
             nameId.has_value() ? nameId->finalNameId : std::nullopt);
 
-        // Native getName() resolves Name%d through Chara.strings. Face image
-        // selection is separate; its freemap_face_*.png files are not in the
-        // supplied archive, so render the real localized name without a
-        // substitute portrait.
+        // Native getName() resolves Name%d through Chara.strings. The same
+        // final name ID keys the native face texture; EventData word3 supplies
+        // the crop rectangle. Missing/no-name/out-of-range face IDs stay
+        // portrait-free rather than selecting a substitute.
         const SDL_FRect panel = eventTextPanelRect(width, height);
+        const auto faceResolution = text.resolveCurrentFaceCoordinates();
         (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 238);
         (void)SDL_RenderFillRect(renderer_, &panel);
         (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
         (void)SDL_RenderRect(renderer_, &panel);
+        const bool hasPortrait = faceResolution.has_value() &&
+            drawEventTextSpeakerFace(panel, *faceResolution);
 
         const SDL_FRect buttonSource{
             0.0F, 0.0F,
@@ -2003,11 +2077,13 @@ private:
             speaker && speaker.value.has_value()
                 ? std::string(speaker.value->data(), speaker.value->size())
                 : "Dialogue";
-        drawText(panel.x + 154.0F, panel.y + 20.0F, speakerLabel);
+        drawText(
+            panel.x + (hasPortrait ? 154.0F : 16.0F),
+            panel.y + 20.0F, speakerLabel);
 
         const float textWidth = panel.w - 32.0F;
         float textX = panel.x + 16.0F;
-        float textY = panel.y + 78.0F;
+        float textY = panel.y + (hasPortrait ? 96.0F : 78.0F);
         std::size_t renderedRows = 0u;
         constexpr std::size_t kMaxRenderedRows = 4u;
         constexpr float kDebugGlyphWidth = 8.0F;
@@ -2038,8 +2114,9 @@ private:
                 // Keep a 20px projection in SDL; wrapped long lines are a
                 // viewport fallback, not original ipl::Texture font parity.
                 const std::size_t logicalLineCount = page->lines.size();
-                const float bodyCenterY =
-                    panel.y + 74.0F + (panel.h - 106.0F) * 0.5F;
+                const float bodyCenterY = hasPortrait
+                    ? panel.y + 92.0F + (panel.h - 124.0F) * 0.5F
+                    : panel.y + 74.0F + (panel.h - 106.0F) * 0.5F;
                 textY = bodyCenterY -
                     10.0F * static_cast<float>(logicalLineCount);
 
@@ -2164,6 +2241,7 @@ private:
     SDL_Texture* skipButtonTexture_{nullptr};
     SDL_Texture* logButtonTexture_{nullptr};
     SDL_Texture* eventTextWindowTexture_{nullptr};
+    std::array<SDL_Texture*, assets::kEventTextFaceCount> eventTextFaceTextures_{};
     std::string lastRendererError_{};
     std::string lastRuntimeAttachError_{};
     std::int32_t selectedBase_{-1};
