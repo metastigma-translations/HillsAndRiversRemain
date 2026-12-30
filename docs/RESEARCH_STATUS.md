@@ -1,3 +1,12 @@
+## Implementation checkpoint — engine-owned Sally battle settlement planning — 2026-12-30
+
+- `GameEngineRuntime::buildNativeBattleSettlementPlan(outcome)` now derives the battle settlement plan from owned runtime state: target BASE_DATA owner, Sally mode/selected base/active state/provisional army, Game +0xA7E8, STATE_DATA team indices and attacker main-head base.
+- The first native `IsSallyBase` check is evaluated with the existing short-circuit predicate. A Sally nonzero pending-send word is passed raw (including negative values) into `sally_nonzero_pending_transfer` and contains no ordinary capture Sound(4)/ItemDrop/EventCheck(2,4) actions. For pending zero, the engine performs the second Sally predicate check and selects the zero-cleanup prefix plus ordinary capture tail when it matches.
+- Missing Sally mode, active/team/selected-base state, provisional army row or attacker head-base data is rejected explicitly. Sally planning also requires the full native BASE_DATA snapshot before reading the +0xA0 pending-send word; it does not mistake `BaseDispatchRuntime` constructor zeros for an imported native zero.
+- Four new `GameEngineRuntime` groups cover inactive ordinary capture, negative nonzero Sally bypass, zero-pending Sally cleanup/capture ordering and missing raw BASE_DATA rejection. These tests are present in the branch; their Windows CI run is queued and not yet green.
+- This is a portable settlement planner, not a live `AttackAnimation`/Scene::Game callback or a playable battle. Sally cleanup application and actual SetBaseUser/audio/UI callback owners remain separate work.
+- Research-only Stage0–3 score remains 65.4% (17/26); no research milestone changed.
+
 ## Implementation checkpoint — Map32 battle round and type-2 trigger bridge — 2026-12-30
 
 - `GameEngineRuntime::runNativeDamageCalculateRound` now reads the attacker from the live BASE_DATA +0x1C marker, calculates one native profile round using the engine-owned Game MT stream, applies both sides atomically, and resolves coalition outcome. On calculation/application failure it restores the prior Game RNG snapshot. Attacker elimination clears only +0x1C; continuing battle clears +0x20; defender elimination returns `settlement_required` and leaves both fields untouched for Sally/ordinary settlement.
