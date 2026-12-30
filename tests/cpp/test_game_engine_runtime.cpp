@@ -6064,7 +6064,56 @@ bool testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder() {
                                      .mainHeadBaseIndex(0) ==
                                   std::optional<std::int32_t>{0},
                           "ComputerMoveHead skips both write and EventCheck when GetImportantBase equals STATE_DATA +0x10");
-        }() ;
+        }() 
+        && [&]() {
+            runtime.state().stateLoopGateA850 = -1;
+            runtime.state().turnCountA7F8 = 0;
+            script::ScriptEventRuntimeSnapshot eventSnapshot{};
+            eventSnapshot.descriptorTable.descriptors.push_back(
+                makeNativeTimerEventDescriptor(2, 5, 0, 0));
+            runtime.restoreNativeScriptEventSnapshot(eventSnapshot);
+            RecordingGameEngineScriptEventHost eventHost;
+            eventHost.otherPredicate = true;
+
+            const auto moveHead = runtime.runNativeComputerMoveHead(
+                0, battle::NativeBattleSlice::armv7, eventHost);
+            const auto afterMove =
+                runtime.mapRuntime().stateDataRuntime().mainHeadBaseIndex(0);
+            const auto scriptAfterMove = runtime.copyNativeScriptEventSnapshot();
+            if (!expect(static_cast<bool>(moveHead)
+                            && moveHead.mainHeadWritten
+                            && moveHead.selectedBaseIndex == 0
+                            && moveHead.previousMainHeadBaseIndex ==
+                                std::optional<std::int32_t>{-1}
+                            && moveHead.fieldHqBaseIndex ==
+                                std::optional<std::int32_t>{-1}
+                            && moveHead.eventCheckRequired
+                            && moveHead.eventCheck.has_value()
+                            && moveHead.eventCheck->status ==
+                                script::ScriptEventCheckStatus::reserved_active
+                            && moveHead.eventCheck->matchedEventIndex ==
+                                std::optional<std::size_t>{0}
+                            && afterMove == std::optional<std::int32_t>{0}
+                            && scriptAfterMove.has_value()
+                            && scriptAfterMove->queue.activeEventIndex == 0,
+                        "ComputerMoveHead stores +0x04 and dispatches EventCheck(2,5,base,state) in native order")) {
+                return false;
+            }
+
+            if (!runtime.mapRuntime().stateDataRuntime().setFieldHqBaseIndex(0, 0)) {
+                return false;
+            }
+            const auto fieldHqSkip = runtime.runNativeComputerMoveHead(
+                0, battle::NativeBattleSlice::armv7, eventHost);
+            return expect(static_cast<bool>(fieldHqSkip)
+                              && !fieldHqSkip.mainHeadWritten
+                              && !fieldHqSkip.eventCheckRequired
+                              && !fieldHqSkip.eventCheck.has_value()
+                              && runtime.mapRuntime().stateDataRuntime()
+                                     .mainHeadBaseIndex(0) ==
+                                  std::optional<std::int32_t>{0},
+                          "ComputerMoveHead skips the write and EventCheck when selected base equals STATE_DATA +0x10");
+        }();
 }
 
 bool testNativeBaseSolPowUsesOwnedCoalitionAndSallyArmy() {
