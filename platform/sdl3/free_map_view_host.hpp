@@ -9,6 +9,7 @@
 #include "../../core/script/script_event_controller.hpp"
 #include "../../core/game/map_route_runtime.hpp"
 #include "../../core/events/event_text_message_lookup.hpp"
+#include "../../core/events/event_text_page_queue.hpp"
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
 
@@ -488,6 +489,12 @@ public:
     void endEventScene(script::ScriptEventRuntimeSnapshot&) override {
         eventSceneEnded_ = true;
         messageVisible_ = false;
+        messageAdvanceRequested_ = false;
+        messagePageInitialized_ = false;
+        messagePageRecordCursor_.reset();
+        messagePageMapIndex_.reset();
+        messagePageSource_ = {};
+        eventTextPages_.load({});
         selectVisible_ = false;
         if (runtime_ != nullptr) {
             // This SDL application returns to the Free Map gameplay loop after
@@ -498,10 +505,15 @@ public:
     }
 
     void messageFunc(script::ScriptEventRuntimeSnapshot& snapshot) override {
+        synchronizeEventTextPageQueue();
         if (messageAdvanceRequested_ && snapshot.queue.operationState == 0) {
-            snapshot.queue.operationState = -1;
+            if (eventTextPages_.advance()) {
+                statusText_ = "Dialogue page advanced.";
+            } else {
+                snapshot.queue.operationState = -1;
+                statusText_ = "Dialogue acknowledged.";
+            }
             messageAdvanceRequested_ = false;
-            statusText_ = "Dialogue page acknowledged.";
         }
         if (runtime_ != nullptr &&
             runtime_->eventTextRuntime().recordCount() != 0u &&
@@ -965,12 +977,13 @@ private:
         (void)SDL_RenderDebugText(renderer_, x, y, value.c_str());
     }
 
-    void drawWrappedText(
+    [[nodiscard]] std::size_t drawWrappedText(
         std::string_view value,
         float x,
         float y,
         float maxWidth,
         std::size_t maxLines) {
+        if (renderer_ == nullptr || maxLines == 0u) return 0u;
         const std::size_t maxCharacters = std::max<std::size_t>(
             1u, static_cast<std::size_t>(std::max(1.0F, maxWidth) / 8.0F));
         std::size_t offset = 0;
@@ -1022,6 +1035,7 @@ private:
         if (offset < value.size() && linesDrawn == maxLines) {
             drawText(x, y, "...");
         }
+        return linesDrawn;
     }
 
     void drawMap() {
@@ -1281,8 +1295,46 @@ private:
             "Click / Enter / Escape: close");
     }
 
+    void synchronizeEventTextPageQueue() {
+        if (runtime_ == nullptr) {
+            messagePageInitialized_ = false;
+            messagePageRecordCursor_.reset();
+            messagePageMapIndex_.reset();
+            messagePageSource_ = {};
+            eventTextPages_.load({});
+            return;
+        }
+
+        const auto& text = runtime_->eventTextRuntime();
+        const auto cursor = text.currentRecordCursor();
+        const auto mapIndex = text.mapIndex();
+        std::string_view source{};
+        if (cursor.has_value()) {
+            const auto resolved =
+                text.resolveMessageAt(*cursor, eventTextLocalization_);
+            if (resolved.has_value() &&
+                resolved->localizedText.value.has_value()) {
+                source = *resolved->localizedText.value;
+            }
+        }
+
+        const bool changed =
+            !messagePageInitialized_ ||
+            cursor != messagePageRecordCursor_ ||
+            mapIndex != messagePageMapIndex_ ||
+            source != messagePageSource_;
+        if (!changed) return;
+
+        eventTextPages_.load(source);
+        messagePageRecordCursor_ = cursor;
+        messagePageMapIndex_ = mapIndex;
+        messagePageSource_ = source;
+        messagePageInitialized_ = true;
+    }
+
     void drawEventTextPanel(int width, int height) {
         if (runtime_ == nullptr || !messageVisible_) return;
+        synchronizeEventTextPageQueue();
         const auto& text = runtime_->eventTextRuntime();
         if (text.recordCount() == 0u) return;
 
@@ -1312,13 +1364,33 @@ private:
                 ? std::string(speaker.value->data(), speaker.value->size())
                 : "Dialogue";
         drawText(panel.x + 16.0F, panel.y + 12.0F, speakerLabel);
-        const float messageY = panel.y + 36.0F;
+
+        const float textX = panel.x + 16.0F;
+        const float textWidth = panel.w - 32.0F;
+        float textY = panel.y + 36.0F;
+        std::size_t renderedRows = 0u;
+        constexpr std::size_t kMaxRenderedRows = 7u;
+
         if (message.has_value() && message->resolved() &&
             message->localizedText.value.has_value()) {
-            drawWrappedText(
-                *message->localizedText.value,
-                panel.x + 16.0F, messageY,
-                panel.w - 32.0F, 7u);
+            const events::EventTextPage* page = eventTextPages_.currentPage();
+            if (page != nullptr) {
+                for (const events::EventTextLine& line : page->lines) {
+                    if (renderedRows >= kMaxRenderedRows) break;
+                    if (line.text.empty()) {
+                        // An empty NSString line range is a visible blank row.
+                        textY += 14.0F;
+                        ++renderedRows;
+                        continue;
+                    }
+                    const std::size_t used = drawWrappedText(
+                        line.text, textX, textY, textWidth,
+                        kMaxRenderedRows - renderedRows);
+                    const std::size_t actualRows = std::max<std::size_t>(1u, used);
+                    textY += static_cast<float>(actualRows) * 14.0F;
+                    renderedRows += actualRows;
+                }
+            }
         } else {
             std::string fallback = "Dialogue text is unavailable.";
             if (message.has_value()) {
@@ -1353,13 +1425,18 @@ private:
                     break;
                 }
             }
-            drawWrappedText(
-                fallback, panel.x + 16.0F, messageY,
-                panel.w - 32.0F, 7u);
+            (void)drawWrappedText(
+                fallback, textX, textY, textWidth, kMaxRenderedRows);
         }
 
-        drawText(panel.x + 16.0F, panel.y + panel.h - 18.0F,
-            "Enter / Space / tap: continue");
+        const std::size_t pageNumber = eventTextPages_.currentPageIndex() + 1u;
+        const std::size_t pageCount = eventTextPages_.pageCount();
+        const std::string footer = eventTextPages_.hasNextPage()
+            ? "Page " + std::to_string(pageNumber) + "/" +
+                std::to_string(pageCount) + "  ·  Enter / Space / tap: next"
+            : "Page " + std::to_string(pageNumber) + "/" +
+                std::to_string(pageCount) + "  ·  Enter / Space / tap: continue";
+        drawText(panel.x + 16.0F, panel.y + panel.h - 18.0F, footer);
     }
     std::uint32_t randomSeed_{0};
     battle::NativeMt19937 scriptRandom_{0};
@@ -1398,6 +1475,11 @@ private:
     bool manualSendActive_{false};
     bool messageVisible_{false};
     bool messageAdvanceRequested_{false};
+    events::NativeEventTextPageQueue eventTextPages_{};
+    std::optional<std::size_t> messagePageRecordCursor_{};
+    std::optional<std::int32_t> messagePageMapIndex_{};
+    std::string_view messagePageSource_{};
+    bool messagePageInitialized_{false};
     bool selectVisible_{false};
     bool eventSceneEnded_{false};
     std::size_t pendingVisualServiceCount_{0};
