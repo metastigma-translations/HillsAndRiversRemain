@@ -129,6 +129,13 @@ public:
         return lastRuntimeAttachError_;
     }
 
+    [[nodiscard]] bool setEnteredStateMaskA7EC(
+        std::uint32_t mask) noexcept {
+        if ((mask & ~std::uint32_t{0x0F}) != 0u) return false;
+        enteredStateMaskA7EC_ = mask;
+        return true;
+    }
+
     [[nodiscard]] resources::EventTextLocalizationLoadReport
     loadEnglishLocalization(
         const std::filesystem::path& englishLprojDirectory,
@@ -767,6 +774,11 @@ public:
     [[nodiscard]] std::optional<std::int32_t>
     scriptInitialEventArmyIndexA800() const override {
         return -1;
+    }
+
+    [[nodiscard]] std::optional<std::uint32_t>
+    scriptEnteredStateMaskA7EC() const override {
+        return enteredStateMaskA7EC_;
     }
 
     [[nodiscard]] std::optional<std::array<bool, 4>>
@@ -2536,6 +2548,7 @@ private:
     }
     std::uint32_t randomSeed_{0};
     battle::NativeMt19937 scriptRandom_{0};
+    std::optional<std::uint32_t> enteredStateMaskA7EC_{};
     engine::GameEngineRuntime* runtime_{nullptr};
     resources::EventTextLocalizationCatalog eventTextLocalization_{};
     resources::ItemLocalizationCatalog itemLocalization_{};
