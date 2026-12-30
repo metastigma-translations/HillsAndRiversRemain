@@ -99,9 +99,20 @@ if(HNR_BUILD_SDL3_PLATFORM)
             -Wall -Wextra -Werror -pedantic)
     endif()
 
+    # Platform-independent EventText parsing, table routing and resource loading
+    # must also be exercised by the target Windows/MSVC build.
+    add_executable(test_script_event_text_runtime
+        tests/cpp/test_script_event_text_runtime.cpp)
+    target_compile_features(test_script_event_text_runtime PRIVATE cxx_std_17)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_script_event_text_runtime PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     enable_testing()
     add_test(NAME sdl3-platform-events COMMAND test_sdl3_platform_events)
     add_test(NAME game-application-host COMMAND test_game_application_host)
     add_test(NAME game-application-bootstrap COMMAND test_game_application)
     add_test(NAME sdl3-save-data-skip-file-store COMMAND test_sdl3_save_data_skip_file_store)
+    add_test(NAME script-event-text-runtime COMMAND test_script_event_text_runtime)
 endif()

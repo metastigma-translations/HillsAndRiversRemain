@@ -4,7 +4,7 @@
 - The EventText UI path connects raw EventData field 1 → imported Free Map 32 message vector → native table selector/key → SDL3 dialogue panel. The catalog loads Game, CommonSentence, StoryTxtNN, FreeTxtNN, Tutorial and Epilogue binary-plist tables.
 - Paired ARMv6/ARMv7 native dispatch confirms selectors 0=Game, 1=CommonSentence, 2=StoryTxt%02d (`mapIndex`), 3=FreeTxt%02d (`mapIndex-1`), 4=Tutorial, 5=Epilogue. In Free Map 32, selector 3 loads `FreeTxt31.strings`. Selectors above 5 remain unsupported.
 - Only creator vector 32 is imported; other Free Map creator vectors remain explicit unsupported results. Regression tests now cover the six table mappings and file-name projection. CI caught a vexing-parse compile error in `BinaryPlistStringTable::loadFile`; explicit byte-by-byte file reading fixed it. On commit `8818ab2`, the full native-progression test job passed, `hnr_sdl3_platform` and `hnr_sdl3_free_map_viewer` built successfully, and SDL3 CTest passed 4/4.
-- **Research-only score unchanged:** 65.4% (17/26 weighted Stage 0–3 points). This code integration does not add research points or change playable-port readiness.
+- **Platform correction:** the owner target is Windows x64. Linux CI is not a deliverable and does not prove that the owner can run the application. A Windows/MSVC build, SDL3 runtime test, EventText test and downloadable `.exe` artifact are being added.
 
 ## Historical research status
 ## libsystem_blocks has no image-load initializer or C++/locale import surface — 2026-12-29
