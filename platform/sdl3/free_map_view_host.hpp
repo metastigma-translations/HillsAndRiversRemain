@@ -977,7 +977,7 @@ private:
         (void)SDL_RenderDebugText(renderer_, x, y, value.c_str());
     }
 
-    [[nodiscard]] std::size_t drawWrappedText(
+    std::size_t drawWrappedText(
         std::string_view value,
         float x,
         float y,
