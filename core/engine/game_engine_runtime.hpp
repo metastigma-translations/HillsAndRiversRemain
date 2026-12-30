@@ -315,6 +315,49 @@ struct NativeDamageCalculateRoundResult {
     }
 };
 
+enum class NativeItemDropStatus {
+    success,
+    no_reward,
+    already_processed,
+    invalid_base,
+    attacker_state_unavailable,
+    native_base_data_unavailable,
+    native_state_data_unavailable,
+    game_random_unavailable,
+    game_random_draw_failed,
+    map_mutation_failed,
+    game_random_restore_failed
+};
+
+struct NativeItemDropResult {
+    NativeItemDropStatus status{NativeItemDropStatus::invalid_base};
+    std::int32_t baseIndex{-1};
+    std::int32_t inventoryStateIndex{-1};
+    std::int32_t rewardTier{-1};
+    std::int32_t rewardCode{-1};
+    std::array<std::int32_t, 3> randomRolls{{-1, -1, -1}};
+    std::size_t randomRollCount{0};
+    std::int32_t inventorySlot{-1};
+    bool inventoryFull{false};
+    bool overflowEffectCounterWordWritten{false};
+    bool baseDropGuardSet{false};
+    bool activeStateMatchKnown{false};
+    bool activeOwnerPresentationRequested{false};
+    std::optional<std::int32_t> requestedSoundEffect{};
+    std::optional<std::int32_t> requestedDialogMode{};
+    std::optional<std::int32_t> requestedItemGetStyle{};
+    std::optional<std::int32_t> requestedGameA880{};
+    std::optional<std::int32_t> requestedGameA884{};
+    bool requestedSendStateData{false};
+    bool gameRandomRestoredAfterFailure{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeItemDropStatus::success ||
+            status == NativeItemDropStatus::no_reward ||
+            status == NativeItemDropStatus::already_processed;
+    }
+};
+
 struct GameEngineFrameResult {
     SceneUpdateResult update{};
     bool drawCalled{false};
@@ -1249,6 +1292,146 @@ public:
     nextGameLocalRandomRawOutput() noexcept {
         if (!gameLocalRandomEngine_.has_value()) return std::nullopt;
         return (*gameLocalRandomEngine_)();
+    }
+
+    // Native Scene::Game::ItemDrop(int): the Game-local Common::Rand stream
+    // attempts up to three ordered Random(255) threshold checks. BASE_DATA
+    // +0x2C bit0 is a one-shot guard. A successful tier stores its reward ID
+    // in the attacker's first empty STATE_DATA inventory slot; when all five
+    // are occupied, the native sixth write aliases STATE_DATA +0x3C (the first
+    // effect-counter word) and the ItemGet caller receives a full-inventory UI
+    // request. Sound/dialog are returned as requests, never falsely executed.
+    [[nodiscard]] NativeItemDropResult runNativeItemDrop(
+        std::int32_t baseIndex) {
+        NativeItemDropResult result{};
+        result.baseIndex = baseIndex;
+        if (baseIndex < 0 ||
+            baseIndex >= static_cast<std::int32_t>(game::kBaseCount)) {
+            result.status = NativeItemDropStatus::invalid_base;
+            return result;
+        }
+        if (!mapRuntime_.hasNativeBaseDataSnapshot()) {
+            result.status =
+                NativeItemDropStatus::native_base_data_unavailable;
+            return result;
+        }
+        if (!mapRuntime_.stateDataRuntime().hasNativeRecordSnapshot()) {
+            result.status =
+                NativeItemDropStatus::native_state_data_unavailable;
+            return result;
+        }
+
+        const game::BaseRuntimeRecord* base =
+            mapRuntime_.baseRuntime().base(baseIndex);
+        if (base == nullptr ||
+            !base->battleAttackerStateIndex.has_value() ||
+            *base->battleAttackerStateIndex < 0 ||
+            *base->battleAttackerStateIndex >=
+                static_cast<std::int32_t>(game::kStateCount)) {
+            result.status =
+                NativeItemDropStatus::attacker_state_unavailable;
+            return result;
+        }
+        result.inventoryStateIndex = *base->battleAttackerStateIndex;
+
+        const auto guardWord = mapRuntime_.nativeItemDropGuardWord(baseIndex);
+        if (!guardWord.has_value()) {
+            result.status =
+                NativeItemDropStatus::native_base_data_unavailable;
+            return result;
+        }
+        if ((*guardWord & 1u) != 0u) {
+            result.status = NativeItemDropStatus::already_processed;
+            result.baseDropGuardSet = true;
+            return result;
+        }
+
+        const auto inventories =
+            mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
+        if (!inventories.has_value()) {
+            result.status =
+                NativeItemDropStatus::native_state_data_unavailable;
+            return result;
+        }
+
+        const auto randomBefore = copyGameLocalRandomSnapshot();
+        if (!randomBefore.has_value()) {
+            result.status = NativeItemDropStatus::game_random_unavailable;
+            return result;
+        }
+
+        const auto& rewards =
+            mapRuntime_.map().bases[static_cast<std::size_t>(baseIndex)].itemDrops;
+        for (std::size_t tier = 0; tier < rewards.size(); ++tier) {
+            const auto roll = gameLocalRandomValue(255);
+            if (!roll.has_value() || *roll < 0 || *roll > 254) {
+                if (!restoreGameLocalRandomSnapshot(*randomBefore)) {
+                    result.status =
+                        NativeItemDropStatus::game_random_restore_failed;
+                    return result;
+                }
+                result.gameRandomRestoredAfterFailure = true;
+                result.status = NativeItemDropStatus::game_random_draw_failed;
+                return result;
+            }
+            result.randomRolls[tier] = *roll;
+            ++result.randomRollCount;
+            if (static_cast<std::int32_t>(rewards[tier].threshold) > *roll) {
+                result.rewardTier = static_cast<std::int32_t>(tier);
+                result.rewardCode =
+                    static_cast<std::int32_t>(rewards[tier].rewardCode);
+                break;
+            }
+        }
+
+        if (result.rewardTier < 0) {
+            result.status = NativeItemDropStatus::no_reward;
+            return result;
+        }
+
+        const auto& ownerInventory =
+            (*inventories)[static_cast<std::size_t>(result.inventoryStateIndex)];
+        std::size_t inventorySlot = game::kItemInventorySlotCount;
+        for (std::size_t slot = 0;
+             slot < game::kItemInventorySlotCount;
+             ++slot) {
+            if (ownerInventory[slot] == -1) {
+                inventorySlot = slot;
+                break;
+            }
+        }
+        result.inventorySlot = static_cast<std::int32_t>(inventorySlot);
+        result.inventoryFull = inventorySlot == game::kItemInventorySlotCount;
+        result.overflowEffectCounterWordWritten = result.inventoryFull;
+
+        if (!mapRuntime_.commitNativeItemDrop(
+                baseIndex, result.inventoryStateIndex,
+                inventorySlot, result.rewardCode)) {
+            if (!restoreGameLocalRandomSnapshot(*randomBefore)) {
+                result.status =
+                    NativeItemDropStatus::game_random_restore_failed;
+                return result;
+            }
+            result.gameRandomRestoredAfterFailure = true;
+            result.status = NativeItemDropStatus::map_mutation_failed;
+            return result;
+        }
+
+        result.baseDropGuardSet = true;
+        result.activeStateMatchKnown = state_.activeStateIndexA7E8.has_value();
+        result.activeOwnerPresentationRequested =
+            result.activeStateMatchKnown &&
+            *state_.activeStateIndexA7E8 == result.inventoryStateIndex;
+        if (result.activeOwnerPresentationRequested) {
+            result.requestedSoundEffect = 6;
+            result.requestedDialogMode = 3;
+            result.requestedItemGetStyle = 4;
+            result.requestedGameA880 = result.inventoryFull ? 1 : 0;
+            result.requestedGameA884 = result.rewardCode;
+            result.requestedSendStateData = state_.dialogExceptionValue == 5;
+        }
+        result.status = NativeItemDropStatus::success;
+        return result;
     }
 
     // One complete portable DamageCalculate arithmetic/RNG pass using the
