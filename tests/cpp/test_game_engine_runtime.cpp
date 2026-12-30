@@ -6657,6 +6657,145 @@ bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
 
 
 
+
+bool testNativeIsItemUseAvailabilityPredicates() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    const auto configure = [](
+        engine::GameEngineRuntime& runtime,
+        bool importBase = true) {
+        auto bases = makeComputerInroadBaseDataSnapshot();
+        auto states = makeComputerInroadStateDataSnapshot();
+        // Keep the native Bomb target explicitly unused.
+        for (std::size_t state = 0; state < game::kStateCount; ++state) {
+            writeInt32LE(states[state], kBombTargetBaseIndexOffset, -1);
+            writeInt32LE(states[state], kFieldHqBaseIndexOffset, -1);
+            writeInt32LE(states[state], kMainHeadBaseIndexOffset, -1);
+        }
+        // Base1 is a second owned base for state0; base2 belongs to state1.
+        writeSignedByte(bases[1], kOwnerStateIndexOffset, 0);
+        writeInt32LE(bases[1], kSoldierCountsOffset, 2);
+        writeSignedByte(bases[2], kTypeIndexOffset, 1);
+        writeSignedByte(bases[2], kOwnerStateIndexOffset, 1);
+        writeInt32LE(bases[2], kSoldierCountsOffset, 2);
+        writeInt32LE(bases[2], kDispatchPoolOffset + 1u * 4u, 2);
+        if (runtime.mapRuntime().restoreNativeStateDataSnapshot(states) !=
+            game::NativeStateDataSnapshotStatus::success) return false;
+        if (importBase &&
+            runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) !=
+            game::NativeBaseDataSnapshotStatus::success) return false;
+        runtime.state().activeStateIndexA7E8 = 1;
+        return true;
+    };
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(runtime),
+        "IsItemUse fixture imports native BASE_DATA and STATE_DATA")) return false;
+    const auto& map = runtime.mapRuntime();
+    const auto avail = [&](std::int32_t item, std::int32_t state,
+                           std::int32_t base) {
+        return game::nativeIsItemUse(
+            map, item, state, base, runtime.state().activeStateIndexA7E8);
+    };
+
+    for (std::int32_t item = 0; item <= 4; ++item) {
+        if (!expect(static_cast<bool>(avail(item, 0, -1)),
+            "categories0..4 are unconditionally available in IsItemUse")) {
+            return false;
+        }
+    }
+    if (!expect(static_cast<bool>(avail(15, 0, 0))
+                && !static_cast<bool>(avail(15, 0, 2))
+                && static_cast<bool>(avail(19, 0, 1)),
+        "Shield requires an occupied own base while Draft uses the same ownership gate")) {
+        return false;
+    }
+
+    auto bomb = avail(7, 0, 2);
+    if (!expect(static_cast<bool>(bomb),
+        "Bomb is available on an occupied enemy base when no target is pending and owner is not union")) {
+        return false;
+    }
+    auto states = makeComputerInroadStateDataSnapshot();
+    writeInt32LE(states[0], kBombTargetBaseIndexOffset, 2);
+    if (runtime.mapRuntime().restoreNativeStateDataSnapshot(states) !=
+        game::NativeStateDataSnapshotStatus::success) return false;
+    if (!expect(!static_cast<bool>(game::nativeIsItemUse(
+            runtime.mapRuntime(), 7, 0, 2,
+            runtime.state().activeStateIndexA7E8)),
+        "Bomb is unavailable while STATE_DATA +0x08 already names a Bomb target")) {
+        return false;
+    }
+
+    states = makeComputerInroadStateDataSnapshot();
+    writeInt32LE(states[0], kBombTargetBaseIndexOffset, -1);
+    writeInt32LE(states[0], kTeamIndexOffset, 3);
+    writeInt32LE(states[1], kTeamIndexOffset, 3);
+    if (runtime.mapRuntime().restoreNativeStateDataSnapshot(states) !=
+        game::NativeStateDataSnapshotStatus::success) return false;
+    if (!expect(!static_cast<bool>(game::nativeIsItemUse(
+            runtime.mapRuntime(), 7, 0, 2,
+            runtime.state().activeStateIndexA7E8)),
+        "Bomb is unavailable against a union owner even when ownership differs")) {
+        return false;
+    }
+
+    states = makeComputerInroadStateDataSnapshot();
+    writeInt32LE(states[0], kMainHeadBaseIndexOffset, 0);
+    if (runtime.mapRuntime().restoreNativeStateDataSnapshot(states) !=
+        game::NativeStateDataSnapshotStatus::success) return false;
+    if (!expect(static_cast<bool>(game::nativeIsItemUse(
+            runtime.mapRuntime(), 18, 0, 1,
+            runtime.state().activeStateIndexA7E8))
+            && !static_cast<bool>(game::nativeIsItemUse(
+                runtime.mapRuntime(), 18, 0, 0,
+                runtime.state().activeStateIndexA7E8)),
+        "Field HQ requires unused target and an own base different from primary head")) {
+        return false;
+    }
+    states = makeComputerInroadStateDataSnapshot();
+    writeInt32LE(states[0], kFieldHqBaseIndexOffset, 1);
+    if (runtime.mapRuntime().restoreNativeStateDataSnapshot(states) !=
+        game::NativeStateDataSnapshotStatus::success) return false;
+    if (!expect(!static_cast<bool>(game::nativeIsItemUse(
+            runtime.mapRuntime(), 18, 0, 1,
+            runtime.state().activeStateIndexA7E8)),
+        "Field HQ is unavailable when STATE_DATA +0x10 already has a target")) {
+        return false;
+    }
+
+    if (!expect(static_cast<bool>(game::nativeIsItemUse(
+            runtime.mapRuntime(), 26, 0, 0,
+            runtime.state().activeStateIndexA7E8))
+            && !static_cast<bool>(game::nativeIsItemUse(
+                runtime.mapRuntime(), 26, 0, 2,
+                runtime.state().activeStateIndexA7E8)),
+        "non-active Teleporter requires the selected own base and soldier count >1")) {
+        return false;
+    }
+    if (!expect(static_cast<bool>(game::nativeIsItemUse(
+            runtime.mapRuntime(), 26, 1, 0,
+            runtime.state().activeStateIndexA7E8)),
+        "active Teleporter scans the full BASE_DATA table for an own dispatch pool >1")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime missing(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(missing, false),
+        "missing-snapshot fixture restores STATE_DATA but leaves BASE_DATA unknown")) {
+        return false;
+    }
+    const auto activeUnknown = game::nativeIsItemUse(
+        missing.mapRuntime(), 26, 1, 0,
+        missing.state().activeStateIndexA7E8);
+    return expect(activeUnknown.status ==
+            game::NativeIsItemUseStatus::base_data_unavailable,
+        "active Teleporter does not mistake default dispatch-pool zeros for a complete native BASE_DATA scan");
+}
+
 bool testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold() {
     using namespace game::state_data_native_snapshot_detail;
 
@@ -7211,10 +7350,11 @@ int main() {
         && testNativeComputerInroadScoresAndDispatchesOneArmy()
         && testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator()
         && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
+        && testNativeIsItemUseAvailabilityPredicates()
         && testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold()
         && testNativeComputerRetreatConsumesRandomBeforeAttackerMarker()
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 112 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 113 GameEngineRuntime test groups\n";
 }

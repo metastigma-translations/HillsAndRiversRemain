@@ -520,4 +520,195 @@ struct NativeGetItemIndexResult {
     return result;
 }
 
+enum class NativeIsItemUseStatus {
+    available,
+    unavailable,
+    invalid_state_index,
+    invalid_item_category,
+    invalid_base_index,
+    active_state_unavailable,
+    state_data_unavailable,
+    base_data_unavailable,
+    union_data_unavailable
+};
+
+struct NativeIsItemUseResult {
+    NativeIsItemUseStatus status{NativeIsItemUseStatus::state_data_unavailable};
+    std::int32_t itemId{-1};
+    std::int32_t itemCategory{-1};
+    std::int32_t stateIndex{-1};
+    std::int32_t baseIndex{-1};
+    std::int32_t baseOwnerStateIndex{-1};
+    std::int32_t relevantNativeValue{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeIsItemUseStatus::available;
+    }
+};
+
+// Paired ARMv6/ARMv7 Game::IsItemUse(itemID,stateIndex,baseIndex).
+// The Teleporter active-state path reads the dispatch-pool table from the
+// complete raw BASE_DATA image; this must not silently use constructor zeros.
+[[nodiscard]] inline NativeIsItemUseResult nativeIsItemUse(
+    const MapRouteRuntime& runtime,
+    std::int32_t itemId,
+    std::int32_t stateIndex,
+    std::int32_t baseIndex,
+    const std::optional<std::int32_t>& activeStateIndex) noexcept {
+    NativeIsItemUseResult result{};
+    result.itemId = itemId;
+    result.itemCategory = itemId % 10;
+    result.stateIndex = stateIndex;
+    result.baseIndex = baseIndex;
+
+    if (stateIndex < 0 ||
+        stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+        result.status = NativeIsItemUseStatus::invalid_state_index;
+        return result;
+    }
+    const std::int32_t category = result.itemCategory;
+    if (category < 0 || category > 9) {
+        result.status = NativeIsItemUseStatus::invalid_item_category;
+        return result;
+    }
+
+    // Battle, Offense, Defense, Hold and Speed-up have no extra IsItemUse
+    // ownership/target restriction.
+    if (category >= 0 && category <= 4) {
+        result.status = NativeIsItemUseStatus::available;
+        return result;
+    }
+
+    if (category == 6) {
+        if (!activeStateIndex.has_value()) {
+            result.status = NativeIsItemUseStatus::active_state_unavailable;
+            return result;
+        }
+        if (*activeStateIndex == stateIndex) {
+            CompleteNativeBaseDataSnapshot rawBaseData{};
+            if (!runtime.copyNativeBaseDataSnapshot(rawBaseData)) {
+                result.status = NativeIsItemUseStatus::base_data_unavailable;
+                return result;
+            }
+            for (std::size_t index = 0; index < kBaseCount; ++index) {
+                const BaseRuntimeRecord* base =
+                    runtime.baseRuntime().base(static_cast<std::int32_t>(index));
+                if (base == nullptr) {
+                    result.status = NativeIsItemUseStatus::base_data_unavailable;
+                    return result;
+                }
+                if (!base->occupied() || base->ownerStateIndex != stateIndex) {
+                    continue;
+                }
+                const auto dispatchPool = runtime.baseDispatchPool(
+                    static_cast<std::int32_t>(index), stateIndex);
+                if (!dispatchPool.has_value()) {
+                    result.status = NativeIsItemUseStatus::base_data_unavailable;
+                    return result;
+                }
+                result.relevantNativeValue = *dispatchPool;
+                if (*dispatchPool > 1) {
+                    result.status = NativeIsItemUseStatus::available;
+                    return result;
+                }
+            }
+            result.status = NativeIsItemUseStatus::unavailable;
+            return result;
+        }
+
+        if (baseIndex < 0 ||
+            baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            result.status = NativeIsItemUseStatus::invalid_base_index;
+            return result;
+        }
+        const BaseRuntimeRecord* base = runtime.baseRuntime().base(baseIndex);
+        if (base == nullptr) {
+            result.status = NativeIsItemUseStatus::base_data_unavailable;
+            return result;
+        }
+        result.baseOwnerStateIndex = base->ownerStateIndex;
+        if (!base->occupied() || base->ownerStateIndex != stateIndex) {
+            result.status = NativeIsItemUseStatus::unavailable;
+            return result;
+        }
+        const auto soldiers = runtime.baseRuntime().soldierSlot(
+            baseIndex, stateIndex);
+        if (!soldiers.has_value()) {
+            result.status = NativeIsItemUseStatus::base_data_unavailable;
+            return result;
+        }
+        result.relevantNativeValue = *soldiers;
+        result.status = *soldiers > 1
+            ? NativeIsItemUseStatus::available
+            : NativeIsItemUseStatus::unavailable;
+        return result;
+    }
+
+    if (baseIndex < 0 ||
+        baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+        result.status = NativeIsItemUseStatus::invalid_base_index;
+        return result;
+    }
+    const BaseRuntimeRecord* base = runtime.baseRuntime().base(baseIndex);
+    if (base == nullptr) {
+        result.status = NativeIsItemUseStatus::base_data_unavailable;
+        return result;
+    }
+    result.baseOwnerStateIndex = base->ownerStateIndex;
+    if (!base->occupied()) {
+        result.status = NativeIsItemUseStatus::unavailable;
+        return result;
+    }
+
+    if (category == 5 || category == 9) {
+        result.status = base->ownerStateIndex == stateIndex
+            ? NativeIsItemUseStatus::available
+            : NativeIsItemUseStatus::unavailable;
+        return result;
+    }
+
+    if (category == 7) {
+        const auto bombTarget =
+            runtime.stateDataRuntime().bombTargetBaseIndex(stateIndex);
+        if (!bombTarget.has_value()) {
+            result.status = NativeIsItemUseStatus::state_data_unavailable;
+            return result;
+        }
+        if (*bombTarget != -1 || base->ownerStateIndex == stateIndex) {
+            result.status = NativeIsItemUseStatus::unavailable;
+            return result;
+        }
+        const auto ownerIsUnion = native_important_base_detail::isUnion(
+            runtime, base->ownerStateIndex, stateIndex);
+        if (!ownerIsUnion.has_value()) {
+            result.status = NativeIsItemUseStatus::union_data_unavailable;
+            return result;
+        }
+        result.status = *ownerIsUnion
+            ? NativeIsItemUseStatus::unavailable
+            : NativeIsItemUseStatus::available;
+        return result;
+    }
+
+    if (category == 8) {
+        const auto fieldHq =
+            runtime.stateDataRuntime().fieldHqBaseIndex(stateIndex);
+        const auto mainHead =
+            runtime.stateDataRuntime().mainHeadBaseIndex(stateIndex);
+        if (!fieldHq.has_value() || !mainHead.has_value()) {
+            result.status = NativeIsItemUseStatus::state_data_unavailable;
+            return result;
+        }
+        result.status = *fieldHq == -1 &&
+                base->ownerStateIndex == stateIndex &&
+                baseIndex != *mainHead
+            ? NativeIsItemUseStatus::available
+            : NativeIsItemUseStatus::unavailable;
+        return result;
+    }
+
+    result.status = NativeIsItemUseStatus::invalid_item_category;
+    return result;
+}
+
 } // namespace hills_and_rivers::game
