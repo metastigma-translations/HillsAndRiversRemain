@@ -2,7 +2,8 @@
 
 > # **!!! PLATFORM PRIORITY — WINDOWS FIRST, ANDROID SECOND, LINUX THIRD !!!**
 >
-> **1. WINDOWS x64 — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
+> **1. WINDOWS — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
+> **Windows x86 (32-bit) is the mandatory baseline; Windows x64 (64-bit) is also a required build target.**
 > **2. ANDROID — SECOND TARGET. IT MUST NOT BE DROPPED OR SKIPPED.**
 > **3. LINUX — THIRD TARGET. START AFTER ANDROID.**
 >
@@ -11,7 +12,7 @@
 
 > **Required at every session start:** read [mandatory working rules](docs/WORKING_RULES.md), [current handoff](docs/HANDOFF.md), [research status](docs/RESEARCH_STATUS.md), and [START HERE — source archive and session handoff](START_HERE__SOURCE_ARCHIVE_AND_SESSION_HANDOFF.md). Read [detailed project status](docs/PROJECT_STATUS.md) and [roadmap](docs/ROADMAP.md) before choosing the next task. The original archive is already in the user's Library; do not ask for another upload.
 
-This repository is for reconstructing a portable version of **Hills and Rivers Remain** for **Windows x64 first, Android second, and Linux third—in that strict implementation order**, using the original iOS application as a behavioral reference.
+This repository is for reconstructing a portable version of **Hills and Rivers Remain** for **Windows first (required Win32/x86 32-bit baseline plus x64 build), Android second, and Linux third—in that strict implementation order**, using the original iOS application as a behavioral reference.
 
 This is not a source-level recompilation. The supplied archive contains a universal ARMv6/ARMv7 Mach-O executable and game data, not the original source tree or Xcode project. The work combines binary analysis, reproducible resource tools, and a new platform-neutral game runtime.
 
@@ -59,7 +60,7 @@ See:
 4. Build a platform-neutral C++ game core.
 5. Use SDL3 as the cross-platform application/platform layer while keeping the game core independent.
 6. Keep rendering behind a device interface; choose the first backend after the logical draw contract and original PVR texture path are connected.
-7. Deliver the first playable application on **Windows x64**; then port the same core to **Android**; bring up **Linux only after Android**. Never move Linux ahead of Android.
+7. Deliver the first playable application on **Windows**, with both **Win32/x86 (32-bit)** and **x64 (64-bit)** builds required; x86 is the baseline and must not be excluded. Then port the same core to **Android**; bring up **Linux only after Android**. Never move Linux ahead of Android.
 
 SDL3 is the selected cross-platform application/platform layer and its adapter is compiled in CI. The renderer backend remains open until native render-state and texture requirements are implemented.
 
