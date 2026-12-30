@@ -805,6 +805,20 @@ public:
     }
 
 private:
+    enum class EventTextPointerKind {
+        none,
+        mouse,
+        touch
+    };
+
+    enum class EventTextPointerTarget {
+        none,
+        log_button,
+        message_body,
+        history_row,
+        history_close
+    };
+
     struct ScreenPoint {
         float x{0.0F};
         float y{0.0F};
@@ -845,6 +859,246 @@ private:
         return value < 0x80u
             ? static_cast<std::int32_t>(value)
             : static_cast<std::int32_t>(value) - 0x100;
+    }
+
+    [[nodiscard]] static SDL_FRect eventTextPanelRect(
+        int width, int height) noexcept {
+        return {
+            24.0F, static_cast<float>(height) - 210.0F,
+            static_cast<float>(width) - 48.0F, 186.0F
+        };
+    }
+
+    [[nodiscard]] static SDL_FRect eventTextLogButtonRect(
+        const SDL_FRect& panel) noexcept {
+        return {panel.x + 12.0F, panel.y + 8.0F, 128.0F, 48.0F};
+    }
+
+    [[nodiscard]] static SDL_FRect eventTextHistoryCloseRect(
+        const SDL_FRect& panel) noexcept {
+        return {panel.x + panel.w - 116.0F, panel.y + 8.0F, 104.0F, 40.0F};
+    }
+
+    [[nodiscard]] static SDL_FRect eventTextHistoryRowRect(
+        const SDL_FRect& panel, std::size_t visibleRow) noexcept {
+        constexpr float top = 54.0F;
+        constexpr float rowHeight = 20.0F;
+        constexpr float rowGap = 2.0F;
+        return {
+            panel.x + 12.0F,
+            panel.y + top + static_cast<float>(visibleRow) *
+                (rowHeight + rowGap),
+            panel.w - 24.0F,
+            rowHeight
+        };
+    }
+
+    [[nodiscard]] static bool pointInside(
+        const SDL_FRect& rectangle, float x, float y) noexcept {
+        return x >= rectangle.x && y >= rectangle.y &&
+            x < rectangle.x + rectangle.w &&
+            y < rectangle.y + rectangle.h;
+    }
+
+    [[nodiscard]] bool eventTextPointerPosition(
+        const PlatformEvent& event, float& x, float& y) const noexcept {
+        if (renderer_ == nullptr) return false;
+        int outputWidth = 0;
+        int outputHeight = 0;
+        if (!SDL_GetRenderOutputSize(renderer_, &outputWidth, &outputHeight) ||
+            outputWidth <= 0 || outputHeight <= 0) {
+            return false;
+        }
+
+        if (event.type == PlatformEventType::touch_down ||
+            event.type == PlatformEventType::touch_motion ||
+            event.type == PlatformEventType::touch_up) {
+            x = event.x * static_cast<float>(outputWidth);
+            y = event.y * static_cast<float>(outputHeight);
+            return true;
+        }
+
+        if (window_ == nullptr) return false;
+        int windowWidth = 0;
+        int windowHeight = 0;
+        SDL_GetWindowSize(window_, &windowWidth, &windowHeight);
+        if (windowWidth <= 0 || windowHeight <= 0) return false;
+        x = event.x * static_cast<float>(outputWidth) /
+            static_cast<float>(windowWidth);
+        y = event.y * static_cast<float>(outputHeight) /
+            static_cast<float>(windowHeight);
+        return true;
+    }
+
+    [[nodiscard]] bool eventTextPointerMatches(
+        const PlatformEvent& event, EventTextPointerKind kind) const noexcept {
+        if (kind != eventTextPointerKind_ ||
+            event.deviceId != eventTextPointerDeviceId_) {
+            return false;
+        }
+        return kind != EventTextPointerKind::touch ||
+            event.contactId == eventTextPointerContactId_;
+    }
+
+    [[nodiscard]] SDL_FRect eventTextPointerTargetRect(
+        int width, int height) const noexcept {
+        const SDL_FRect panel = eventTextPanelRect(width, height);
+        switch (eventTextPointerTarget_) {
+        case EventTextPointerTarget::log_button:
+            return eventTextLogButtonRect(panel);
+        case EventTextPointerTarget::message_body:
+            return panel;
+        case EventTextPointerTarget::history_close:
+            return eventTextHistoryCloseRect(panel);
+        case EventTextPointerTarget::history_row:
+            return eventTextHistoryRowRect(
+                panel, eventTextPointerVisibleRow_);
+        case EventTextPointerTarget::none:
+            break;
+        }
+        return {};
+    }
+
+    [[nodiscard]] bool beginEventTextPointer(
+        const PlatformEvent& event, EventTextPointerKind kind) {
+        if (!messageVisible_ || eventTextPointerTarget_ !=
+                EventTextPointerTarget::none) {
+            return false;
+        }
+        float x = 0.0F;
+        float y = 0.0F;
+        if (!eventTextPointerPosition(event, x, y)) return false;
+        int width = 0;
+        int height = 0;
+        if (!SDL_GetRenderOutputSize(renderer_, &width, &height)) return false;
+        const SDL_FRect panel = eventTextPanelRect(width, height);
+        if (!pointInside(panel, x, y)) return false;
+
+        EventTextPointerTarget target = EventTextPointerTarget::none;
+        std::size_t selectedIndex = 0u;
+        std::size_t visibleRow = 0u;
+        if (eventTextLogVisible_) {
+            if (pointInside(eventTextHistoryCloseRect(panel), x, y)) {
+                target = EventTextPointerTarget::history_close;
+            } else {
+                const auto& text = runtime_->eventTextRuntime();
+                const std::size_t visibleRows =
+                    std::min<std::size_t>(6u,
+                        text.recordCount() > eventTextLogFirstVisible_
+                            ? text.recordCount() - eventTextLogFirstVisible_ : 0u);
+                for (std::size_t row = 0; row < visibleRows; ++row) {
+                    if (pointInside(eventTextHistoryRowRect(panel, row), x, y)) {
+                        target = EventTextPointerTarget::history_row;
+                        visibleRow = row;
+                        selectedIndex = eventTextLogFirstVisible_ + row;
+                        break;
+                    }
+                }
+            }
+        } else if (logButtonTexture_ != nullptr &&
+                   pointInside(eventTextLogButtonRect(panel), x, y)) {
+            target = EventTextPointerTarget::log_button;
+        } else {
+            target = EventTextPointerTarget::message_body;
+        }
+
+        if (target == EventTextPointerTarget::none ||
+            !eventTextPointerGesture_.begin(true)) {
+            return false;
+        }
+        eventTextPointerKind_ = kind;
+        eventTextPointerDeviceId_ = event.deviceId;
+        eventTextPointerContactId_ = event.contactId;
+        eventTextPointerTarget_ = target;
+        eventTextPointerRecordIndex_ = selectedIndex;
+        eventTextPointerVisibleRow_ = visibleRow;
+        return true;
+    }
+
+    void moveEventTextPointer(const PlatformEvent& event) {
+        if (eventTextPointerTarget_ == EventTextPointerTarget::none) return;
+        const EventTextPointerKind kind =
+            event.type == PlatformEventType::touch_motion
+                ? EventTextPointerKind::touch : EventTextPointerKind::mouse;
+        if (!eventTextPointerMatches(event, kind)) return;
+
+        float x = 0.0F;
+        float y = 0.0F;
+        int width = 0;
+        int height = 0;
+        const bool positionReady = eventTextPointerPosition(event, x, y) &&
+            SDL_GetRenderOutputSize(renderer_, &width, &height);
+        const bool inside = positionReady && pointInside(
+            eventTextPointerTargetRect(width, height), x, y);
+        eventTextPointerGesture_.move(inside);
+    }
+
+    void endEventTextPointer(const PlatformEvent& event) {
+        if (eventTextPointerTarget_ == EventTextPointerTarget::none) return;
+        const EventTextPointerKind kind =
+            event.type == PlatformEventType::touch_up
+                ? EventTextPointerKind::touch : EventTextPointerKind::mouse;
+        if (!eventTextPointerMatches(event, kind)) return;
+
+        float x = 0.0F;
+        float y = 0.0F;
+        int width = 0;
+        int height = 0;
+        const bool positionReady = eventTextPointerPosition(event, x, y) &&
+            SDL_GetRenderOutputSize(renderer_, &width, &height);
+        const bool inside = positionReady && pointInside(
+            eventTextPointerTargetRect(width, height), x, y);
+        const bool activated = eventTextPointerGesture_.end(inside);
+        const EventTextPointerTarget target = eventTextPointerTarget_;
+        const std::size_t selectedRecord = eventTextPointerRecordIndex_;
+        eventTextPointerKind_ = EventTextPointerKind::none;
+        eventTextPointerTarget_ = EventTextPointerTarget::none;
+        eventTextPointerDeviceId_ = 0;
+        eventTextPointerContactId_ = 0;
+        eventTextPointerRecordIndex_ = 0u;
+        eventTextPointerVisibleRow_ = 0u;
+
+        if (!activated) return;
+        switch (target) {
+        case EventTextPointerTarget::log_button:
+            eventTextLogFirstVisible_ =
+                runtime_ != nullptr &&
+                runtime_->eventTextRuntime().recordCount() > 6u
+                    ? runtime_->eventTextRuntime().recordCount() - 6u : 0u;
+            eventTextLogVisible_ = true;
+            statusText_ = "Dialogue history opened.";
+            break;
+        case EventTextPointerTarget::message_body:
+            messageAdvanceRequested_ = true;
+            break;
+        case EventTextPointerTarget::history_row:
+            if (runtime_ != nullptr) {
+                const auto changed =
+                    runtime_->eventTextRuntime().touchSeekBar(selectedRecord);
+                if (changed) {
+                    synchronizeEventTextPageQueue();
+                    statusText_ = "Dialogue history selected record " +
+                        std::to_string(selectedRecord + 1u) + ".";
+                }
+            }
+            break;
+        case EventTextPointerTarget::history_close:
+            eventTextLogVisible_ = false;
+            statusText_ = "Dialogue history closed.";
+            break;
+        case EventTextPointerTarget::none:
+            break;
+        }
+    }
+
+    void cancelEventTextPointer() noexcept {
+        eventTextPointerGesture_.cancel();
+        eventTextPointerKind_ = EventTextPointerKind::none;
+        eventTextPointerTarget_ = EventTextPointerTarget::none;
+        eventTextPointerDeviceId_ = 0;
+        eventTextPointerContactId_ = 0;
+        eventTextPointerRecordIndex_ = 0u;
+        eventTextPointerVisibleRow_ = 0u;
     }
 
     [[nodiscard]] std::optional<std::int32_t> findBaseAtMatrix(
