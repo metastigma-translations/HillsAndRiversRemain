@@ -2125,8 +2125,9 @@ bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
                   "native bgmPlayScript returns zero so ScriptFunc advances normally")
         && expect(host.lastRequestedBgmTrack() == std::optional<std::int32_t>{2},
                   "Map32 event 0's BGM command preserves its signed track-2 request")
-        && expect(!host.lastRequestedBgmTrack().has_value() == false,
-                  "the viewer records the BGM request while leaving actual playback to an audio backend");
+        && expect(host.statusText().find("audio backend is not connected") !=
+                      std::string::npos,
+                  "the viewer reports that the track was requested but no audio backend played it");
 }
 
 } // namespace
