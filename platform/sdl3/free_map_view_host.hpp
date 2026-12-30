@@ -1041,15 +1041,26 @@ private:
             : static_cast<std::int32_t>(value) - 0x100;
     }
 
+    [[nodiscard]] bool nativeEventTextRightLayout() const noexcept {
+        if (runtime_ == nullptr) return false;
+        return events::resolveNativeEventTextFrameMode(
+            runtime_->eventTextRuntime().cachedWords()[0]) ==
+            events::NativeEventTextFrameMode::right;
+    }
+
     [[nodiscard]] static SDL_FRect eventTextPanelRect(
-        int width, int height) noexcept {
-        const auto bounds = events::nativeEventTextLeftFrameBounds(width, height);
+        int width, int height, bool rightLayout = false) noexcept {
+        const auto bounds = rightLayout
+            ? events::nativeEventTextRightFrameBounds(width, height)
+            : events::nativeEventTextLeftFrameBounds(width, height);
         return {bounds.x, bounds.y, bounds.width, bounds.height};
     }
 
     [[nodiscard]] static SDL_FRect eventTextMessageBodyRect(
-        int width, int height) noexcept {
-        const auto body = events::nativeEventTextLeftFrameBody(width, height);
+        int width, int height, bool rightLayout = false) noexcept {
+        const auto body = rightLayout
+            ? events::nativeEventTextRightFrameBody(width, height)
+            : events::nativeEventTextLeftFrameBody(width, height);
         return {body.x, body.y, body.width, body.height};
     }
 
@@ -1146,7 +1157,8 @@ private:
 
     [[nodiscard]] SDL_FRect eventTextPointerTargetRect(
         int width, int height) const noexcept {
-        const SDL_FRect panel = eventTextPanelRect(width, height);
+        const SDL_FRect panel =
+            eventTextPanelRect(width, height, nativeEventTextRightLayout());
         switch (eventTextPointerTarget_) {
         case EventTextPointerTarget::skip_button:
             return eventTextSkipButtonRect(width, height);
@@ -1199,7 +1211,8 @@ private:
         int width = 0;
         int height = 0;
         if (!SDL_GetRenderOutputSize(renderer_, &width, &height)) return false;
-        const SDL_FRect panel = eventTextPanelRect(width, height);
+        const SDL_FRect panel =
+            eventTextPanelRect(width, height, nativeEventTextRightLayout());
 
         EventTextPointerTarget target = EventTextPointerTarget::none;
         // Native touchBegin checks the independent +0x1B4 Skip Button first.
@@ -1993,7 +2006,8 @@ private:
 
     [[nodiscard]] bool drawEventTextSpeakerFace(
         int outputWidth, int outputHeight,
-        const script::ScriptEventTextFaceResolution& face) {
+        const script::ScriptEventTextFaceResolution& face,
+        bool rightLayout) {
         if (!face.nameId.finalNameId.has_value() ||
             !face.faceCoordinates.rect.has_value()) {
             return false;
@@ -2017,12 +2031,14 @@ private:
             sourcePixels->x, sourcePixels->y,
             sourcePixels->width, sourcePixels->height
         };
-        // Texture selection/crop and destination now follow the native
-        // drawLeft path. The CommonWindow frame and glyph rasterizer remain
-        // separate SDL projections; the speaker-name width uses the viewer's
-        // fixed debug-font estimate rather than the native Texture metric.
-        const auto nativeDestination =
-            events::resolveNativeEventFaceDestination(outputWidth, outputHeight);
+        // Texture selection/crop and destination follow native drawLeft()
+        // or drawRight() according to the active EventText frame mode. The
+        // speaker-name width remains an SDL debug-font estimate.
+        const auto nativeDestination = rightLayout
+            ? events::resolveNativeEventTextRightFaceDestination(
+                outputWidth, outputHeight)
+            : events::resolveNativeEventFaceDestination(
+                outputWidth, outputHeight);
         if (!nativeDestination.has_value()) return false;
         const SDL_FRect destination{
             nativeDestination->x, nativeDestination->y,
@@ -2031,18 +2047,20 @@ private:
         return SDL_RenderTexture(renderer_, texture, &source, &destination);
     }
 
-    [[nodiscard]] bool drawEventTextLeftWindowFrame(
-        int outputWidth, int outputHeight) {
+    [[nodiscard]] bool drawEventTextWindowFrame(
+        int outputWidth, int outputHeight, bool rightLayout) {
         if (renderer_ == nullptr || eventTextWindowTexture_ == nullptr) {
             return false;
         }
-        const auto slices =
-            events::resolveNativeEventTextLeftFrameSlices(
+        const auto slices = rightLayout
+            ? events::resolveNativeEventTextRightFrameSlices(
+                outputWidth, outputHeight)
+            : events::resolveNativeEventTextLeftFrameSlices(
                 outputWidth, outputHeight);
         if (!slices.has_value()) return false;
 
         const SDL_FRect body = eventTextMessageBodyRect(
-            outputWidth, outputHeight);
+            outputWidth, outputHeight, rightLayout);
         (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 238);
         (void)SDL_RenderFillRect(renderer_, &body);
 
@@ -2082,18 +2100,32 @@ private:
         // final name ID keys the native face texture; EventData word3 supplies
         // the crop rectangle. Missing/no-name/out-of-range face IDs stay
         // portrait-free rather than selecting a substitute.
-        const SDL_FRect panel = eventTextPanelRect(width, height);
+        // EventText::draw() selects left/right from +0x30, mirrored here by
+        // cached EventData word0. show() clears the separate +0x16 frame gate;
+        // touchEnd/add/skip writers for that byte are not projected yet.
+        const events::NativeEventTextFrameMode frameMode =
+            events::resolveNativeEventTextFrameMode(text.cachedWords()[0]);
+        const bool rightLayout =
+            frameMode == events::NativeEventTextFrameMode::right;
+        const SDL_FRect panel =
+            eventTextPanelRect(width, height, rightLayout);
+        const SDL_FRect messageBody =
+            eventTextMessageBodyRect(width, height, rightLayout);
         const auto faceResolution = text.resolveCurrentFaceCoordinates();
         const bool hasNativeFrame =
-            drawEventTextLeftWindowFrame(width, height);
+            frameMode != events::NativeEventTextFrameMode::none &&
+            drawEventTextWindowFrame(width, height, rightLayout);
         if (!hasNativeFrame) {
             (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 238);
             (void)SDL_RenderFillRect(renderer_, &panel);
             (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
             (void)SDL_RenderRect(renderer_, &panel);
         }
-        const bool hasPortrait = faceResolution.has_value() &&
-            drawEventTextSpeakerFace(width, height, *faceResolution);
+        if (frameMode != events::NativeEventTextFrameMode::none &&
+            faceResolution.has_value()) {
+            (void)drawEventTextSpeakerFace(
+                width, height, *faceResolution, rightLayout);
+        }
 
         const SDL_FRect buttonSource{
             0.0F, 0.0F,
@@ -2123,29 +2155,28 @@ private:
             speaker && speaker.value.has_value()
                 ? std::string(speaker.value->data(), speaker.value->size())
                 : "Dialogue";
-        if (hasPortrait) {
-            // Native drawLeft() centers EventText+0x54 at x=385 and y=184
-            // using EventText+0x80 as its measured texture width. The SDL
-            // fixed-font projection substitutes its measured cell width.
+        if (frameMode != events::NativeEventTextFrameMode::none) {
+            // Native drawLeft() centers at (385,184); drawRight() centers
+            // at (95,33). Both use the native Texture width at +0x80; SDL's
+            // fixed debug-font cell width is a viewer-side estimate. The
+            // name texture is drawn independently of the face crop.
             const float projectedNameWidth =
                 static_cast<float>(speakerLabel.size()) * 8.0F;
-            const auto nativeNamePosition =
-                events::resolveNativeEventSpeakerNamePosition(
+            const auto nativeNamePosition = rightLayout
+                ? events::resolveNativeEventRightSpeakerNamePosition(
+                    projectedNameWidth, width, height)
+                : events::resolveNativeEventSpeakerNamePosition(
                     projectedNameWidth, width, height);
             if (nativeNamePosition.has_value()) {
                 drawText(
                     nativeNamePosition->x, nativeNamePosition->y,
                     speakerLabel);
             }
-        } else {
-            drawText(panel.x + 16.0F, panel.y + 20.0F, speakerLabel);
         }
 
-        const SDL_FRect messageBody =
-            eventTextMessageBodyRect(width, height);
         const float textWidth = messageBody.w - 16.0F;
         float textX = messageBody.x + 8.0F;
-        float textY = panel.y + (hasPortrait ? 96.0F : 78.0F);
+        float textY = messageBody.y + 16.0F;
         std::size_t renderedRows = 0u;
         constexpr std::size_t kMaxRenderedRows = 4u;
         constexpr float kDebugGlyphWidth = 8.0F;

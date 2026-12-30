@@ -240,6 +240,89 @@ bool testNativeDrawLeftWindowFrameSlices() {
                   "invalid output dimensions reject native frame layout");
 }
 
+bool testNativeDrawRightWindowFrameAndPortraitGeometry() {
+    using hills_and_rivers::events::nativeEventTextRightFrameBody;
+    using hills_and_rivers::events::nativeEventTextRightFrameBounds;
+    using hills_and_rivers::events::resolveNativeEventTextRightFaceDestination;
+    using hills_and_rivers::events::resolveNativeEventTextRightFrameSlices;
+    using hills_and_rivers::events::resolveNativeEventRightSpeakerNamePosition;
+    using hills_and_rivers::events::resolveNativeEventTextFrameMode;
+    using hills_and_rivers::events::NativeEventTextFrameMode;
+
+    const auto native = resolveNativeEventTextRightFrameSlices(480, 320);
+    const auto doubled = resolveNativeEventTextRightFrameSlices(960, 640);
+    if (!expect(native.has_value() && native->size() == 6u,
+                "native drawRightSentence exposes six atlas nine-slice draws")) {
+        return false;
+    }
+
+    constexpr std::array<hills_and_rivers::events::EventTextFrameSlice, 6>
+        expected{{
+            {{88.0F, 0.0F, 40.0F, 32.0F}, {4.0F, 21.0F, 40.0F, 32.0F}},
+            {{88.0F, 32.0F, 8.0F, 32.0F}, {44.0F, 21.0F, 124.0F, 32.0F}},
+            {{88.0F, 64.0F, 40.0F, 32.0F}, {168.0F, 21.0F, 40.0F, 32.0F}},
+            {{8.0F, 0.0F, 32.0F, 112.0F}, {4.0F, 53.0F, 32.0F, 112.0F}},
+            {{40.0F, 0.0F, 8.0F, 112.0F}, {36.0F, 53.0F, 408.0F, 112.0F}},
+            {{48.0F, 0.0F, 32.0F, 112.0F}, {444.0F, 53.0F, 32.0F, 112.0F}}
+        }};
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        const auto& actual = (*native)[i];
+        const auto& want = expected[i];
+        if (!expect(actual.source.x == want.source.x
+                        && actual.source.y == want.source.y
+                        && actual.source.width == want.source.width
+                        && actual.source.height == want.source.height
+                        && actual.destination.x == want.destination.x
+                        && actual.destination.y == want.destination.y
+                        && actual.destination.width == want.destination.width
+                        && actual.destination.height == want.destination.height,
+                    "native right CommonWindow slice mismatch at index " +
+                        std::to_string(i))) {
+            return false;
+        }
+    }
+
+    const auto bounds = nativeEventTextRightFrameBounds(480, 320);
+    const auto body = nativeEventTextRightFrameBody(480, 320);
+    const auto face = resolveNativeEventTextRightFaceDestination(480, 320);
+    const auto doubledFace = resolveNativeEventTextRightFaceDestination(960, 640);
+    const auto name = resolveNativeEventRightSpeakerNamePosition(80.0F, 480, 320);
+    const auto doubledName =
+        resolveNativeEventRightSpeakerNamePosition(80.0F, 960, 640);
+    return expect(bounds.x == 4.0F && bounds.y == 21.0F
+                      && bounds.width == 472.0F && bounds.height == 144.0F,
+                  "native right frame bounds are (4,21,472,144)")
+        && expect(body.x == 36.0F && body.y == 53.0F
+                      && body.width == 408.0F && body.height == 112.0F,
+                  "native right message body is (36,53,408,112)")
+        && expect(face.has_value()
+                      && face->x == 348.0F && face->y == 9.0F
+                      && face->width == 124.0F && face->height == 148.0F,
+                  "native drawRight portrait destination is (348,9,124,148)")
+        && expect(doubledFace.has_value()
+                      && doubledFace->x == 696.0F && doubledFace->y == 18.0F
+                      && doubledFace->width == 248.0F
+                      && doubledFace->height == 296.0F,
+                  "right portrait destination scales with doubled output")
+        && expect(name.has_value() && name->x == 55.0F && name->y == 33.0F
+                      && doubledName.has_value()
+                      && doubledName->x == 110.0F && doubledName->y == 66.0F,
+                  "right speaker name is centered at (95,33)")
+        && expect(doubled.has_value()
+                      && doubled->at(0).destination.x == 8.0F
+                      && doubled->at(0).destination.y == 42.0F
+                      && doubled->at(4).destination.width == 816.0F,
+                  "right frame slices scale with doubled output")
+        && expect(resolveNativeEventTextFrameMode(0) == NativeEventTextFrameMode::left
+                      && resolveNativeEventTextFrameMode(1) == NativeEventTextFrameMode::right
+                      && resolveNativeEventTextFrameMode(2) == NativeEventTextFrameMode::none
+                      && resolveNativeEventTextFrameMode(1, true) == NativeEventTextFrameMode::none,
+                  "EventText::draw selects left/right from +0x30 and respects +0x16 suppression")
+        && expect(!resolveNativeEventTextRightFrameSlices(0, 320).has_value()
+                      && !resolveNativeEventRightSpeakerNamePosition(-1.0F, 480, 320).has_value(),
+                  "invalid right layout dimensions are rejected");
+}
+
 bool testNativeBinary32DimensionsAndMissingNameStates() {
     const auto resolved = resolveEventFaceCoordinates(12, 8);
     const auto noName = resolveEventFaceCoordinates(12, -1);
@@ -270,7 +353,8 @@ int main() {
         && testFaceTextureCropMapsToPixelRectWithoutClamping()
         && testNativeDrawLeftPortraitAndNameGeometry()
         && testNativeDrawLeftWindowFrameSlices()
+        && testNativeDrawRightWindowFrameAndPortraitGeometry()
         && testNativeBinary32DimensionsAndMissingNameStates();
     if (!passed) return 1;
-    std::cout << "[PASS] 7 EventText face-coordinate test groups\n";
+    std::cout << "[PASS] 8 EventText face-coordinate test groups\n";
 }

@@ -24,6 +24,24 @@ struct EventTextFrameSlice {
     EventFacePixelRect destination{};
 };
 
+enum class NativeEventTextFrameMode {
+    none,
+    left,
+    right
+};
+
+[[nodiscard]] inline NativeEventTextFrameMode
+resolveNativeEventTextFrameMode(
+    int eventTextMode, bool frameSuppressed = false) noexcept {
+    // EventText::draw() suppresses both window variants when +0x16 is set.
+    // show() clears +0x16; keep this gate explicit for callers that later
+    // import the additional touch/add/skip state writers.
+    if (frameSuppressed) return NativeEventTextFrameMode::none;
+    if (eventTextMode == 0) return NativeEventTextFrameMode::left;
+    if (eventTextMode == 1) return NativeEventTextFrameMode::right;
+    return NativeEventTextFrameMode::none;
+}
+
 inline constexpr int kNativeEventTextStageWidth = 480;
 inline constexpr int kNativeEventTextStageHeight = 320;
 inline constexpr float kNativeEventTextFaceX = 4.0F;
@@ -34,6 +52,14 @@ inline constexpr float kNativeEventTextSpeakerNameCenterX = 385.0F;
 inline constexpr float kNativeEventTextSpeakerNameY = 184.0F;
 inline constexpr float kNativeEventTextLeftFrameTopY = 172.0F;
 inline constexpr float kNativeEventTextLeftFrameBodyY = 204.0F;
+inline constexpr float kNativeEventTextRightFrameTopY = 21.0F;
+inline constexpr float kNativeEventTextRightFrameBodyY = 53.0F;
+inline constexpr float kNativeEventTextRightFaceX = 348.0F;
+inline constexpr float kNativeEventTextRightFaceY = 9.0F;
+inline constexpr float kNativeEventTextRightFaceWidth = 124.0F;
+inline constexpr float kNativeEventTextRightFaceHeight = 148.0F;
+inline constexpr float kNativeEventTextRightSpeakerNameCenterX = 95.0F;
+inline constexpr float kNativeEventTextRightSpeakerNameY = 33.0F;
 
 [[nodiscard]] inline std::optional<std::array<EventTextFrameSlice, 6>>
 resolveNativeEventTextLeftFrameSlices(
@@ -95,6 +121,98 @@ resolveNativeEventTextLeftFrameSlices(
         (kNativeEventTextLeftFrameBodyY - static_cast<float>(eventTextOffset)) * scaleY,
         408.0F * scaleX,
         112.0F * scaleY
+    };
+}
+
+[[nodiscard]] inline std::optional<std::array<EventTextFrameSlice, 6>>
+resolveNativeEventTextRightFrameSlices(
+    int outputWidth, int outputHeight) noexcept {
+    if (outputWidth <= 0 || outputHeight <= 0) return std::nullopt;
+
+    const float scaleX = static_cast<float>(outputWidth) /
+        static_cast<float>(kNativeEventTextStageWidth);
+    const float scaleY = static_cast<float>(outputHeight) /
+        static_cast<float>(kNativeEventTextStageHeight);
+    const float topY = kNativeEventTextRightFrameTopY * scaleY;
+    const float bodyY = kNativeEventTextRightFrameBodyY * scaleY;
+
+    // Paired ARMv6/ARMv7 CommonWindow::drawRightSentence() calls the same
+    // Texture::uv()/draw() methods directly on both slices.
+    return std::array<EventTextFrameSlice, 6>{{
+        {{88.0F, 0.0F, 40.0F, 32.0F},
+         {4.0F * scaleX, topY, 40.0F * scaleX, 32.0F * scaleY}},
+        {{88.0F, 32.0F, 8.0F, 32.0F},
+         {44.0F * scaleX, topY, 124.0F * scaleX, 32.0F * scaleY}},
+        {{88.0F, 64.0F, 40.0F, 32.0F},
+         {168.0F * scaleX, topY, 40.0F * scaleX, 32.0F * scaleY}},
+        {{8.0F, 0.0F, 32.0F, 112.0F},
+         {4.0F * scaleX, bodyY, 32.0F * scaleX, 112.0F * scaleY}},
+        {{40.0F, 0.0F, 8.0F, 112.0F},
+         {36.0F * scaleX, bodyY, 408.0F * scaleX, 112.0F * scaleY}},
+        {{48.0F, 0.0F, 32.0F, 112.0F},
+         {444.0F * scaleX, bodyY, 32.0F * scaleX, 112.0F * scaleY}}
+    }};
+}
+
+[[nodiscard]] inline EventFacePixelRect nativeEventTextRightFrameBounds(
+    int outputWidth, int outputHeight) noexcept {
+    const float scaleX = static_cast<float>(outputWidth) /
+        static_cast<float>(kNativeEventTextStageWidth);
+    const float scaleY = static_cast<float>(outputHeight) /
+        static_cast<float>(kNativeEventTextStageHeight);
+    return {
+        4.0F * scaleX,
+        kNativeEventTextRightFrameTopY * scaleY,
+        472.0F * scaleX,
+        144.0F * scaleY
+    };
+}
+
+[[nodiscard]] inline EventFacePixelRect nativeEventTextRightFrameBody(
+    int outputWidth, int outputHeight) noexcept {
+    const float scaleX = static_cast<float>(outputWidth) /
+        static_cast<float>(kNativeEventTextStageWidth);
+    const float scaleY = static_cast<float>(outputHeight) /
+        static_cast<float>(kNativeEventTextStageHeight);
+    return {
+        36.0F * scaleX,
+        kNativeEventTextRightFrameBodyY * scaleY,
+        408.0F * scaleX,
+        112.0F * scaleY
+    };
+}
+
+[[nodiscard]] inline std::optional<EventFacePixelRect>
+resolveNativeEventTextRightFaceDestination(
+    int outputWidth, int outputHeight) noexcept {
+    if (outputWidth <= 0 || outputHeight <= 0) return std::nullopt;
+    const float scaleX = static_cast<float>(outputWidth) /
+        static_cast<float>(kNativeEventTextStageWidth);
+    const float scaleY = static_cast<float>(outputHeight) /
+        static_cast<float>(kNativeEventTextStageHeight);
+    return EventFacePixelRect{
+        kNativeEventTextRightFaceX * scaleX,
+        kNativeEventTextRightFaceY * scaleY,
+        kNativeEventTextRightFaceWidth * scaleX,
+        kNativeEventTextRightFaceHeight * scaleY
+    };
+}
+
+[[nodiscard]] inline std::optional<EventTextSpeakerNamePosition>
+resolveNativeEventRightSpeakerNamePosition(
+    float renderedTextWidth, int outputWidth, int outputHeight) noexcept {
+    if (outputWidth <= 0 || outputHeight <= 0 ||
+        renderedTextWidth < 0.0F) {
+        return std::nullopt;
+    }
+    const float scaleX = static_cast<float>(outputWidth) /
+        static_cast<float>(kNativeEventTextStageWidth);
+    const float scaleY = static_cast<float>(outputHeight) /
+        static_cast<float>(kNativeEventTextStageHeight);
+    return EventTextSpeakerNamePosition{
+        (kNativeEventTextRightSpeakerNameCenterX -
+            renderedTextWidth * 0.5F) * scaleX,
+        kNativeEventTextRightSpeakerNameY * scaleY
     };
 }
 
