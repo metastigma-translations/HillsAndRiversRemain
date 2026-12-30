@@ -4,6 +4,7 @@
 // SDL, graphics, audio and storage belong in adapters; game rules stay in core.
 
 #include "../game/map_route_runtime.hpp"
+#include "../game/base_soldier_power_runtime.hpp"
 #include "../game/battle_func_movement_pass.hpp"
 #include "../game/army_arrival_runtime.hpp"
 #include "../battle/native_mt19937.hpp"
@@ -712,6 +713,17 @@ public:
     }
     [[nodiscard]] const game::MapRouteRuntime& mapRuntime() const noexcept {
         return mapRuntime_;
+    }
+
+    [[nodiscard]] game::NativeBaseSolPowResult getNativeBaseSolPow(
+        std::int32_t baseIndex,
+        std::int32_t stateIndex,
+        battle::NativeBattleSlice slice) const noexcept {
+        return game::getNativeBaseSolPow(
+            mapRuntime_, sallyModeRuntimeState_,
+            state_.enteredStateMaskA7EC,
+            state_.activeStateIndexA7E8,
+            baseIndex, stateIndex, slice);
     }
 
     // One native BattleFunc movement pass using this Game's +0xA7E4 mode
