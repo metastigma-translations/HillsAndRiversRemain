@@ -11,6 +11,13 @@ game::GameSuspendPayload makePayload(
     words[2] = mapIndex;
     words[3] = process;
     words[37] = 90;
+    // Outer payload camera auxiliary words 4127..4129:
+    // Game+A644 scale, Game+A648 scroll X, Game+A64C scroll Y in hundredths.
+    words[game::kGameSuspendCameraAuxOffset + 0u] = 150;
+    words[game::kGameSuspendCameraAuxOffset + 1u] = 1234;
+    words[game::kGameSuspendCameraAuxOffset + 2u] = -567;
+    words[game::kGameSuspendCameraAuxOffset + 3u] = 0x12345678;
+    words[game::kGameSuspendCameraAuxOffset + 4u] = 2;
     if (process == game::kGameSuspendResultProcess) {
         words.insert(words.end(), {7, 1, 0, 1});
     } else if (textureRequest) {
@@ -74,6 +81,13 @@ bool testNonResultRestoreComposesOwnedState() {
            std::optional<game::SortedBaseDataUpdateStatus>{
                game::SortedBaseDataUpdateStatus::success});
     assert(runtime.state().resultTierHistoryA854[0] == 90);
+    assert(restored.cameraAuxiliaryCaptured);
+    assert(restored.cameraAuxiliaryRawWords ==
+           std::array<std::int32_t, game::kGameSuspendCameraAuxWordCount>{
+               {150, 1234, -567, 0x12345678, 2}});
+    assert(runtime.state().cameraScaleA644 == 1.5F);
+    assert(runtime.state().mapViewPositionA648 == 12.34F);
+    assert(runtime.state().mapViewPositionA64C == -5.67F);
     assert(!restored.resultProjection.has_value());
     return true;
 }
@@ -88,6 +102,9 @@ bool testResultTailDoesNotRestoreEventTextOrOverrideMap() {
     assert(restored);
     assert(restored.resultProjection.has_value());
     assert(restored.resultProjection->preSuspendSaveValueC74 == 7);
+    assert(runtime.state().cameraScaleA644 == 1.5F);
+    assert(runtime.state().mapViewPositionA648 == 12.34F);
+    assert(runtime.state().mapViewPositionA64C == -5.67F);
     assert(!restored.eventTextStatus.has_value());
     assert(!restored.overrideMapReplay.has_value());
     return true;
