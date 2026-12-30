@@ -90,6 +90,41 @@ bool testNativeEventTextPageQueueMatchesNSStringTrailingLineRules() {
                   "consecutive LF terminators preserve each real blank NSString line");
 }
 
+bool testNativeEventTextPageTransitionUsesNativeEightFrameStepAndMinusEightyGate() {
+    events::NativeEventTextPageTransition transition;
+    if (!expect(!transition.active() && !transition.tick(),
+                "native page transition is idle until touchEnd begins it")) {
+        return false;
+    }
+    if (!expect(transition.begin() && transition.active()
+                    && transition.counter() == 0,
+                "touchEnd starts the page transition at counter zero")) {
+        return false;
+    }
+    if (!expect(!transition.begin(),
+                "a second touch cannot restart an active page transition")) {
+        return false;
+    }
+
+    for (std::size_t frame = 0; frame < 10u; ++frame) {
+        if (!expect(!transition.tick()
+                        && transition.counter() ==
+                            -8 * static_cast<std::int32_t>(frame + 1u),
+                    "native page transition remains active through counter -80")) {
+            return false;
+        }
+    }
+    if (!expect(transition.active() && transition.counter() == -80,
+                "the native threshold comparison is strict at exactly -80")) {
+        return false;
+    }
+    return expect(transition.tick()
+                      && !transition.active()
+                      && transition.counter() == 0
+                      && !transition.tick(),
+                  "the eleventh eight-unit tick passes -80 and releases the next page");
+}
+
 bool testNativeEventTextPageQueueRecognizesUnicodeLineTerminators() {
     const std::string text =
         "one\xE2\x80\xA8two\xC2\x85three\ffour";
@@ -815,6 +850,7 @@ int main() {
         && testNativeEventTextPageQueuePreservesCRLFBlankLines()
         && testNativeEventTextPageQueueMatchesNSStringTrailingLineRules()
         && testNativeEventTextPageQueueRecognizesUnicodeLineTerminators()
+        && testNativeEventTextPageTransitionUsesNativeEightFrameStepAndMinusEightyGate()
         && testShowStoresModeAndMapWithoutClearingRecords()
         && testShowInvalidatesNameCacheOnlyWhenMapIndexChanges()
         && testAddAppendsFourRawWordsAndRunsChangeOnBack()
@@ -840,5 +876,5 @@ int main() {
         && testItemLocalizationUsesFullNameIdAndModuloTenDescriptionTemplate()
         && testItemLocalizationDoesNotPresentUnsubstitutedNativeMacros();
     if (!passed) return 1;
-    std::cout << "[PASS] 28 Script EventText page, speaker and ItemGet localization tests\n";
+    std::cout << "[PASS] 29 Script EventText page, speaker and ItemGet localization tests\n";
 }
