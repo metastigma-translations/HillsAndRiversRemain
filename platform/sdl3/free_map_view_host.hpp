@@ -1965,6 +1965,7 @@ private:
         }
 
         bool bgmRequestDispatched = true;
+        std::optional<std::int32_t> settlementBgmTrack{};
         if (phaseThree.bgm.status == game::SetBaseUserBgmRequestStatus::request_bgm) {
             if (!phaseThree.bgm.bgmIndex.has_value()) {
                 statusText_ = "SetBaseUser returned a BGM request without a track index.";
@@ -1972,8 +1973,9 @@ private:
             }
             // Enqueue the native request for a future audio backend. This is
             // a real host-side queue dispatch, not a claim that audio played.
+            settlementBgmTrack = *phaseThree.bgm.bgmIndex;
             bgmRequestDispatched =
-                queueBgmPlaybackRequest(*phaseThree.bgm.bgmIndex);
+                queueBgmPlaybackRequest(*settlementBgmTrack);
             if (!bgmRequestDispatched) {
                 statusText_ = "Could not enqueue the pending native BGM request.";
                 return;
@@ -2019,8 +2021,8 @@ private:
         statusText_ = "Base captured by state " +
             std::to_string(capturedBase != nullptr ? capturedBase->ownerStateIndex : -1) +
             ". Sound is a Windows system cue; BGM request " +
-            (lastRequestedBgmTrack_.has_value()
-                ? std::to_string(*lastRequestedBgmTrack_) : std::string("skipped")) +
+            (settlementBgmTrack.has_value()
+                ? std::to_string(*settlementBgmTrack) : std::string("skipped")) +
             " is queued without music playback.";
     }
 
