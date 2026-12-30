@@ -338,6 +338,78 @@ struct ComputerSendArmyResult {
     }
 };
 
+enum class ComputerRetreatStatus {
+    success,
+    invalid_state_index,
+    entered_state_mask_unavailable,
+    state_not_entered,
+    active_state_unavailable,
+    active_state_is_computer_state,
+    ruin_flags_unavailable,
+    state_ruined,
+    difficulty_unavailable,
+    general_id_unavailable,
+    invalid_general_id,
+    base_snapshot_unavailable,
+    army_snapshot_unavailable,
+    source_state_unavailable,
+    source_garrison_unavailable,
+    base_power_unavailable,
+    team_index_unavailable,
+    passability_unavailable,
+    destination_power_unavailable,
+    game_random_unavailable,
+    route_setup_failed,
+    chain_state_unavailable,
+    speed_timer_unavailable,
+    speed_update_failed,
+    script_event_unavailable,
+    script_event_failed,
+    dispatch_commit_failed
+};
+
+struct ComputerRetreatSend {
+    std::size_t armySlot{0};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t destinationBaseIndex{-1};
+    std::int32_t direction{-1};
+    std::int32_t sourceSoldiersBefore{0};
+    std::int32_t sourcePower{0};
+    std::int32_t destinationPower{0};
+    std::int32_t randomBound{200};
+    std::int32_t randomRoll{-1};
+    std::int32_t randomThreshold{0};
+    std::int32_t soldierAmount{0};
+    std::optional<std::int32_t> dispatchPoolBefore{};
+    std::optional<std::int32_t> dispatchPoolAfter{};
+    std::optional<script::ScriptEventCheckResult> eventCheck{};
+    bool routeCommitted{false};
+    bool sortedArmyRefreshPending{true};
+};
+
+struct ComputerRetreatResult {
+    ComputerRetreatStatus status{ComputerRetreatStatus::success};
+    game::NativeBaseSolPowStatus basePowerStatus{
+        game::NativeBaseSolPowStatus::success};
+    std::int32_t stateIndex{-1};
+    std::int32_t generalId{-1};
+    std::int32_t difficultyIndex{-1};
+    std::array<std::int32_t, game::kBaseCount> ownedBaseCandidates{};
+    std::size_t ownedBaseCandidateCount{0};
+    std::int32_t randomGateCount{0};
+    std::array<std::int32_t, game::kBaseCount> randomRolls{};
+    std::size_t randomDrawCount{0};
+    std::array<ComputerRetreatSend, game::kBaseCount> sends{};
+    std::size_t sendCount{0};
+    std::int32_t finalInFlightArmyCount{0};
+    bool sortedArmyRefreshPending{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerRetreatStatus::success;
+    }
+};
+
+
 enum class ComputerFuncHeadBombStatus {
     success,
     countdown_gate_not_reached,
