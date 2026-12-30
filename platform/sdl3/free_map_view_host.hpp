@@ -222,6 +222,26 @@ public:
             return 0;
         }
 
+        if (opcode == 30u) {
+            // Native bgmFadeScript is not a fade envelope. It calls
+            // Manager::playBgm only when signed byte +1 equals exactly 1;
+            // otherwise it returns synchronously without a BGM change.
+            if (nativeCommandBytes.size() < 4u ||
+                nativeCommandBytes[0] != 30u) {
+                statusText_ = "Malformed native bgmFadeScript command.";
+                return std::nullopt;
+            }
+            if (signedCommandByte(nativeCommandBytes[1]) != 1) {
+                return 0;
+            }
+            lastRequestedBgmTrack_ =
+                signedCommandByte(nativeCommandBytes[3]);
+            statusText_ = "Native bgmFadeScript requested track " +
+                std::to_string(*lastRequestedBgmTrack_) +
+                "; audio backend is not connected (no fade envelope exists in this handler).";
+            return 0;
+        }
+
         if (opcode == 24u) {
             if (nativeCommandBytes.size() < 4u ||
                 nativeCommandBytes[0] != 24u ||
