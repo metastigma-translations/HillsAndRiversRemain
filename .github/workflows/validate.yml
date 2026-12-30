@@ -492,6 +492,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Configure SDL3 application for Windows x64 (MSVC)
         run: cmake -S . -B build -A x64 -DHNR_BUILD_SDL3_PLATFORM=ON
       - name: Build Windows viewer and runtime tests
