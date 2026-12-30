@@ -1,3 +1,11 @@
+## Implementation correction — EventText embedded object base and Skip-button setter — 2026-12-30
+
+- **Correction to the immediately preceding offset note:** the embedded Scene::EventText base is Game+0xBCC, not Game+0xBC0. The independent native latch at Game+0xBE3 is exactly EventText +0x17 and confirms this object base.
+- Game::addEventText(int,int,int,int) calls Script::isSkipable() and stores its result at Game+0xD80. With the correct object base, 0xD80 - 0xBCC = 0x1B4; therefore this caller **does set EventText+0x1B4**, the Skip-button visibility flag. The earlier conclusion that it wrote EventText+0x1C0 was wrong.
+- EventText::show clears +0x1B4 before Game::addEventText writes the current Script skipable value back. This reconciles the EventText-local direct-store census (show/skipEnd clear only) with the external Game caller (sets it from Script::isSkipable).
+- EventText +0x1C0 is a separate field. The Game::skip caller/mode latch and automatic page-transition request must not be conflated with the +0x1B4 Skip-button flag. The SDL host now displays the original Skip image only when ScriptEventTextRuntime::skipable() reflects the Game::addEventText setter; its pointer release calls Game::skip, not a direct cursor increment.
+- **Game::skip order:** when Game +0xA87C equals 7, it first performs EventText::skip, clears the dialog-mode field, then invokes Script::skip. The engine adapter preserves this order even when Script has no skip destination; saved MapView coordinates are required only when Script has a real destination, and are validated before the EventText mutation. Regression test covers the no-target path.
+- The previous note's claim that Script::isSkipable() must not drive Skip visibility is superseded by this correction. The correct relation is Game+0xD80 = EventText+0x1B4 due the Game+0xBCC base.
 ## Implementation checkpoint — native EventText Skip and Log controls in Windows SDL — 2026-12-30
 
 - **Native object base correction:** the embedded `EventText` begins at `Game+0xBCC`, confirmed by the EventText+0x17 latch at `Game+0xBE3`. Therefore `Game+0xD80` is exactly `EventText+0x1B4` (not +0x1C0).
