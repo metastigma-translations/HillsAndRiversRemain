@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -2179,7 +2180,7 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
 
     ++(*snapshot->queue.commandCursor); // ScriptFunc's common synchronous postamble.
     const std::vector<std::uint8_t> secondCursorEffect{
-        18u, 1u, 18u, 0u, 0u, 5u, 1u, 0u, 0u, 1u, 1u
+        18u, 1u, 18u, 0u, 0u, 5u, 1u, 0u, 0u, 0u, 1u, 1u
     };
     const auto secondEffect = host.executeCommand(
         1, 1, 18u, secondCursorEffect, *snapshot);
@@ -2229,15 +2230,38 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
 bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
     platform::sdl3::FreeMapViewHost host;
     script::ScriptEventRuntimeSnapshot snapshot{};
-    const auto result = host.executeCommand(
+    const auto play = host.executeCommand(
         0, 0, 31u, std::vector<std::uint8_t>{31u, 2u}, snapshot);
-    return expect(result.has_value() && *result == 0,
-                  "native bgmPlayScript returns zero so ScriptFunc advances normally")
-        && expect(host.lastRequestedBgmTrack() == std::optional<std::int32_t>{2},
-                  "Map32 event 0's BGM command preserves its signed track-2 request")
-        && expect(host.statusText().find("audio backend is not connected") !=
+    if (!expect(play.has_value() && *play == 0,
+                "native bgmPlayScript returns zero so ScriptFunc advances normally")
+        || !expect(host.lastRequestedBgmTrack() == std::optional<std::int32_t>{2},
+                   "Map32 event 0's BGM command preserves its signed track-2 request")
+        || !expect(host.statusText().find("audio backend is not connected") !=
+                       std::string::npos,
+                   "the viewer reports that the track was requested but no audio backend played it")) {
+        return false;
+    }
+
+    // Map32 Event1 command26 is {30,0,1,0,20}: the native exact-equals-one
+    // gate is clear, so it must not alter the current BGM request.
+    const auto gatedOff = host.executeCommand(
+        1, 26, 30u, std::vector<std::uint8_t>{30u, 0u, 1u, 0u, 20u},
+        snapshot);
+    if (!expect(gatedOff.has_value() && *gatedOff == 0
+                    && host.lastRequestedBgmTrack() == std::optional<std::int32_t>{2},
+                "Map32 bgmFadeScript gate0 returns synchronously without changing the BGM request")) {
+        return false;
+    }
+
+    const auto gatedOn = host.executeCommand(
+        1, 26, 30u, std::vector<std::uint8_t>{30u, 1u, 0u, 3u},
+        snapshot);
+    return expect(gatedOn.has_value() && *gatedOn == 0
+                      && host.lastRequestedBgmTrack() == std::optional<std::int32_t>{3},
+                  "bgmFadeScript gate1 forwards signed byte+3 as a BGM request")
+        && expect(host.statusText().find("no fade envelope exists") !=
                       std::string::npos,
-                  "the viewer reports that the track was requested but no audio backend played it");
+                  "the adapter does not invent a fade envelope or claim audio playback");
 }
 
 } // namespace
