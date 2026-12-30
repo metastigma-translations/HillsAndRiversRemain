@@ -2073,10 +2073,10 @@ private:
             break;
         case game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement:
             pendingBattleSettlementBase_ = selectedBase_;
-            statusText_ = "Defender eliminated. Capture settlement is pending; "
-                "Sound(4)/SetBaseUser callbacks are not connected. Losses " +
+            statusText_ = "Defender eliminated. Capture settlement is ready: press C. "
+                "Further rounds are blocked. Losses " +
                 std::to_string(side0Losses) + "/" +
-                std::to_string(side1Losses) + ". No further round will run.";
+                std::to_string(side1Losses) + ".";
             break;
         }
     }
@@ -2098,7 +2098,7 @@ private:
     void commitSelectedRoute() {
         if (selectedBase_ >= 0 && baseHasActiveBattle(selectedBase_)) {
             statusText_ =
-                "Battle is selected. Round resolution is unavailable until Game +0xA7EC is supplied by the Free Map start owner.";
+                "This base is already in battle. Use R for one combat round, then C to settle a defender-elimination victory.";
             return;
         }
         if (!manualSendActive_ || runtime_ == nullptr ||
