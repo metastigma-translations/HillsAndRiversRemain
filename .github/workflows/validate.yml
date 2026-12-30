@@ -487,6 +487,29 @@ jobs:
       - name: Run native SaveData Skip persistence tests
         run: /tmp/test_save_data_skip_persistence
 
+
+  windows-sdl3-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure SDL3 application for Windows x64 (MSVC)
+        run: cmake -S . -B build -A x64 -DHNR_BUILD_SDL3_PLATFORM=ON
+      - name: Build Windows viewer and runtime tests
+        run: >-
+          cmake --build build --config Release
+          --target hnr_sdl3_platform hnr_sdl3_free_map_viewer
+          test_sdl3_platform_events test_game_application_host test_game_application
+          test_sdl3_save_data_skip_file_store test_script_event_text_runtime
+          --parallel 2
+      - name: Run Windows SDL3 and EventText tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Upload Windows x64 viewer
+        uses: actions/upload-artifact@v4
+        with:
+          name: hnr-sdl3-free-map-viewer-windows-x64
+          path: build/Release/hnr_sdl3_free_map_viewer.exe
+          if-no-files-found: error
+
   apple-foundation-preference-store:
     runs-on: macos-latest
     steps:
