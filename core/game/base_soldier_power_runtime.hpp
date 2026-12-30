@@ -167,7 +167,7 @@ copyBaseTypeOwnerRecords(const MapRouteRuntime& runtime) noexcept {
             return result;
         }
         const auto garrison =
-            base_soldiers(runtime, baseIndex, owner);
+            baseSoldiers(runtime, baseIndex, owner);
         if (!garrison.has_value()) {
             result.status = NativeBaseSolPowStatus::missing_soldier_slot;
             return result;
@@ -242,7 +242,7 @@ copyBaseTypeOwnerRecords(const MapRouteRuntime& runtime) noexcept {
         initialPower = *power;
     } else if (owner == -1) {
         const auto neutral =
-            base_soldiers(runtime, baseIndex, -1);
+            baseSoldiers(runtime, baseIndex, -1);
         if (!neutral.has_value()) {
             result.status = NativeBaseSolPowStatus::missing_soldier_slot;
             return result;
@@ -251,7 +251,7 @@ copyBaseTypeOwnerRecords(const MapRouteRuntime& runtime) noexcept {
         initialPower = *neutral;
     } else {
         const auto ownerSoldiers =
-            base_soldiers(runtime, baseIndex, owner);
+            baseSoldiers(runtime, baseIndex, owner);
         if (!ownerSoldiers.has_value()) {
             result.status = NativeBaseSolPowStatus::missing_soldier_slot;
             return result;
@@ -288,7 +288,7 @@ copyBaseTypeOwnerRecords(const MapRouteRuntime& runtime) noexcept {
         if (!*isUnion) continue;
 
         const auto soldiers =
-            base_soldiers(runtime, baseIndex, partner);
+            baseSoldiers(runtime, baseIndex, partner);
         if (!soldiers.has_value()) {
             result.status = NativeBaseSolPowStatus::missing_soldier_slot;
             return result;
@@ -315,7 +315,7 @@ copyBaseTypeOwnerRecords(const MapRouteRuntime& runtime) noexcept {
             return result;
         }
         const auto attackerSoldiers =
-            base_soldiers(runtime, baseIndex, attacker);
+            baseSoldiers(runtime, baseIndex, attacker);
         if (!attackerSoldiers.has_value()) {
             result.status = NativeBaseSolPowStatus::missing_soldier_slot;
             return result;
@@ -344,7 +344,7 @@ copyBaseTypeOwnerRecords(const MapRouteRuntime& runtime) noexcept {
             if (!*isUnion) continue;
 
             const auto soldiers =
-                base_soldiers(runtime, baseIndex, partner);
+                baseSoldiers(runtime, baseIndex, partner);
             if (!soldiers.has_value()) {
                 result.status = NativeBaseSolPowStatus::missing_soldier_slot;
                 return result;
