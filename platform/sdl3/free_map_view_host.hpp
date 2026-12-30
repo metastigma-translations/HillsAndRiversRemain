@@ -741,6 +741,50 @@ public:
 
         if (messageVisible_) {
             if (event.type == PlatformEventType::mouse_button_down &&
+                event.code == SDL_BUTTON_LEFT) {
+                (void)beginEventTextPointer(event, EventTextPointerKind::mouse);
+                return;
+            }
+            if (event.type == PlatformEventType::touch_down) {
+                (void)beginEventTextPointer(event, EventTextPointerKind::touch);
+                return;
+            }
+            if (event.type == PlatformEventType::mouse_motion &&
+                eventTextPointerKind_ == EventTextPointerKind::mouse) {
+                moveEventTextPointer(event);
+                return;
+            }
+            if (event.type == PlatformEventType::touch_motion &&
+                eventTextPointerKind_ == EventTextPointerKind::touch) {
+                moveEventTextPointer(event);
+                return;
+            }
+            if (event.type == PlatformEventType::mouse_button_up &&
+                event.code == SDL_BUTTON_LEFT &&
+                eventTextPointerKind_ == EventTextPointerKind::mouse) {
+                endEventTextPointer(event);
+                return;
+            }
+            if (event.type == PlatformEventType::touch_up &&
+                eventTextPointerKind_ == EventTextPointerKind::touch) {
+                endEventTextPointer(event);
+                return;
+            }
+            if (event.type == PlatformEventType::key_down) {
+                if (!eventTextSeekBar_.visible() &&
+                    (event.code == SDLK_RETURN ||
+                     event.code == SDLK_KP_ENTER ||
+                     event.code == SDLK_SPACE)) {
+                    messageAdvanceRequested_ = true;
+                }
+                return;
+            }
+            // While the Script message yield is active, don't pass pointer
+            // input through to the underlying Free Map base-selection layer.
+            return;
+        }
+
+        if (event.type == PlatformEventType::mouse_button_down &&
             event.code == SDL_BUTTON_LEFT) {
             selectAt(event.x, event.y);
             return;
@@ -1728,10 +1772,8 @@ private:
 
         if (eventTextSeekBar_.visible()) {
             drawEventTextSeekBar(panel);
-            return;
-        }
-
-        // Native drawSkipButton shows the Log Button while EventText+0x1C==0.
+        } else {
+            // Native drawSkipButton shows the Log Button while EventText+0x1C==0.
         // The separate Skip Button remains hidden because no native writer of
         // EventText+0x1B4=1 has been identified in either ARM slice.
         const SDL_FRect logSource{
@@ -1743,6 +1785,7 @@ private:
         if (logButtonTexture_ != nullptr) {
             (void)SDL_RenderTexture(
                 renderer_, logButtonTexture_, &logSource, &logDestination);
+        }
         }
 
         const std::string speakerLabel =
@@ -1850,7 +1893,10 @@ private:
                 std::to_string(pageCount) + "  -  Enter / Space / tap: next"
             : "Page " + std::to_string(pageNumber) + "/" +
                 std::to_string(pageCount) + "  -  Enter / Space / tap: continue";
-        drawText(panel.x + 16.0F, panel.y + panel.h - 18.0F, footer);
+        const float footerY = eventTextSeekBar_.visible()
+            ? panel.y + panel.h - 48.0F
+            : panel.y + panel.h - 18.0F;
+        drawText(panel.x + 16.0F, footerY, footer);
     }
     std::uint32_t randomSeed_{0};
     battle::NativeMt19937 scriptRandom_{0};
