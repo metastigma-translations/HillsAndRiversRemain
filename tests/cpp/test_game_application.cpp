@@ -2404,7 +2404,8 @@ bool testFreeMapViewHostAcceptsOnlyFourParticipantBits() {
 bool testGameEngineComputerAvoidBombMovesBombedBaseAway() {
     game::MapState map{};
     map.actualMapId = 32;
-    for (const std::size_t baseIndex : {10u, 11u, 12u}) {
+    constexpr std::array<std::size_t, 3> aiBaseIndexes{{10u, 11u, 12u}};
+    for (const std::size_t baseIndex : aiBaseIndexes) {
         map.bases[baseIndex].baseTypeIndex = 0;
         map.bases[baseIndex].ownerStateIndex = 1;
     }
