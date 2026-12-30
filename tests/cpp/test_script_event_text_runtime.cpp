@@ -78,19 +78,20 @@ bool testNativeEventTextSeekBarOpensClosesAndAutoHides() {
         return false;
     }
     seekBar.update();
-    if (!expect(seekBar.offset() == 42 && seekBar.alpha() > 0.0F,
-                "the 21st frame clamps seek-bar offset to 42 and begins fade-in")) {
+    if (!expect(seekBar.offset() == 42 && seekBar.alpha() == 0.1F,
+                "the 21st frame clamps offset to 42 and advances alpha by native 0.1")) {
         return false;
     }
 
-    int openingFrames = 21;
-    while (!seekBar.fullyOpen() && openingFrames < 130) {
-        seekBar.update();
-        ++openingFrames;
+    for (int frame = 0; frame < 8; ++frame) seekBar.update();
+    if (!expect(!seekBar.fullyOpen() && seekBar.alpha() > 0.8F,
+                "native seek-bar fade-in advances by 0.1 over each frame")) {
+        return false;
     }
+    seekBar.update();
     if (!expect(seekBar.fullyOpen() && seekBar.alpha() == 1.0F
                     && seekBar.offset() == 42,
-                "seek-bar alpha reaches one before entering idle-visible state")) {
+                "the tenth alpha update clamps to one and enters idle-visible state")) {
         return false;
     }
 
