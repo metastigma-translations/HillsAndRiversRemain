@@ -187,7 +187,8 @@ def main() -> int:
                     f"got {actual_hash}"
                 )
 
-        skip_width, skip_height, skip_rgba = decode_cgbi_rgba(args.skip_png)
+        skip_width, skip_height, skip_rgba = decode_cgbi_rgba(
+            args.skip_png, allow_standard_png=True)
         log_width, log_height, log_rgba = decode_cgbi_rgba(
             args.log_png, allow_standard_png=True)
         if (skip_width, skip_height) != (log_width, log_height):
