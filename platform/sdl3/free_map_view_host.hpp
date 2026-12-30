@@ -980,8 +980,11 @@ public:
 
     [[nodiscard]] std::optional<game::SallyModeRawFields>
     scriptInitialSallyModeRawFields() const override {
+        // The Free Map setup screen keeps State slot 0 as the human-controlled
+        // faction. Game +0xA7E8 is the active faction index consumed by
+        // updateComputer(), not the optional Sally provisional-army index.
         return game::SallyModeRawFields{
-            -1, 0u, 0, -1, -1
+            0, 0u, 0, -1, -1
         };
     }
 
