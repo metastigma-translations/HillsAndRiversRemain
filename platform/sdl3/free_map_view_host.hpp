@@ -207,8 +207,7 @@ public:
     }
 
     void destroyRenderer() noexcept {
-        eventTextPointerGesture_.cancel();
-        eventTextPointerTarget_ = EventTextPointerTarget::none;
+        cancelEventTextPointer();
         if (skipButtonTexture_ != nullptr) {
             SDL_DestroyTexture(skipButtonTexture_);
             skipButtonTexture_ = nullptr;
@@ -1741,8 +1740,7 @@ private:
         messagePageInitialized_ = true;
     }
 
-    void drawEventTextHistoryPanel(
-        int width, int height, const SDL_FRect& panel) {
+    void drawEventTextHistoryPanel(const SDL_FRect& panel) {
         if (runtime_ == nullptr) return;
         const auto& text = runtime_->eventTextRuntime();
         const std::size_t count = text.recordCount();
@@ -1792,7 +1790,7 @@ private:
                 message->localizedText.value.has_value()) {
                 const std::string_view value = *message->localizedText.value;
                 for (const char character : value) {
-                    if (character == '\\n' || character == '\\r') {
+                    if (character == '\n' || character == '\r') {
                         label.push_back(' ');
                     } else {
                         label.push_back(character);
@@ -1840,7 +1838,7 @@ private:
         (void)SDL_RenderRect(renderer_, &panel);
 
         if (eventTextLogVisible_) {
-            drawEventTextHistoryPanel(width, height, panel);
+            drawEventTextHistoryPanel(panel);
             return;
         }
 
@@ -1865,7 +1863,7 @@ private:
         drawText(panel.x + 154.0F, panel.y + 20.0F, speakerLabel);
 
         const float textWidth = panel.w - 32.0F;
-        const float textX = panel.x + 16.0F;
+        float textX = panel.x + 16.0F;
         float textY = panel.y + 78.0F;
         std::size_t renderedRows = 0u;
         constexpr std::size_t kMaxRenderedRows = 4u;
