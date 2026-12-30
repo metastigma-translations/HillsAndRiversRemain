@@ -2414,21 +2414,28 @@ bool testGameEngineComputerAvoidBombMovesBombedBaseAway() {
 
     engine::GameEngineRuntime runtime(
         std::move(map), game::kNativeArmyDataRecordCount);
+    using namespace game::state_data_native_snapshot_detail;
+    auto stateData = makeMap32BattleCaptureStateDataSnapshot();
     for (std::size_t state = 0; state < game::kStateCount; ++state) {
-        if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
-                static_cast<std::int32_t>(state),
-                static_cast<std::int32_t>(state)) ||
-            !runtime.mapRuntime().stateDataRuntime().setMainHeadBaseIndex(
-                static_cast<std::int32_t>(state), 5)) {
-            return false;
-        }
+        writeInt32LE(stateData[state], kBombTargetBaseIndexOffset, -1);
+        writeInt32LE(
+            stateData[state],
+            kEffectCountersOffset + 7u * sizeof(std::int32_t), 0);
     }
-    if (!expect(runtime.mapRuntime().stateDataRuntime().setGeneralIndex(1, 5)
-                    && runtime.mapRuntime().stateDataRuntime()
-                        .setBombTargetAndDuration(0, 11, 1)
-                    && runtime.mapRuntime().setBaseSoldierSlot(11, 1, 10)
+    writeInt32LE(stateData[1], kGeneralIndexOffset, 5);
+    writeInt32LE(stateData[0], kBombTargetBaseIndexOffset, 11);
+    writeInt32LE(
+        stateData[0],
+        kEffectCountersOffset + 7u * sizeof(std::int32_t), 1);
+    const auto stateRestore =
+        runtime.mapRuntime().restoreNativeStateDataSnapshot(stateData);
+    if (!expect(stateRestore == game::NativeStateDataSnapshotStatus::success,
+                "AI fixture imports the complete native STATE_DATA snapshot")) {
+        return false;
+    }
+    if (!expect(runtime.mapRuntime().setBaseSoldierSlot(11, 1, 10)
                     && runtime.mapRuntime().setBaseDispatchPool(11, 1, 100),
-                "AI fixture seeds general, Bomb target/counter and source garrison")) {
+                "AI fixture seeds the bombed-base garrison and dispatch pool")) {
         return false;
     }
 
