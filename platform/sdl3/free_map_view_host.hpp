@@ -741,127 +741,6 @@ public:
 
         if (messageVisible_) {
             if (event.type == PlatformEventType::mouse_button_down &&
-                event.code == SDL_BUTTON_LEFT) {
-                (void)beginEventTextPointer(event, EventTextPointerKind::mouse);
-                return;
-            }
-            if (event.type == PlatformEventType::touch_down) {
-                (void)beginEventTextPointer(event, EventTextPointerKind::touch);
-                return;
-            }
-            if (event.type == PlatformEventType::mouse_motion &&
-                eventTextPointerKind_ == EventTextPointerKind::mouse) {
-                moveEventTextPointer(event);
-                return;
-            }
-            if (event.type == PlatformEventType::touch_motion &&
-                eventTextPointerKind_ == EventTextPointerKind::touch) {
-                moveEventTextPointer(event);
-                return;
-            }
-            if (event.type == PlatformEventType::mouse_button_up &&
-                event.code == SDL_BUTTON_LEFT &&
-                eventTextPointerKind_ == EventTextPointerKind::mouse) {
-                endEventTextPointer(event);
-                return;
-            }
-            if (event.type == PlatformEventType::touch_up &&
-                eventTextPointerKind_ == EventTextPointerKind::touch) {
-                endEventTextPointer(event);
-                return;
-            }
-            if (event.type == PlatformEventType::key_down) {
-                if (event.code == SDLK_RETURN ||
-                    event.code == SDLK_KP_ENTER ||
-                    event.code == SDLK_SPACE) {
-                    if (!eventTextSeekBar_.visible()) {
-                        messageAdvanceRequested_ = true;
-                    }
-                }
-                return;
-            }
-            // While the Script message yield is active, don't pass pointer
-            // input through to the underlying Free Map base-selection layer.
-            return;
-        }
-
-        if (event.type == PlatformEventType::mouse_button_down &&
-                event.code == SDL_BUTTON_LEFT) {
-                (void)beginEventTextPointer(event, EventTextPointerKind::mouse);
-                return;
-            }
-            if (event.type == PlatformEventType::touch_down) {
-                (void)beginEventTextPointer(event, EventTextPointerKind::touch);
-                return;
-            }
-            if (event.type == PlatformEventType::mouse_motion &&
-                eventTextPointerKind_ == EventTextPointerKind::mouse) {
-                moveEventTextPointer(event);
-                return;
-            }
-            if (event.type == PlatformEventType::touch_motion &&
-                eventTextPointerKind_ == EventTextPointerKind::touch) {
-                moveEventTextPointer(event);
-                return;
-            }
-            if (event.type == PlatformEventType::mouse_button_up &&
-                event.code == SDL_BUTTON_LEFT &&
-                eventTextPointerKind_ == EventTextPointerKind::mouse) {
-                endEventTextPointer(event);
-                return;
-            }
-            if (event.type == PlatformEventType::touch_up &&
-                eventTextPointerKind_ == EventTextPointerKind::touch) {
-                endEventTextPointer(event);
-                return;
-            }
-            if (eventTextLogVisible_ &&
-                event.type == PlatformEventType::mouse_wheel) {
-                if (event.y > 0.0F && eventTextLogFirstVisible_ > 0u) {
-                    --eventTextLogFirstVisible_;
-                } else if (event.y < 0.0F && runtime_ != nullptr) {
-                    const std::size_t count =
-                        runtime_->eventTextRuntime().recordCount();
-                    const std::size_t maximumOffset =
-                        count > 5u ? count - 5u : 0u;
-                    eventTextLogFirstVisible_ = std::min(
-                        maximumOffset, eventTextLogFirstVisible_ + 1u);
-                }
-                return;
-            }
-            if (event.type == PlatformEventType::key_down) {
-                if (eventTextLogVisible_) {
-                    if (event.code == SDLK_ESCAPE ||
-                        event.code == SDLK_BACKSPACE ||
-                        event.code == SDLK_RETURN ||
-                        event.code == SDLK_KP_ENTER ||
-                        event.code == SDLK_SPACE) {
-                        eventTextSeekBar_.reset();
-                        statusText_ = "Dialogue history closed.";
-                    } else if (event.code == SDLK_UP &&
-                               eventTextLogFirstVisible_ > 0u) {
-                        --eventTextLogFirstVisible_;
-                    } else if (event.code == SDLK_DOWN && runtime_ != nullptr) {
-                        const std::size_t count =
-                            runtime_->eventTextRuntime().recordCount();
-                        const std::size_t maximumOffset =
-                            count > 5u ? count - 5u : 0u;
-                        eventTextLogFirstVisible_ = std::min(
-                            maximumOffset, eventTextLogFirstVisible_ + 1u);
-                    }
-                } else if (event.code == SDLK_RETURN ||
-                           event.code == SDLK_KP_ENTER ||
-                           event.code == SDLK_SPACE) {
-                    messageAdvanceRequested_ = true;
-                }
-                return;
-            }
-            // While the Script message yield is active, don't pass pointer
-            // input through to the underlying Free Map base-selection layer.
-            return;
-        }
-
-        if (event.type == PlatformEventType::mouse_button_down &&
             event.code == SDL_BUTTON_LEFT) {
             selectAt(event.x, event.y);
             return;
@@ -1741,6 +1620,7 @@ private:
 
     void synchronizeEventTextPageQueue() {
         if (runtime_ == nullptr) {
+            eventTextSeekBar_.reset();
             messagePageTransition_.reset();
             messagePageInitialized_ = false;
             messagePageRecordCursor_.reset();
