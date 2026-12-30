@@ -31,7 +31,8 @@ game::NativeArmyDataSnapshot emptyNativeArmySnapshot() {
     return snapshot;
 }
 
-game::CompleteNativeBaseDataSnapshot makeScriptSubstituteBaseDataSnapshot() {
+game::CompleteNativeBaseDataSnapshot makeScriptSubstituteBaseDataSnapshot(
+    std::size_t selectedBaseIndex = 7u) {
     game::CompleteNativeBaseDataSnapshot snapshot{};
     for (auto& record : snapshot) {
         game::base_data_native_snapshot_detail::writeSignedByte(record, 0x00, -1);
@@ -50,7 +51,7 @@ game::CompleteNativeBaseDataSnapshot makeScriptSubstituteBaseDataSnapshot() {
         }
     }
 
-    auto& selected = snapshot[7];
+    auto& selected = snapshot[selectedBaseIndex];
     game::base_data_native_snapshot_detail::writeSignedByte(selected, 0x00, 3);
     game::base_data_native_snapshot_detail::writeSignedByte(selected, 0x04, 2);
     for (std::size_t slot = 0; slot < 5; ++slot) {
@@ -65,9 +66,10 @@ game::CompleteNativeBaseDataSnapshot makeNativeItemDropBaseDataSnapshot(
     std::int32_t attackerState,
     const std::array<std::uint8_t, 3>& thresholds,
     const std::array<std::int32_t, 3>& rewardCodes,
-    std::uint32_t initialGuard = 0u) {
-    auto snapshot = makeScriptSubstituteBaseDataSnapshot();
-    auto& base = snapshot[7];
+    std::uint32_t initialGuard = 0u,
+    std::size_t selectedBaseIndex = 7u) {
+    auto snapshot = makeScriptSubstituteBaseDataSnapshot(selectedBaseIndex);
+    auto& base = snapshot[selectedBaseIndex];
     game::base_data_native_snapshot_detail::writeInt32LE(
         base, game::base_data_native_snapshot_detail::kBattleAttackerStateOffset,
         attackerState);
@@ -5154,6 +5156,37 @@ bool prepareMap32OrdinaryBattleCapture(
     std::int32_t baseIndex,
     std::int32_t attackerStateIndex) {
     constexpr std::array<std::int32_t, game::kStateCount> teams{{0, 1, 2, 3}};
+
+    auto bases = makeNativeItemDropBaseDataSnapshot(
+        attackerStateIndex, {{0, 0, 0}}, {{-1, -1, -1}}, 0u,
+        static_cast<std::size_t>(baseIndex));
+    auto& selectedBase = bases[static_cast<std::size_t>(baseIndex)];
+    game::base_data_native_snapshot_detail::writeSignedByte(
+        selectedBase, game::base_data_native_snapshot_detail::kTypeIndexOffset, 1);
+    game::base_data_native_snapshot_detail::writeSignedByte(
+        selectedBase, game::base_data_native_snapshot_detail::kOwnerStateIndexOffset, 1);
+    game::base_data_native_snapshot_detail::writeInt32LE(
+        selectedBase, game::base_data_native_snapshot_detail::kRawBattleWordOffset, 0);
+    for (std::size_t slot = 0; slot < game::kBaseSoldierSlotCount; ++slot) {
+        const std::int32_t amount =
+            slot == static_cast<std::size_t>(attackerStateIndex) ? 20 : 0;
+        game::base_data_native_snapshot_detail::writeInt32LE(
+            selectedBase,
+            game::base_data_native_snapshot_detail::kSoldierCountsOffset +
+                slot * sizeof(std::int32_t),
+            amount);
+    }
+
+    game::StateDataItemInventorySnapshot inventories{};
+    for (auto& state : inventories) state.fill(-1);
+    const auto stateData = makeNativeItemDropStateDataSnapshot(inventories);
+    if (runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) !=
+            game::NativeBaseDataSnapshotStatus::success ||
+        runtime.mapRuntime().restoreNativeStateDataSnapshot(stateData) !=
+            game::NativeStateDataSnapshotStatus::success) {
+        return false;
+    }
+
     for (std::size_t state = 0; state < teams.size(); ++state) {
         const auto index = static_cast<std::int32_t>(state);
         if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
@@ -5163,17 +5196,7 @@ bool prepareMap32OrdinaryBattleCapture(
             return false;
         }
     }
-    for (std::size_t slot = 0; slot < game::kBaseSoldierSlotCount; ++slot) {
-        const std::int32_t amount =
-            slot == static_cast<std::size_t>(attackerStateIndex) ? 20 : 0;
-        if (!runtime.mapRuntime().setBaseSoldierSlot(
-                baseIndex, static_cast<std::int32_t>(slot), amount)) {
-            return false;
-        }
-    }
-    return runtime.mapRuntime().setBattleAttackerStateIndex(
-               baseIndex, attackerStateIndex) &&
-        runtime.mapRuntime().setRawBattleWord20(baseIndex, 0);
+    return true;
 }
 
 bool testBattleCaptureEventCheck24TriggersMap32Event10AndThenClearsMarker() {
@@ -5205,7 +5228,7 @@ bool testBattleCaptureEventCheck24TriggersMap32Event10AndThenClearsMarker() {
 
     Map32BattleEventPredicateHost eventHost(runtime.mapRuntime());
     const auto blocked = runtime.dispatchBattleCaptureEventCheck24(
-        plan, false, true, eventHost);
+        plan, false, eventHost);
     const auto markerBeforeDispatch = runtime.mapRuntime().baseRuntime().base(11);
     if (!expect(blocked.status ==
                     engine::BattleCaptureEventCheck24Status::callbacks_not_dispatched
@@ -5217,12 +5240,15 @@ bool testBattleCaptureEventCheck24TriggersMap32Event10AndThenClearsMarker() {
     }
 
     const auto dispatched = runtime.dispatchBattleCaptureEventCheck24(
-        plan, true, true, eventHost);
+        plan, true, eventHost);
     const auto after = runtime.copyNativeScriptEventSnapshot();
     const auto* baseAfter = runtime.mapRuntime().baseRuntime().base(11);
     return expect(static_cast<bool>(dispatched),
                   "ordinary battle capture dispatches EventCheck(2,4) before SetBaseUser preparation")
-        && expect(dispatched.oldBattleAttackerMarker == 0
+        && expect(dispatched.itemDrop.status ==
+                          engine::NativeItemDropStatus::no_reward
+                      && dispatched.itemDrop.randomRollCount == 3
+                      && dispatched.oldBattleAttackerMarker == 0
                       && dispatched.eventCheck.status ==
                           script::ScriptEventCheckStatus::reserved_active
                       && dispatched.eventCheck.matchedEventIndex ==
@@ -5256,7 +5282,7 @@ bool testBattleCaptureEventCheck24TriggersMap32Event11ForBase15() {
 
     Map32BattleEventPredicateHost eventHost(runtime.mapRuntime());
     const auto dispatched = runtime.dispatchBattleCaptureEventCheck24(
-        plan, true, true, eventHost);
+        plan, true, eventHost);
     const auto* baseAfter = runtime.mapRuntime().baseRuntime().base(15);
     return expect(static_cast<bool>(dispatched),
                   "base15 ordinary capture traverses the same EventCheck/SetBaseUser bridge")
@@ -5290,7 +5316,7 @@ bool testBattleCaptureEventCheck24PassesNonzeroOldMarkerWithoutNormalization() {
 
     Map32BattleEventPredicateHost eventHost(runtime.mapRuntime());
     const auto dispatched = runtime.dispatchBattleCaptureEventCheck24(
-        plan, true, true, eventHost);
+        plan, true, eventHost);
     const auto* baseAfter = runtime.mapRuntime().baseRuntime().base(11);
     return expect(static_cast<bool>(dispatched)
                       && dispatched.oldBattleAttackerMarker == 2,
