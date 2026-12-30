@@ -1988,7 +1988,7 @@ private:
     }
 
     [[nodiscard]] bool drawEventTextSpeakerFace(
-        const SDL_FRect& panel,
+        int outputWidth, int outputHeight,
         const script::ScriptEventTextFaceResolution& face) {
         if (!face.nameId.finalNameId.has_value() ||
             !face.faceCoordinates.rect.has_value()) {
@@ -2013,11 +2013,16 @@ private:
             sourcePixels->x, sourcePixels->y,
             sourcePixels->width, sourcePixels->height
         };
-        // This is the viewer's speaker-card projection. Texture selection and
-        // source crop come from the native final name ID / getFaceCoord path;
-        // the surrounding native drawLeft screen layout remains distinct.
+        // Texture selection/crop and destination now follow the native
+        // drawLeft path. The CommonWindow frame and glyph rasterizer remain
+        // separate SDL projections; the speaker-name width uses the viewer's
+        // fixed debug-font estimate rather than the native Texture metric.
+        const auto nativeDestination =
+            events::resolveNativeEventFaceDestination(outputWidth, outputHeight);
+        if (!nativeDestination.has_value()) return false;
         const SDL_FRect destination{
-            panel.x + 16.0F, panel.y + 12.0F, 124.0F, 72.0F
+            nativeDestination->x, nativeDestination->y,
+            nativeDestination->width, nativeDestination->height
         };
         return SDL_RenderTexture(renderer_, texture, &source, &destination);
     }
@@ -2047,7 +2052,7 @@ private:
         (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
         (void)SDL_RenderRect(renderer_, &panel);
         const bool hasPortrait = faceResolution.has_value() &&
-            drawEventTextSpeakerFace(panel, *faceResolution);
+            drawEventTextSpeakerFace(width, height, *faceResolution);
 
         const SDL_FRect buttonSource{
             0.0F, 0.0F,
@@ -2077,9 +2082,23 @@ private:
             speaker && speaker.value.has_value()
                 ? std::string(speaker.value->data(), speaker.value->size())
                 : "Dialogue";
-        drawText(
-            panel.x + (hasPortrait ? 154.0F : 16.0F),
-            panel.y + 20.0F, speakerLabel);
+        if (hasPortrait) {
+            // Native drawLeft() centers EventText+0x54 at x=385 and y=184
+            // using EventText+0x80 as its measured texture width. The SDL
+            // fixed-font projection substitutes its measured cell width.
+            const float projectedNameWidth =
+                static_cast<float>(speakerLabel.size()) * 8.0F;
+            const auto nativeNamePosition =
+                events::resolveNativeEventSpeakerNamePosition(
+                    projectedNameWidth, width, height);
+            if (nativeNamePosition.has_value()) {
+                drawText(
+                    nativeNamePosition->x, nativeNamePosition->y,
+                    speakerLabel);
+            }
+        } else {
+            drawText(panel.x + 16.0F, panel.y + 20.0F, speakerLabel);
+        }
 
         const float textWidth = panel.w - 32.0F;
         float textX = panel.x + 16.0F;

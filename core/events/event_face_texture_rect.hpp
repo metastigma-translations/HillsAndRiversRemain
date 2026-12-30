@@ -13,6 +13,56 @@ struct EventFacePixelRect {
     float height{0.0F};
 };
 
+struct EventTextSpeakerNamePosition {
+    float x{0.0F};
+    float y{0.0F};
+};
+
+inline constexpr int kNativeEventTextStageWidth = 480;
+inline constexpr int kNativeEventTextStageHeight = 320;
+inline constexpr float kNativeEventTextFaceX = 4.0F;
+inline constexpr float kNativeEventTextFaceY = 160.0F;
+inline constexpr float kNativeEventTextFaceWidth = 124.0F;
+inline constexpr float kNativeEventTextFaceHeight = 148.0F;
+inline constexpr float kNativeEventTextSpeakerNameCenterX = 385.0F;
+inline constexpr float kNativeEventTextSpeakerNameY = 184.0F;
+
+// Paired ARMv6/ARMv7 EventText::show() stores zero to +0x20, and
+// EventText::update() has no writer for that member. The active dialog thus
+// uses the zero-offset native drawLeft() position after show().
+[[nodiscard]] inline std::optional<EventFacePixelRect>
+resolveNativeEventFaceDestination(
+    int outputWidth, int outputHeight) noexcept {
+    if (outputWidth <= 0 || outputHeight <= 0) return std::nullopt;
+    const float scaleX = static_cast<float>(outputWidth) /
+        static_cast<float>(kNativeEventTextStageWidth);
+    const float scaleY = static_cast<float>(outputHeight) /
+        static_cast<float>(kNativeEventTextStageHeight);
+    return EventFacePixelRect{
+        kNativeEventTextFaceX * scaleX,
+        kNativeEventTextFaceY * scaleY,
+        kNativeEventTextFaceWidth * scaleX,
+        kNativeEventTextFaceHeight * scaleY
+    };
+}
+
+[[nodiscard]] inline std::optional<EventTextSpeakerNamePosition>
+resolveNativeEventSpeakerNamePosition(
+    float renderedTextWidth, int outputWidth, int outputHeight) noexcept {
+    if (outputWidth <= 0 || outputHeight <= 0 ||
+        renderedTextWidth < 0.0F) {
+        return std::nullopt;
+    }
+    const float scaleX = static_cast<float>(outputWidth) /
+        static_cast<float>(kNativeEventTextStageWidth);
+    const float scaleY = static_cast<float>(outputHeight) /
+        static_cast<float>(kNativeEventTextStageHeight);
+    return EventTextSpeakerNamePosition{
+        (kNativeEventTextSpeakerNameCenterX - renderedTextWidth * 0.5F) * scaleX,
+        kNativeEventTextSpeakerNameY * scaleY
+    };
+}
+
 // Convert the native normalized texture crop into an SDL source rectangle.
 // Invalid/out-of-bounds native crops are omitted rather than clamped to a
 // different portrait cell.

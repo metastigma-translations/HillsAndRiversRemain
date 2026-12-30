@@ -147,6 +147,38 @@ bool testFaceTextureCropMapsToPixelRectWithoutClamping() {
                   "a zero-sized portrait texture cannot produce a crop");
 }
 
+bool testNativeDrawLeftPortraitAndNameGeometry() {
+    using hills_and_rivers::events::resolveNativeEventFaceDestination;
+    using hills_and_rivers::events::resolveNativeEventSpeakerNamePosition;
+
+    const auto native = resolveNativeEventFaceDestination(480, 320);
+    const auto doubled = resolveNativeEventFaceDestination(960, 640);
+    const auto nativeName = resolveNativeEventSpeakerNamePosition(80.0F, 480, 320);
+    const auto doubledName = resolveNativeEventSpeakerNamePosition(80.0F, 960, 640);
+    return expect(native.has_value()
+                      && native->x == 4.0F
+                      && native->y == 160.0F
+                      && native->width == 124.0F
+                      && native->height == 148.0F,
+                  "EventText::drawLeft() portrait destination is (4,160,124,148) at the native stage")
+        && expect(doubled.has_value()
+                      && doubled->x == 8.0F
+                      && doubled->y == 320.0F
+                      && doubled->width == 248.0F
+                      && doubled->height == 296.0F,
+                  "native face destination scales uniformly with a doubled render output")
+        && expect(nativeName.has_value()
+                      && nativeName->x == 345.0F
+                      && nativeName->y == 184.0F
+                      && doubledName.has_value()
+                      && doubledName->x == 690.0F
+                      && doubledName->y == 368.0F,
+                  "EventText name texture is centered at x=385 and y=184 using its measured width")
+        && expect(!resolveNativeEventFaceDestination(0, 320).has_value()
+                      && !resolveNativeEventSpeakerNamePosition(-1.0F, 480, 320).has_value(),
+                  "invalid output dimensions or negative projected label width are rejected");
+}
+
 bool testNativeBinary32DimensionsAndMissingNameStates() {
     const auto resolved = resolveEventFaceCoordinates(12, 8);
     const auto noName = resolveEventFaceCoordinates(12, -1);
@@ -175,7 +207,8 @@ int main() {
         && testLowNameNegativeDeltaPreservesSignedRemainderAndTruncation()
         && testHighNameIdsUseRegularTwoColumnGridAndIgnoreField3()
         && testFaceTextureCropMapsToPixelRectWithoutClamping()
+        && testNativeDrawLeftPortraitAndNameGeometry()
         && testNativeBinary32DimensionsAndMissingNameStates();
     if (!passed) return 1;
-    std::cout << "[PASS] 5 EventText face-coordinate test groups\n";
+    std::cout << "[PASS] 6 EventText face-coordinate test groups\n";
 }
