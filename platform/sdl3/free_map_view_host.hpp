@@ -1232,24 +1232,8 @@ private:
         }
     }
 
-    void performNativeEventTextSkip() {
-        if (runtime_ == nullptr) return;
-        const auto result = runtime_->runNativeGameSkip(*this);
-        if (!result.has_value()) {
-            statusText_ = "Native Script skip is unavailable.";
-            return;
-        }
-        if (result->status == script::ScriptSkipStatus::map_view_position_unavailable) {
-            statusText_ =
-                "Skip target is configured, but saved native MapView coordinates "
-                "are unavailable; no EventText or Script state was changed.";
-            return;
-        }
-        if (result->status == script::ScriptSkipStatus::no_skip_target) {
-            statusText_ = "No native Script skip destination is configured.";
-            return;
-        }
-
+    void synchronizeAfterNativeGameSkip(bool eventTextStepped) {
+        if (!eventTextStepped || runtime_ == nullptr) return;
         eventTextSeekBar_.reset();
         messagePageTransition_.reset();
         messageAdvanceRequested_ = false;
@@ -1258,8 +1242,38 @@ private:
             *cursor >= runtime_->eventTextRuntime().recordCount()) {
             messageVisible_ = false;
         } else {
+            messageVisible_ = true;
             synchronizeEventTextPageQueue();
         }
+    }
+
+    void performNativeEventTextSkip() {
+        if (runtime_ == nullptr) return;
+        const bool eventTextStepped =
+            runtime_->state().dialogModeA87C.has_value() &&
+            *runtime_->state().dialogModeA87C == 7;
+        const auto result = runtime_->runNativeGameSkip(*this);
+        synchronizeAfterNativeGameSkip(eventTextStepped);
+
+        if (!result.has_value()) {
+            statusText_ = eventTextStepped
+                ? "EventText advanced; native Script snapshot is unavailable."
+                : "Native Script skip is unavailable.";
+            return;
+        }
+        if (result->status == script::ScriptSkipStatus::map_view_position_unavailable) {
+            statusText_ = eventTextStepped
+                ? "EventText advanced; Script skip requires restored native MapView coordinates."
+                : "Script skip requires restored native MapView coordinates.";
+            return;
+        }
+        if (result->status == script::ScriptSkipStatus::no_skip_target) {
+            statusText_ = eventTextStepped
+                ? "EventText advanced; no native Script skip destination is configured."
+                : "No native Script skip destination is configured.";
+            return;
+        }
+
         if (mapViewProjectionApplied_) {
             statusText_ = "Native Script skip jumped to command " +
                 std::to_string(result->targetCommandIndex.value_or(-1)) +
