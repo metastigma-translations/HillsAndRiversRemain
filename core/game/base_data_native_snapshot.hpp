@@ -20,6 +20,8 @@ namespace base_data_native_snapshot_detail {
 
 inline constexpr std::size_t kTypeIndexOffset = 0x00;
 inline constexpr std::size_t kOwnerStateIndexOffset = 0x04;
+// ItemDrop's one-shot BASE_DATA bitfield; only bit zero is tested/set.
+inline constexpr std::size_t kItemDropGuardOffset = 0x2C;
 inline constexpr std::size_t kSoldierCountsOffset = 0x08;
 inline constexpr std::size_t kBattleAttackerStateOffset = 0x1C;
 inline constexpr std::size_t kRawBattleWordOffset = 0x20;
