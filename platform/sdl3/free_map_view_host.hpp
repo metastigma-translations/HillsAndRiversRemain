@@ -8,6 +8,7 @@
 #include "../../core/script/script_event_predicates.hpp"
 #include "../../core/script/script_event_controller.hpp"
 #include "../../core/game/map_route_runtime.hpp"
+#include "../../core/game/native_map_view_transform.hpp"
 #include "../../core/events/event_text_message_lookup.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
 #include "../../core/events/event_text_seek_bar.hpp"
