@@ -5017,6 +5017,38 @@ bool testNativeGameSkipCombinesEventTextAndConfiguredScriptJump() {
                   "Game::skip restores the saved Game map-view coordinates before ScriptInit");
 }
 
+bool testNativeGameSkipAdvancesEventTextWithoutScriptSkipTarget() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().dialogModeA87C = 7;
+    runtime.addEventText(script::ScriptEventTextArguments{{10, 11, 12, 13}});
+    runtime.addEventText(script::ScriptEventTextArguments{{20, 21, 22, 23}});
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 3;
+    snapshot.queue.operationState = 18;
+    snapshot.queue.skipTarget11C = -1;
+    // The native Script::skip no-target return does not read the saved view.
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingEngineScriptSkipHost host{};
+    const auto result = runtime.runNativeGameSkip(host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const auto cursor = runtime.eventTextRuntime().currentRecordCursor();
+    return expect(result.has_value()
+                      && result->status == script::ScriptSkipStatus::no_skip_target,
+                  "Script::skip still reports its no-target status")
+        && expect(runtime.state().dialogModeA87C == 0
+                      && cursor == std::optional<std::size_t>{1u}
+                      && runtime.eventTextRuntime().cachedWords() ==
+                          script::NativeEventDataRecord{{20, 21, 22, 23}},
+                  "Game::skip advances EventText and clears dialog mode before the no-target Script return")
+        && expect(after.has_value()
+                      && after->queue.commandCursor == 3
+                      && after->queue.skipTarget11C == -1
+                      && host.calls.empty(),
+                  "no-target Script skip does not mutate its cursor or call map-view restoration");
+}
+
 bool testNativeGameSkipFailsClosedBeforeEventTextMutationWithoutSavedView() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().dialogModeA87C = 7;
@@ -6082,6 +6114,7 @@ int main() {
         && testEngineOwnsScriptFuncStepAndCommitsHandlerYield()
         && testGameEngineOwnsAndExecutesNativeScriptSkip()
         && testNativeGameSkipCombinesEventTextAndConfiguredScriptJump()
+        && testNativeGameSkipAdvancesEventTextWithoutScriptSkipTarget()
         && testNativeGameSkipFailsClosedBeforeEventTextMutationWithoutSavedView()
         && testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip()
         && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache()
@@ -6117,5 +6150,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 102 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 103 GameEngineRuntime test groups\n";
 }
