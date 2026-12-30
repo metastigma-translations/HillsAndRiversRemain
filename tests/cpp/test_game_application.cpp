@@ -1,4 +1,5 @@
 #include "../../platform/sdl3/game_application.hpp"
+#include "../../platform/sdl3/free_map_view_host.hpp"
 #include "../../platform/sdl3/save_data_skip_file_store.hpp"
 
 #include <algorithm>
@@ -2088,6 +2089,33 @@ bool testFactoryPreservesResourceAndMapIdErrors() {
                   "missing freemap.dat returns an explicit resource error");
 }
 
+bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    script::ScriptEventRuntimeSnapshot scriptEvents{};
+    scriptEvents.queue.activeEventIndex = 0;
+    scriptEvents.queue.commandCursor = 0;
+    scriptEvents.queue.operationState = -1;
+    scriptEvents.queue.deferredStartIndex = 1;
+    scriptEvents.queue.scriptFuncContinuationGateB48 = 0;
+    runtime.restoreNativeScriptEventSnapshot(scriptEvents);
+
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.attachRuntime(runtime),
+                "SDL Free Map startup runs native RunStartScript before selecting process 9")) {
+        return false;
+    }
+
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(after.has_value()
+                      && after->queue.activeEventIndex == 0
+                      && after->queue.pendingEventIndices[0] == 1
+                      && after->queue.deferredStartIndex == -1
+                      && after->queue.scriptFuncContinuationGateB48 == 1,
+                  "the immediate type-0 event remains active, deferred type-1 is queued, +0x118 is cleared and +0xB48 is enabled")
+        && expect(runtime.state().processSelector == 9,
+                  "the SDL viewer enters its process-9 loop only after the native startup queue transition succeeds");
+}
+
 } // namespace
 
 int main() {
@@ -2131,8 +2159,9 @@ int main() {
         && testFactorySeedsLoadedSaveDataSkipGroup2BeforeEventCtrl()
         && testFactoryRejectsMalformedSaveDataSkipBeforeEventDataInit()
         && testFactoryRejectsInvalidNativeBaseDataSnapshot()
-        && testFactoryPreservesResourceAndMapIdErrors();
+        && testFactoryPreservesResourceAndMapIdErrors()
+        && testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 35 GameApplication bootstrap and suspend-resume test groups\n";
+    std::cout << "[PASS] 36 GameApplication bootstrap and Free Map startup test groups\n";
 }
