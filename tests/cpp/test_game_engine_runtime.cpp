@@ -5963,6 +5963,69 @@ bool testOwnedBattleInputsDriveDamageCalculateRound() {
                 "owned-state battle setup refuses to invent Game +0xA7EC when its base and other inputs are valid");
 }
 
+bool testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 0;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[0].neighborBaseIndices[0] = 1;
+    map.bases[1].baseTypeIndex = 1;
+    map.bases[1].ownerStateIndex = -1;
+    map.bases[2].baseTypeIndex = 0;
+    map.bases[2].ownerStateIndex = 0;
+    map.bases[2].neighborBaseIndices[0] = 3;
+    map.bases[3].baseTypeIndex = 1;
+    map.bases[3].ownerStateIndex = -1;
+
+    engine::GameEngineRuntime runtime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+    using namespace game::state_data_native_snapshot_detail;
+    game::NativeStateDataSnapshot stateData{};
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        writeInt32LE(
+            stateData[state], kTeamIndexOffset,
+            static_cast<std::int32_t>(state));
+        writeInt32LE(stateData[state], kGeneralIndexOffset, 1);
+        writeInt32LE(stateData[state], kMainHeadBaseIndexOffset, -1);
+    }
+    writeInt32LE(
+        stateData[0],
+        kBaseTypeCountersOffset,
+        2); // Two owned type-0 bases.
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(stateData) ==
+                    game::NativeStateDataSnapshotStatus::success,
+                "GetImportantBase fixture restores complete STATE_DATA including general/team/base counters")
+        || !expect(runtime.mapRuntime().setBaseSoldierSlot(0, 0, 10)
+                    && runtime.mapRuntime().setBaseSoldierSlot(2, 0, 10),
+                   "GetImportantBase fixture seeds both candidate garrisons")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().difficultyIndexA7F0 = 2;
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+
+    const auto selected = runtime.runNativeGetImportantBase(
+        0, battle::NativeBattleSlice::armv7);
+    return expect(static_cast<bool>(selected),
+                  "GetImportantBase computes from owned Game/STATE/BASE data (status " +
+                      std::to_string(static_cast<int>(selected.status)) + ")")
+        && expect(selected.generalId == 1
+                      && selected.difficultyIndex == 2
+                      && selected.ownedBaseCount == 2
+                      && selected.candidateCount == 2,
+                  "GetImportantBase uses the active state's raw general ID and eight-counter GetBaseNum")
+        && expect(selected.candidateBaseIndices[0] == 0
+                      && selected.candidateBaseIndices[1] == 2,
+                  "MakeBaseList preserves ascending BASE_DATA owner-equality order")
+        && expect(selected.candidateScores[0] == 17
+                      && selected.candidateScores[1] == 17,
+                  "GetImportantBase applies neighbor-type bias and neutral-owner power bonus")
+        && expect(selected.selectedBaseIndex == 0,
+                  "strict greater-than score comparison keeps the first MakeBaseList candidate on ties");
+}
+
 bool testNativeBaseSolPowUsesOwnedCoalitionAndSallyArmy() {
     game::MapState map{};
     map.bases[0].baseTypeIndex = 1;
@@ -6371,8 +6434,9 @@ int main() {
         && testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome()
         && testOwnedBattleInputsDriveDamageCalculateRound()
         && testNativeBaseSolPowUsesOwnedCoalitionAndSallyArmy()
+        && testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder()
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 106 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 107 GameEngineRuntime test groups\n";
 }
