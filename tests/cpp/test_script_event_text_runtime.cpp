@@ -1,4 +1,5 @@
 #include "../../core/script/script_event_text_runtime.hpp"
+#include "../../core/resources/item_localization.hpp"
 
 #include <array>
 #include <cstdint>
@@ -417,6 +418,54 @@ std::vector<std::uint8_t> oneStringBinaryPlist(
     return bytes;
 }
 
+bool testItemLocalizationUsesFullNameIdAndModuloTenDescriptionTemplate() {
+    resources::ItemLocalizationCatalog catalog;
+    const auto names = catalog.loadNameBytes(
+        oneStringBinaryPlist("26", "TeleporterS"));
+    const auto descriptions = catalog.loadDescriptionBytes(
+        oneStringBinaryPlist("6", "Sends troops to neutral bases."));
+    if (!expect(names == resources::ItemLocalizationTableStatus::loaded
+                    && descriptions == resources::ItemLocalizationTableStatus::loaded
+                    && catalog.loadReport().ready(),
+                "native Item.strings and ItemText.strings binary plists load independently")) {
+        return false;
+    }
+
+    const auto teleporter = catalog.lookup(26);
+    const auto invalid = catalog.lookup(30);
+    return expect(static_cast<bool>(teleporter)
+                      && teleporter.itemId == 26
+                      && teleporter.descriptionKey == 6
+                      && teleporter.name ==
+                          std::optional<std::string_view>{"TeleporterS"}
+                      && teleporter.descriptionTemplate ==
+                          std::optional<std::string_view>{
+                              "Sends troops to neutral bases."}
+                      && teleporter.descriptionReadyForPresentation(),
+                  "Object::Item::name uses full ID while Object::Item::text uses itemID modulo ten")
+        && expect(invalid.status ==
+                      resources::ItemLocalizationLookupStatus::invalid_item_id,
+                  "ItemGet localization rejects IDs outside the native 0..29 table");
+}
+
+bool testItemLocalizationDoesNotPresentUnsubstitutedNativeMacros() {
+    resources::ItemLocalizationCatalog catalog;
+    (void)catalog.loadNameBytes(
+        oneStringBinaryPlist("17", "BombA"));
+    (void)catalog.loadDescriptionBytes(
+        oneStringBinaryPlist(
+            "7", "Detonates three turns later, reducing enemy troops to [rate]."));
+
+    const auto bomb = catalog.lookup(17);
+    return expect(static_cast<bool>(bomb)
+                      && bomb.name ==
+                          std::optional<std::string_view>{"BombA"}
+                      && bomb.descriptionKey == 7
+                      && bomb.descriptionHasUnresolvedNativeMacro
+                      && !bomb.descriptionReadyForPresentation(),
+                  "ItemText template remains available for lookup but [rate] is not displayed as a resolved value");
+}
+
 bool testEventTextMessageVectorResolvesThroughEnglishTables() {
     resources::EventTextLocalizationCatalog localization;
     const auto gameStatus = localization.loadGameBytes(
@@ -619,7 +668,9 @@ int main() {
         && testEventTextFaceResolutionDistinguishesNoNameFromMissingKey()
         && testEventTextMessageVectorResolvesThroughEnglishTables()
         && testScriptEventTextRuntimeResolvesItsCurrentLocalizedMessage()
-        && testEventTextLocalizationLoadsEnglishLprojFiles();
+        && testEventTextLocalizationLoadsEnglishLprojFiles()
+        && testItemLocalizationUsesFullNameIdAndModuloTenDescriptionTemplate()
+        && testItemLocalizationDoesNotPresentUnsubstitutedNativeMacros();
     if (!passed) return 1;
-    std::cout << "[PASS] 20 Script EventText runtime tests\n";
+    std::cout << "[PASS] 22 Script EventText and ItemGet localization tests\n";
 }
