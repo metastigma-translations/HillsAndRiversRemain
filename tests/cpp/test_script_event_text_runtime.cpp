@@ -86,14 +86,23 @@ bool testNativeEventTextAnimationFadesLinesAndBobsEveryEightUpdates() {
                 "loading the next three-line segment resets per-line fade but preserves the EventText-level eight-frame phase")) {
         return false;
     }
-    animation.update(true);
+    animation.update(
+        events::NativeEventTextAnimation::shouldBypassFade(4));
     const auto bypassed = animation.lineChannels(0u);
-    return expect(bypassed.has_value()
-                      && (*bypassed)[0] == 1.0F
-                      && (*bypassed)[1] == 1.0F
-                      && (*bypassed)[2] == 1.0F
-                      && animation.pageIconVisible(),
-                  "the native +0x30>1.0 bypass input fills all current line channels immediately");
+    if (!expect(bypassed.has_value()
+                    && (*bypassed)[0] == 1.0F
+                    && (*bypassed)[1] == 1.0F
+                    && (*bypassed)[2] == 1.0F
+                    && animation.pageIconVisible(),
+                "EventData word zero >1 reaches the native instant-visible +0x30 branch")) {
+        return false;
+    }
+
+    return expect(!events::NativeEventTextAnimation::shouldBypassFade(0)
+                      && !events::NativeEventTextAnimation::shouldBypassFade(1)
+                      && events::NativeEventTextAnimation::shouldBypassFade(2)
+                      && events::NativeEventTextAnimation::shouldBypassFade(-1),
+                  "the native CMP/BLS condition is an unsigned 32-bit comparison against one");
 }
 
 bool testEventTextPointerGestureMirrorsNativeButtonDownCancelUp() {
