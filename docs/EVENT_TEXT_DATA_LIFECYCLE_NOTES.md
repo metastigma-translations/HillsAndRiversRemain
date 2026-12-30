@@ -1,3 +1,12 @@
+## Implementation checkpoint — Skip-button visibility flag is separate from Script Skipable — 2026-12-30
+
+- **Correction to prior assumption:** `Game::addEventText` calls `Script::isSkipable()` and stores its result at `Game+0xD80`. Since the embedded EventText object starts at `Game+0xBC0`, this field is `EventText+0x1C0`, not `EventText+0x1B4`. EventText::update consumes +0x1C0 as the automatic page-transition request (+0x1C4 countdown). Script Skipable must not be used as Skip-button visibility.
+- **Direct +0x1B4 writer census:** in both complete ARMv7 and ARMv6 disassemblies, the only direct byte stores to `EventText+0x1B4` are zero stores from `EventText::show` (V7 0x82E9C / V6 0x84784) and `EventText::skipEnd` (V7 0x82644 / V6 0x83F14). Other EventText methods read it in updateSkipButton/drawSkipButton/touchBegin/touchMove/touchEnd. EventText constructor does not initialize +0x1B4; no direct store of 1 was found in either slice.
+- **Confirmed consequence:** the Skip image is drawn and hit-tested only when +0x1B4 is nonzero, but the inspected binary path never sets that byte to 1 after show clears it. Its real activation owner is **Open**; do not make Script Skipable a substitute. Keep the Skip bitmap loaded as a native resource, but do not display or activate it without a confirmed state transition.
+- **Log button is different:** drawSkipButton shows Log while +0x1C==0; touchBegin/down and touchEnd/up use the Log Button at EventText+0x118 and rect (5,3,128,48). Releasing it while still inside sets +0x24=1 and +0x1C=1, entering the log/seek-bar mode. This is the supported SDL integration target.
+- **Game::skip** V7 VA 0x14630 / V6 0x151?? (paired address still to be checked) invokes EventText::skip only when Game+0xA87C==7, clears that mode, then calls Script::skip. This is a separate Game action, not the Log button and not a direct write to +0x1B4.
+- **Next:** implement the original Log bitmap and its complete pointer down/move/up behavior in SDL, with a history view driven by the existing EventText records/cursor. Keep the native Skip button hidden pending proof of its activation owner.
+
 ## Implementation checkpoint — original EventText Skip/Log button assets found — 2026-12-30
 
 - **Confirmed from the supplied original extracted ZIP** (archive SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`): both native EventText button images are present under `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/`.
