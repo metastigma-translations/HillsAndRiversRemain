@@ -5497,9 +5497,8 @@ bool testEngineBattleSettlementRejectsUnknownSallyAndPendingInputs() {
     engine::GameEngineRuntime missingPending(
         std::move(sallyMap), game::kNativeArmyDataRecordCount);
     auto stateData = makeScriptSubstituteStateDataSnapshot();
-    if (missingPending.mapRuntime().stateDataRuntime()
-            .restoreNativeRecordSnapshot(stateData) !=
-            game::NativeStateDataSnapshotStatus::success) {
+    if (!missingPending.mapRuntime().stateDataRuntime()
+            .restoreNativeRecordSnapshot(stateData)) {
         return false;
     }
     auto armies = emptyNativeArmySnapshot();
