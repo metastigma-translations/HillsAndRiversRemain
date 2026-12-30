@@ -2606,10 +2606,10 @@ public:
     }
 
     // Commits the native ItemDrop memory writes as one map-owned transaction.
-    // slot 0..4 writes the five inventory words. slot 5 reproduces the native
-    // out-of-array write to STATE_DATA +0x3C (the first effect-counter word);
-    // this alias is observable in the original binary and is not normalized
-    // away by the portable model.
+    // slot 0..4 writes the five inventory words. slot 5 is only the native
+    // full-inventory sentinel: ItemDrop skips the inventory store entirely
+    // and lets Game::ItemGet report Game +0xA880=1. It does not write
+    // STATE_DATA +0x3C.
     [[nodiscard]] bool commitNativeItemDrop(
         std::int32_t baseIndex,
         std::int32_t inventoryStateIndex,
@@ -2639,13 +2639,15 @@ public:
             base_data_native_snapshot_detail::kItemDropGuardOffset,
             guard | 1u);
 
-        const bool slotWritten = inventorySlot < kItemInventorySlotCount
-            ? staged.stateDataRuntime_.setItemInventorySlot(
-                inventoryStateIndex, inventorySlot, itemId)
-            : staged.stateDataRuntime_.setProcessPassEffectCounter(
-                inventoryStateIndex, 0u, itemId);
-        if (!slotWritten) return false;
+        if (inventorySlot < kItemInventorySlotCount &&
+            !staged.stateDataRuntime_.setItemInventorySlot(
+                inventoryStateIndex, inventorySlot, itemId)) {
+            return false;
+        }
 
+        // Native ItemDrop branches around the array store when its slot scan
+        // finds all five inventory entries occupied. The reward is represented
+        // by the ItemGet/full-inventory request, not by an adjacent-word write.
         *this = std::move(staged);
         return true;
     }
