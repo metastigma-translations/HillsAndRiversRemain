@@ -7493,7 +7493,7 @@ bool testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates() {
         true, battle::NativeBattleSlice::armv7, eventHost);
     const auto afterScriptRandom = runtime.copyGameLocalRandomSnapshot();
     if (!expect(scriptBlocked.status ==
-                    engine::ComputerArmyUpdateStatus::skipped_script
+                    engine::ComputerArmyUpdateStatus::skipped_script_running
                 && initialGarrison == runtime.mapRuntime().baseSoldierSlot(0, 0)
                 && initialRandom.has_value() && afterScriptRandom.has_value()
                 && initialRandom->index == afterScriptRandom->index
