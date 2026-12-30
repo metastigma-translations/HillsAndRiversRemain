@@ -2556,14 +2556,26 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
         {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
     runtime.restoreNativeScriptEventSnapshot(
         makeMap32BattleCaptureScriptSnapshot());
-    runtime.seedGameLocalRandom(5489u);
+
+    const auto attackerGarrison = runtime.mapRuntime().baseSoldierSlot(11, 0);
+    const auto defenderGarrison = runtime.mapRuntime().baseSoldierSlot(11, 1);
+    if (!expect(attackerGarrison == std::optional<std::int32_t>{20}
+                    && defenderGarrison == std::optional<std::int32_t>{1},
+                "the battle fixture contains twenty attackers against one actual defending soldier")) {
+        return false;
+    }
 
     platform::sdl3::FreeMapViewHost host;
     if (!expect(host.setEnteredStateMaskA7EC(0x01u)
                     && host.attachRuntime(runtime),
-                "Free Map host attaches after its explicit active-player mask is supplied")
-        || !expect(host.selectBaseByIndex(11),
-                   "the active battle base can be selected without a renderer")) {
+                "Free Map host attaches after its explicit active-player mask is supplied")) {
+        return false;
+    }
+    // attachRuntime seeds the Game-local stream from the host's time-based seed;
+    // restore the deterministic regression seed after attachment.
+    runtime.seedGameLocalRandom(5489u);
+    if (!expect(host.selectBaseByIndex(11),
+                "the active battle base can be selected without a renderer")) {
         return false;
     }
 
