@@ -578,6 +578,27 @@ public:
         return snapshot;
     }
 
+    // Native ItemDrop writes one exact item ID into STATE_DATA +0x28..+0x38.
+    // These words are unavailable until the complete four-row native image
+    // has been imported; MapState defaults are never used as inventory data.
+    [[nodiscard]] bool setItemInventorySlot(
+        std::int32_t stateIndex,
+        std::size_t slot,
+        std::int32_t itemId) noexcept {
+        if (!nativeRecordsAvailable_ ||
+            stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateDataInventoryStateCount) ||
+            slot >= kItemInventorySlotCount) {
+            return false;
+        }
+        state_data_native_snapshot_detail::writeInt32LE(
+            nativeRecords_[static_cast<std::size_t>(stateIndex)],
+            state_data_native_snapshot_detail::kItemInventorySlotsOffset +
+                slot * sizeof(std::int32_t),
+            itemId);
+        return true;
+    }
+
     // Import all four complete 0xAC in-memory STATE_DATA records. This is
     // deliberately separate from the 40-word suspend-vector adapter below:
     // offsets/opaque words absent from suspend are preserved in nativeRecords_.
