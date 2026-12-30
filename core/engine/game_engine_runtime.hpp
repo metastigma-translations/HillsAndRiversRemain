@@ -370,6 +370,7 @@ enum class NativeBattleSettlementPlanStatus {
     owner_team_unavailable,
     active_team_unavailable,
     sally_state_unavailable,
+    native_base_data_unavailable,
     pending_send_unavailable,
     provisional_army_unavailable,
     provisional_army_owner_mismatch,
@@ -1379,6 +1380,14 @@ public:
             firstIsSallyBase = *firstPredicate;
 
             if (firstIsSallyBase) {
+                // BASE_DATA's +0xA0 pending-send array is part of the native
+                // raw image. BaseDispatchRuntime's constructor zeros are not
+                // evidence that the game supplied a zero pending value.
+                if (!mapRuntime_.hasNativeBaseDataSnapshot()) {
+                    result.status =
+                        NativeBattleSettlementPlanStatus::native_base_data_unavailable;
+                    return result;
+                }
                 const auto pending =
                     mapRuntime_.pendingBaseSendAmount(
                         outcome.baseIndex, activeStateIndex);
