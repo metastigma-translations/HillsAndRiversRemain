@@ -1,3 +1,11 @@
+## Implementation checkpoint — Skipable is not the Skip-button visibility flag — 2026-12-30
+
+- Game::addEventText stores Script::isSkipable() at Game+0xD80 = embedded EventText+0x1C0. This controls automatic page transition; it does not set +0x1B4.
+- Exhaustive direct-field scan on both ARMv6 and ARMv7 found only two +0x1B4 stores and both clear it: EventText::show (V7 0x82E9C / V6 0x84784) and skipEnd (V7 0x82644 / V6 0x83F14). Constructor does not set the field. The owner that might enable it remains Open.
+- Skip is therefore not displayed from Script::isSkipable(). The Log button is natively visible while +0x1C==0; release inside its rect writes +0x24=1 and +0x1C=1.
+- Next implementation slice: original Log image and pointer down/move/up input + history navigation. Keep Skip dormant until the native +0x1B4 activation is established.
+- Research-only Stage0–3 score remains 65.4% (17/26).
+
 ## Implementation checkpoint — original EventText Skip/Log artwork — 2026-12-30
 
 - Supplied original extracted archive contains `English.lproj/skip_button.png` (7,091 B, 128×64, CgBI, SHA-256 958b6d780c18b6646b7084d1773d6252681ce30eaa330f1661e7122371702e0f) and `English.lproj/log_button.png` (7,046 B, 128×64, CgBI, SHA-256 053ed347b6ec9fb8fdf306ad5e505082184ed01ed5b61ff002bbc4ee92ec5c37).
