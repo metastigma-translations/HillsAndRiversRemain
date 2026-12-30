@@ -127,6 +127,10 @@ public:
         return lastRuntimeAttachError_;
     }
 
+    [[nodiscard]] bool participantSetupVisible() const noexcept {
+        return participantSetupVisible_;
+    }
+
     [[nodiscard]] bool setEnteredStateMaskA7EC(
         std::uint32_t mask) noexcept {
         if ((mask & ~std::uint32_t{0x0F}) != 0u ||
