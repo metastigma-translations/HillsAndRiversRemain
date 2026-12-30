@@ -12,6 +12,9 @@
 #include "../../core/events/event_text_page_queue.hpp"
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
+#include "event_text_button_images.hpp"
+
+#include "../../core/events/event_text_pointer_gesture.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -192,16 +195,33 @@ public:
             lastRendererError_ = SDL_GetError();
             return false;
         }
+        window_ = window;
         (void)SDL_SetRenderVSync(renderer_, 1);
+        if (!createEventTextButtonTextures()) {
+            lastRendererError_ = SDL_GetError();
+            destroyRenderer();
+            return false;
+        }
         lastRendererError_.clear();
         return true;
     }
 
     void destroyRenderer() noexcept {
+        eventTextPointerGesture_.cancel();
+        eventTextPointerTarget_ = EventTextPointerTarget::none;
+        if (skipButtonTexture_ != nullptr) {
+            SDL_DestroyTexture(skipButtonTexture_);
+            skipButtonTexture_ = nullptr;
+        }
+        if (logButtonTexture_ != nullptr) {
+            SDL_DestroyTexture(logButtonTexture_);
+            logButtonTexture_ = nullptr;
+        }
         if (renderer_ != nullptr) {
             SDL_DestroyRenderer(renderer_);
             renderer_ = nullptr;
         }
+        window_ = nullptr;
     }
 
     [[nodiscard]] const std::string& lastRendererError() const noexcept {
@@ -789,6 +809,36 @@ private:
         float x{0.0F};
         float y{0.0F};
     };
+
+    [[nodiscard]] bool createEventTextButtonTextures() {
+        const auto create = [this](
+            const std::uint8_t* pixels) -> SDL_Texture* {
+            SDL_Texture* texture = SDL_CreateTexture(
+                renderer_, SDL_PIXELFORMAT_RGBA32,
+                SDL_TEXTUREACCESS_STATIC,
+                assets::kEventTextButtonWidth,
+                assets::kEventTextButtonHeight);
+            if (texture == nullptr) return nullptr;
+            if (!SDL_UpdateTexture(
+                    texture, nullptr, pixels,
+                    assets::kEventTextButtonWidth * 4) ||
+                !SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND)) {
+                SDL_DestroyTexture(texture);
+                return nullptr;
+            }
+            return texture;
+        };
+
+        skipButtonTexture_ = create(assets::kEventTextSkipButtonRgba.data());
+        if (skipButtonTexture_ == nullptr) return false;
+        logButtonTexture_ = create(assets::kEventTextLogButtonRgba.data());
+        if (logButtonTexture_ == nullptr) {
+            SDL_DestroyTexture(skipButtonTexture_);
+            skipButtonTexture_ = nullptr;
+            return false;
+        }
+        return true;
+    }
 
     [[nodiscard]] static std::int32_t signedCommandByte(
         std::uint8_t value) noexcept {
