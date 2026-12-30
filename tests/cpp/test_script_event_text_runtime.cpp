@@ -1,5 +1,6 @@
 #include "../../core/script/script_event_text_runtime.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
+#include "../../core/events/event_text_pointer_gesture.hpp"
 #include "../../core/resources/item_localization.hpp"
 
 #include <array>
@@ -21,6 +22,40 @@ bool expect(bool condition, const std::string& message) {
         return false;
     }
     return true;
+}
+
+bool testEventTextPointerGestureMirrorsNativeButtonDownCancelUp() {
+    events::EventTextPointerGesture gesture;
+    if (!expect(!gesture.begin(false) && !gesture.active(),
+                "native Button.down is not entered when touchBegin starts outside the button")) {
+        return false;
+    }
+    if (!expect(gesture.begin(true) && gesture.active() && !gesture.cancelled(),
+                "touchBegin inside the native Log rectangle enters Button.down")) {
+        return false;
+    }
+    gesture.move(true);
+    if (!expect(gesture.active() && !gesture.cancelled(),
+                "touchMove inside preserves the pressed button state")) {
+        return false;
+    }
+    gesture.move(false);
+    if (!expect(gesture.active() && gesture.cancelled(),
+                "touchMove outside invokes native Button.cancel")) {
+        return false;
+    }
+    gesture.move(true);
+    if (!expect(!gesture.end(true) && !gesture.active(),
+                "moving back inside cannot reactivate a cancelled press before touchEnd")) {
+        return false;
+    }
+
+    (void)gesture.begin(true);
+    gesture.move(true);
+    return expect(gesture.end(true) && !gesture.active(),
+                  "touchEnd inside after an uncancelled Button.down invokes the Log action")
+        && expect(!gesture.end(true),
+                  "one native button release can activate at most once");
 }
 
 bool testNativeEventTextPageQueueGroupsThreeNSStringLines() {
@@ -855,7 +890,8 @@ bool testEventTextLocalizationLoadsEnglishLprojFiles() {
 
 int main() {
     const bool passed =
-        testNativeEventTextPageQueueGroupsThreeNSStringLines()
+        testEventTextPointerGestureMirrorsNativeButtonDownCancelUp()
+        && testNativeEventTextPageQueueGroupsThreeNSStringLines()
         && testNativeEventTextPageQueuePreservesCRLFBlankLines()
         && testNativeEventTextPageQueueMatchesNSStringTrailingLineRules()
         && testNativeEventTextPageQueueRecognizesUnicodeLineTerminators()
@@ -885,5 +921,5 @@ int main() {
         && testItemLocalizationUsesFullNameIdAndModuloTenDescriptionTemplate()
         && testItemLocalizationDoesNotPresentUnsubstitutedNativeMacros();
     if (!passed) return 1;
-    std::cout << "[PASS] 30 Script EventText page, speaker and ItemGet localization tests\n";
+    std::cout << "[PASS] 31 Script EventText page, speaker and ItemGet localization tests\n";
 }
