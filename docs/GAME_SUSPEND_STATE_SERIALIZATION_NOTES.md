@@ -605,6 +605,20 @@ All fourteen words are restored, including raw `+0x2C` and `+0x30`, and the two 
 The five Game-owned camera/auxiliary values in elements 4127–4131 are closed in section 8. Continue from the `Script::getSuspendSaveData()` vector appended starting at element 4132. Recover the script-vector length/order already defined by its getter, pair its exact append/copy position with `Script::setSuspendSaveData()` input cursor, then trace the subsequent Result/EventText/other component vectors and final MapView/OverrideMapChip data to the full outer payload end. Preserve dynamic component sizes and conditional branches; do not assume fixed lengths from one sample or revisit ARMY_DATA/camera entries 3707–4131.
 
 
+### 8.4 Runtime ownership of the restored MapView values — 2026-12-30
+
+The portable resume coordinator now publishes the three confirmed camera words into the staged Game state when restoreGameSuspendAfterGameStart() applies the outer payload:
+
+- payload[4127] / 100.0f → GameEngineState::cameraScaleA644
+- payload[4128] / 100.0f → GameEngineState::mapViewPositionA648
+- payload[4129] / 100.0f → GameEngineState::mapViewPositionA64C
+
+The five original signed raw words are still retained in GameSuspendResumeRestoreResult::cameraAuxiliaryRawWords; words 4130 and 4131 remain in their separate raw/boolean owners. The staged Game-state writes occur in the same restoreGameSuspendAfterGameStart() transaction as Script snapshot restoration and are committed only after the Script adapter succeeds. Regression coverage uses [150, 1234, -567, 0x12345678, 2], asserting 1.5f, 12.34f, -5.67f and exact raw-word preservation.
+
+The existing restoreKnownScriptSuspendFieldsFromGameSuspendPayload() adapter independently maps Script vector words 54 and 55 through signed int32 / 100.0f into ScriptEventRuntimeSnapshot::skipMapViewX754/Y758. These are the saved values later consumed by Script::skip() and restored into Game+A648/A64C.
+
+This makes the complete save/resume data path explicit in the portable runtime: outer camera words restore the Game-owned scale/position, Script words 54/55 restore the Script skip destination view position, and Script::skip can pass those values to the MapView restore host. The subsequent normalized-to-world projection is documented in docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md.
+
 ## Outer payload elements 4127–4131 — camera floats and Game auxiliary fields
 
 **Status: Confirmed in both ARMv6 and ARMv7.** After the 30-row ARMY_DATA block (element 4126), five Game-owned values are appended before the Script-owned vector. The three camera floats are quantized to signed integer hundredths in the outer vector, then reconstructed as float values during `suspendLoad()`.
