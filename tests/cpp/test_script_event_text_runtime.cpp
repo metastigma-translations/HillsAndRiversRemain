@@ -602,6 +602,56 @@ bool testScriptEventTextRuntimeResolvesItsCurrentLocalizedMessage() {
                   "message localization rejects a record index outside the owned EventData vector");
 }
 
+bool testEventTextSpeakerNamesResolveFromNativeCharaStrings() {
+    resources::EventTextLocalizationCatalog localization;
+    const auto loaded = localization.loadCharaBytes(
+        oneStringBinaryPlist("0", "Alan"));
+    const auto alan = localization.lookupSpeakerName(0);
+    const auto noName = localization.lookupSpeakerName(-1);
+    const auto missing = localization.lookupSpeakerName(1);
+    const auto unavailable = localization.lookupSpeakerName(std::nullopt);
+
+    return expect(loaded == resources::EventTextTableLoadStatus::loaded
+                      && localization.loadReport().charaLoaded(),
+                  "native Chara.strings dictionary loads independently")
+        && expect(static_cast<bool>(alan)
+                      && alan.nameId == 0
+                      && alan.value == std::optional<std::string_view>{"Alan"},
+                  "EventText name ID 0 resolves through the native Chara.strings key")
+        && expect(noName.status ==
+                      resources::EventTextSpeakerLookupStatus::no_name,
+                  "native negative name ID remains a no-speaker page")
+        && expect(missing.status ==
+                      resources::EventTextSpeakerLookupStatus::key_not_found
+                      && missing.nameId == 1,
+                  "unmapped speaker name IDs are not replaced with guessed labels")
+        && expect(unavailable.status ==
+                      resources::EventTextSpeakerLookupStatus::name_id_unavailable,
+                  "missing EventData name resolution stays distinct from a native no-name sentinel");
+}
+
+bool testScriptEventTextCurrentNameIdDrivesNativeSpeakerLookup() {
+    resources::EventTextLocalizationCatalog localization;
+    (void)localization.loadCharaBytes(
+        oneStringBinaryPlist("0", "Alan"));
+
+    script::ScriptEventTextRuntime runtime;
+    runtime.show(1, 32);
+    // For Free Map map32 the registered (mode 1,map32) vector entry1 is
+    // name ID 0. field1=1 does not trigger a later map-specific override.
+    runtime.addEventText({{{0, 1, 1, 0}}});
+
+    const auto resolution = runtime.resolveCurrentNameId();
+    const auto speaker = localization.lookupSpeakerName(
+        resolution.has_value() ? resolution->finalNameId : std::nullopt);
+    return expect(resolution.has_value()
+                      && resolution->finalNameId == std::optional<std::int32_t>{0},
+                  "current EventData record derives the native Free Map 32 speaker name ID")
+        && expect(static_cast<bool>(speaker)
+                      && speaker.value == std::optional<std::string_view>{"Alan"},
+                  "the derived final name ID selects its Chara.strings speaker label");
+}
+
 bool writeBinaryPlist(
     const std::filesystem::path& path,
     const std::vector<std::uint8_t>& bytes) {
@@ -637,7 +687,9 @@ bool testEventTextLocalizationLoadsEnglishLprojFiles() {
         && writeBinaryPlist(directory / "Tutorial.strings",
                             oneStringBinaryPlist("4", "Tutorial"))
         && writeBinaryPlist(directory / "Epilogue.strings",
-                            oneStringBinaryPlist("2", "Epilogue"));
+                            oneStringBinaryPlist("2", "Epilogue"))
+        && writeBinaryPlist(directory / "Chara.strings",
+                            oneStringBinaryPlist("0", "Alan"));
     if (!filesWritten) {
         std::filesystem::remove_all(directory, error);
         return expect(false, "three English.lproj binary-plist fixtures are written");
@@ -651,6 +703,7 @@ bool testEventTextLocalizationLoadsEnglishLprojFiles() {
     const auto freeText = localization.lookup(3, 0);
     const auto tutorial = localization.lookup(4, 4);
     const auto epilogue = localization.lookup(5, 2);
+    const auto alan = localization.lookupSpeakerName(0);
     std::filesystem::remove_all(directory, error);
 
     return expect(report.gameLoaded() && report.commonSentenceLoaded()
@@ -658,14 +711,16 @@ bool testEventTextLocalizationLoadsEnglishLprojFiles() {
                           resources::EventTextTableLoadStatus::loaded
                       && report.freeTextLoaded()
                       && report.tutorialLoaded()
-                      && report.epilogueLoaded(),
+                      && report.epilogueLoaded()
+                      && report.charaLoaded(),
                   "catalog loads Game, CommonSentence and map-specific StoryTxt32 from English.lproj")
         && expect(game.value == std::optional<std::string_view>{"Game text"}
                       && common.value == std::optional<std::string_view>{"Common text"}
                       && story.value == std::optional<std::string_view>{"Story text"}
                       && freeText.value == std::optional<std::string_view>{"Free text"}
                       && tutorial.value == std::optional<std::string_view>{"Tutorial"}
-                      && epilogue.value == std::optional<std::string_view>{"Epilogue"},
+                      && epilogue.value == std::optional<std::string_view>{"Epilogue"}
+                      && alan.value == std::optional<std::string_view>{"Alan"},
                   "file-backed lookups return the exact strings from their three native table families");
 }
 
@@ -692,9 +747,11 @@ int main() {
         && testEventTextFaceResolutionDistinguishesNoNameFromMissingKey()
         && testEventTextMessageVectorResolvesThroughEnglishTables()
         && testScriptEventTextRuntimeResolvesItsCurrentLocalizedMessage()
+        && testEventTextSpeakerNamesResolveFromNativeCharaStrings()
+        && testScriptEventTextCurrentNameIdDrivesNativeSpeakerLookup()
         && testEventTextLocalizationLoadsEnglishLprojFiles()
         && testItemLocalizationUsesFullNameIdAndModuloTenDescriptionTemplate()
         && testItemLocalizationDoesNotPresentUnsubstitutedNativeMacros();
     if (!passed) return 1;
-    std::cout << "[PASS] 22 Script EventText and ItemGet localization tests\n";
+    std::cout << "[PASS] 24 Script EventText and ItemGet localization tests\n";
 }
