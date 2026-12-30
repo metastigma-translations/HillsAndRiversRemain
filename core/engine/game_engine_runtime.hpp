@@ -341,10 +341,42 @@ struct BattleCaptureEventCheck24Result {
     }
 };
 
+enum class NativeDamageCalculateInputStatus {
+    success,
+    invalid_battle_base,
+    entered_state_mask_unavailable,
+    ruin_state_flags_unavailable,
+    sally_mode_unavailable,
+    sally_active_state_unavailable,
+    sally_team_index_unavailable,
+    sally_provisional_army_unavailable,
+    sally_provisional_army_mismatch,
+    battle_effect_counter_unavailable
+};
+
+struct NativeDamageCalculateInputs {
+    std::uint32_t enteredStateMask{0};
+    std::array<bool, game::kStateCount> ruinedStates{};
+    std::array<game::BattleEffectCounters, game::kStateCount>
+        itemCountersByState{};
+    std::int32_t temporarySallyArmyBonus{0};
+};
+
+struct NativeDamageCalculateInputsResult {
+    NativeDamageCalculateInputStatus status{
+        NativeDamageCalculateInputStatus::invalid_battle_base};
+    NativeDamageCalculateInputs inputs{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeDamageCalculateInputStatus::success;
+    }
+};
+
 enum class NativeDamageCalculateRoundStatus {
     success,
     settlement_required,
     invalid_battle_base,
+    round_inputs_unavailable,
     attacker_marker_unavailable,
     game_random_unavailable,
     round_calculation_failed,
@@ -357,6 +389,8 @@ enum class NativeDamageCalculateRoundStatus {
 struct NativeDamageCalculateRoundResult {
     NativeDamageCalculateRoundStatus status{
         NativeDamageCalculateRoundStatus::invalid_battle_base};
+    NativeDamageCalculateInputStatus inputStatus{
+        NativeDamageCalculateInputStatus::success};
     std::int32_t battleBaseIndex{-1};
     std::int32_t attackerStateIndex{-1};
     game::BattleRoundCalculationResult calculation{};
@@ -1833,6 +1867,140 @@ public:
         }
         result.status = NativeItemDropStatus::success;
         return result;
+    }
+
+    // Assemble the inputs needed by DamageCalculate from this Game's owned
+    // globals and STATE_DATA. The entered mask and ruin flags remain explicit
+    // Game-owned values; unknown values fail closed instead of becoming zero.
+    // STATE_DATA +0x3C slots 1..3 provide Battle/Offense/Defense counters.
+    [[nodiscard]] NativeDamageCalculateInputsResult
+    buildNativeDamageCalculateInputs(
+        std::int32_t battleBaseIndex) const noexcept {
+        NativeDamageCalculateInputsResult result{};
+        const game::BaseRuntimeRecord* base =
+            mapRuntime_.baseRuntime().base(battleBaseIndex);
+        if (base == nullptr || !base->occupied()) {
+            result.status = NativeDamageCalculateInputStatus::invalid_battle_base;
+            return result;
+        }
+        if (!state_.enteredStateMaskA7EC.has_value()) {
+            result.status =
+                NativeDamageCalculateInputStatus::entered_state_mask_unavailable;
+            return result;
+        }
+        if (!state_.ruinStateFlagsA810.has_value()) {
+            result.status =
+                NativeDamageCalculateInputStatus::ruin_state_flags_unavailable;
+            return result;
+        }
+
+        result.inputs.enteredStateMask = *state_.enteredStateMaskA7EC;
+        result.inputs.ruinedStates = *state_.ruinStateFlagsA810;
+
+        const auto& sally = sallyModeRuntimeState_.rawFields();
+        if (!sally.modeFlag.has_value()) {
+            result.status =
+                NativeDamageCalculateInputStatus::sally_mode_unavailable;
+            return result;
+        }
+        if (*sally.modeFlag != 0u && base->ownerStateIndex != -1) {
+            if (!sally.activeStateIndex.has_value() ||
+                !state_.activeStateIndexA7E8.has_value() ||
+                *sally.activeStateIndex != *state_.activeStateIndexA7E8) {
+                result.status =
+                    NativeDamageCalculateInputStatus::sally_active_state_unavailable;
+                return result;
+            }
+            const auto ownerTeam =
+                mapRuntime_.stateDataRuntime().teamIndex(base->ownerStateIndex);
+            const auto activeTeam =
+                mapRuntime_.stateDataRuntime().teamIndex(*sally.activeStateIndex);
+            if (!ownerTeam.has_value() || !activeTeam.has_value()) {
+                result.status =
+                    NativeDamageCalculateInputStatus::sally_team_index_unavailable;
+                return result;
+            }
+            const auto isSallyBase =
+                sallyModeRuntimeState_.evaluateIsSallyBase(
+                    battleBaseIndex, base->ownerStateIndex,
+                    ownerTeam, activeTeam);
+            if (!isSallyBase.has_value()) {
+                result.status =
+                    NativeDamageCalculateInputStatus::sally_mode_unavailable;
+                return result;
+            }
+            if (*isSallyBase) {
+                if (!sally.provisionalArmyIndex.has_value() ||
+                    *sally.provisionalArmyIndex < 0 ||
+                    *sally.provisionalArmyIndex >=
+                        static_cast<std::int32_t>(
+                            game::kNativeArmyDataRecordCount)) {
+                    result.status =
+                        NativeDamageCalculateInputStatus::sally_provisional_army_unavailable;
+                    return result;
+                }
+                const auto army = mapRuntime_.armyRecordRawWords(
+                    static_cast<std::size_t>(*sally.provisionalArmyIndex));
+                if (!army.has_value() ||
+                    (*army)[0] != *sally.activeStateIndex ||
+                    (*army)[2] < 0) {
+                    result.status =
+                        NativeDamageCalculateInputStatus::sally_provisional_army_mismatch;
+                    return result;
+                }
+                result.inputs.temporarySallyArmyBonus = (*army)[2];
+            }
+        }
+
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount;
+             ++stateIndex) {
+            const std::int32_t state = static_cast<std::int32_t>(stateIndex);
+            const auto battle =
+                mapRuntime_.stateDataRuntime().processPassEffectCounter(state, 1u);
+            const auto offense =
+                mapRuntime_.stateDataRuntime().processPassEffectCounter(state, 2u);
+            const auto defense =
+                mapRuntime_.stateDataRuntime().processPassEffectCounter(state, 3u);
+            if (!battle.has_value() ||
+                !offense.has_value() ||
+                !defense.has_value()) {
+                result.status =
+                    NativeDamageCalculateInputStatus::battle_effect_counter_unavailable;
+                return result;
+            }
+            result.inputs.itemCountersByState[stateIndex] = {
+                *battle, *offense, *defense
+            };
+        }
+
+        result.status = NativeDamageCalculateInputStatus::success;
+        return result;
+    }
+
+    // SDL/gameplay callers use this entry point at a deliberate combat action
+    // boundary. It consumes only inputs owned by Game/STATE_DATA and preserves
+    // the native calculation/application implementation below.
+    [[nodiscard]] NativeDamageCalculateRoundResult
+    runNativeDamageCalculateRoundFromOwnedState(
+        std::int32_t battleBaseIndex,
+        battle::NativeBattleSlice slice) {
+        const auto inputs = buildNativeDamageCalculateInputs(battleBaseIndex);
+        if (!inputs) {
+            NativeDamageCalculateRoundResult result{};
+            result.battleBaseIndex = battleBaseIndex;
+            result.status =
+                NativeDamageCalculateRoundStatus::round_inputs_unavailable;
+            result.inputStatus = inputs.status;
+            return result;
+        }
+        return runNativeDamageCalculateRound(
+            battleBaseIndex,
+            inputs.inputs.enteredStateMask,
+            inputs.inputs.ruinedStates,
+            inputs.inputs.itemCountersByState,
+            inputs.inputs.temporarySallyArmyBonus,
+            slice);
     }
 
     // One complete portable DamageCalculate arithmetic/RNG pass using the
