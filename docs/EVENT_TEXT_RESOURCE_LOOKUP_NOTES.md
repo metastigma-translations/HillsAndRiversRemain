@@ -41,5 +41,5 @@ Paired ARMv6/ARMv7 `EventText::drawRight()` confirms the CommonWindow subregion 
 - destination in the 480×320 native stage: `(332,139 + EventText[+0x18C],16,16)`;
 - the +0x18C bit therefore moves the same icon one pixel vertically; it does not select a different frame.
 
-The SDL renderer embeds the original atlas at build time through the standard-library CgBI converter and draws only this confirmed 16×16 source rectangle after the existing all-lines fade gate. It does not substitute `freemap_page_icon.png` or invent artwork. The larger native CommonWindow sentence/frame composition remains a separate rendering-parity task.
+The SDL renderer embeds the original atlas at build time through the standard-library CgBI converter and draws only this confirmed 16×16 source rectangle after the existing all-lines fade gate. `ipl::Texture::load()` stores the decoded image width/height in object fields +0x2C/+0x30 (ARMv7 trace), and `Texture::uv(CGRect)` divides logical source coordinates by those fields. For the 128×128 CommonWindow atlas the native `(112,112,16,16)` region therefore maps directly to pixel rect `(112,112,16,16)`. It does not substitute `freemap_page_icon.png` or invent artwork. The remaining left/right sentence-window pieces are a separate rendering-parity task; their source rectangles must be transcribed individually.
 
