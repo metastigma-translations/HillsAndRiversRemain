@@ -203,9 +203,11 @@ bool testTextCommandHostPassesNativeSkipableFlag() {
     snapshot.queue.skipTarget11C = 17;
     const auto result = script::runScriptFuncStep(snapshot, &host);
     return expect(result.status ==
-                      script::ScriptFuncStepStatus::synchronous_command_completed
+                      script::ScriptFuncStepStatus::command_handler_yielded
+                      && snapshot.queue.commandCursor == 1
+                      && snapshot.queue.operationState == 0
                       && sink.skipable,
-                  "Game::addEventText receives Script::isSkipable true when +0x11C is nonnegative")
+                  "messageScript yields with +0x110=0 after importing Script::isSkipable into Game::addEventText")
         && expect(sink.requests.size() == 1
                       && sink.requests[0].fields ==
                           std::array<std::int32_t, 4>{{7, 12, 0, 0}},
