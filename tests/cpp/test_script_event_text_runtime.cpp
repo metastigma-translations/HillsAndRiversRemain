@@ -25,7 +25,7 @@ bool expect(bool condition, const std::string& message) {
 
 bool testNativeEventTextPageQueueGroupsThreeNSStringLines() {
     events::NativeEventTextPageQueue queue;
-    queue.load("first\\nsecond\\nthird\\nfourth");
+    queue.load("first\nsecond\nthird\nfourth");
 
     const auto* first = queue.currentPage();
     if (!expect(queue.pageCount() == 2u
@@ -57,7 +57,7 @@ bool testNativeEventTextPageQueueGroupsThreeNSStringLines() {
 
 bool testNativeEventTextPageQueuePreservesCRLFBlankLines() {
     const auto pages =
-        events::splitNativeEventTextPages("first\\r\\n\\r\\nthird\\nfourth\\nfifth");
+        events::splitNativeEventTextPages("first\r\n\r\nthird\nfourth\nfifth");
     return expect(pages.size() == 2u
                       && pages[0].lines.size() == 3u
                       && pages[0].lines[0].text == "first"
@@ -71,9 +71,9 @@ bool testNativeEventTextPageQueuePreservesCRLFBlankLines() {
 }
 
 bool testNativeEventTextPageQueueMatchesNSStringTrailingLineRules() {
-    const auto trailing = events::splitNativeEventTextPages("last\\n");
+    const auto trailing = events::splitNativeEventTextPages("last\n");
     const auto empty = events::splitNativeEventTextPages("");
-    const auto blankLines = events::splitNativeEventTextPages("\\n\\n");
+    const auto blankLines = events::splitNativeEventTextPages("\n\n");
 
     return expect(trailing.size() == 1u
                       && trailing[0].lines.size() == 1u
@@ -92,7 +92,7 @@ bool testNativeEventTextPageQueueMatchesNSStringTrailingLineRules() {
 
 bool testNativeEventTextPageQueueRecognizesUnicodeLineTerminators() {
     const std::string text =
-        "one\\xE2\\x80\\xA8two\\xC2\\x85three\\ffour";
+        "one\xE2\x80\xA8two\xC2\x85three\ffour";
     const auto pages = events::splitNativeEventTextPages(text);
     return expect(pages.size() == 2u
                       && pages[0].lines.size() == 3u
