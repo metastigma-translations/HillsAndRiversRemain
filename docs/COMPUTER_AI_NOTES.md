@@ -366,3 +366,34 @@ The portable engine now implements only the category-3/2/1 combat-bonus selectio
 Regression uses Game seed 0. The accepted case has numerator 400, GetSoldier 25, threshold 16 and roll 2; the equality case has threshold 2 and roll 2 and therefore does not write +0x18; a positive raw +0x24 gate blocks GetItemIndex and preserves the RNG snapshot. Both ARM slices agree on the arithmetic, timer order, helper checks, strict comparison and selected-slot write.
 
 **Scope boundary — not full ComputerUseItem:** the preceding category-4 Hold branch, later item selection/application paths, parameterless `ComputerUseItem()`, and automatic `ComputerFunc` cadence remain open. This substep must not be used as evidence that the whole AI item path is complete.
+### 8.8 Parameterless ComputerUseItem: confirmed cooldown and candidate selection
+
+The paired ARMv6/ARMv7 `Scene::Game::ComputerUseItem()` routine is ARMv7 `0x19E3C` / ARMv6 `0x1AA80`. Its entry performs the following identical work for STATE_DATA rows 0, 1, 2 and 3:
+
+- Read raw `STATE_DATA[state] +0x24`, subtract one, and store `max(oldValue - 1, 0)`. This is the ComputerUseItem cooldown counter; the `GetItemIndex` gate is therefore specifically a positive-cooldown rejection, not an unexplained opaque condition.
+- If `STATE_DATA[state] +0x18 != -1`, read the selected raw inventory slot at `+0x28 + 4*(+0x18)` and call `IsItemUse(itemID,state,STATE_DATA[state]+0x1C)`. Only a passing predicate adds that state to the local candidate list.
+- If the candidate list is empty, the function skips the random draw. Otherwise it calls the Game-owned `Common::Random(candidateCount)` exactly once and selects one state.
+- For the selected state, store `4*(4-difficulty)` at `STATE_DATA +0x24` (16,12,8,4,0 for difficulty0..4), and copy its `STATE_DATA +0x1C` source base to `Game +0xA888`.
+- Item category is the selected item ID modulo10. Category6 enters the Teleporter path (`GetFreeArmy`, then `IsTeleport(state,source,destination)` and the provisional ARMY_DATA/debit sequence); other categories proceed to `setProcess(13)` and `ItemUsed::show(...)`.
+- On every exit path, clear `STATE_DATA[state] +0x18` to -1 for all four state rows. This includes no-candidate and failed Teleporter attempts.
+
+The old generic `kComputerItemSelectionGateWordOffset`/accessor name has been corrected in code to `kComputerItemCooldownOffset`/`nativeComputerItemCooldown` now that the paired no-argument routine confirms decrement/reset behavior. The value is still accessed as a raw integer; the current tests do not yet model the full once-per-update no-argument routine.
+
+Address checkpoints: ARMv7 cooldown decrement for STATE_DATA[0] `0x19E68–0x19E98`, candidate random `0x1A058–0x1A064`, selected cooldown write `0x1A084–0x1A09C`, final +0x18 clears `0x1A2C8–0x1A30C`; ARMv6 equivalents `0x1AAA8–0x1AAD8`, `0x1AC9C–0x1ACA8`, `0x1ACC4–0x1ACDC`, and `0x1AF0C–0x1AF50`. The same control flow and operands are present in both slices.
+
+### 8.9 IsItemUse availability predicate — implemented
+
+`Game::IsItemUse(itemID,stateIndex,baseIndex)` behavior is already documented in `docs/ITEM_SELECTION_NOTES.md` and is now exposed as `nativeIsItemUse()` in `core/game/computer_ai_runtime.hpp`:
+
+| Category (`itemID % 10`) | Availability rule |
+|---|---|
+| 0–4 | Always available. |
+| 5 Shield / 9 Draft | Selected base is occupied and owned by the requesting state. |
+| 6 Teleporter, requesting state is active | At least one occupied base owned by that state has dispatch-pool slot `+0x8C + 4*state > 1`. |
+| 6 Teleporter, requesting state is not active | Selected base is occupied and owned by that state, and its soldier slot for the state is `> 1`. |
+| 7 Bomb | Selected base is occupied; `STATE_DATA +0x08 == -1`; base owner differs from requester; and `IsUnion(baseOwner,requester)` is false. |
+| 8 Field HQ | Selected base is occupied and owned by requester; `STATE_DATA +0x10 == -1`; selected base differs from `STATE_DATA +0x04` main-head base. |
+
+For the active Teleporter branch the helper requires a complete native BASE_DATA snapshot before scanning dispatch pools; it does not treat the runtime's default zeroes as confirmed data. Missing required state/team/base inputs return an explicit unknown status rather than inventing an availability result. Regression covers ordinary ownership, Bomb pending/union gates, Field-HQ target/head gates, both Teleporter branches, and missing raw BASE_DATA.
+
+**Implementation boundary:** the helper is only the availability predicate. The parameterless `ComputerUseItem()` candidate list/random selection/cooldown pass, `IsTeleport`, Teleporter ARMY_DATA creation and dispatch debits, `setProcess(13)`, and `ItemUsed::show()` are not yet connected as one runtime operation. Do not equate predicate coverage with complete item use.

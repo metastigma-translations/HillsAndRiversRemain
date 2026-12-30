@@ -16,3 +16,11 @@
 - Added only the category-3/2/1 combat-bonus substep of `ComputerUseItem(state,int)`: candidate priority, signed integer threshold using the Inroad accumulator and `GetSoldier`, -10 per positive timer, `Random(100)`, strict comparison, and +0x18 slot write.
 - Regression covers threshold16/roll2 acceptance, threshold2/roll2 equality rejection, and the positive +0x24 gate preserving the Game RNG snapshot. The category4 Hold branch, later item branches, parameterless application and automatic ComputerFunc cadence remain Open.
 - This is an implementation checkpoint, not a change to the Stage0–3 research accounting: **65.4% (17/26)** remains unchanged.
+
+## Implementation checkpoint — IsItemUse and ComputerUseItem cooldown evidence — 2026-12-30
+
+- Implemented `nativeIsItemUse()` from the existing `ITEM_SELECTION_NOTES.md` predicates: categories0–4 unconditional; Shield/Draft ownership; both active/non-active Teleporter availability checks; Bomb target/owner/union gates; Field-HQ target/main-head gates. Missing full native base/team data returns an explicit unknown status.
+- The helper's regression covers all predicate families, both Teleporter branches and rejects an active Teleporter scan without a complete BASE_DATA snapshot.
+- Paired ARMv6/ARMv7 disassembly of the parameterless `ComputerUseItem()` confirms `STATE_DATA +0x24` is a cooldown: each state row decrements it to a floor of zero; the selected state resets it to `4*(4-difficulty)`. It gathers selected-slot candidates through `IsItemUse`, draws one `Random(candidateCount)` only for non-empty candidates, and clears all four `+0x18` selected-slot overrides on exit.
+- Code checkpoint `4310485b53d39fb9e2829b87f1ab369f701a5249` adds IsItemUse and regression; native progression and Python passed there. Identifier follow-up `0746fa45da1f34dac392162c1d7c12903af4221c` names +0x24 as cooldown; exact-head CI is pending.
+- This is an implementation checkpoint, not a research score change. Stage0–3 remains **65.4% (17/26)**.
