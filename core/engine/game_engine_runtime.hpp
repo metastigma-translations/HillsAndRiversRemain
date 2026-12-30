@@ -1109,7 +1109,10 @@ public:
                 if (army->ownerStateIndex == -1 && !freeSlot.has_value()) {
                     freeSlot = slot;
                 }
-                if (army->ownerStateIndex == ownerState) ++ownerArmyCount;
+                if (army->ownerStateIndex == ownerState &&
+                    army->movementProgress.rawValue() >= 0) {
+                    ++ownerArmyCount;
+                }
             }
             return true;
         };
