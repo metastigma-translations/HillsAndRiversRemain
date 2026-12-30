@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -112,6 +113,44 @@ struct EventTextPage {
     if (!page.lines.empty()) pages.push_back(std::move(page));
     return pages;
 }
+
+// EventText::touchEnd sets +0x1C0; update() subtracts eight from
+// +0x1C4 each frame and advances only when the value becomes < -80.
+class NativeEventTextPageTransition {
+public:
+    [[nodiscard]] bool begin() noexcept {
+        if (active_) return false;
+        active_ = true;
+        counter_ = 0;
+        return true;
+    }
+
+    [[nodiscard]] bool tick() noexcept {
+        if (!active_) return false;
+        counter_ -= 8;
+        if (counter_ >= -80) return false;
+        active_ = false;
+        counter_ = 0;
+        return true;
+    }
+
+    void reset() noexcept {
+        active_ = false;
+        counter_ = 0;
+    }
+
+    [[nodiscard]] bool active() const noexcept {
+        return active_;
+    }
+
+    [[nodiscard]] std::int32_t counter() const noexcept {
+        return counter_;
+    }
+
+private:
+    bool active_{false};
+    std::int32_t counter_{0};
+};
 
 class NativeEventTextPageQueue {
 public:
