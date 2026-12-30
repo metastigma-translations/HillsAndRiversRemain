@@ -6656,6 +6656,140 @@ bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
 }
 
 
+
+bool testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier() {
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    const auto baseData = makeComputerRetreatBaseDataSnapshot();
+    if (!expect(runtime.mapRuntime().restoreNativeBaseDataSnapshot(baseData) ==
+                    game::NativeBaseDataSnapshotStatus::success,
+                "ComputerRetreat fixture restores the complete BASE_DATA table")
+        || !expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(
+                       makeComputerRetreatStateDataSnapshot()) ==
+                       game::NativeStateDataSnapshotStatus::success,
+                   "ComputerRetreat fixture restores STATE_DATA team/general/effect fields")
+        || !expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                       emptyNativeArmySnapshot()),
+                   "ComputerRetreat fixture restores thirty empty ARMY_DATA rows")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x03u;
+    runtime.state().activeStateIndexA7E8 = 1;
+    runtime.state().difficultyIndexA7F0 = 0;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+    script::ScriptEventRuntimeSnapshot idleScript{};
+    idleScript.queue.activeEventIndex = -1;
+    idleScript.queue.deferredStartIndex = -1;
+    runtime.restoreNativeScriptEventSnapshot(idleScript);
+    runtime.seedGameLocalRandom(0u);
+
+    const auto sourcePower = runtime.getNativeBaseSolPow(
+        0, 0, battle::NativeBattleSlice::armv7);
+    if (!expect(static_cast<bool>(sourcePower)
+                    && sourcePower.value + 2 < 0,
+                "fixture source is below the native GetBaseSolPow + own-garrison retreat threshold")) {
+        return false;
+    }
+
+    RecordingGameEngineScriptEventHost eventHost;
+    const auto result = runtime.runNativeComputerRetreat(
+        0, battle::NativeBattleSlice::armv7, eventHost);
+    const auto sourceGarrison = runtime.mapRuntime().baseSoldierSlot(0, 0);
+    const auto dispatchPool = runtime.mapRuntime().baseDispatchPool(0, 0);
+    const auto reserved = runtime.mapRuntime().isDirectionReserved(0, 0, 0);
+    const auto* army = runtime.mapRuntime().armyRoute(0);
+    const auto script = runtime.copyNativeScriptEventSnapshot();
+
+    return expect(static_cast<bool>(result)
+                      && result.ownedBaseCandidateCount == 3
+                      && result.sendCount == 1
+                      && result.randomGateCount == 1
+                      && result.randomDrawCount == 1
+                      && result.randomRolls[0] == 2,
+                  "Retreat visits its owner list in order, passes the raw +0x10 threshold and stops drawing after the army limit closes")
+        && expect(result.sends[0].sourceBaseIndex == 0
+                      && result.sends[0].destinationBaseIndex == 1
+                      && result.sends[0].direction == 0
+                      && result.sends[0].sourcePower == sourcePower.value
+                      && result.sends[0].destinationPower > 0
+                      && result.sends[0].randomThreshold == 6
+                      && result.sends[0].soldierAmount == 1,
+                  "Retreat selects the strongest friendly destination and preserves direction-0 on equal GetBaseSolPow scores")
+        && expect(sourceGarrison == std::optional<std::int32_t>{1}
+                      && dispatchPool == std::optional<std::int32_t>{99},
+                  "ComputerRetreat leaves one soldier at the attacked source and relies on SetArmyMove for exactly one dispatch-pool debit")
+        && expect(army != nullptr
+                      && army->ownerStateIndex == 0
+                      && army->importantBaseIndex == -1
+                      && army->soldierCount == 1
+                      && army->sourceBaseIndex == 0
+                      && army->nextBaseIndex == 1
+                      && army->chainIndex == 0
+                      && reserved == std::optional<bool>{true},
+                  "Retreat initializes the ARMY_DATA row, route chain and source reservation")
+        && expect(result.sends[0].eventCheck.has_value()
+                      && result.sends[0].eventCheck->status ==
+                          script::ScriptEventCheckStatus::not_found
+                      && script.has_value()
+                      && result.finalInFlightArmyCount == 1,
+                  "SetArmyMove's EventCheck(2,2) runs before the next owner-list army-limit check")
+        && expect(result.sortedArmyRefreshPending
+                      && result.sends[0].sortedArmyRefreshPending,
+                  "the game-state send is committed while the still-unported updateSortedArmyData projection is explicitly surfaced");
+}
+
+bool testNativeComputerRetreatConsumesRandomBeforeAttackerMarker() {
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    auto baseData = makeComputerRetreatBaseDataSnapshot();
+    using namespace game::base_data_native_snapshot_detail;
+    writeInt32LE(baseData[0], kBattleAttackerStateOffset, -1);
+    if (!expect(runtime.mapRuntime().restoreNativeBaseDataSnapshot(baseData) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeStateDataSnapshot(
+                       makeComputerRetreatStateDataSnapshot()) ==
+                       game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                       emptyNativeArmySnapshot()),
+                "ComputerRetreat random-order fixture imports native BASE/STATE/ARMY tables")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x03u;
+    runtime.state().activeStateIndexA7E8 = 1;
+    runtime.state().difficultyIndexA7F0 = 1;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+    script::ScriptEventRuntimeSnapshot idleScript{};
+    idleScript.queue.activeEventIndex = -1;
+    idleScript.queue.deferredStartIndex = -1;
+    runtime.restoreNativeScriptEventSnapshot(idleScript);
+    runtime.seedGameLocalRandom(0u);
+    const auto before = runtime.copyGameLocalRandomSnapshot();
+
+    RecordingGameEngineScriptEventHost eventHost;
+    const auto result = runtime.runNativeComputerRetreat(
+        0, battle::NativeBattleSlice::armv7, eventHost);
+    const auto after = runtime.copyGameLocalRandomSnapshot();
+
+    return expect(static_cast<bool>(result)
+                      && result.ownedBaseCandidateCount == 3
+                      && result.randomGateCount == 3
+                      && result.randomDrawCount == 3
+                      && result.sendCount == 0,
+                  "Random(200) is consumed for every eligible owned base before checking whether +0x1C is -1")
+        && expect(before.has_value() && after.has_value()
+                      && (before->index != after->index ||
+                          before->words != after->words),
+                  "non-attacked owned-base candidates still advance the Game-local MT stream");
+}
+
 bool testNativeComputerInroadScoresAndDispatchesOneArmy() {
     auto configure = [](
         engine::GameEngineRuntime& runtime,
@@ -6944,8 +7078,10 @@ int main() {
         && testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder()
         && testNativeComputerInroadScoresAndDispatchesOneArmy()
         && testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator()
+        && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
+        && testNativeComputerRetreatConsumesRandomBeforeAttackerMarker()
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 109 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 111 GameEngineRuntime test groups\n";
 }
