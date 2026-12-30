@@ -1,4 +1,4 @@
-# Mandatory research and checkpoint workflow
+# Mandatory implementation-first workflow
 
 > # **!!! ABSOLUTE PRIORITY — A WORKING, RUNNABLE GAME FOR HANDS-ON TESTING AND BUG FIXES !!!**
 >
@@ -22,21 +22,20 @@
 > **macOS IS NOT A PROJECT TARGET. DO NOT ADD macOS PORT OR CI WORK.**
 
 
-This file is mandatory for every analysis, reverse-engineering, implementation, and resumed session in this repository.
+This file is mandatory for every implementation and resumed session in this repository.
 
-## Mandatory working rule
+## Mandatory implementation loop
 
-> **Analyze → save the first confirmed fact → commit → verify → continue.**
->
-> A commit is a checkpoint, **not** a stopping point. After every verified commit, continue the next analysis step automatically. Do not wait for approval or for the user to say “ok”.
+> **Find the smallest gameplay gap → implement connected runtime behavior → add/extend regression tests → verify Windows x86 and x64 → update the handoff → continue toward a testable game.**
 
-1. Start by reading the current handoff/status, checking `main`, and resuming from the next recorded action.
-2. The moment the **first independently confirmed fact** is found, document it immediately in the relevant technical document, update `docs/RESEARCH_STATUS.md` and `docs/HANDOFF.md`, then commit. Do not collect several findings before saving.
-3. Verify the commit SHA and that `main` points to it. Record the SHA and next action.
-4. **Immediately continue analysis after verification.** Repeat the same cycle for each new confirmed fact. Never stop just because a commit was made; never ask whether to continue.
-5. Stop only when a real user decision/question or missing input is required, a genuine technical/access/tool blocker prevents further proof, or the user explicitly says to stop. Save confirmed work before raising a blocker.
-6. Label evidence **Confirmed / Inferred / Open** and preserve exact addresses, bytes, offsets, call chains, sources, negative results, and corrections. Never present an inference as proof.
-7. Keep the handoff and progress percentage current. The percentage measures documented research only unless explicitly stated otherwise; it is not a playability measure.
+1. Resume from the existing active PR branch `implementation/battlefunc-movement-pass` and the next concrete gameplay action in `docs/HANDOFF.md`. Do not switch to or modify `main`, merge, or rebase unless the owner explicitly directs it.
+2. Choose work by its direct contribution to a runnable, playable application: real input, state changes, movement, battles, AI turns, rendering, resource loading, saving/loading, or test/debug affordances.
+3. Prefer implementation over investigation. Reuse confirmed native behavior and existing code first; do not reopen research or expand documentation merely because it is available.
+4. Reverse-engineer the original binary only when one specific implementation step is blocked by missing or ambiguous behavior. Investigate only that blocker, record the minimum useful result, and return directly to implementation. Research is never an independent deliverable.
+5. Add regression coverage for new runtime behavior and verify the actual Windows application/build path. Windows Win32/x86 and x64 are both mandatory. A passing test suite or map viewer shell is not, by itself, a playable-game milestone.
+6. A commit is a checkpoint, not a reason to stop or change tasks. Verify the active branch commit and relevant CI, then continue the next smallest gameplay implementation step when the current one is sound.
+7. Update `docs/HANDOFF.md` when the active implementation state or next action changes. Update research notes and `docs/RESEARCH_STATUS.md` only when a concrete implementation blocker required new research; do not maintain research percentages as a substitute for game progress.
+8. Keep confirmed behavior, implementation assumptions, and unresolved runtime ownership distinct. Never silently invent native behavior to bypass a blocker; use a clearly labelled temporary/test-only fallback only when it helps produce a runnable build and can be replaced.
 
 ## Scope guard — explicit owner direction controls
 
@@ -50,7 +49,7 @@ This file is mandatory for every analysis, reverse-engineering, implementation, 
 - Keep research coverage, implementation artifacts, runtime integration and playable-port readiness separate. Research/documentation commits do not increase playable-port readiness.
 - Keep the research denominator tied to the finite Stage 0–3 workstreams already present in the roadmap. Recalculate the research percentage only when a research checkpoint actually changes one of those milestones; do not use it as a measure of game readiness.
 
-**This workflow is mandatory for every analysis and implementation session.**
+**This implementation-first workflow is mandatory for every resumed and implementation session.**
 
 ## Repository-specific file roles
 
@@ -71,6 +70,6 @@ The concise status/handoff files are navigation and current-state records, not r
 - A correction must explicitly identify the prior false statement, state the corrected behavior, and link the technical evidence. Do not leave contradictory old wording active elsewhere in the handoff/status.
 - Do not claim a live playthrough, runtime capture, user-visible result, wall-clock duration, or parity unless that evidence was actually obtained.
 - A green CI run validates only the tests that ran; it does not prove unrelated native behavior.
-- Do not stop after a documentation or code commit. Verify the new main HEAD, then continue the next bounded task immediately.
+- Do not stop after a documentation or code commit. Verify the active PR-branch HEAD and relevant checks; do not require `main` to move and do not merge without owner instruction.
 - Never ask the user to repeat information already present in repository files or the existing archive/Library. Ask only when a genuine missing input or user decision blocks proof.
 - Preserve all source resources and unknown binary fields. Do not quietly patch around a native parser/data discrepancy.
