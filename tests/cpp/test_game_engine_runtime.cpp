@@ -3554,12 +3554,20 @@ public:
 class NativeEventCtrlServices final : public script::ScriptEventControllerServices {
 public:
     std::vector<std::string>& calls;
+    bool acknowledgeMessageOnNextPass{false};
     explicit NativeEventCtrlServices(std::vector<std::string>& log) : calls(log) {}
     void endEventScene(script::ScriptEventRuntimeSnapshot&) override {
         calls.push_back("end-event");
     }
-    void messageFunc(script::ScriptEventRuntimeSnapshot&) override {
+    void messageFunc(script::ScriptEventRuntimeSnapshot& snapshot) override {
         calls.push_back("message");
+        // Test seam for the confirmed Game::MessageFunc completion branch:
+        // Game +0xBE1 is consumed and Script +0x110 becomes -1.
+        if (acknowledgeMessageOnNextPass &&
+            snapshot.queue.operationState == 0) {
+            snapshot.queue.operationState = -1;
+            acknowledgeMessageOnNextPass = false;
+        }
     }
     void selectFunc(script::ScriptEventRuntimeSnapshot&) override {
         calls.push_back("select");
@@ -4789,13 +4797,41 @@ bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
         return false;
     }
 
+    // Native messageScript yields into MessageFunc. First frame creates
+    // the EventText record and leaves operationState=0; a later UI
+    // acknowledgement is consumed by MessageFunc, then ScriptFuncEnd runs
+    // on the following Game update before process 7 is dispatched.
+    const auto messageFrame = runtime.runFrame(host);
+    const auto waiting = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(messageFrame.update.disposition ==
+                    engine::SceneUpdateDisposition::script_blocked
+                    && waiting.has_value()
+                    && waiting->queue.activeEventIndex == 0
+                    && waiting->queue.operationState == 0
+                    && runtime.eventTextRuntime().recordCount() == 1
+                    && runtime.state().processSelector == 7,
+                "native messageScript yields with an EventText record and waits in process 7")) {
+        return false;
+    }
+
+    services.acknowledgeMessageOnNextPass = true;
+    (void)runtime.runFrame(host);
+    const auto acknowledged = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(acknowledged.has_value()
+                    && acknowledged->queue.activeEventIndex == 0
+                    && acknowledged->queue.operationState == -1,
+                "MessageFunc acknowledgement clears the native text wait before ScriptFunc resumes")) {
+        return false;
+    }
+
+    calls.clear();
     const auto frame = runtime.runFrame(host);
     const auto events = runtime.copyNativeScriptEventSnapshot();
     return expect(frame.update.disposition ==
                       engine::SceneUpdateDisposition::process_completed
                       && frame.update.handlerStatus ==
                           engine::ProcessHandlerStatus::completed,
-                  "native EventCtrl runs inside GameEngineRuntime::update before process dispatch")
+                  "native EventCtrl completes the event on the frame after MessageFunc releases the text wait")
         && expect(runtime.eventTextRuntime().recordCount() == 0
                       && runtime.eventTextRuntime().cachedWords() ==
                           script::NativeEventDataRecord{{7, 12, -1, 0}},
