@@ -1086,6 +1086,9 @@ private:
                 events::NativeEventTextSeekBar::kShownOffset) {
             return;
         }
+        // Native EventText::touchSeekBar resets +0x2C before it checks
+        // the vector size, so even a one-record touch postpones auto-hide.
+        eventTextSeekBar_.noteInteraction();
         const std::size_t recordCount =
             runtime_->eventTextRuntime().recordCount();
         if (recordCount <= 1u) return;
