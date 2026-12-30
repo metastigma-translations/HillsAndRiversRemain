@@ -1302,6 +1302,8 @@ private:
             messagePageInitialized_ = false;
             messagePageRecordCursor_.reset();
             messagePageMapIndex_.reset();
+            messagePageModeSelector_.reset();
+            messagePageRawRecord_.reset();
             messagePageSource_ = {};
             eventTextPages_.load({});
             return;
