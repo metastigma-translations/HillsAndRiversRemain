@@ -737,14 +737,83 @@ public:
             return;
         }
 
-        if ((event.type == PlatformEventType::mouse_button_down &&
-             event.code == SDL_BUTTON_LEFT) ||
-            event.type == PlatformEventType::touch_down) {
-            if (messageVisible_) {
-                messageAdvanceRequested_ = true;
+        if (messageVisible_) {
+            if (event.type == PlatformEventType::mouse_button_down &&
+                event.code == SDL_BUTTON_LEFT) {
+                (void)beginEventTextPointer(event, EventTextPointerKind::mouse);
                 return;
             }
+            if (event.type == PlatformEventType::touch_down) {
+                (void)beginEventTextPointer(event, EventTextPointerKind::touch);
+                return;
+            }
+            if (event.type == PlatformEventType::mouse_motion &&
+                eventTextPointerKind_ == EventTextPointerKind::mouse) {
+                moveEventTextPointer(event);
+                return;
+            }
+            if (event.type == PlatformEventType::touch_motion &&
+                eventTextPointerKind_ == EventTextPointerKind::touch) {
+                moveEventTextPointer(event);
+                return;
+            }
+            if (event.type == PlatformEventType::mouse_button_up &&
+                event.code == SDL_BUTTON_LEFT &&
+                eventTextPointerKind_ == EventTextPointerKind::mouse) {
+                endEventTextPointer(event);
+                return;
+            }
+            if (event.type == PlatformEventType::touch_up &&
+                eventTextPointerKind_ == EventTextPointerKind::touch) {
+                endEventTextPointer(event);
+                return;
+            }
+            if (eventTextLogVisible_ &&
+                event.type == PlatformEventType::mouse_wheel) {
+                if (event.y > 0.0F && eventTextLogFirstVisible_ > 0u) {
+                    --eventTextLogFirstVisible_;
+                } else if (event.y < 0.0F && runtime_ != nullptr) {
+                    const std::size_t count =
+                        runtime_->eventTextRuntime().recordCount();
+                    const std::size_t maximumOffset =
+                        count > 5u ? count - 5u : 0u;
+                    eventTextLogFirstVisible_ = std::min(
+                        maximumOffset, eventTextLogFirstVisible_ + 1u);
+                }
+                return;
+            }
+            if (event.type == PlatformEventType::key_down) {
+                if (eventTextLogVisible_) {
+                    if (event.code == SDLK_ESCAPE ||
+                        event.code == SDLK_BACKSPACE ||
+                        event.code == SDLK_RETURN ||
+                        event.code == SDLK_KP_ENTER ||
+                        event.code == SDLK_SPACE) {
+                        eventTextLogVisible_ = false;
+                        statusText_ = "Dialogue history closed.";
+                    } else if (event.code == SDLK_UP &&
+                               eventTextLogFirstVisible_ > 0u) {
+                        --eventTextLogFirstVisible_;
+                    } else if (event.code == SDLK_DOWN && runtime_ != nullptr) {
+                        const std::size_t count =
+                            runtime_->eventTextRuntime().recordCount();
+                        const std::size_t maximumOffset =
+                            count > 5u ? count - 5u : 0u;
+                        eventTextLogFirstVisible_ = std::min(
+                            maximumOffset, eventTextLogFirstVisible_ + 1u);
+                    }
+                } else if (event.code == SDLK_RETURN ||
+                           event.code == SDLK_KP_ENTER ||
+                           event.code == SDLK_SPACE) {
+                    messageAdvanceRequested_ = true;
+                }
+                return;
+            }
+            // While the Script message yield is active, don't pass pointer
+            // input through to the underlying Free Map base-selection layer.
+            return;
         }
+
         if (event.type == PlatformEventType::mouse_button_down &&
             event.code == SDL_BUTTON_LEFT) {
             selectAt(event.x, event.y);
@@ -778,8 +847,6 @@ public:
                    event.code == SDLK_SPACE) {
             if (selectVisible_) {
                 statusText_ = "This Script selection opcode is not implemented yet.";
-            } else if (messageVisible_) {
-                messageAdvanceRequested_ = true;
             } else {
                 commitSelectedRoute();
             }
@@ -789,6 +856,7 @@ public:
     void cancelTransientInput() override {
         // The native UIKit cancellation path and explicit cancelArmy() remain
         // distinct. A lost SDL focus cancels only the in-progress Sally gauge.
+        cancelEventTextPointer();
         if (manualSendActive_ && runtime_ != nullptr) {
             (void)runtime_->cancelManualArmySend();
             manualSendActive_ = false;
@@ -961,8 +1029,8 @@ private:
 
     [[nodiscard]] bool beginEventTextPointer(
         const PlatformEvent& event, EventTextPointerKind kind) {
-        if (!messageVisible_ || eventTextPointerTarget_ !=
-                EventTextPointerTarget::none) {
+        if (runtime_ == nullptr || !messageVisible_ ||
+            eventTextPointerTarget_ != EventTextPointerTarget::none) {
             return false;
         }
         float x = 0.0F;
