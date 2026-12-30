@@ -380,6 +380,26 @@ Therefore live Sound, ItemDrop, EventCheck, PopupSetIn and BGM dispatch cannot b
 
 Verification: CI [#52818844909](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52818844909) passed on implementation HEAD `f699e531d6b40a38d56589a787223e40ef391e2a`: Python, native progression, Windows/MSVC x64 build and Windows CTest 7/7. Windows viewer artifact [18268298073](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52818844909/artifacts/18268298073) was uploaded.
 
+
+## Native GetImportantBase / ComputerMoveHead / ComputerFunc prefix — 2026-12-30
+
+`core/game/computer_ai_runtime.hpp` now implements the isolated native `GetImportantBase(state)` score pass. It builds the same `MakeBaseList(state)` owner-equality scan over BASE_DATA indices 0..99 in ascending order, uses `getNativeBaseSolPow()` for candidate and neighbor powers, preserves the exact raw `m_generalDat` +0x0C column and the two static weight tables, computes the native independent signed divisions, and uses strict-greater score replacement so the earliest candidate wins ties. Invalid base types, unknown team/power/passability inputs fail closed rather than becoming zero.
+
+`GameEngineRuntime::runNativeGetImportantBase(state,slice)` obtains General ID, difficulty, and all map/state inputs from the owned runtime. `runNativeComputerMoveHead(state,slice,eventHost)` then follows the confirmed ARMv6/ARMv7 sequence:
+
+1. `MakeBaseList(state)` / `GetImportantBase(state)`.
+2. Compare selected base against `STATE_DATA[state] +0x10` (Field-HQ base). If the result is -1 or equals Field-HQ, stop without a main-head write or EventCheck.
+3. Otherwise store `STATE_DATA[state] +0x04 = selectedBase` first.
+4. Dispatch `EventCheck(2,5,selectedBase,state)` after the store. A later EventCheck failure does not roll back the preceding main-head write, matching the native call order.
+
+`GameEngineRuntime::runNativeComputerFuncHeadAndBomb(state,slice,eventHost)` adds the next caller-visible prefix: after the selected state has passed the entered/non-active/non-ruined checks, compare the live `TurnEndFunc` countdown owner (`turnEndCountdownRuntime_`, Game +0xA744) to `1 + 10*(5 - Game +0xA7F0)`. The exact required values for difficulty 0..4 are `51, 41, 31, 21, 11`. On mismatch, neither MoveHead nor AvoidBomb runs and the Game-local MT snapshot remains unchanged. On match the method invokes `ComputerMoveHead` then `ComputerAvoidBomb` in that order; EventCheck(2,5) reserved by MoveHead does not abort the current ComputerFunc before the Bomb step.
+
+Windows viewer controls: `1`–`4` select the computer state; `M` runs the MoveHead step alone for diagnosis; `A` runs the A744-gated ComputerFunc prefix (MoveHead → AvoidBomb); `B` invokes the Bomb step alone for diagnosis. `A` is an explicit manual validation action, not an automatic updateComputer scheduler or an A744 countdown simulation.
+
+Regression `testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder` checks owner-order candidate list, neutral-neighbor score 17/17 and stable first-candidate tie selection, then tests main-head +0x04 write before EventCheck(2,5), and the Field-HQ equality skip. The same test checks the A744 difficulty-2 gate at 31: the matching prefix performs MoveHead followed by one Bomb Random(100) draw; at countdown30 it performs neither call and preserves the full Game-local MT snapshot.
+
+Remaining AI owner boundary: native `updateComputer` still belongs to the absent production GamePlay/process-9 owner. Its outer Script-running/Game +0xA87C guards and entered/non-active/non-ruined state iteration must be called in native order. The full `ComputerFunc` tail after this prefix (`ComputerInroad`, `ComputerSendArmy`, `ComputerRetreat`, per-state `ComputerUseItem`), its no-argument pre-loop item path when Game +0xA850 == -1, and `updateSortedArmyData()` are not yet integrated. Do not equate the manual prefix action with a full automatic computer turn.
+
 Remaining AI integration boundary: this bounded method consumes the current STATE_DATA +0x04 main-head value but does not execute the preceding `ComputerMoveHead`/`MakeBaseList` stage. Its Bomb-target membership scan is equivalent to looking for that one target in the owner-equality list, but the main-head update/EventCheck side effects are still caller-owned. The portable route runtime also has no `updateSortedArmyData()` projection yet; the new ARMY_DATA route is committed and available by slot, but native sorted draw-order parity remains open. Wire the native outer `updateComputer`/`ComputerFunc` scheduling, its `Game +0xA744 == 1 + 10*(5-difficulty)` optional head/avoid gate, script/process/A87C guards and the preceding `ComputerMoveHead` before enabling this automatically. `ComputerInroad`, `ComputerSendArmy` and `ComputerRetreat` still depend on their separate GetBaseSolPow/GetImportantBase score paths; do not substitute a generic strategy score or run this single substep as a whole AI turn.
 
 ## Current verified portable battle status — 2026-12-10
