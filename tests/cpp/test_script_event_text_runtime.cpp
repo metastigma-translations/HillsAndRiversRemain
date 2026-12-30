@@ -335,6 +335,45 @@ bool testAddAppendsFourRawWordsAndRunsChangeOnBack() {
                   "change(back()) mirrors the raw words and field-2 name cache key");
 }
 
+bool testEventTextSkipAdvancesOneExistingRecordAndKeepsVectorStable() {
+    script::ScriptEventTextRuntime runtime;
+    runtime.show(5, 23);
+    runtime.addEventText(script::ScriptEventTextArguments{{10, 11, 12, 13}});
+    runtime.addEventText(script::ScriptEventTextArguments{{20, 21, 22, 23}});
+    runtime.addEventText(script::ScriptEventTextArguments{{30, 31, 32, 33}});
+    const auto count = runtime.recordCount();
+    const auto capacity = runtime.recordCapacity();
+
+    // EventText::skip increments the native cursor once, then change() selects
+    // the corresponding EventData. It does not erase the vector or copy rows.
+    const auto first = runtime.touchSeekBar(0u);
+    const auto next = runtime.skipToNextRecord();
+    if (!expect(first && next
+                    && next.selectedIndex == std::optional<std::size_t>{1u}
+                    && runtime.currentRecordCursor() == std::optional<std::size_t>{1u}
+                    && runtime.cachedWords() == script::NativeEventDataRecord{{20, 21, 22, 23}},
+                "native EventText::skip advances to the next existing EventData record")) {
+        return false;
+    }
+    const auto last = runtime.skipToNextRecord();
+    if (!expect(last && last.selectedIndex == std::optional<std::size_t>{2u}
+                    && runtime.currentRecordCursor() == std::optional<std::size_t>{2u},
+                "a second native skip selects the last EventData record")) {
+        return false;
+    }
+    const auto end = runtime.skipToNextRecord();
+    return expect(!end
+                      && end.status == script::ScriptEventTextStatus::record_index_out_of_range
+                      && end.selectedIndex == std::optional<std::size_t>{3u}
+                      && runtime.currentRecordCursor() == std::optional<std::size_t>{3u},
+                  "native EventText::skip retains its one-past-end cursor after the final record")
+        && expect(runtime.recordCount() == count
+                      && runtime.recordCapacity() == capacity
+                      && runtime.record(0u) == script::NativeEventDataRecord{{10, 11, 12, 13}}
+                      && runtime.record(2u) == script::NativeEventDataRecord{{30, 31, 32, 33}},
+                  "EventText skip never mutates or resizes the EventData vector");
+}
+
 bool testTouchSeekBarSelectsWithoutMutatingOrResizingVector() {
     script::ScriptEventTextRuntime runtime;
     runtime.show(1, 32);
@@ -1003,6 +1042,7 @@ int main() {
         && testShowStoresModeAndMapWithoutClearingRecords()
         && testShowInvalidatesNameCacheOnlyWhenMapIndexChanges()
         && testAddAppendsFourRawWordsAndRunsChangeOnBack()
+        && testEventTextSkipAdvancesOneExistingRecordAndKeepsVectorStable()
         && testTouchSeekBarSelectsWithoutMutatingOrResizingVector()
         && testTouchSeekBarRejectsInvalidIndexWithoutMutation()
         && testEndClearsLogicalSizeButRetainsCapacityCursorAndCache()
@@ -1025,5 +1065,5 @@ int main() {
         && testItemLocalizationUsesFullNameIdAndModuloTenDescriptionTemplate()
         && testItemLocalizationDoesNotPresentUnsubstitutedNativeMacros();
     if (!passed) return 1;
-    std::cout << "[PASS] 33 Script EventText seek-bar, page, speaker and ItemGet localization tests\n";
+    std::cout << "[PASS] 34 Script EventText seek-bar, skip, page, speaker and ItemGet localization tests\n";
 }
