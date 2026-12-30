@@ -1,3 +1,11 @@
+## Implementation checkpoint — original EventText Skip/Log button assets found — 2026-12-30
+
+- **Confirmed from the supplied original extracted ZIP** (archive SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`): both native EventText button images are present under `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/`.
+  - `skip_button.png`: 7,091 bytes, 128×64, PNG with Apple `CgBI` optimization chunk; SHA-256 `958b6d780c18b6646b7084d1773d6252681ce30eaa330f1661e7122371702e0f`.
+  - `log_button.png`: 7,046 bytes, 128×64, PNG with Apple `CgBI` optimization chunk; SHA-256 `053ed347b6ec9fb8fdf306ad5e505082184ed01ed5b61ff002bbc4ee92ec5c37`.
+- **Correction:** the previous handoff treated the Skip/Log artwork as unavailable / not yet confirmed. The original bitmap resources are present; the remaining issue is their CgBI decoding and connection to the SDL renderer, not missing source art.
+- **Next:** finish the paired ARMv6/ARMv7 input/state trace for skip and log, then load these exact bitmaps in the Windows SDL host. Do not replace them with generated or substitute button art.
+
 ## Implementation checkpoint — EventText page indicator visibility and one-pixel toggle — 2026-12-30
 
 - **Correction:** EventText +0x18C is not an incrementing blink-frame counter. `EventText::update()` toggles its boolean value with `1 - value` every eighth update: ARMv7 VAs `0x844DC` load, `0x844E0` reverse-subtract, `0x844E4` store; ARMv6 VAs `0x85DE4`, `0x85DE8`, `0x85DEC`. Its observed states are 0 and 1.
