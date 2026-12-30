@@ -1,6 +1,6 @@
 # Battle resolution — native formula and capture lifecycle
 
-Status: the ordinary battle round, Sally settlement branches, both architecture-specific GetUpParam lookup tables, GetUnionParam partner gates/averaging, and casualty-loss partner selection are traced across ARMv6 and ARMv7. Eighteen deterministic C++ tests cover the arithmetic, owned-base coefficient aggregation, both distinct partner-selection rules, and loss-application kernels, including an explicitly seeded test-engine sequence; they do not model the original time-based seed or the full Game/DamageCalculate state machine.
+Status: the ordinary battle round, Sally settlement branches, the GetUpParam lookup table (independently addressed but byte-identical in both ARMv6 and ARMv7 slices), GetUnionParam partner gates/averaging, and casualty-loss partner selection are traced across ARMv6 and ARMv7. Eighteen deterministic C++ tests cover the arithmetic, owned-base coefficient aggregation, both distinct partner-selection rules, and loss-application kernels, including an explicitly seeded test-engine sequence; they do not model the original time-based seed or the full Game/DamageCalculate state machine.
 
 ## 1. When a battle round runs
 
@@ -71,7 +71,7 @@ The initial side coefficient is its cap multiplied by `GetUnionParam(baseIndex, 
 
 #### Static lookup table extraction (checkpoint 1)
 
-The table pointer and indexing arithmetic have now been independently recovered from both universal-binary slices. The `GetUpParam` implementation is structurally the same in ARMv6 and ARMv7:
+The table pointer and indexing arithmetic have now been independently recovered from both universal-binary slices. The `GetUpParam` implementation is structurally the same in ARMv6 and ARMv7. The slice-local pointers resolve to byte-identical 24-word tables in the original executable:
 
 - It validates the state index (first explicit argument) against 0..3. An invalid state logs and returns 0.
 - It scans the 100 BASE_DATA records at stride 0xB4, skips records whose first word (`baseTypeIndex`) is -1, and includes only records whose owner at +0x04 equals the requested state.
@@ -80,25 +80,27 @@ The table pointer and indexing arithmetic have now been independently recovered 
 
 Table pointer derivation:
 
-| Slice | `GetUpParam` | PC-relative literal load | Literal word | `add lr,pc,r12` result |
+| Slice | `GetUpParam` | PC-relative literal load | Literal word | `add lr,pc,r12` target |
 |---|---:|---:|---:|---:|
-| ARMv7 | 0x18DD8 | 0x18E2C reads 0x18E70 | 0x000E5524 | `__TEXT,__const` VA 0x000FDD5C |
-| ARMv6 | 0x19A08 | 0x19A5C reads 0x19AA0 | 0x000E68F4 | `__TEXT,__const` VA 0x0010035C |
+| ARMv7 | 0x18DD8 | 0x18E2C reads 0x18E70 | 0x000E5524 | `__TEXT` VA 0x000FE35C (slice file offset 0x2ED35C) |
+| ARMv6 | 0x19A08 | 0x19A5C reads 0x19AA0 | 0x000E68F4 | `__TEXT` VA 0x0010035C (slice file offset 0x10035C) |
+
+Both targets fall in the mapped `__TEXT` segment's unsectioned gap rather than in a named `__const` section. The 24 little-endian signed words at those addresses were read directly and compared; they are identical.
 
 The table is laid out as three consecutive signed 32-bit values per base type. The following eight rows correspond to the eight per-base-type counter slots rebuilt by `LoadMapData()`. The middle column is the value used by selector 1:
 
-| `baseTypeIndex` | ARMv7 selector 0 | ARMv7 selector 1 | ARMv7 selector 2 | ARMv6 selector 0 | ARMv6 selector 1 | ARMv6 selector 2 |
-|---:|---:|---:|---:|---:|---:|---:|
-| 0 | 1 | 1 | 0 | 50 | 0 | 0 |
-| 1 | 0 | 0 | 0 | 50 | 50 | 0 |
-| 2 | 1 | 0 | 0 | 50 | 0 | 100 |
-| 3 | 0 | 0 | 0 | 50 | 0 | 0 |
-| 4 | 0 | 1 | 0 | 50 | 0 | 0 |
-| 5 | 0 | 0 | 0 | 50 | 0 | 0 |
-| 6 | 0 | 0 | 0 | 50 | 0 | 0 |
-| 7 | 0 | 0 | 0 | 50 | 0 | 0 |
+| `baseTypeIndex` | selector 0 | selector 1 | selector 2 |
+|---:|---:|---:|---:|
+| 0 | 50 | 0 | 0 |
+| 1 | 50 | 50 | 0 |
+| 2 | 50 | 0 | 100 |
+| 3 | 50 | 0 | 0 |
+| 4 | 50 | 0 | 0 |
+| 5 | 50 | 0 | 0 |
+| 6 | 50 | 0 | 0 |
+| 7 | 50 | 0 | 0 |
 
-**Important confirmed discrepancy:** the ARMv6 and ARMv7 lookup contents are not equal. Do not copy one slice's values into a supposedly architecture-neutral table, normalize the values, or assume this is a disassembly error. The executable is a universal Mach-O; each slice has its own pointer and its own constant data. For selector 1, the extracted per-type additions are ARMv7 `[1,0,0,0,1,0,0,0]` and ARMv6 `[0,50,0,0,0,0,0,0]`.
+**Correction to the earlier table transcription:** the earlier ARMv7 column was misread from a nearby address and incorrectly differed from ARMv6. The original Mach-O bytes at the two correctly resolved targets are identical. For selector 1, the per-type additions in both slices are `[0,50,0,0,0,0,0,0]`. Keep the two slice profiles in code to preserve their separate call/literal addressing, but do not assign different coefficient values to them.
 
 The exact 24-word windows were read from the original executable, whose SHA-256 is recorded in the handoff (`fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`). The eight-row layout matches the eight per-base-type counter slots rebuilt by `LoadMapData()`.
 
@@ -378,14 +380,14 @@ Thus the normal activation route explains why DamageCalculate can use +0xABB8 af
 - BASE_DATA +0x20 remains an opaque word.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only.
 - Exact random parity still requires the same initial Game-local MT state and the same executed sequence of positive-bound calls. The six translation-unit-local Common::Rand instances and 30 direct call sites are mapped in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md); all 20 Game-local call-site bounds/gates, GameStart/retry/resume behavior and the static `updateGamePlay()` ordering are now documented there. Still missing are a live original-process seed/state capture and observation of the actual branch choices/process-pass history for a complete battle replay.
-- The isolated arithmetic kernels and nineteen tests are documented below. They now include the two native GetUpParam tables, per-state owned-base aggregation, GetUnionParam's native partner gates and signed-integer average, explicit invalid-index rejection, seeded MT engine order, and stateful soldier/dispatch loss application; they are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
+- The isolated arithmetic kernels and tests are documented below. They include the byte-identical GetUpParam coefficients at both slice-local addresses, per-state owned-base aggregation, GetUnionParam's native partner gates and signed-integer average, explicit invalid-index rejection, seeded MT engine order, and stateful soldier/dispatch loss application.
 
 Other limits:
 - BASE_DATA +0x20 is still a raw field. DamageCalculate writes zero in multiple branches, but no semantic reader has been confirmed.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only; their higher-level script meanings are not renamed here.
-- Both eight-row GetUpParam tables are now encoded as separate ARMv6/ARMv7 profiles in `core/battle/battle_math.hpp`; `getUpParamForState()` safely aggregates the selected column over owned records. All supplied map seed records use types 0..6, but script opcode 9 can store any signed-byte type other than -1 without a range check. The original GetUpParam also has no table-index bounds check. The portable helper rejects matching types outside the extracted 0..7 window rather than reproducing an out-of-bounds read.
+- `core/battle/battle_math.hpp` retains separate ARMv6/ARMv7 profile selection, but both profiles now contain the same 24 coefficients confirmed in the original Mach-O. `getUpParamForState()` safely aggregates the selected column over owned records. All supplied map seed records use types 0..6, but script opcode 9 can store any signed-byte type other than -1 without a range check. The original GetUpParam also has no table-index bounds check. The portable helper rejects matching types outside the extracted 0..7 window rather than reproducing an out-of-bounds read.
 - Random parity requires the same Game-local MT state and exact call sequence. Separate MapData, Script, TeamConfig, and StoryStageData Common::Rand objects do not directly advance that stream; other Scene::Game call sites do.
-- The isolated arithmetic kernels and nineteen tests are documented below. They include both architecture-specific GetUpParam tables, GetUnionParam partner averaging, an explicitly seeded MT test sequence, and stateful soldier/dispatch loss application, but are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
+- The isolated arithmetic kernels and tests are documented below. They include the shared GetUpParam values, GetUnionParam partner averaging, an explicitly seeded MT test sequence, and stateful soldier/dispatch loss application.
 
 ## 10. Portable arithmetic kernels and deterministic reference tests
 
@@ -394,7 +396,7 @@ The portable C++17 reference is `core/battle/battle_math.hpp`, with eighteen nat
 The tests cover:
 
 - `casualtyTrialCount`: five-slot sum divided by five with the native minimum N=5, and an explicit temporary Sally army contribution only when the caller has already established the native predicate.
-- `getUpParamForState`: select the original ARMv6 or ARMv7 table explicitly, scan all 100 records, ignore empty type -1 entries, filter by the requested owner state, and sum `table[baseTypeIndex * 3 + selector]` onto the native selector-dependent initial value (100 for selector 1). The eight rows are kept separate per slice because the actual constants differ.
+- `getUpParamForState`: select the slice-local profile, scan all 100 records, ignore empty type -1 entries, filter by the requested owner state, and sum `table[baseTypeIndex * 3 + selector]` onto the native selector-dependent initial value (100 for selector 1). The two profiles intentionally hold identical coefficients because the original executable's two resolved table windows are byte-identical.
 - `getUnionParamForState`: resolve `GetUnionParam(baseIndex, state, selector)` from the extracted GetUpParam profile and caller-supplied native state inputs. It preserves neutral/invalid-state returns, the 0..3 partner order, ruin/entered-mask/positive-base-soldier/IsUnion gates, and the native signed-integer average.
 - `participantCap` and `initialSideRating`: `min(N, coalitionTotal)`, then multiply by the resolved `GetUnionParam(..., 1)` coefficient. Call `getUnionParamForState` to calculate that coefficient from the native inputs.
 - `applyItemRatingModifiers`: positive Battle adds 100 to both ratings before positive Offense/Defense counters independently multiply the corresponding rating by three.
@@ -512,7 +514,7 @@ Next: apply the internal runtime writes for the Sally nonzero-pending branch aft
 
 The existing `getUpParamForState(slice,state,selector,bases)` helper now has a second consumer beyond battle calculations: `core/game/turn_end_reinforcement.hpp` calls it with selector 0 to reproduce the primary-HQ/Field-HQ reinforcement amount in `turnEnd()`.
 
-The selector-0 ARMv6 and ARMv7 tables remain separate, as required by the universal binary. A portable runtime adapter in `MapRouteRuntime` constructs the BASE_DATA type/owner input from current mutable runtime rows and reads the live owner type-6 count from `StateBaseTypeCounters`. It then applies the documented integer formula `(trunc(GetUpParam0/100)+3)*(goldMineCount+2)/2`, with signed division truncating toward zero.
+The ARMv6 and ARMv7 selector-0 pointers are slice-local but resolve to identical coefficients: every base type contributes 50. A portable runtime adapter in `MapRouteRuntime` constructs the BASE_DATA type/owner input from current mutable runtime rows and reads the live owner type-6 count from `StateBaseTypeCounters`. It then applies the documented integer formula `(trunc(GetUpParam0/100)+3)*(goldMineCount+2)/2`, with signed division truncating toward zero.
 
 The four new `TurnEndReinforcementCalculation` groups validate both architecture tables, exact 50-percent Gold Mine increments, a Gold Mine ownership transfer, and invalid input rejection. CI #1525 passed on code/test SHA `e83cd96386b116cd219995f1e4a4c04990abff7a`: 325 native C++ groups, 52 Python tests and SDL3 CTest 3/3. The helper computes the amount only; it is not the AddSoldier implementation and does not commit BASE_DATA soldier/dispatch values.
 
