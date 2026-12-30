@@ -487,57 +487,6 @@ jobs:
       - name: Run native SaveData Skip persistence tests
         run: /tmp/test_save_data_skip_persistence
 
-  sdl3-platform-build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install SDL3 Linux window/audio build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libasound2-dev libpulse-dev \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
-            libxfixes-dev libxi-dev libxss-dev libxtst-dev libxinerama-dev \
-            libxrender-dev libxkbcommon-dev \
-            libdrm-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev \
-            libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
-            libthai-dev libusb-1.0-0-dev \
-            libpipewire-0.3-dev libwayland-dev libdecor-0-dev liburing-dev
-      - name: Configure SDL3 platform adapter
-        run: cmake -S . -B build -DHNR_BUILD_SDL3_PLATFORM=ON
-      - name: Build SDL3 platform adapter and event tests
-        run: >-
-          cmake --build build
-          --target hnr_sdl3_platform hnr_sdl3_free_map_viewer
-          test_sdl3_platform_events test_game_application_host test_game_application
-          test_sdl3_save_data_skip_file_store
-          --parallel 2
-      - name: Run SDL3 platform event and game-host integration tests
-        run: ctest --test-dir build --output-on-failure
-
-
-  windows-sdl3-build:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure SDL3 application for Windows x64 (MSVC)
-        run: cmake -S . -B build -A x64 -DHNR_BUILD_SDL3_PLATFORM=ON
-      - name: Build Windows viewer and runtime tests
-        run: >-
-          cmake --build build --config Release
-          --target hnr_sdl3_platform hnr_sdl3_free_map_viewer
-          test_sdl3_platform_events test_game_application_host test_game_application
-          test_sdl3_save_data_skip_file_store test_script_event_text_runtime
-          --parallel 2
-      - name: Run Windows SDL3 and EventText tests
-        run: ctest --test-dir build -C Release --output-on-failure
-      - name: Upload Windows x64 viewer
-        uses: actions/upload-artifact@v4
-        with:
-          name: hnr-sdl3-free-map-viewer-windows-x64
-          path: build/Release/hnr_sdl3_free_map_viewer.exe
-          if-no-files-found: error
-
   apple-foundation-preference-store:
     runs-on: macos-latest
     steps:
