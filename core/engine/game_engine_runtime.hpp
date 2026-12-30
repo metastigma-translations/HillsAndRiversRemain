@@ -1604,6 +1604,7 @@ public:
             sentenceEndingHost);
         script::ScriptEventFlagCommandHost flagCommandHost(
             flagPersistenceHost);
+        script::ScriptIfCommandHost ifCommandHost;
         script::ScriptMapFillCommandHost mapFillCommandHost(
             overrideMapRuntime_, state_.mapIndexA7E0);
         script::ScriptExpressionVariableInputs expressionInputs =
@@ -1784,7 +1785,7 @@ public:
             &flagCommandHost, &expressionAction6Host,
             &substituteCommandHost, &expressionAction5Host,
             &expressionAction4Host, &expressionAction3Host,
-            &mapFillCommandHost);
+            &mapFillCommandHost, &ifCommandHost);
         EngineEventCtrlServices engineServices(*this, services);
         auto result = script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
