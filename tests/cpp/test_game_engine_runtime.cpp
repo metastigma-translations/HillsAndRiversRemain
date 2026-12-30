@@ -1,4 +1,5 @@
 #include "../../core/engine/game_engine_runtime.hpp"
+#include "../../core/script/script_event_predicates.hpp"
 
 #include <algorithm>
 #include <array>
