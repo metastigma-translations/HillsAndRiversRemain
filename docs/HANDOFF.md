@@ -1,10 +1,12 @@
 # Current handoff — 2026-12-30
 
-- **Active implementation checkpoint — EventText English message lookup is connected to the SDL3 dialog panel (validation pending):** `core/script/script_event_text_runtime.hpp` now resolves EventData word 1 through `events::resolveEventTextMessage`; `core/resources/event_text_localization.hpp` loads `Game.strings`, `CommonSentence.strings` and the selected `StoryTxtNN.strings` as binary plists; `platform/sdl3/free_map_view_host.hpp` displays resolved text with line wrapping. `apps/sdl3/free_map_viewer.cpp` accepts an optional `English.lproj` path (default: sibling directory to freemap.dat). Exact imported message vector remains Free Map creator 32 only. Confirmed EventText table selectors are 0=Game, 1=CommonSentence, 2=StoryTxtNN; selector 3+ remains explicitly unsupported, not guessed as FreeTxt. Regression tests are added but this checkpoint is not yet CI-verified. Technical detail: docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md (2026-12-30 implementation section).
-- **Next single action:** compile and run the new EventText localization tests and SDL3 target in the existing Linux/native CI; after verification, run the viewer with the original archive's English.lproj and freemap.dat to validate a real message on a real event. Keep the work on `implementation/battlefunc-movement-pass`; do not merge or modify `main`.
+- **Active implementation checkpoint — EventText localization is wired into the SDL3 dialogue panel (validation follow-up):** `EventData.field1` now resolves through the Free Map 32 message vector and the native `.strings` catalog. Paired ARMv6/ARMv7 `EventText::getText` dispatch confirms selectors 0=Game, 1=CommonSentence, 2=StoryTxt%02d (`mapIndex`), 3=FreeTxt%02d (`mapIndex-1`), 4=Tutorial, 5=Epilogue. For Free Map 32 the correct resource is `FreeTxt31.strings`. The viewer accepts an optional `English.lproj` argument. Regression tests cover the six table families. A CI build exposed and the next checkpoint fixes a vexing-parse bug in the binary-plist file reader; updated CI is pending.
+- **Next single action:** compile/run `test_script_event_text_runtime` and the SDL3 target on the updated PR HEAD, then validate one real message from the archive's `FreeTxt31.strings` through the viewer. Keep all work on `implementation/battlefunc-movement-pass`; do not merge or modify `main`.
 - **Research accounting:** Stage 0–3 research remains 65.4% (17/26 weighted points). This implementation work does not change the research percentage or imply playable-port readiness.
 
 ## Historical implementation/research handoffs
+
+## Archived handoffs
 
 # Historical handoff — 2026-12-27
 

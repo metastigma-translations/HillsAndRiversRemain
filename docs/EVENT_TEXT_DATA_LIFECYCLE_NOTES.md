@@ -239,28 +239,41 @@ This is numeric face-atlas rectangle selection only. It does not create/load fac
 
 ## EventText message localization connected to the SDL3 presentation host — implementation checkpoint 2026-12-30
 
-### Confirmed native route reused by the implementation
+### Native selector-to-resource mapping — confirmed in both ARM slices
 
-- `ScriptEventTextRuntime` stores the native four-word EventData record unchanged. Word 1 is passed as the message index; it is distinct from word 2, which feeds the name-ID lookup.
-- The existing `Event::Map::getMessageId` projection imports the full 256-entry vector for Free Map creator 32. It yields the native `(tableSelector, resourceKey)` pair or an explicit `no_message` / unsupported status.
-- The paired ARMv6/ARMv7 `EventText::getText(int,NSString*)` audit establishes selector 0 = `Game`, selector 1 = `CommonSentence`, and selector 2 = `StoryTxt%02d`. The third table's filename is formatted with the current EventText map/stage index. Sources: `EVENTTEXT_GAME_TABLE_DYNAMIC_KEY_NOTES.md`, `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`, and `EVENT_MAP_MESSAGE_VECTOR_AUDIT.md`.
+The paired ARMv6/ARMv7 `Scene::EventText::getText(int,NSString*) const` function switches on the table selector and handles all six cases 0–5:
+
+| Selector | Native table | Filename rule | ARMv7 evidence | ARMv6 evidence |
+|---:|---|---|---:|---:|
+| 0 | `Game` | `Game.strings` | case 0 at `0x82684`, CFString `0x101F2C` | case 0 at `0x83F54`, CFString `0x103F2C` |
+| 1 | `CommonSentence` | `CommonSentence.strings` | case 1 at `0x82690`, CFString `0x1025FC` | case 1 at `0x83F60`, CFString `0x1045FC` |
+| 2 | `StoryTxt%02d` | `StoryTxt{mapIndex:02}.strings` | case 2 at `0x8269C`, format CFString `0x10260C` | case 2 at `0x83F6C`, format CFString `0x10460C` |
+| 3 | `FreeTxt%02d` | `FreeTxt{mapIndex-1:02}.strings` | case 3 at `0x826BC`, format CFString `0x10261C` | case 3 at `0x83F8C`, format CFString `0x10461C` |
+| 4 | `Tutorial` | `Tutorial.strings` | case 4 at `0x826E8`, CFString `0x10262C` | case 4 at `0x83FB8`, CFString `0x10462C` |
+| 5 | `Epilogue` | `Epilogue.strings` | case 5 at `0x826F4`, CFString `0x10263C` | case 5 at `0x83FC4`, CFString `0x10463C` |
+
+Switch/case control flow is paired: ARMv7 entry `0x8264C` compares selector `r1` with 5 at `0x82660` and dispatches through the six entries at `0x8266C`–`0x82680`; ARMv6 entry `0x83F1C` compares at `0x83F30` and dispatches through `0x83F3C`–`0x83F50`.
+
+**Critical selector-3 detail:** the FreeTxt path reads the current EventText map index from object offset `+0x1B0`, then subtracts one before passing the integer to `stringWithFormat:`. Exact instructions are ARMv7 `ldr r3,[r0,#0x1b0]` at `0x826BC` followed by `sub r3,r3,#1` at `0x826D8` (`01 30 43 E2`); ARMv6 the corresponding load is at `0x83F8C` and subtract is at `0x83FA8` (`01 30 43 E2`). Therefore EventText map index 32 uses `FreeTxt31.strings`, not `FreeTxt32.strings`.
+
+The original supplied archive contains all six native filename families required by this mapping: `Game.strings`, `CommonSentence.strings`, `StoryTxtNN.strings`, `FreeTxt28/29/30/31/32/33/35.strings`, `Tutorial.strings`, and `Epilogue.strings`. The inspected `FreeTxt31.strings` is a binary plist with 23 entries; key `0` begins the native introduction (“A mysterious man appears where the negative energy gathers.”).
 
 ### Implementation added on the active PR branch
 
-- `core/resources/event_text_localization.hpp` owns the English binary-plist dictionaries and loads `Game.strings`, `CommonSentence.strings`, and the selected `StoryTxtNN.strings` from an `English.lproj` directory. Numeric resource keys are converted to their decimal key strings without changing their values.
-- `core/events/event_text_message_lookup.hpp` composes the existing typed Event::Data vector lookup and the resource catalog. Unknown table selectors, missing files, missing keys and absent message-vector entries remain separate statuses.
+- `core/resources/event_text_localization.hpp` loads each of the six confirmed table families from `English.lproj`, including `FreeTxt{mapIndex-1:02}.strings`; numeric resource keys are converted to their decimal key strings without changing their values.
+- `core/events/event_text_message_lookup.hpp` composes the existing typed Event::Data vector lookup and the resource catalog. Unknown selectors above 5, missing files, missing keys and absent message-vector entries remain separate statuses.
 - `ScriptEventTextRuntime::resolveMessageAt()` and `resolveCurrentMessage()` use EventData word 1 and the runtime's already-owned mode/map context. No raw record or suspend payload layout changes.
 - `FreeMapViewHost` loads the catalog and renders resolved English strings in the existing SDL3 EventText panel, retaining raw key diagnostics and wrapping long/CRLF text. The standalone viewer accepts an optional `English.lproj` path; without it, it tries the directory adjacent to `freemap.dat`.
-- Regression coverage covers selector 0/1/2 success, missing localization key, default no-message, unsupported selector 3, unsupported map creator, out-of-range index, and the current-record accessor.
+- Regression coverage covers selector 0/1/2/3 message resolution, selectors 4/5 direct lookups, selector >5 refusal, missing localization key, default no-message, unsupported map creator, out-of-range index, current-record access, and all six directory filename paths.
 
 ### Evidence boundary
 
-**Confirmed in source/audits:** selector meanings 0–2; Free Map 32 message-vector entries and default pair; EventData word 1 as the message index; binary-plist parser and its file/byte loading API.
+**Confirmed in paired native code:** selector-to-table identities 0–5, and the `mapIndex-1` adjustment exclusive to selector 3. Other selectors follow the switch default path and are not assigned a resource name.
 
-**Implementation scope:** only Free Map creator 32 has a typed message vector in this branch. Other creators are reported unsupported. Selectors 3–5 are not assigned to a resource filename; in particular, selector 3 is not assumed to be `FreeTxt32`. Missing or unrecognized data is not mapped to a guessed English line.
+**Implementation scope:** only Free Map creator 32 has a typed message vector in this branch. Other creators are reported unsupported. Selector mapping does not imply every table file is used by every map; an absent file or key remains an explicit lookup failure.
 
-**Open / validation pending:** run the new native regression target and SDL3 platform build at the exact PR commit; then run the viewer against the supplied archive's real `freemap.dat` and `English.lproj` to confirm that an actual loaded event displays an actual source string. This is not yet a claim of a live gameplay capture. The panel still uses SDL debug text rather than the original game's font/face texture pipeline.
+**Open / validation pending:** run the updated native regression target and SDL3 platform build at the exact PR commit; then run the viewer against the supplied archive's real `freemap.dat` and `English.lproj` to confirm that an actual loaded event displays an actual source string. This is not yet a claim of a live gameplay capture. The panel still uses SDL debug text rather than the original game's font/face texture pipeline.
 
 ### Historical-note correction
 
-The earlier checkpoint above states that EventText did not resolve localized messages and that the message-vector dictionary was unimplemented. That statement describes the pre-integration state only; it is superseded by this checkpoint for the implemented Free Map 32 path. It remains true that other creator vectors, selectors 3–5, portrait textures and native typography are not implemented.
+The earlier checkpoint above states that EventText did not resolve localized messages and that the message-vector dictionary was unimplemented. That statement describes the pre-integration state only; it is superseded by this checkpoint for the implemented Free Map 32 path. It remains true that other creator vectors, portrait textures and native typography are not implemented.

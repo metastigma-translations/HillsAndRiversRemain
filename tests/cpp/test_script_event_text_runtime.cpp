@@ -425,10 +425,19 @@ bool testEventTextMessageVectorResolvesThroughEnglishTables() {
         oneStringBinaryPlist("4", "Shared line"));
     const auto storyStatus = localization.loadStoryTextBytes(
         oneStringBinaryPlist("7", "Story line"));
+    const auto freeStatus = localization.loadFreeTextBytes(
+        oneStringBinaryPlist("0", "Free text"));
+    const auto tutorialStatus = localization.loadTutorialBytes(
+        oneStringBinaryPlist("4", "Tutorial"));
+    const auto epilogueStatus = localization.loadEpilogueBytes(
+        oneStringBinaryPlist("2", "Epilogue"));
 
     if (!expect(gameStatus == resources::EventTextTableLoadStatus::loaded
                     && commonStatus == resources::EventTextTableLoadStatus::loaded
-                    && storyStatus == resources::EventTextTableLoadStatus::loaded,
+                    && storyStatus == resources::EventTextTableLoadStatus::loaded
+                    && freeStatus == resources::EventTextTableLoadStatus::loaded
+                    && tutorialStatus == resources::EventTextTableLoadStatus::loaded
+                    && epilogueStatus == resources::EventTextTableLoadStatus::loaded,
                 "binary plist string tables load into the EventText localization catalog")) {
         return false;
     }
@@ -442,8 +451,11 @@ bool testEventTextMessageVectorResolvesThroughEnglishTables() {
         events::resolveEventTextMessage(1, 32, 1, localization);
     const auto noMessage =
         events::resolveEventTextMessage(1, 32, 2, localization);
-    const auto unsupportedTable =
+    const auto freeMessage =
         events::resolveEventTextMessage(1, 32, 110, localization);
+    const auto tutorialMessage = localization.lookup(4, 4);
+    const auto epilogueMessage = localization.lookup(5, 2);
+    const auto unsupportedTable = localization.lookup(6, 0);
     const auto unsupportedMap =
         events::resolveEventTextMessage(1, 31, 0, localization);
     const auto outOfRange =
@@ -476,12 +488,20 @@ bool testEventTextMessageVectorResolvesThroughEnglishTables() {
                       && noMessage.localizedText.status ==
                           resources::EventTextStringLookupStatus::not_requested,
                   "default Event::Data vector entries remain explicit no-message results")
-        && expect(unsupportedTable.messageVector.status ==
-                      events::EventMessageVectorStatus::resolved
-                      && unsupportedTable.messageVector.pair.tableSelector == 3
-                      && unsupportedTable.localizedText.status ==
-                          resources::EventTextStringLookupStatus::unsupported_table_selector,
-                  "unattributed native selector 3 is not guessed to be a FreeTxt table")
+        && expect(freeMessage.resolved()
+                      && freeMessage.messageVector.pair.tableSelector == 3
+                      && freeMessage.messageVector.pair.resourceKey == 0
+                      && freeMessage.localizedText.value ==
+                          std::optional<std::string_view>{"Free text"},
+                  "Free Map 32 message index 110 resolves selector 3 to FreeTxt31 resource key 0")
+        && expect(tutorialMessage.value ==
+                          std::optional<std::string_view>{"Tutorial"}
+                      && epilogueMessage.value ==
+                          std::optional<std::string_view>{"Epilogue"},
+                  "selectors 4 and 5 resolve the Tutorial and Epilogue tables")
+        && expect(unsupportedTable.status ==
+                      resources::EventTextStringLookupStatus::unsupported_table_selector,
+                  "native table selectors above 5 remain explicit unsupported results")
         && expect(unsupportedMap.messageVector.status ==
                       events::EventMessageVectorStatus::unsupported_creator_vector,
                   "map 31 does not borrow the reconstructed map-32 message vector")
@@ -538,7 +558,13 @@ bool testEventTextLocalizationLoadsEnglishLprojFiles() {
         && writeBinaryPlist(directory / "CommonSentence.strings",
                             oneStringBinaryPlist("4", "Common text"))
         && writeBinaryPlist(directory / "StoryTxt32.strings",
-                            oneStringBinaryPlist("7", "Story text"));
+                            oneStringBinaryPlist("7", "Story text"))
+        && writeBinaryPlist(directory / "FreeTxt31.strings",
+                            oneStringBinaryPlist("0", "Free text"))
+        && writeBinaryPlist(directory / "Tutorial.strings",
+                            oneStringBinaryPlist("4", "Tutorial"))
+        && writeBinaryPlist(directory / "Epilogue.strings",
+                            oneStringBinaryPlist("2", "Epilogue"));
     if (!filesWritten) {
         std::filesystem::remove_all(directory, error);
         return expect(false, "three English.lproj binary-plist fixtures are written");
@@ -549,15 +575,24 @@ bool testEventTextLocalizationLoadsEnglishLprojFiles() {
     const auto game = localization.lookup(0, 0);
     const auto common = localization.lookup(1, 4);
     const auto story = localization.lookup(2, 7);
+    const auto freeText = localization.lookup(3, 0);
+    const auto tutorial = localization.lookup(4, 4);
+    const auto epilogue = localization.lookup(5, 2);
     std::filesystem::remove_all(directory, error);
 
     return expect(report.gameLoaded() && report.commonSentenceLoaded()
                       && report.storyText ==
-                          resources::EventTextTableLoadStatus::loaded,
+                          resources::EventTextTableLoadStatus::loaded
+                      && report.freeTextLoaded()
+                      && report.tutorialLoaded()
+                      && report.epilogueLoaded(),
                   "catalog loads Game, CommonSentence and map-specific StoryTxt32 from English.lproj")
         && expect(game.value == std::optional<std::string_view>{"Game text"}
                       && common.value == std::optional<std::string_view>{"Common text"}
-                      && story.value == std::optional<std::string_view>{"Story text"},
+                      && story.value == std::optional<std::string_view>{"Story text"}
+                      && freeText.value == std::optional<std::string_view>{"Free text"}
+                      && tutorial.value == std::optional<std::string_view>{"Tutorial"}
+                      && epilogue.value == std::optional<std::string_view>{"Epilogue"},
                   "file-backed lookups return the exact strings from their three native table families");
 }
 

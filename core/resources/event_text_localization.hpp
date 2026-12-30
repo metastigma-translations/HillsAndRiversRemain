@@ -24,6 +24,9 @@ struct EventTextLocalizationLoadReport {
     EventTextTableLoadStatus game{EventTextTableLoadStatus::not_attempted};
     EventTextTableLoadStatus commonSentence{EventTextTableLoadStatus::not_attempted};
     EventTextTableLoadStatus storyText{EventTextTableLoadStatus::not_attempted};
+    EventTextTableLoadStatus freeText{EventTextTableLoadStatus::not_attempted};
+    EventTextTableLoadStatus tutorial{EventTextTableLoadStatus::not_attempted};
+    EventTextTableLoadStatus epilogue{EventTextTableLoadStatus::not_attempted};
 
     [[nodiscard]] bool gameLoaded() const noexcept {
         return game == EventTextTableLoadStatus::loaded;
@@ -33,9 +36,22 @@ struct EventTextLocalizationLoadReport {
         return commonSentence == EventTextTableLoadStatus::loaded;
     }
 
+    [[nodiscard]] bool freeTextLoaded() const noexcept {
+        return freeText == EventTextTableLoadStatus::loaded;
+    }
+
+    [[nodiscard]] bool tutorialLoaded() const noexcept {
+        return tutorial == EventTextTableLoadStatus::loaded;
+    }
+
+    [[nodiscard]] bool epilogueLoaded() const noexcept {
+        return epilogue == EventTextTableLoadStatus::loaded;
+    }
+
     [[nodiscard]] bool anyLoaded() const noexcept {
         return gameLoaded() || commonSentenceLoaded() ||
-               storyText == EventTextTableLoadStatus::loaded;
+               storyText == EventTextTableLoadStatus::loaded ||
+               freeTextLoaded() || tutorialLoaded() || epilogueLoaded();
     }
 };
 
@@ -60,8 +76,9 @@ struct EventTextStringLookupResult {
     }
 };
 
-// The selector-to-table identities are deliberately limited to those proven
-// in EventText::getText(): 0=Game, 1=CommonSentence, 2=StoryTxt%02d.
+// Selector identities are paired ARMv6/ARMv7-confirmed in EventText::getText():
+// 0=Game, 1=CommonSentence, 2=StoryTxt%02d (mapIndex),
+// 3=FreeTxt%02d (mapIndex-1), 4=Tutorial, 5=Epilogue.
 // Other native selector values remain explicit unsupported results.
 class EventTextLocalizationCatalog final {
 public:
@@ -81,6 +98,21 @@ public:
             report_.storyText = loadFile(
                 storyText_, englishLprojDirectory / filename);
         }
+
+        // Native selector 3 formats FreeTxt%02d with EventText.mapIndex - 1.
+        // For Free Map index 32 this is FreeTxt31.strings, not FreeTxt32.strings.
+        if (mapIndex >= 1 && mapIndex <= 99) {
+            char filename[32]{};
+            std::snprintf(filename, sizeof(filename),
+                          "FreeTxt%02d.strings", mapIndex - 1);
+            report_.freeText = loadFile(
+                freeText_, englishLprojDirectory / filename);
+        }
+
+        report_.tutorial = loadFile(
+            tutorial_, englishLprojDirectory / "Tutorial.strings");
+        report_.epilogue = loadFile(
+            epilogue_, englishLprojDirectory / "Epilogue.strings");
         return report_;
     }
 
@@ -100,6 +132,24 @@ public:
         const std::vector<std::uint8_t>& bytes) {
         report_.storyText = loadBytes(storyText_, bytes);
         return report_.storyText;
+    }
+
+    [[nodiscard]] EventTextTableLoadStatus loadFreeTextBytes(
+        const std::vector<std::uint8_t>& bytes) {
+        report_.freeText = loadBytes(freeText_, bytes);
+        return report_.freeText;
+    }
+
+    [[nodiscard]] EventTextTableLoadStatus loadTutorialBytes(
+        const std::vector<std::uint8_t>& bytes) {
+        report_.tutorial = loadBytes(tutorial_, bytes);
+        return report_.tutorial;
+    }
+
+    [[nodiscard]] EventTextTableLoadStatus loadEpilogueBytes(
+        const std::vector<std::uint8_t>& bytes) {
+        report_.epilogue = loadBytes(epilogue_, bytes);
+        return report_.epilogue;
     }
 
     [[nodiscard]] const EventTextLocalizationLoadReport& loadReport() const noexcept {
@@ -125,6 +175,18 @@ public:
         case 2:
             table = &storyText_;
             loadStatus = report_.storyText;
+            break;
+        case 3:
+            table = &freeText_;
+            loadStatus = report_.freeText;
+            break;
+        case 4:
+            table = &tutorial_;
+            loadStatus = report_.tutorial;
+            break;
+        case 5:
+            table = &epilogue_;
+            loadStatus = report_.epilogue;
             break;
         default:
             return {
@@ -189,6 +251,9 @@ private:
     BinaryPlistStringTable game_{};
     BinaryPlistStringTable commonSentence_{};
     BinaryPlistStringTable storyText_{};
+    BinaryPlistStringTable freeText_{};
+    BinaryPlistStringTable tutorial_{};
+    BinaryPlistStringTable epilogue_{};
     EventTextLocalizationLoadReport report_{};
 };
 

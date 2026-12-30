@@ -37,9 +37,12 @@ public:
         const std::filesystem::path& path) {
         std::ifstream input(path, std::ios::binary);
         if (!input) return BinaryPlistStringTableStatus::io_error;
-        std::vector<std::uint8_t> bytes(
-            std::istreambuf_iterator<char>(input),
-            std::istreambuf_iterator<char>());
+        std::vector<std::uint8_t> bytes;
+        for (char byte = 0; input.get(byte);) {
+            bytes.push_back(static_cast<std::uint8_t>(
+                static_cast<unsigned char>(byte)));
+        }
+        if (input.bad()) return BinaryPlistStringTableStatus::io_error;
         return loadBytes(bytes);
     }
 

@@ -1,9 +1,9 @@
 ## Implementation checkpoint — EventText localized dialogue path — 2026-12-30
 
 - Active owner priority remains the playable game implementation. `docs/HANDOFF.md` is authoritative for the single active workstream.
-- The EventText UI path now connects raw EventData field 1 → the imported Free Map 32 message vector → an explicit localization table/key → SDL3's dialogue panel. The catalog reads binary-plist `Game.strings`, `CommonSentence.strings`, and map-specific `StoryTxtNN.strings`; the panel preserves the raw record and reports unresolved cases instead of inventing text.
-- Confirmed table selectors: 0=Game, 1=CommonSentence, 2=StoryTxtNN. Selector 3 and higher are not attributed and remain unsupported. Only creator vector 32 is imported; other Free Map creator vectors remain explicit unsupported results.
-- New regression tests and SDL3 wiring are in the active PR branch. CI/live-resource validation is pending; no claim of an observed real event dialogue is made.
+- The EventText UI path connects raw EventData field 1 → imported Free Map 32 message vector → native table selector/key → SDL3 dialogue panel. The catalog loads Game, CommonSentence, StoryTxtNN, FreeTxtNN, Tutorial and Epilogue binary-plist tables.
+- Paired ARMv6/ARMv7 native dispatch confirms selectors 0=Game, 1=CommonSentence, 2=StoryTxt%02d (`mapIndex`), 3=FreeTxt%02d (`mapIndex-1`), 4=Tutorial, 5=Epilogue. In Free Map 32, selector 3 loads `FreeTxt31.strings`. Selectors above 5 remain unsupported.
+- Only creator vector 32 is imported; other Free Map creator vectors remain explicit unsupported results. Regression tests now cover the six table mappings and file-name projection. A first CI pass exposed a compile error in `BinaryPlistStringTable::loadFile`; the iterator construction is being corrected and the next run will verify the updated head.
 - **Research-only score unchanged:** 65.4% (17/26 weighted Stage 0–3 points). This code integration does not add research points or change playable-port readiness.
 
 ## Historical research status
