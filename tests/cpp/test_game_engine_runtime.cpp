@@ -7451,6 +7451,115 @@ bool testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator() {
                   "bases with BASE_DATA +0x1C != -1 add their garrison to ComputerUseItem's accumulator and skip route scoring");
 }
 
+
+bool testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates() {
+    using namespace game::base_data_native_snapshot_detail;
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    auto baseData = makeComputerInroadBaseDataSnapshot(0u);
+    writeInt32LE(baseData[0], kBattleAttackerStateOffset, -1);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(
+                    makeComputerInroadStateDataSnapshot()) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(baseData) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "automatic AI fixture imports native BASE_DATA, STATE_DATA and ARMY_DATA")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x03u;
+    runtime.state().activeStateIndexA7E8 = 1;
+    runtime.state().difficultyIndexA7F0 = 2;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 0;
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+    script::ScriptEventRuntimeSnapshot events{};
+    events.queue.activeEventIndex = -1;
+    events.queue.deferredStartIndex = -1;
+    runtime.restoreNativeScriptEventSnapshot(events);
+    runtime.seedGameLocalRandom(5489u);
+
+    RecordingGameEngineScriptEventHost eventHost;
+    const auto initialRandom = runtime.copyGameLocalRandomSnapshot();
+    const auto initialGarrison = runtime.mapRuntime().baseSoldierSlot(0, 0);
+
+    const auto scriptBlocked = runtime.runNativeComputerArmyUpdate(
+        true, battle::NativeBattleSlice::armv7, eventHost);
+    const auto afterScriptRandom = runtime.copyGameLocalRandomSnapshot();
+    if (!expect(scriptBlocked.status ==
+                    engine::ComputerArmyUpdateStatus::skipped_script
+                && initialGarrison == runtime.mapRuntime().baseSoldierSlot(0, 0)
+                && initialRandom.has_value() && afterScriptRandom.has_value()
+                && initialRandom->index == afterScriptRandom->index
+                && initialRandom->words == afterScriptRandom->words,
+                "active Script blocks automatic AI without consuming RNG or changing garrisons")) {
+        return false;
+    }
+
+    runtime.state().dialogModeA87C = 1;
+    const auto dialogBlocked = runtime.runNativeComputerArmyUpdate(
+        false, battle::NativeBattleSlice::armv7, eventHost);
+    runtime.state().dialogModeA87C = 0;
+    if (!expect(dialogBlocked.status ==
+                    engine::ComputerArmyUpdateStatus::skipped_dialog
+                && initialGarrison == runtime.mapRuntime().baseSoldierSlot(0, 0),
+                "nonzero Game +0xA87C dialog mode blocks automatic AI")) {
+        return false;
+    }
+
+    runtime.state().dialogExceptionValue = game::kGameNetworkModeSelector;
+    const auto networkSkipped = runtime.runNativeComputerArmyUpdate(
+        false, battle::NativeBattleSlice::armv7, eventHost);
+    runtime.state().dialogExceptionValue = 0;
+    if (!expect(networkSkipped.status ==
+                    engine::ComputerArmyUpdateStatus::skipped_network_mode
+                && initialGarrison == runtime.mapRuntime().baseSoldierSlot(0, 0),
+                "network selector 5 omits the automatic computer update")) {
+        return false;
+    }
+
+    const auto update = runtime.runNativeComputerArmyUpdate(
+        false, battle::NativeBattleSlice::armv7, eventHost);
+    if (!expect(static_cast<bool>(update)
+                    && update.status ==
+                        engine::ComputerArmyUpdateStatus::success
+                    && update.updatedStateCount == 1
+                    && update.itemUseDeferred,
+                "automatic AI update visits only the entered non-active, non-ruined state and keeps item use deferred")) {
+        return false;
+    }
+
+    const auto& stateZero = update.states[0];
+    const auto& activeState = update.states[1];
+    const auto* dispatchedArmy = runtime.mapRuntime().armyRoute(0);
+    return expect(stateZero.eligible
+                    && stateZero.headAndBomb.has_value()
+                    && static_cast<bool>(*stateZero.headAndBomb)
+                    && stateZero.inroad.has_value()
+                    && static_cast<bool>(*stateZero.inroad)
+                    && stateZero.inroad->dispatched
+                    && stateZero.sendArmy.has_value()
+                    && static_cast<bool>(*stateZero.sendArmy)
+                    && stateZero.retreat.has_value()
+                    && static_cast<bool>(*stateZero.retreat),
+                "one automatic ComputerFunc runs optional A744 prefix, Inroad, SendArmy and Retreat in native order")
+        && expect(!activeState.eligible
+                    && !activeState.inroad.has_value()
+                    && !update.states[2].eligible
+                    && !update.states[3].eligible,
+                  "active state and states outside the entered mask are not processed")
+        && expect(dispatchedArmy != nullptr
+                    && dispatchedArmy->ownerStateIndex == 0
+                    && dispatchedArmy->nextBaseIndex == 1,
+                  "automatic process-level AI changes the owned ARMY_DATA route without a debug key");
+}
+
 } // namespace
 
 int main() {
@@ -7566,6 +7675,7 @@ int main() {
         && testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder()
         && testNativeComputerInroadScoresAndDispatchesOneArmy()
         && testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator()
+        && testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates()
         && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
         && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
         && testNativeIsTeleportDestinationPredicates()
@@ -7575,5 +7685,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 116 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 117 GameEngineRuntime test groups\n";
 }
