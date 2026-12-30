@@ -1,3 +1,13 @@
+## Implementation checkpoint — EventText three-line page queue and 11-frame transition — 2026-12-30
+
+- Paired native `createTextQueue` (V6 0x847D8 / V7 0x82EF0) uses NSString lineRangeForRange and groups three line ranges into each page. Native `changeText` (V6 0x85A80 / V7 0x84178) creates one ipl::Texture per NSString line, not per glyph, storing texture pointers at EventText +0x48 and companion integer metadata at +0x3C.
+- Native `getTextLineCount` (V6 0x83AF4 / V7 0x8222C) counts +0x3C entries >0. `getTextWidth` (V6 0x83CA8 / V7 0x823E0) returns max texture width from Texture +0x34. `drawMessage` (V6 0x84F70 / V7 0x83684) uses shared x=240-ceil(width/2), y=161-10*lineCount, with +20 row increments.
+- Native `touchEnd` sets +0x1C0 (V6 PC 0x8683C / V7 PC 0x84F30); `update` subtracts 8 from +0x1C4 and advances only when it becomes strictly < -80. Starting at zero, the next page is consumed on the eleventh update. The +0x18C blink frame increments every eight frames.
+- Added portable NSString line splitting and page queue with CRLF special case, empty/trailing lines and Cocoa line terminators. Added exact 11-frame transition countdown and regression test. The SDL host now advances a three-line page only after that countdown and holds Script operationState=0 while a next page remains; a final-page confirmation sets operationState=-1. Cache identity includes full four-word EventData, mode/map/cursor and localized string, and transition resets on EventText end/detach/record change.
+- SDL renders lines with a shared x origin and 20px row spacing; width estimate is debug-font bytes×8, so it is an explicit panel projection, not native ipl::Texture metrics. The speaker name uses Chara.strings; face assets remain absent. Native +0x18C indicator/asset consumption and audio output remain Open.
+- The latest required CI run for HEAD 121a0e4f658888b051a10307c7a6fdd36394c37a is queued/in progress (push run 52683049199, PR run 52683051922); no green result is attributed yet. The last fully green build/native/Python checkpoint was bd31aa0c5b6c371d8a4f19e611691c83e5b55148.
+- Research-only Stage0–3 score remains 65.4% (17/26); no research milestone changed.
+
 ## Implementation checkpoint — EventText Chara speaker localization — 2026-12-30
 
 - EventText::getName is paired ARMv6 VA 0x8403C / ARMv7 VA 0x8276C. It obtains the map/event-specific final name ID, applies the native per-event overrides, formats Name%d and resolves it through NSBundle localizedStringForKey:value:table: with table Chara.
