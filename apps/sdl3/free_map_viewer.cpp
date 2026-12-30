@@ -59,7 +59,11 @@ int main(int argc, char** argv) {
     }
 
     GameApplication& application = *created.application;
-    gameHost.attachRuntime(application.gameRuntime());
+    if (!gameHost.attachRuntime(application.gameRuntime())) {
+        std::fprintf(stderr, "Free Map runtime startup failed: %s\\n",
+            gameHost.lastRuntimeAttachError().c_str());
+        return 1;
+    }
 
     const std::filesystem::path englishLprojDirectory =
         argc == 4
