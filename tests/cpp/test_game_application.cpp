@@ -2145,6 +2145,18 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
     snapshot->queue.activeEventIndex = 1;
     snapshot->queue.commandCursor = 18;
 
+    snapshot->queue.commandCursor = 17;
+    const auto mismatchedScroll = host.executeCommand(
+        1, 18, 24u, std::vector<std::uint8_t>{24u, 0xFFu, 3u, 2u},
+        *snapshot);
+    if (!expect(!mismatchedScroll.has_value()
+                    && snapshot->queue.operationState == -1
+                    && !host.mapScrollActive(),
+                "SDL map-scroll refuses to run when Script+0x10C is not its command index")) {
+        return false;
+    }
+
+    snapshot->queue.commandCursor = 18;
     const auto explicitScroll = host.executeCommand(
         1, 18, 24u, std::vector<std::uint8_t>{24u, 0xFFu, 3u, 2u},
         *snapshot);
