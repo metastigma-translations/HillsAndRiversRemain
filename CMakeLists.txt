@@ -129,7 +129,8 @@ if(HNR_BUILD_SDL3_PLATFORM)
 
     add_executable(hnr_sdl3_free_map_viewer
         apps/sdl3/free_map_viewer.cpp)
-    add_dependencies(hnr_sdl3_free_map_viewer hnr_event_text_button_assets)
+    add_dependencies(hnr_sdl3_free_map_viewer
+        hnr_event_text_button_assets hnr_event_text_window_assets)
     target_include_directories(hnr_sdl3_free_map_viewer
         PRIVATE ${HNR_EVENT_TEXT_BUTTON_GENERATED_DIR})
     target_link_libraries(hnr_sdl3_free_map_viewer
