@@ -5963,6 +5963,87 @@ bool testOwnedBattleInputsDriveDamageCalculateRound() {
                 "owned-state battle setup refuses to invent Game +0xA7EC when its base and other inputs are valid");
 }
 
+bool testNativeBaseSolPowUsesOwnedCoalitionAndSallyArmy() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 1;
+    map.bases[1].ownerStateIndex = 0;
+    map.bases[2].baseTypeIndex = 1;
+    map.bases[2].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+
+    constexpr std::array<std::int32_t, game::kStateCount> teams{{7, 7, 8, 7}};
+    for (std::size_t state = 0; state < teams.size(); ++state) {
+        if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), teams[state])) {
+            return false;
+        }
+    }
+    if (!runtime.mapRuntime().setBaseSoldierSlot(0, 0, 10) ||
+        !runtime.mapRuntime().setBaseSoldierSlot(0, 1, 5) ||
+        !runtime.mapRuntime().setBaseSoldierSlot(0, 2, 7) ||
+        !runtime.mapRuntime().setBaseSoldierSlot(0, 3, 9) ||
+        !runtime.mapRuntime().setBattleAttackerStateIndex(0, -1)) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x03u;
+    runtime.state().activeStateIndexA7E8 = 3;
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 3, -1, -1});
+
+    const auto ownerCoalition = runtime.getNativeBaseSolPow(
+        0, 0, battle::NativeBattleSlice::armv7);
+    if (!expect(static_cast<bool>(ownerCoalition)
+                    && ownerCoalition.initialSoldierCount == 10
+                    && ownerCoalition.initialPower == 13
+                    && ownerCoalition.value == 19,
+                "GetBaseSolPow starts with owner GetSolPow(10)=13 and adds only entered same-team state1 GetSolPow(5)=6")) {
+        return false;
+    }
+
+    if (!runtime.mapRuntime().setBattleAttackerStateIndex(0, 1)) return false;
+    const auto underAttack = runtime.getNativeBaseSolPow(
+        0, 0, battle::NativeBattleSlice::armv7);
+    if (!expect(static_cast<bool>(underAttack)
+                    && underAttack.attackerPower == 28
+                    && underAttack.value == -9,
+                "attacker coalition uses direct IsUnion partners even when state3 is not in the entered mask")) {
+        return false;
+    }
+
+    if (!runtime.mapRuntime().setBattleAttackerStateIndex(0, -1)) return false;
+    game::NativeArmyDataSnapshot armies = emptyNativeArmySnapshot();
+    armies[2][0] = 0;
+    armies[2][2] = 7;
+    if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies)) return false;
+
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {0, static_cast<std::uint8_t>(1), 0, 2, -1});
+    const auto sally = runtime.getNativeBaseSolPow(
+        0, 0, battle::NativeBattleSlice::armv6);
+    if (!expect(static_cast<bool>(sally)
+                    && sally.sallyArmyIncluded
+                    && sally.initialSoldierCount == 17
+                    && sally.value == 22,
+                "GetBaseSoldier includes the active Sally provisional ARMY_DATA +0x08 count before GetSolPow")) {
+        return false;
+    }
+
+    const auto missingMask = game::getNativeBaseSolPow(
+        runtime.mapRuntime(), runtime.sallyModeRuntimeState(),
+        std::nullopt, runtime.state().activeStateIndexA7E8,
+        0, 0, battle::NativeBattleSlice::armv7);
+    return expect(!static_cast<bool>(missingMask)
+                    && missingMask.status ==
+                        game::NativeBaseSolPowStatus::missing_entered_state_mask,
+                  "GetBaseSolPow refuses to invent Game +0xA7EC when its coalition loop needs it");
+}
+
 bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
     using Inventory = game::StateDataItemInventorySnapshot;
     const auto emptyInventories = [] {
@@ -6289,8 +6370,9 @@ int main() {
         && testEngineBattleSettlementRejectsUnknownSallyAndPendingInputs()
         && testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome()
         && testOwnedBattleInputsDriveDamageCalculateRound()
+        && testNativeBaseSolPowUsesOwnedCoalitionAndSallyArmy()
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 105 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 106 GameEngineRuntime test groups\n";
 }
