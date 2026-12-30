@@ -490,6 +490,7 @@ public:
         eventSceneEnded_ = true;
         messageVisible_ = false;
         messageAdvanceRequested_ = false;
+        messagePageTransition_.reset();
         messagePageInitialized_ = false;
         messagePageRecordCursor_.reset();
         messagePageMapIndex_.reset();
@@ -509,14 +510,31 @@ public:
     void messageFunc(script::ScriptEventRuntimeSnapshot& snapshot) override {
         synchronizeEventTextPageQueue();
         if (messageAdvanceRequested_ && snapshot.queue.operationState == 0) {
-            if (eventTextPages_.advance()) {
-                statusText_ = "Dialogue page advanced.";
-            } else {
+            if (!messagePageTransition_.active() &&
+                eventTextPages_.hasNextPage()) {
+                (void)messagePageTransition_.begin();
+                statusText_ = "Dialogue page transition...";
+            } else if (!messagePageTransition_.active()) {
                 snapshot.queue.operationState = -1;
                 statusText_ = "Dialogue acknowledged.";
             }
+            // Ignore additional clicks while the native page transition is
+            // active; they do not restart its +0x1C4 countdown.
             messageAdvanceRequested_ = false;
         }
+
+        if (snapshot.queue.operationState == 0 &&
+            messagePageTransition_.tick()) {
+            if (eventTextPages_.advance()) {
+                statusText_ = "Dialogue page advanced.";
+            } else {
+                // A page queue mutation during the transition must not leave
+                // the Script message operation blocked indefinitely.
+                snapshot.queue.operationState = -1;
+                statusText_ = "Dialogue acknowledged.";
+            }
+        }
+
         if (runtime_ != nullptr &&
             runtime_->eventTextRuntime().recordCount() != 0u &&
             snapshot.queue.operationState == 0) {
@@ -1338,6 +1356,7 @@ private:
             source != messagePageSource_;
         if (!changed) return;
 
+        messagePageTransition_.reset();
         eventTextPages_.load(source);
         messagePageRecordCursor_ = cursor;
         messagePageMapIndex_ = mapIndex;
@@ -1519,6 +1538,7 @@ private:
     bool messageVisible_{false};
     bool messageAdvanceRequested_{false};
     events::NativeEventTextPageQueue eventTextPages_{};
+    events::NativeEventTextPageTransition messagePageTransition_{};
     std::optional<std::size_t> messagePageRecordCursor_{};
     std::optional<std::int32_t> messagePageMapIndex_{};
     std::optional<std::int32_t> messagePageModeSelector_{};
