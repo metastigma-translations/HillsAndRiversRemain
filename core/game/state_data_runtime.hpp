@@ -562,6 +562,34 @@ public:
                 kComputerItemCooldownOffset);
     }
 
+    [[nodiscard]] std::optional<std::int32_t>
+    nativeComputerItemTargetBaseIndex(
+        std::int32_t stateIndex) const noexcept {
+        if (!nativeRecordsAvailable_ ||
+            stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return std::nullopt;
+        }
+        return state_data_native_snapshot_detail::readInt32LE(
+            nativeRecords_[static_cast<std::size_t>(stateIndex)],
+            state_data_native_snapshot_detail::
+                kComputerItemTargetBaseIndexOffset);
+    }
+
+    [[nodiscard]] bool setNativeComputerItemCooldown(
+        std::int32_t stateIndex, std::int32_t cooldown) noexcept {
+        if (!nativeRecordsAvailable_ ||
+            stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return false;
+        }
+        state_data_native_snapshot_detail::writeInt32LE(
+            nativeRecords_[static_cast<std::size_t>(stateIndex)],
+            state_data_native_snapshot_detail::kComputerItemCooldownOffset,
+            cooldown);
+        return true;
+    }
+
     [[nodiscard]] bool setNativeComputerItemSelectionSlotOverride(
         std::int32_t stateIndex, std::int32_t inventorySlot) noexcept {
         if (!nativeRecordsAvailable_ ||

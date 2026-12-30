@@ -143,6 +143,8 @@ struct GameEngineState {
     // separate words in the outer suspend prefix, after GameStart(true).
     std::optional<std::int32_t> difficultyIndexA7F0{};
     std::optional<std::int32_t> activeStateIndexA7E8{};
+    // Game +0xA888: base target selected by the native no-argument ComputerUseItem pass.
+    std::optional<std::int32_t> itemUseTargetBaseA888{};
     // These two serialized words are retained as raw values until their
     // complete semantic/runtime owners are established.
     std::optional<std::int32_t> rawWordA7F4{};
@@ -519,6 +521,57 @@ enum class ComputerUseItemCombatBonusStatus {
     division_overflow,
     game_random_unavailable,
     selected_slot_write_failed
+};
+
+enum class ComputerUseItemSelectionStatus {
+    success,
+    state_data_unavailable,
+    inventory_unavailable,
+    invalid_selected_inventory_slot,
+    target_base_unavailable,
+    item_availability_unavailable,
+    difficulty_unavailable,
+    invalid_difficulty,
+    game_random_unavailable,
+    state_update_failed
+};
+
+enum class ComputerUseItemSelectionKind {
+    none,
+    ordinary_item_pending,
+    teleporter_pending
+};
+
+struct ComputerUseItemSelectionCandidate {
+    std::int32_t stateIndex{-1};
+    std::int32_t itemId{-1};
+    std::int32_t itemCategory{-1};
+    std::int32_t inventorySlot{-1};
+    std::int32_t targetBaseIndex{-1};
+};
+
+struct ComputerUseItemSelectionResult {
+    ComputerUseItemSelectionStatus status{
+        ComputerUseItemSelectionStatus::success};
+    ComputerUseItemSelectionKind kind{ComputerUseItemSelectionKind::none};
+    std::array<ComputerUseItemSelectionCandidate, game::kStateCount>
+        candidates{};
+    std::size_t candidateCount{0};
+    std::array<std::int32_t, game::kStateCount> cooldownAfter{{0, 0, 0, 0}};
+    std::int32_t randomCandidateIndex{-1};
+    std::int32_t selectedStateIndex{-1};
+    std::int32_t selectedItemId{-1};
+    std::int32_t selectedItemCategory{-1};
+    std::int32_t selectedInventorySlot{-1};
+    std::int32_t selectedTargetBaseIndex{-1};
+    std::int32_t selectedCooldown{-1};
+    bool randomDrawConsumed{false};
+    bool selectionOverridesCleared{false};
+    bool itemApplicationPending{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerUseItemSelectionStatus::success;
+    }
 };
 
 struct ComputerUseItemCombatBonusResult {
@@ -3233,6 +3286,157 @@ public:
             }
         }
         result.status = ComputerRetreatStatus::success;
+        return result;
+    }
+
+    // Native parameterless ComputerUseItem() selection pass:
+    // decrement all four cooldowns, collect selected slots passing IsItemUse,
+    // draw one state only for a non-empty candidate list, reset its cooldown,
+    // publish Game +0xA888, and clear all four +0x18 overrides.
+    //
+    // ItemUsed::show/process13 and the category-6 Teleporter army transaction
+    // are intentionally represented as pending outcomes, not executed here.
+    [[nodiscard]] ComputerUseItemSelectionResult
+    runNativeComputerUseItemSelectionPass() {
+        ComputerUseItemSelectionResult result{};
+        auto& stateData = mapRuntime_.stateDataRuntime();
+        const auto inventory = stateData.copyItemInventorySnapshot();
+        if (!inventory.has_value()) {
+            result.status =
+                ComputerUseItemSelectionStatus::inventory_unavailable;
+            return result;
+        }
+
+        std::array<std::int32_t, game::kStateCount> selectedSlots{};
+        std::array<std::int32_t, game::kStateCount> oldCooldowns{};
+        std::array<std::int32_t, game::kStateCount> targetBases{};
+        for (std::size_t index = 0; index < game::kStateCount; ++index) {
+            const auto stateIndex = static_cast<std::int32_t>(index);
+            const auto slot =
+                stateData.nativeComputerItemSelectionSlotOverride(stateIndex);
+            const auto cooldown = stateData.nativeComputerItemCooldown(stateIndex);
+            if (!slot.has_value() || !cooldown.has_value()) {
+                result.status =
+                    ComputerUseItemSelectionStatus::state_data_unavailable;
+                return result;
+            }
+            selectedSlots[index] = *slot;
+            oldCooldowns[index] = *cooldown;
+            targetBases[index] = -1;
+            if (*slot == -1) continue;
+            if (*slot < 0 ||
+                *slot >= static_cast<std::int32_t>(
+                    game::state_data_native_snapshot_detail::
+                        kItemInventorySlotCount)) {
+                result.status =
+                    ComputerUseItemSelectionStatus::invalid_selected_inventory_slot;
+                return result;
+            }
+            const auto targetBase =
+                stateData.nativeComputerItemTargetBaseIndex(stateIndex);
+            if (!targetBase.has_value()) {
+                result.status =
+                    ComputerUseItemSelectionStatus::target_base_unavailable;
+                return result;
+            }
+            targetBases[index] = *targetBase;
+            const std::int32_t itemId =
+                (*inventory)[index][static_cast<std::size_t>(*slot)];
+            const auto availability = game::nativeIsItemUse(
+                mapRuntime_, itemId, stateIndex, *targetBase,
+                state_.activeStateIndexA7E8);
+            if (availability.status == game::NativeIsItemUseStatus::available) {
+                auto& candidate = result.candidates[result.candidateCount++];
+                candidate.stateIndex = stateIndex;
+                candidate.itemId = itemId;
+                candidate.itemCategory = itemId % 10;
+                candidate.inventorySlot = *slot;
+                candidate.targetBaseIndex = *targetBase;
+            } else if (availability.status !=
+                       game::NativeIsItemUseStatus::unavailable) {
+                result.status =
+                    ComputerUseItemSelectionStatus::item_availability_unavailable;
+                return result;
+            }
+        }
+
+        std::int32_t selectedCandidateIndex = -1;
+        if (result.candidateCount > 0) {
+            if (!state_.difficultyIndexA7F0.has_value()) {
+                result.status =
+                    ComputerUseItemSelectionStatus::difficulty_unavailable;
+                return result;
+            }
+            if (*state_.difficultyIndexA7F0 < 0 ||
+                *state_.difficultyIndexA7F0 > 4) {
+                result.status =
+                    ComputerUseItemSelectionStatus::invalid_difficulty;
+                return result;
+            }
+            if (!copyGameLocalRandomSnapshot().has_value()) {
+                result.status =
+                    ComputerUseItemSelectionStatus::game_random_unavailable;
+                return result;
+            }
+            const auto randomIndex = gameLocalRandomValue(
+                static_cast<std::int32_t>(result.candidateCount));
+            if (!randomIndex.has_value()) {
+                result.status =
+                    ComputerUseItemSelectionStatus::game_random_unavailable;
+                return result;
+            }
+            selectedCandidateIndex = *randomIndex;
+            if (selectedCandidateIndex < 0 ||
+                selectedCandidateIndex >=
+                    static_cast<std::int32_t>(result.candidateCount)) {
+                result.status =
+                    ComputerUseItemSelectionStatus::game_random_unavailable;
+                return result;
+            }
+            result.randomCandidateIndex = selectedCandidateIndex;
+            result.randomDrawConsumed = true;
+        }
+
+        // All inputs are validated before writes. The native routine decrements
+        // every state's cooldown even when there is no candidate.
+        for (std::size_t index = 0; index < game::kStateCount; ++index) {
+            result.cooldownAfter[index] =
+                oldCooldowns[index] > 0 ? oldCooldowns[index] - 1 : 0;
+        }
+        if (selectedCandidateIndex >= 0) {
+            const auto& selected = result.candidates[
+                static_cast<std::size_t>(selectedCandidateIndex)];
+            result.selectedStateIndex = selected.stateIndex;
+            result.selectedItemId = selected.itemId;
+            result.selectedItemCategory = selected.itemCategory;
+            result.selectedInventorySlot = selected.inventorySlot;
+            result.selectedTargetBaseIndex = selected.targetBaseIndex;
+            result.selectedCooldown =
+                4 * (4 - *state_.difficultyIndexA7F0);
+            result.cooldownAfter[
+                static_cast<std::size_t>(selected.stateIndex)] =
+                    result.selectedCooldown;
+            result.kind = selected.itemCategory == 6
+                ? ComputerUseItemSelectionKind::teleporter_pending
+                : ComputerUseItemSelectionKind::ordinary_item_pending;
+            result.itemApplicationPending = true;
+        }
+
+        for (std::size_t index = 0; index < game::kStateCount; ++index) {
+            const auto stateIndex = static_cast<std::int32_t>(index);
+            if (!stateData.setNativeComputerItemCooldown(
+                    stateIndex, result.cooldownAfter[index]) ||
+                !stateData.setNativeComputerItemSelectionSlotOverride(
+                    stateIndex, -1)) {
+                result.status =
+                    ComputerUseItemSelectionStatus::state_update_failed;
+                return result;
+            }
+        }
+        result.selectionOverridesCleared = true;
+        if (selectedCandidateIndex >= 0) {
+            state_.itemUseTargetBaseA888 = result.selectedTargetBaseIndex;
+        }
         return result;
     }
 

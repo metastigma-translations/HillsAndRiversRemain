@@ -6796,6 +6796,140 @@ bool testNativeIsItemUseAvailabilityPredicates() {
         "active Teleporter does not mistake default dispatch-pool zeros for a complete native BASE_DATA scan");
 }
 
+bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    const auto configure = [](
+        engine::GameEngineRuntime& runtime,
+        bool provideCandidates) {
+        auto bases = makeComputerInroadBaseDataSnapshot();
+        auto states = makeComputerInroadStateDataSnapshot();
+        // State 1 has a second occupied friendly base, so both states can
+        // independently pass the Shield ownership predicate.
+        writeSignedByte(bases[2], kTypeIndexOffset, 1);
+        writeSignedByte(bases[2], kOwnerStateIndexOffset, 1);
+        writeInt32LE(bases[2], kSoldierCountsOffset + 1u * 4u, 5);
+        for (std::size_t state = 0; state < game::kStateCount; ++state) {
+            writeInt32LE(states[state],
+                kComputerItemSelectionSlotOverrideOffset, -1);
+            writeInt32LE(states[state], kComputerItemCooldownOffset,
+                state == 0 ? 2 : state == 2 ? 1 : state == 3 ? 3 : 0);
+            writeInt32LE(states[state], kComputerItemTargetBaseIndexOffset, 0);
+        }
+        if (provideCandidates) {
+            writeInt32LE(states[0],
+                kComputerItemSelectionSlotOverrideOffset, 0);
+            writeInt32LE(states[0], kComputerItemTargetBaseIndexOffset, 0);
+            writeInt32LE(states[1],
+                kComputerItemSelectionSlotOverrideOffset, 0);
+            writeInt32LE(states[1], kComputerItemTargetBaseIndexOffset, 2);
+            writeInt32LE(states[0], kItemInventorySlotsOffset, 15);
+            writeInt32LE(states[1], kItemInventorySlotsOffset, 25);
+        } else {
+            // The one selected item points at an occupied neutral base and
+            // therefore fails IsItemUse; it must still be cleared at exit.
+            writeInt32LE(states[0],
+                kComputerItemSelectionSlotOverrideOffset, 0);
+            writeInt32LE(states[0], kComputerItemTargetBaseIndexOffset, 1);
+            writeInt32LE(states[0], kItemInventorySlotsOffset, 15);
+        }
+        if (runtime.mapRuntime().restoreNativeStateDataSnapshot(states) !=
+                game::NativeStateDataSnapshotStatus::success ||
+            runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) !=
+                game::NativeBaseDataSnapshotStatus::success) {
+            return false;
+        }
+        runtime.state().activeStateIndexA7E8 = 1;
+        runtime.state().difficultyIndexA7F0 = 0;
+        runtime.seedGameLocalRandom(0u);
+        return true;
+    };
+
+    engine::GameEngineRuntime selected(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(selected, true),
+        "ComputerUseItem selection fixture imports four STATE_DATA rows, two owned bases and seed0")) {
+        return false;
+    }
+    const auto beforeRandom = selected.copyGameLocalRandomSnapshot();
+    const auto selection = selected.runNativeComputerUseItemSelectionPass();
+    const auto afterRandom = selected.copyGameLocalRandomSnapshot();
+    game::NativeStateDataSnapshot selectedStates{};
+    if (!expect(selected.mapRuntime().copyNativeStateDataSnapshot(
+                    selectedStates),
+                "selected ComputerUseItem pass exports all four updated STATE_DATA rows")) {
+        return false;
+    }
+    if (!expect(static_cast<bool>(selection)
+                    && selection.candidateCount == 2
+                    && selection.candidates[0].stateIndex == 0
+                    && selection.candidates[1].stateIndex == 1
+                    && selection.randomDrawConsumed
+                    && selection.randomCandidateIndex == 0
+                    && selection.selectedStateIndex == 0
+                    && selection.selectedItemId == 15
+                    && selection.selectedItemCategory == 5
+                    && selection.selectedInventorySlot == 0
+                    && selection.selectedTargetBaseIndex == 0
+                    && selection.kind ==
+                        engine::ComputerUseItemSelectionKind::ordinary_item_pending
+                    && selection.selectedCooldown == 16
+                    && selection.cooldownAfter ==
+                        std::array<std::int32_t, game::kStateCount>{{16, 0, 0, 2}}
+                    && selection.selectionOverridesCleared
+                    && selection.itemApplicationPending
+                    && selected.state().itemUseTargetBaseA888 ==
+                        std::optional<std::int32_t>{0}
+                    && beforeRandom.has_value()
+                    && afterRandom.has_value()
+                    && beforeRandom->index != afterRandom->index,
+                "two valid candidates are ordered by STATE_DATA index, Random(2)=0 selects state0, resets cooldown16 and publishes Game +0xA888")) {
+        return false;
+    }
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        if (!expect(readInt32LE(selectedStates[state],
+                    kComputerItemSelectionSlotOverrideOffset) == -1
+                    && readInt32LE(selectedStates[state],
+                    kComputerItemCooldownOffset) ==
+                        selection.cooldownAfter[state],
+                "ComputerUseItem clears each +0x18 slot and commits each cooldown")) {
+            return false;
+        }
+    }
+
+    engine::GameEngineRuntime empty(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(empty, false),
+        "no-candidate ComputerUseItem fixture imports a selected but unavailable Shield")) {
+        return false;
+    }
+    const auto emptyBefore = empty.copyGameLocalRandomSnapshot();
+    const auto emptyResult = empty.runNativeComputerUseItemSelectionPass();
+    const auto emptyAfter = empty.copyGameLocalRandomSnapshot();
+    game::NativeStateDataSnapshot emptyStates{};
+    if (!expect(empty.mapRuntime().copyNativeStateDataSnapshot(emptyStates),
+        "no-candidate ComputerUseItem pass exports StateData after cleanup")) {
+        return false;
+    }
+    return expect(static_cast<bool>(emptyResult)
+                    && emptyResult.candidateCount == 0
+                    && !emptyResult.randomDrawConsumed
+                    && emptyResult.kind ==
+                        engine::ComputerUseItemSelectionKind::none
+                    && !emptyResult.itemApplicationPending
+                    && emptyResult.selectionOverridesCleared
+                    && emptyResult.cooldownAfter ==
+                        std::array<std::int32_t, game::kStateCount>{{1, 0, 0, 2}}
+                    && emptyBefore.has_value()
+                    && emptyAfter.has_value()
+                    && emptyBefore->index == emptyAfter->index
+                    && emptyBefore->words == emptyAfter->words
+                    && empty.state().itemUseTargetBaseA888 ==
+                        std::optional<std::int32_t>{},
+                "empty candidate list still decrements cooldowns and clears +0x18 for all four rows without consuming RNG or changing Game +0xA888");
+}
+
 bool testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold() {
     using namespace game::state_data_native_snapshot_detail;
 
@@ -7350,11 +7484,12 @@ int main() {
         && testNativeComputerInroadScoresAndDispatchesOneArmy()
         && testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator()
         && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
+        && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
         && testNativeIsItemUseAvailabilityPredicates()
         && testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold()
         && testNativeComputerRetreatConsumesRandomBeforeAttackerMarker()
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 113 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 114 GameEngineRuntime test groups\n";
 }
