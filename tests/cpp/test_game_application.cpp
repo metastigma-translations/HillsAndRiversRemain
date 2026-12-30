@@ -2116,6 +2116,116 @@ bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
                   "the SDL viewer enters its process-9 loop only after the native startup queue transition succeeds");
 }
 
+bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
+    game::MapState mapState{};
+    mapState.actualMapId = 32;
+    mapState.stateDataSeeds[0].initialHeadBaseIndex = 11;
+    engine::GameEngineRuntime runtime(mapState, 0);
+
+    script::ScriptEventRuntimeSnapshot scriptEvents{};
+    scriptEvents.queue.activeEventIndex = 0;
+    scriptEvents.queue.commandCursor = 0;
+    scriptEvents.queue.operationState = -1;
+    scriptEvents.queue.deferredStartIndex = 1;
+    runtime.restoreNativeScriptEventSnapshot(scriptEvents);
+
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.attachRuntime(runtime),
+                "Map32 visual-command test binds the real Free Map runtime")) {
+        return false;
+    }
+
+    auto snapshot = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(snapshot.has_value(), "Map32 Script snapshot is available")) {
+        return false;
+    }
+
+    const auto explicitScroll = host.executeCommand(
+        0, 0, 24u, std::vector<std::uint8_t>{24u, 0xFFu, 3u, 2u},
+        *snapshot);
+    if (!expect(explicitScroll.has_value() && *explicitScroll == 1
+                    && snapshot->queue.operationState == 24
+                    && snapshot->queue.commandCursor == 1
+                    && host.pendingMapScrollTargetBase() ==
+                        std::optional<std::int32_t>{23},
+                "Map32 mapScrollScript selector -1 resolves matrix (3,2) to BASE_DATA[23] and yields in state24")) {
+        return false;
+    }
+
+    for (int pass = 0;
+         pass < 16 && snapshot->queue.operationState == 24;
+         ++pass) {
+        host.mapScrollFunc(*snapshot);
+    }
+    if (!expect(snapshot->queue.operationState == -1
+                    && !host.mapScrollActive()
+                    && std::fabs(host.cameraOffsetX()) < 0.001F
+                    && std::fabs(host.cameraOffsetY() - 392.0F) < 0.001F,
+                "Free Map ID32 scroll preserves X and pans its projection to the explicit (3,2) world target")) {
+        return false;
+    }
+
+    const std::vector<std::uint8_t> firstCursorEffect{
+        18u, 0u, 18u, 0u, 0u, 1u, 1u, 0u, 0u, 0u, 0u, 1u
+    };
+    const auto firstEffect = host.executeCommand(
+        1, 0, 18u, firstCursorEffect, *snapshot);
+    if (!expect(firstEffect.has_value() && *firstEffect == 0
+                    && host.cursorEffectMarkerCount() == 1
+                    && host.cursorEffectSubtype() == 1,
+                "Map32 effectScript selector18/mode0 stores the first generic cursor marker without waiting")) {
+        return false;
+    }
+
+    ++(*snapshot->queue.commandCursor); // ScriptFunc's common synchronous postamble.
+    const std::vector<std::uint8_t> secondCursorEffect{
+        18u, 1u, 18u, 0u, 0u, 5u, 1u, 0u, 0u, 1u, 1u
+    };
+    const auto secondEffect = host.executeCommand(
+        1, 1, 18u, secondCursorEffect, *snapshot);
+    if (!expect(secondEffect.has_value() && *secondEffect == 1
+                    && snapshot->queue.operationState == 18
+                    && snapshot->queue.commandCursor == 3
+                    && host.cursorEffectMarkerCount() == 2,
+                "Map32 second cursor marker enables the state18 completion wait after advancing the Script cursor")) {
+        return false;
+    }
+
+    for (int pass = 0; pass < 60; ++pass) {
+        host.effectFunc(*snapshot);
+    }
+    if (!expect(snapshot->queue.operationState == 18
+                    && host.cursorEffectMarkerCount() == 2,
+                "native generic cursor-effect wait remains active through 60 EventCtrl update calls")) {
+        return false;
+    }
+    host.effectFunc(*snapshot);
+    if (!expect(snapshot->queue.operationState == -1
+                    && host.cursorEffectMarkerCount() == 0,
+                "61st generic cursor-effect update clears both markers and releases Script state18")) {
+        return false;
+    }
+
+    const auto stateHeadScroll = host.executeCommand(
+        1, 25, 24u, std::vector<std::uint8_t>{24u, 0u, 0u, 0u},
+        *snapshot);
+    if (!expect(stateHeadScroll.has_value() && *stateHeadScroll == 1
+                    && host.pendingMapScrollTargetBase() ==
+                        std::optional<std::int32_t>{11},
+                "Map32 mapScrollScript selector0 resolves STATE_DATA[0]'s current head-base")) {
+        return false;
+    }
+    for (int pass = 0;
+         pass < 16 && snapshot->queue.operationState == 24;
+         ++pass) {
+        host.mapScrollFunc(*snapshot);
+    }
+    return expect(snapshot->queue.operationState == -1
+                      && std::fabs(host.cameraOffsetX()) < 0.001F
+                      && std::fabs(host.cameraOffsetY() - 536.0F) < 0.001F,
+                  "Map32 selector0 scroll completes at the native head-base world position while preserving X");
+}
+
 bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
     platform::sdl3::FreeMapViewHost host;
     script::ScriptEventRuntimeSnapshot snapshot{};
@@ -2175,8 +2285,9 @@ int main() {
         && testFactoryRejectsInvalidNativeBaseDataSnapshot()
         && testFactoryPreservesResourceAndMapIdErrors()
         && testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine()
-        && testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback();
+        && testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback()
+        && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 37 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 38 GameApplication bootstrap and Free Map startup test groups\n";
 }
