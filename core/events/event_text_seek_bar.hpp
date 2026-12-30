@@ -113,6 +113,13 @@ public:
         // Native touchSeekBar resets +0x2C before computing the slider index.
         idleFrames_ = 0;
         const float normalized = (pointX - hitRectX) / hitRectWidth;
+        // The Slider hit rectangle is checked by touchBegin/touchMove before
+        // EventText::touchSeekBar is called. Keep this portable projection
+        // fail-closed when tested directly as well; in particular a value
+        // just below zero would truncate to integer zero in C++.
+        if (normalized < 0.0F || normalized >= 1.0F) {
+            return std::nullopt;
+        }
         const auto selected = static_cast<std::int32_t>(
             normalized * static_cast<float>(recordCount));
         if (selected < 0 ||
