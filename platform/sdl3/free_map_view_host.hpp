@@ -1167,12 +1167,11 @@ private:
         eventTextPointerContactId_ = 0;
 
         if (target == EventTextPointerTarget::seek_bar) {
-            // EventText::touchEnd hides the seek bar only when its Slider down
-            // flag (+0x1A8) survived all touchMove range checks and +0x1C0
-            // Skipable is false. A cancelled drag is left to the 90-frame
-            // native idle auto-hide path.
-            if (activated && runtime_ != nullptr &&
-                !runtime_->eventTextRuntime().skipable()) {
+            // EventText::touchEnd hides the seek bar when its Slider down flag
+            // (+0x1A8) survived touchMove range checks and the separate native
+            // +0x1C0 automatic-transition gate is clear. Script Skipable is
+            // +0x1B4 and does not gate Slider release.
+            if (activated) {
                 eventTextSeekBar_.hide();
                 statusText_ = "Dialogue seek bar closing.";
             }
