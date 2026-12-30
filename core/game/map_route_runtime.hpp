@@ -2593,7 +2593,10 @@ public:
         return nativeBaseDataSnapshotAvailable_;
     }
 
-    [[nodiscard]] std::optional<std::uint32_t> nativeItemDropGuardWord(
+    // BASE_DATA +0x2C is shared by ItemDrop's one-shot bit and the
+    // ComputerInroad/GetImportantBase target-exclusion bit. Expose the raw
+    // word without assigning a broader semantic name to its remaining bits.
+    [[nodiscard]] std::optional<std::uint32_t> nativeBaseFlagsWord2C(
         std::int32_t baseIndex) const noexcept {
         if (!nativeBaseDataSnapshotAvailable_ ||
             baseIndex < 0 ||
@@ -2603,6 +2606,11 @@ public:
         return base_data_native_snapshot_detail::readUInt32LE(
             nativeBaseDataSnapshot_[static_cast<std::size_t>(baseIndex)],
             base_data_native_snapshot_detail::kItemDropGuardOffset);
+    }
+
+    [[nodiscard]] std::optional<std::uint32_t> nativeItemDropGuardWord(
+        std::int32_t baseIndex) const noexcept {
+        return nativeBaseFlagsWord2C(baseIndex);
     }
 
     // Commits the native ItemDrop memory writes as one map-owned transaction.
