@@ -2542,6 +2542,7 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
     runtime.state().stateLoopGateA850 = -1;
     runtime.state().turnCountA7F8 = 0;
     runtime.state().dialogExceptionValue = 0;
+    runtime.applyNativeGameStart(false);
     runtime.sallyModeRuntimeState().restoreRawFields(
         {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
     runtime.restoreNativeScriptEventSnapshot(
@@ -2567,7 +2568,11 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
                     && battleOutcome.outcome ==
                         game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement
                     && host.statusText().find("press C") != std::string::npos,
-                "R applies one battle round and exposes the defender-elimination settlement action")) {
+                "R applies one battle round and exposes defender-elimination settlement; host='" +
+                    host.statusText() + "', outcomeStatus=" +
+                    std::to_string(static_cast<int>(battleOutcome.status)) +
+                    ", outcome=" +
+                    std::to_string(static_cast<int>(battleOutcome.outcome)))) {
         return false;
     }
 
