@@ -68,6 +68,7 @@ if(HNR_BUILD_SDL3_PLATFORM)
         # shared engine headers and their SDL3 application consumers.
         target_compile_definitions(hnr_sdl3_platform
             PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+        target_link_libraries(hnr_sdl3_platform PUBLIC gdi32)
     endif()
 
     # The original Skip/Log controls are Apple CgBI PNGs. Decode them at
@@ -202,6 +203,19 @@ if(HNR_BUILD_SDL3_PLATFORM)
             -Wall -Wextra -Werror -pedantic)
     endif()
 
+    if(WIN32)
+        add_executable(test_windows_event_text_rasterizer
+            tests/cpp/test_windows_event_text_rasterizer.cpp)
+        target_compile_features(test_windows_event_text_rasterizer
+            PRIVATE cxx_std_17)
+        target_compile_definitions(test_windows_event_text_rasterizer
+            PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+        target_include_directories(test_windows_event_text_rasterizer
+            PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3)
+        target_link_libraries(test_windows_event_text_rasterizer
+            PRIVATE gdi32)
+    endif()
+
     # Platform-independent EventText parsing, table routing and resource loading
     # must also be exercised by the target Windows/MSVC build.
     add_executable(test_script_event_text_runtime
@@ -219,4 +233,8 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_test(NAME sdl3-save-data-skip-file-store COMMAND test_sdl3_save_data_skip_file_store)
     add_test(NAME script-event-text-runtime COMMAND test_script_event_text_runtime)
     add_test(NAME event-text-face-coordinates COMMAND test_event_face_coordinates)
+    if(WIN32)
+        add_test(NAME windows-event-text-rasterizer
+            COMMAND test_windows_event_text_rasterizer)
+    endif()
 endif()

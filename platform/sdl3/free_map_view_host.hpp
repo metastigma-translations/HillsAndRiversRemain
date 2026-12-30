@@ -19,6 +19,7 @@
 #include "event_text_button_images.hpp"
 #include "event_text_window_image.hpp"
 #include "event_text_face_images.hpp"
+#include "windows_event_text_rasterizer.hpp"
 
 #include "../../core/events/event_text_pointer_gesture.hpp"
 
@@ -225,6 +226,7 @@ public:
 
     void destroyRenderer() noexcept {
         cancelEventTextPointer();
+        clearEventTextRasterTextures();
         if (skipButtonTexture_ != nullptr) {
             SDL_DestroyTexture(skipButtonTexture_);
             skipButtonTexture_ = nullptr;
@@ -1590,6 +1592,84 @@ private:
         statusText_ = "Selection cleared.";
     }
 
+    struct EventTextRasterTexture {
+        std::string value{};
+        SDL_Texture* texture{nullptr};
+        int width{0};
+        int height{0};
+        float measuredWidth{0.0F};
+    };
+
+    [[nodiscard]] EventTextRasterTexture* findOrCreateEventTextRasterTexture(
+        std::string_view value) {
+        if (renderer_ == nullptr || value.empty()) return nullptr;
+        const auto existing = std::find_if(
+            eventTextRasterTextures_.begin(), eventTextRasterTextures_.end(),
+            [value](const EventTextRasterTexture& entry) {
+                return std::string_view(entry.value) == value;
+            });
+        if (existing != eventTextRasterTextures_.end()) {
+            return &*existing;
+        }
+
+        const auto raster =
+            WindowsEventTextRasterizer::rasterizeUtf8(value, 16);
+        if (!raster.has_value() || raster->rgba.empty()) return nullptr;
+
+        SDL_Texture* texture = SDL_CreateTexture(
+            renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+            raster->width, raster->height);
+        if (texture == nullptr) return nullptr;
+        const int pitch = raster->width * 4;
+        if (!SDL_UpdateTexture(
+                texture, nullptr, raster->rgba.data(), pitch)) {
+            SDL_DestroyTexture(texture);
+            return nullptr;
+        }
+        (void)SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+        (void)SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+
+        constexpr std::size_t kMaxCachedEventTextTextures = 48u;
+        if (eventTextRasterTextures_.size() >=
+            kMaxCachedEventTextTextures) {
+            if (eventTextRasterTextures_.front().texture != nullptr) {
+                SDL_DestroyTexture(eventTextRasterTextures_.front().texture);
+            }
+            eventTextRasterTextures_.erase(eventTextRasterTextures_.begin());
+        }
+        eventTextRasterTextures_.push_back({
+            std::string(value), texture, raster->width, raster->height,
+            raster->measuredWidth
+        });
+        return &eventTextRasterTextures_.back();
+    }
+
+    void drawEventTextRasterTexture(
+        const EventTextRasterTexture& entry,
+        float x, float y, float scaleX, float scaleY,
+        Uint8 red, Uint8 green, Uint8 blue, Uint8 alpha) {
+        if (renderer_ == nullptr || entry.texture == nullptr) return;
+        (void)SDL_SetTextureColorMod(entry.texture, red, green, blue);
+        (void)SDL_SetTextureAlphaMod(entry.texture, alpha);
+        const SDL_FRect destination{
+            x, y,
+            static_cast<float>(entry.width) * scaleX,
+            static_cast<float>(entry.height) * scaleY
+        };
+        (void)SDL_RenderTexture(
+            renderer_, entry.texture, nullptr, &destination);
+    }
+
+    void clearEventTextRasterTextures() noexcept {
+        for (EventTextRasterTexture& entry : eventTextRasterTextures_) {
+            if (entry.texture != nullptr) {
+                SDL_DestroyTexture(entry.texture);
+                entry.texture = nullptr;
+            }
+        }
+        eventTextRasterTextures_.clear();
+    }
+
     void drawText(float x, float y, const std::string& value) {
         if (renderer_ == nullptr) return;
         (void)SDL_RenderDebugText(renderer_, x, y, value.c_str());
@@ -2155,22 +2235,35 @@ private:
             speaker && speaker.value.has_value()
                 ? std::string(speaker.value->data(), speaker.value->size())
                 : "Dialogue";
+        const float scaleX = static_cast<float>(width) / 480.0F;
+        const float scaleY = static_cast<float>(height) / 320.0F;
         if (frameMode != events::NativeEventTextFrameMode::none) {
             // Native drawLeft() centers at (385,184); drawRight() centers
-            // at (95,33). Both use the native Texture width at +0x80; SDL's
-            // fixed debug-font cell width is a viewer-side estimate. The
-            // name texture is drawn independently of the face crop.
-            const float projectedNameWidth =
-                static_cast<float>(speakerLabel.size()) * 8.0F;
+            // at (95,33). The SDL GDI system-font rasterizer supplies a
+            // measured proportional width instead of counting UTF-8 bytes.
+            const EventTextRasterTexture* speakerRaster =
+                findOrCreateEventTextRasterTexture(speakerLabel);
+            const float measuredNameWidth = speakerRaster != nullptr
+                ? speakerRaster->measuredWidth
+                : static_cast<float>(speakerLabel.size()) * 8.0F;
             const auto nativeNamePosition = rightLayout
                 ? events::resolveNativeEventRightSpeakerNamePosition(
-                    projectedNameWidth, width, height)
+                    measuredNameWidth, width, height)
                 : events::resolveNativeEventSpeakerNamePosition(
-                    projectedNameWidth, width, height);
+                    measuredNameWidth, width, height);
             if (nativeNamePosition.has_value()) {
-                drawText(
-                    nativeNamePosition->x, nativeNamePosition->y,
-                    speakerLabel);
+                if (speakerRaster != nullptr) {
+                    drawEventTextRasterTexture(
+                        *speakerRaster, nativeNamePosition->x,
+                        nativeNamePosition->y, scaleX, scaleY,
+                        215, 224, 236, 255);
+                } else {
+                    (void)SDL_SetRenderDrawColor(
+                        renderer_, 215, 224, 236, 255);
+                    drawText(
+                        nativeNamePosition->x, nativeNamePosition->y,
+                        speakerLabel);
+                }
             }
         }
 
@@ -2180,38 +2273,36 @@ private:
         std::size_t renderedRows = 0u;
         constexpr std::size_t kMaxRenderedRows = 4u;
         constexpr float kDebugGlyphWidth = 8.0F;
-        constexpr float kNativeRowStep = 20.0F;
+        const float kNativeRowStep = 20.0F * scaleY;
 
         if (message.has_value() && message->resolved() &&
             message->localizedText.value.has_value()) {
             const events::EventTextPage* page = eventTextPages_.currentPage();
             if (page != nullptr) {
-                std::size_t maximumLineBytes = 0u;
+                float maximumLineWidth = 0.0F;
                 for (const events::EventTextLine& line : page->lines) {
-                    maximumLineBytes = std::max(
-                        maximumLineBytes, line.text.size());
+                    const EventTextRasterTexture* lineRaster =
+                        findOrCreateEventTextRasterTexture(line.text);
+                    const float lineWidth = lineRaster != nullptr
+                        ? lineRaster->measuredWidth
+                        : static_cast<float>(line.text.size()) *
+                            kDebugGlyphWidth;
+                    maximumLineWidth = std::max(maximumLineWidth, lineWidth);
                 }
 
-                // Native drawMessage uses one shared X origin for all line
-                // textures and centers the maximum texture width in the
-                // 480-unit base viewport. SDL's debug font is fixed-width;
-                // use its 8px cell width only as a viewer projection.
-                const float projectedBlockWidth =
-                    static_cast<float>(maximumLineBytes) * kDebugGlyphWidth;
+                // Native drawMessage uses a common X origin and centers the
+                // maximum measured texture width in the 480-unit viewport.
+                const float projectedBlockWidth = maximumLineWidth * scaleX;
                 if (projectedBlockWidth <= textWidth) {
-                    // Center within the message area to the right of Log.
                     textX = messageBody.x +
                         (messageBody.w - projectedBlockWidth) * 0.5F;
                 }
 
-                // Native rows share one x origin and advance by 20 units.
-                // Keep a 20px projection in SDL; wrapped long lines are a
-                // viewport fallback, not original ipl::Texture font parity.
                 const std::size_t logicalLineCount = page->lines.size();
                 const float bodyCenterY =
                     messageBody.y + messageBody.h * 0.5F;
                 textY = bodyCenterY -
-                    10.0F * static_cast<float>(logicalLineCount);
+                    10.0F * static_cast<float>(logicalLineCount) * scaleY;
 
                 std::size_t nativeLineIndex = 0u;
                 for (const events::EventTextLine& line : page->lines) {
@@ -2225,27 +2316,36 @@ private:
                         continue;
                     }
 
-                    // Native +0x1C8 contains one scalar fade per line. The
-                    // native getColorCoord(float) expands it to the four
-                    // RGBA bytes used for each texture vertex. Apply one
-                    // scalar to SDL's fixed debug-font colour as a projection;
-                    // this is not original Texture rasterization/blend parity.
+                    // Native +0x1C8 contains one fade scalar per line.
+                    // SDL modulates the rasterized GDI glyph alpha by the
+                    // same scalar; debug-text wrapping remains only a fallback
+                    // when the platform rasterizer cannot supply a texture.
                     const float modulation =
                         std::clamp(fade.value_or(0.0F), 0.0F, 1.0F);
                     const Uint8 red = static_cast<Uint8>(215.0F * modulation);
                     const Uint8 green = static_cast<Uint8>(224.0F * modulation);
                     const Uint8 blue = static_cast<Uint8>(236.0F * modulation);
                     const Uint8 alpha = static_cast<Uint8>(255.0F * modulation);
-                    (void)SDL_SetRenderDrawColor(
-                        renderer_, red, green, blue, alpha);
-
-                    const std::size_t used = drawWrappedText(
-                        line.text, textX, textY, textWidth,
-                        kMaxRenderedRows - renderedRows);
-                    const std::size_t actualRows =
-                        std::max<std::size_t>(1u, used);
-                    textY += static_cast<float>(actualRows) * kNativeRowStep;
-                    renderedRows += actualRows;
+                    const EventTextRasterTexture* lineRaster =
+                        findOrCreateEventTextRasterTexture(line.text);
+                    if (lineRaster != nullptr) {
+                        drawEventTextRasterTexture(
+                            *lineRaster, textX, textY, scaleX, scaleY,
+                            red, green, blue, alpha);
+                        textY += kNativeRowStep;
+                        ++renderedRows;
+                    } else {
+                        (void)SDL_SetRenderDrawColor(
+                            renderer_, red, green, blue, alpha);
+                        const std::size_t used = drawWrappedText(
+                            line.text, textX, textY, textWidth,
+                            kMaxRenderedRows - renderedRows);
+                        const std::size_t actualRows =
+                            std::max<std::size_t>(1u, used);
+                        textY += static_cast<float>(actualRows) *
+                            kNativeRowStep;
+                        renderedRows += actualRows;
+                    }
                 }
             }
         } else {
@@ -2335,6 +2435,7 @@ private:
     SDL_Texture* logButtonTexture_{nullptr};
     SDL_Texture* eventTextWindowTexture_{nullptr};
     std::array<SDL_Texture*, assets::kEventTextFaceCount> eventTextFaceTextures_{};
+    std::vector<EventTextRasterTexture> eventTextRasterTextures_{};
     std::string lastRendererError_{};
     std::string lastRuntimeAttachError_{};
     std::int32_t selectedBase_{-1};
