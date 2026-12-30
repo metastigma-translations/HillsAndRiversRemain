@@ -1070,7 +1070,7 @@ public:
             plan.attackerStateIndex < 0 ||
             plan.attackerStateIndex >= static_cast<std::int32_t>(game::kStateCount) ||
             plan.ownerBeforeSettlement != plan.defenderStateIndex ||
-            plan.actionCount < 8u ||
+            plan.actionCount < 6u ||
             plan.actions[0].kind != game::BattleSettlementActionKind::play_capture_sound ||
             plan.actions[0].arg0 != 4 ||
             plan.actions[1].kind != game::BattleSettlementActionKind::item_drop ||
@@ -1083,7 +1083,15 @@ public:
             plan.actions[3].kind != game::BattleSettlementActionKind::write_base_word ||
             plan.actions[3].arg0 != plan.baseIndex ||
             plan.actions[3].arg1 != 0x1C ||
-            plan.actions[3].arg2 != -1) {
+            plan.actions[3].arg2 != -1 ||
+            plan.actions[4].kind != game::BattleSettlementActionKind::set_base_user ||
+            plan.actions[4].arg0 != plan.baseIndex ||
+            plan.actions[4].arg1 != plan.attackerStateIndex ||
+            plan.actions[5].kind != game::BattleSettlementActionKind::event_check ||
+            plan.actions[5].arg0 != plan.baseIndex ||
+            plan.actions[5].arg1 != 2 ||
+            plan.actions[5].arg2 != 6 ||
+            plan.actions[5].arg3 != plan.attackerStateIndex) {
             result.status = BattleCaptureEventCheck24Status::invalid_plan;
             return result;
         }
@@ -1108,8 +1116,6 @@ public:
                 game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement ||
             currentOutcome.attackerStateIndex != plan.attackerStateIndex ||
             currentOutcome.defenderStateIndex != plan.defenderStateIndex ||
-            currentOutcome.attackerSideTotal != plan.actions[2].arg3 * 0 +
-                currentOutcome.attackerSideTotal ||
             !mapRuntime_.stateDataRuntime().copyTeamIndexByState(currentTeams) ||
             currentTeams != plan.teamIndexByState) {
             result.status = BattleCaptureEventCheck24Status::stale_runtime_state;
