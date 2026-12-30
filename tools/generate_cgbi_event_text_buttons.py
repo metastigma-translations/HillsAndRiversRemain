@@ -9,6 +9,7 @@ library; the Windows executable has no Python or SDL_image runtime dependency.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import pathlib
 import struct
 import zlib
@@ -31,7 +32,9 @@ def _paeth(left: int, above: int, upper_left: int) -> int:
     return upper_left
 
 
-def decode_cgbi_rgba(path: pathlib.Path) -> tuple[int, int, bytes]:
+def decode_cgbi_rgba(
+    path: pathlib.Path, *, allow_standard_png: bool = False
+) -> tuple[int, int, bytes]:
     data = path.read_bytes()
     if not data.startswith(PNG_SIGNATURE):
         raise ValueError(f"{path}: invalid PNG signature")
@@ -69,7 +72,7 @@ def decode_cgbi_rgba(path: pathlib.Path) -> tuple[int, int, bytes]:
             break
         offset = crc_end
 
-    if not saw_cgbi:
+    if not saw_cgbi and not allow_standard_png:
         raise ValueError(f"{path}: expected original Apple CgBI encoding")
     if (width, height, bit_depth, colour_type, interlace) != (128, 64, 8, 6, 0):
         raise ValueError(
@@ -81,10 +84,14 @@ def decode_cgbi_rgba(path: pathlib.Path) -> tuple[int, int, bytes]:
         raise ValueError(f"{path}: no IDAT image data")
 
     try:
-        decoder = zlib.decompressobj(-15)
-        filtered = decoder.decompress(bytes(compressed)) + decoder.flush()
+        if saw_cgbi:
+            decoder = zlib.decompressobj(-15)
+            filtered = decoder.decompress(bytes(compressed)) + decoder.flush()
+        else:
+            filtered = zlib.decompress(bytes(compressed))
     except zlib.error as exc:
-        raise ValueError(f"{path}: invalid CgBI raw-DEFLATE stream: {exc}") from exc
+        format_name = "CgBI raw-DEFLATE" if saw_cgbi else "PNG zlib"
+        raise ValueError(f"{path}: invalid {format_name} image stream: {exc}") from exc
 
     stride = width * 4
     expected = height * (stride + 1)
@@ -128,20 +135,20 @@ def decode_cgbi_rgba(path: pathlib.Path) -> tuple[int, int, bytes]:
         rows.append(scanline)
         previous = scanline
 
-    # CgBI stores premultiplied BGRA, not PNG's straight RGBA channel order.
-    # Convert back to straight RGBA so SDL_BLENDMODE_BLEND uses the original
-    # edge colours without dark halos.
     rgba = bytearray(width * height * 4)
     output = 0
     for row in rows:
         for index in range(0, len(row), 4):
-            blue, green, red, alpha = row[index : index + 4]
-            if alpha == 0:
-                red = green = blue = 0
-            elif alpha != 255:
-                red = min(255, (red * 255 + alpha // 2) // alpha)
-                green = min(255, (green * 255 + alpha // 2) // alpha)
-                blue = min(255, (blue * 255 + alpha // 2) // alpha)
+            if saw_cgbi:
+                blue, green, red, alpha = row[index : index + 4]
+                if alpha == 0:
+                    red = green = blue = 0
+                elif alpha != 255:
+                    red = min(255, (red * 255 + alpha // 2) // alpha)
+                    green = min(255, (green * 255 + alpha // 2) // alpha)
+                    blue = min(255, (blue * 255 + alpha // 2) // alpha)
+            else:
+                red, green, blue, alpha = row[index : index + 4]
             rgba[output : output + 4] = bytes((red, green, blue, alpha))
             output += 4
 
@@ -168,8 +175,21 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
+        expected_hashes = {
+            args.skip_png: "958b6d780c18b6646b7084d1773d6252681ce30eaa330f1661e7122371702e0f",
+            args.log_png: "8236afc0c7f6fde0753332eb188ff5a56cf298726cfe858ea033273cf993d8a9",
+        }
+        for asset_path, expected_hash in expected_hashes.items():
+            actual_hash = hashlib.sha256(asset_path.read_bytes()).hexdigest()
+            if actual_hash != expected_hash:
+                raise ValueError(
+                    f"{asset_path}: SHA-256 mismatch; expected {expected_hash}, "
+                    f"got {actual_hash}"
+                )
+
         skip_width, skip_height, skip_rgba = decode_cgbi_rgba(args.skip_png)
-        log_width, log_height, log_rgba = decode_cgbi_rgba(args.log_png)
+        log_width, log_height, log_rgba = decode_cgbi_rgba(
+            args.log_png, allow_standard_png=True)
         if (skip_width, skip_height) != (log_width, log_height):
             raise ValueError("Skip and Log resources have different dimensions")
 
