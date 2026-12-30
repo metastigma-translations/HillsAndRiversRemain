@@ -118,11 +118,20 @@ bool testNativeEventTextPageTransitionUsesNativeEightFrameStepAndMinusEightyGate
                 "the native threshold comparison is strict at exactly -80")) {
         return false;
     }
-    return expect(transition.tick()
-                      && !transition.active()
-                      && transition.counter() == 0
+    if (!expect(transition.tick()
+                    && !transition.active()
+                    && transition.counter() == 0
+                    && !transition.tick(),
+                "the eleventh eight-unit tick passes -80 and releases the next page")) {
+        return false;
+    }
+
+    (void)transition.begin();
+    (void)transition.tick();
+    transition.reset();
+    return expect(!transition.active() && transition.counter() == 0
                       && !transition.tick(),
-                  "the eleventh eight-unit tick passes -80 and releases the next page");
+                  "EventText end/detach resets an in-flight transition countdown");
 }
 
 bool testNativeEventTextPageQueueRecognizesUnicodeLineTerminators() {
