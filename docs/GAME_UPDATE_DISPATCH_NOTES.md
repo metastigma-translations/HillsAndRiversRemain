@@ -41,7 +41,7 @@ Paired ARMv6/ARMv7 `Scene::Game::ComputerUseItem(state,accumulator)` consumes th
 
 `Manager::update()` calls the active scene update before `Manager::updateFps()`, so the Game item-cadence gate consumes the previous Manager FPS sample. `Manager::updateFps()` stores the refreshed value at Manager +0x138 after the current scene update. The SDL host mirrors that ownership/order by passing its previous one-second FPS sample into the next process9 AI update; this is a platform FPS estimate, not original-device frame timing.
 
-The portable runtime now increments Game +0xA690 once at the beginning of `GameEngineRuntime::update()`, before the map-texture/GameScene gate, and implements the exact modulo gate in Hold preselection. See `docs/COMPUTER_AI_NOTES.md` §8.11 for the integrated per-state/no-argument `updateComputer()` order and the live STATE_DATA ownership boundary.
+Both ARMv6 and ARMv7 `Scene::Game::Game()` constructors explicitly write zero to Game +0xA690; the portable `GameEngineState` default therefore matches the native fresh-Game value. `Scene::Game::update()` increments Game +0xA690 once per update before the map-texture/GameScene gate, and the portable `GameEngineRuntime::update()` mirrors that increment and wrap behavior. Hold preselection applies the exact modulo gate using the previous Manager FPS sample. See `docs/COMPUTER_AI_NOTES.md` §8.11 for the integrated per-state/no-argument `updateComputer()` order and the live STATE_DATA ownership boundary.
 
 ## 3. GameScene pre-dispatch guards
 
