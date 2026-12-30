@@ -1002,9 +1002,17 @@ private:
                 events::NativeEventTextSeekBar::kShownOffset) {
             return;
         }
+        const std::size_t recordCount =
+            runtime_->eventTextRuntime().recordCount();
+        if (recordCount <= 1u) return;
+
+        // Native touchSeekBar resets EventText +0x2C before computing and
+        // validating the selected vector index, so even an in-range touch
+        // near the exclusive right edge postpones the idle auto-hide.
+        eventTextSeekBar_.noteInteraction();
         const SDL_FRect hit = eventTextSeekBarHitRect(panel);
         const auto selected = eventTextSeekBar_.selectAt(
-            x, hit.x, hit.w, runtime_->eventTextRuntime().recordCount());
+            x, hit.x, hit.w, recordCount);
         if (!selected.has_value()) return;
         if (runtime_->eventTextRuntime().touchSeekBar(*selected)) {
             synchronizeEventTextPageQueue();
