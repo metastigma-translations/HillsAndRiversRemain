@@ -882,7 +882,7 @@ public:
 
         if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE) {
             clearSelection();
-        } else if (event.code == SDLK_r) {
+        } else if (event.code == SDLK_R) {
             advanceSelectedBattle();
         } else if (event.code == SDLK_UP || event.code == SDLK_KP_PLUS) {
             adjustSelectedSoldiers(1);
