@@ -885,5 +885,5 @@ int main() {
         && testItemLocalizationUsesFullNameIdAndModuloTenDescriptionTemplate()
         && testItemLocalizationDoesNotPresentUnsubstitutedNativeMacros();
     if (!passed) return 1;
-    std::cout << "[PASS] 29 Script EventText page, speaker and ItemGet localization tests\n";
+    std::cout << "[PASS] 30 Script EventText page, speaker and ItemGet localization tests\n";
 }
