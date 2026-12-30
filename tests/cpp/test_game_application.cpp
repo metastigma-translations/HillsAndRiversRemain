@@ -2245,6 +2245,24 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
                   "Map32 selector0 scroll completes at BASE_DATA[63] world point (720,1024), preserving horizontal position");
 }
 
+bool testFreeMapViewHostAcceptsOnlyFourParticipantBits() {
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(!host.scriptEnteredStateMaskA7EC().has_value(),
+                "Free Map does not invent an entered-state mask by default")) {
+        return false;
+    }
+    if (!expect(host.setEnteredStateMaskA7EC(0x05u)
+                    && host.scriptEnteredStateMaskA7EC() ==
+                        std::optional<std::uint32_t>{0x05u},
+                "explicit Free Map participant bits are provided to Game startup")) {
+        return false;
+    }
+    return expect(!host.setEnteredStateMaskA7EC(0x10u)
+                    && host.scriptEnteredStateMaskA7EC() ==
+                        std::optional<std::uint32_t>{0x05u},
+                  "unsupported participant bits are rejected without replacing the accepted mask");
+}
+
 bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
     platform::sdl3::FreeMapViewHost host;
     script::ScriptEventRuntimeSnapshot snapshot{};
@@ -2329,9 +2347,10 @@ int main() {
         && testFactoryRejectsInvalidNativeBaseDataSnapshot()
         && testFactoryPreservesResourceAndMapIdErrors()
         && testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine()
+        && testFreeMapViewHostAcceptsOnlyFourParticipantBits()
         && testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback()
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 38 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 39 GameApplication bootstrap and Free Map startup test groups\n";
 }
