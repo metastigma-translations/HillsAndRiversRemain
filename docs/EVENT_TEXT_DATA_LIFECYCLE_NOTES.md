@@ -23,7 +23,17 @@
 - ScriptEventTextCommandHost calls sink_.setSkipable(snapshot.queue.skipTarget11C != -1) immediately before addEventText. The Game adapter stores this at Game+D80 = EventText+1B4 after EventText::show has cleared the flag. Thus the original Skip button can appear/disappear from the live Script target in the running Free Map viewer; it is not merely driven by suspend restore or a test-injected snapshot.
 - This closes the live snapshot connection risk. A successful jump still depends on the loaded event command stream containing opcode35 with a valid target and the saved-view fields; no target remains a native no-op after EventText::skip.
 
-## Implementation checkpoint — native line-fade and page-bob runtime call point — 2026-12-30
+## Implementation checkpoint — native EventText line fade wired into Windows SDL — 2026-12-30
+
+- `core/events/native_event_text_animation.hpp` now models the three per-line +0x1C8 channels, exact +0.07f saturated progression, +0x18C 0/1 toggle every eight updates, all-lines-visible predicate, page-indicator y 139/140 and explicit +0x30 bypass input.
+- The initial zero RGB triplets are an **Inferred SDL fade-in seed**; the native initial writer for +0x1C8 is not yet imported. The page-icon fade gate is tested but does not draw an icon because the original CommonWindow +0x38 resource is still unresolved.
+- `FreeMapViewHost::updateDialog()` now calls the animation update once per eligible Game update, before EventCtrl and `messageFunc()`. The existing +0x1C0/+0x1C4 page countdown remains in `messageFunc()`, so it is not double-ticked.
+- `synchronizeEventTextPageQueue()` resets per-line channels when EventData/message identity changes. When the same NSString advances to the next three-line segment, per-line channels reset while the EventText-level +0x18C eight-frame phase is preserved.
+- SDL debug text receives per-line RGB modulation from the three channels. This is a fixed-font colour projection, not original `ipl::Texture` rasterization/blend parity. The +0x30 bypass path exists in the component; the live Game owner is not imported, so this host uses the ordinary fade path.
+- New native test covers 14/15 updates, 8/16 toggle, multi-line visibility, page-segment reset and bypass. Push run [52753916652](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52753916652), source HEAD `fc06b6d43aba801b8b95811abf0a0341d730b781`: Python, native progression, Windows/MSVC build, Windows SDL/EventText CTest and EXE upload all succeeded. Artifact [18242241579](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52753916652/artifacts/18242241579). Supplementary Apple Foundation job remained queued at last check.
+- **Next bounded resource step:** resolve the exact 8-character PC-relative key passed by `EventText::createTexture` to `Manager::getTexture` for the texture at +0x38, in both ARMv6 and ARMv7. Follow only that key through Manager's resource lookup into the supplied archive. Confirm whether it identifies the page-icon bitmap or a larger CommonWindow atlas. If the file is absent, record it and move to the next playable SDL task; do not fabricate art.
+
+
 
 - Native +0x18C toggles 0/1 every eight EventText::update calls; three per-line channels at +0x1C8 advance +0.07f and clamp at1.0; +0x30>1.0 forces all channels to1.0. The CommonWindow page indicator uses y=139+the +0x18C bit, but the original +0x38 atlas key/asset remains unavailable.
 - The portable per-line state and native offsets are recorded in docs/EVENT_TEXT_ANIMATION_RUNTIME_NOTES.md.
