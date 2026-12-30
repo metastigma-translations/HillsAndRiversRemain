@@ -924,6 +924,15 @@ public:
             advanceSelectedBattle();
         } else if (event.code == SDLK_C) {
             settleSelectedBattle();
+        } else if (event.code == SDLK_1 || event.code == SDLK_2 ||
+                   event.code == SDLK_3 || event.code == SDLK_4) {
+            selectedComputerState_ =
+                static_cast<std::int32_t>(event.code - SDLK_1);
+            statusText_ = "Selected Computer state " +
+                std::to_string(selectedComputerState_ + 1) +
+                ". Press A for one native ComputerAvoidBomb step.";
+        } else if (event.code == SDLK_A) {
+            runSelectedComputerAvoidBomb();
         } else if (event.code == SDLK_UP || event.code == SDLK_KP_PLUS) {
             adjustSelectedSoldiers(1);
         } else if (event.code == SDLK_DOWN || event.code == SDLK_KP_MINUS) {
@@ -2036,6 +2045,42 @@ private:
             " is queued without music playback.";
     }
 
+    void runSelectedComputerAvoidBomb() {
+        if (runtime_ == nullptr) {
+            statusText_ = "Free Map runtime is not attached.";
+            return;
+        }
+        const auto result = runtime_->runNativeComputerAvoidBomb(
+            selectedComputerState_, *this);
+        if (!result) {
+            statusText_ = "ComputerAvoidBomb failed for state " +
+                std::to_string(selectedComputerState_ + 1) +
+                " (status " +
+                std::to_string(static_cast<int>(result.status)) + ").";
+            return;
+        }
+        if (result.evacuationCount == 0) {
+            statusText_ = "ComputerAvoidBomb state " +
+                std::to_string(selectedComputerState_ + 1) +
+                ": Random(100)=" + std::to_string(result.randomRoll) +
+                " / threshold " + std::to_string(result.randomThreshold) +
+                "; no bombed base required evacuation.";
+            return;
+        }
+        const auto& evacuation = result.evacuations[0];
+        statusText_ = "AI state " +
+            std::to_string(selectedComputerState_ + 1) +
+            " evacuated base " + std::to_string(evacuation.sourceBaseIndex) +
+            " -> " + std::to_string(evacuation.targetBaseIndex) +
+            " with " + std::to_string(evacuation.soldierCount) +
+            " soldiers (direction " +
+            std::to_string(evacuation.direction) + ").";
+        if (result.evacuationCount > 1u) {
+            statusText_ += " Additional evacuations: " +
+                std::to_string(result.evacuationCount - 1u) + ".";
+        }
+    }
+
     void advanceSelectedBattle() {
         if (runtime_ == nullptr || selectedBase_ < 0 ||
             !baseHasActiveBattle(selectedBase_)) {
@@ -2463,7 +2508,7 @@ private:
         if (!messageVisible_) {
             drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
             drawText(18.0F, 29.0F,
-                "Click base / target   Up/Down: soldiers   Enter: send   R: battle round   C: settle victory   Right click or ESC: cancel");
+                "Click base / target   Up/Down: soldiers   Enter: send   R: battle round   C: settle   1-4: AI state   A: AI bomb step   ESC: cancel");
         }
 
         char selection[256]{};
@@ -3067,6 +3112,7 @@ private:
     std::int32_t selectedSoldierCount_{0};
     std::optional<std::int32_t> pendingBattleSettlementBase_{};
     std::optional<std::int32_t> battleSettlementAttemptedBase_{};
+    std::int32_t selectedComputerState_{1};
     std::string lastCapturePopupText_{};
     std::int32_t lastBattleFuncStatus_{0};
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
