@@ -882,6 +882,8 @@ public:
 
         if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE) {
             clearSelection();
+        } else if (event.code == SDLK_r) {
+            advanceSelectedBattle();
         } else if (event.code == SDLK_UP || event.code == SDLK_KP_PLUS) {
             adjustSelectedSoldiers(1);
         } else if (event.code == SDLK_DOWN || event.code == SDLK_KP_MINUS) {
@@ -1520,7 +1522,7 @@ private:
                 ": attacker state " +
                 std::to_string(*base->battleAttackerStateIndex) +
                 " vs owner state " + std::to_string(base->ownerStateIndex) +
-                ". Press Enter for status; round resolution awaits Game +0xA7EC.";
+                ". Press R to advance one round (port control).";
             return;
         }
 
@@ -1604,6 +1606,61 @@ private:
                 : "Road selected, but no native Sally send is active for this source.";
         } else {
             statusText_ = "The selected bases are not directly connected.";
+        }
+    }
+
+    void advanceSelectedBattle() {
+        if (runtime_ == nullptr || selectedBase_ < 0 ||
+            !baseHasActiveBattle(selectedBase_)) {
+            statusText_ = "Select a base marked BATTLE before pressing R.";
+            return;
+        }
+        if (pendingBattleSettlementBase_ == selectedBase_) {
+            statusText_ =
+                "This battle is awaiting capture settlement; another round is blocked.";
+            return;
+        }
+
+        const auto result =
+            runtime_->runNativeDamageCalculateRoundFromOwnedState(
+                selectedBase_, battle::NativeBattleSlice::armv7);
+        if (!result) {
+            if (result.status ==
+                engine::NativeDamageCalculateRoundStatus::round_inputs_unavailable) {
+                statusText_ = "Battle round blocked by missing Game/STATE_DATA input "
+                    + std::to_string(static_cast<int>(result.inputStatus)) +
+                    ". Supply the real participant mask with --entered-state-mask.";
+            } else {
+                statusText_ = "Battle round failed (status " +
+                    std::to_string(static_cast<int>(result.status)) + ").";
+            }
+            return;
+        }
+
+        const std::int32_t side0Losses =
+            result.calculation.casualties.side0;
+        const std::int32_t side1Losses =
+            result.calculation.casualties.side1;
+        switch (result.outcome.outcome) {
+        case game::BattleRoundOutcomeKind::attacker_eliminated:
+            pendingBattleSettlementBase_.reset();
+            statusText_ = "Attacker eliminated. Battle closed. Round losses " +
+                std::to_string(side0Losses) + "/" +
+                std::to_string(side1Losses) + ".";
+            break;
+        case game::BattleRoundOutcomeKind::battle_continues:
+            pendingBattleSettlementBase_.reset();
+            statusText_ = "Battle round applied. Losses " +
+                std::to_string(side0Losses) + "/" +
+                std::to_string(side1Losses) + ". Press R for the next round.";
+            break;
+        case game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement:
+            pendingBattleSettlementBase_ = selectedBase_;
+            statusText_ = "Defender eliminated. Capture settlement is pending; "
+                "Sound(4)/SetBaseUser callbacks are not connected. Losses " +
+                std::to_string(side0Losses) + "/" +
+                std::to_string(side1Losses) + ". No further round will run.";
+            break;
         }
     }
 
@@ -1979,7 +2036,7 @@ private:
         if (!messageVisible_) {
             drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
             drawText(18.0F, 29.0F,
-                "Click source / target   Up/Down: soldiers   Enter: send   Right click or ESC: cancel");
+                "Click base / target   Up/Down: soldiers   Enter: send   R: advance selected battle   Right click or ESC: cancel");
         }
 
         char selection[256]{};
@@ -2026,6 +2083,11 @@ private:
                           selectedBase_, targetBase_);
         }
         drawText(18.0F, static_cast<float>(height) - 42.0F, selection);
+        if (pendingBattleSettlementBase_ == selectedBase_ &&
+            selectedBase_ >= 0) {
+            drawText(18.0F, static_cast<float>(height) - 58.0F,
+                "SETTLEMENT PENDING - battle progression is paused");
+        }
         drawText(18.0F, static_cast<float>(height) - 24.0F, statusText_);
 
         drawEventTextPanel(width, height);
@@ -2567,6 +2629,7 @@ private:
     std::int32_t selectedArmySlot_{-1};
     std::int32_t lastSentArmySlot_{-1};
     std::int32_t selectedSoldierCount_{0};
+    std::optional<std::int32_t> pendingBattleSettlementBase_{};
     std::int32_t lastBattleFuncStatus_{0};
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
     std::int32_t itemGetId_{-1};
