@@ -5,6 +5,7 @@
 
 #include "../game/map_route_runtime.hpp"
 #include "../game/base_soldier_power_runtime.hpp"
+#include "../game/computer_ai_runtime.hpp"
 #include "../game/battle_func_movement_pass.hpp"
 #include "../game/army_arrival_runtime.hpp"
 #include "../battle/native_mt19937.hpp"
@@ -724,6 +725,43 @@ public:
             state_.enteredStateMaskA7EC,
             state_.activeStateIndexA7E8,
             baseIndex, stateIndex, slice);
+    }
+
+    // Native GetImportantBase(state) score pass over the exact owner-ordered
+    // MakeBaseList candidate sequence. This computes a target only; the
+    // preceding ComputerMoveHead head-base/event transition remains separate.
+    [[nodiscard]] game::NativeImportantBaseResult runNativeGetImportantBase(
+        std::int32_t stateIndex,
+        battle::NativeBattleSlice slice) const noexcept {
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            game::NativeImportantBaseResult result{};
+            result.status =
+                game::NativeImportantBaseStatus::invalid_state_index;
+            result.stateIndex = stateIndex;
+            return result;
+        }
+        const auto generalId =
+            mapRuntime_.stateDataRuntime().generalIndex(stateIndex);
+        if (!generalId.has_value()) {
+            game::NativeImportantBaseResult result{};
+            result.status =
+                game::NativeImportantBaseStatus::missing_general_index;
+            result.stateIndex = stateIndex;
+            return result;
+        }
+        if (!state_.difficultyIndexA7F0.has_value()) {
+            game::NativeImportantBaseResult result{};
+            result.status =
+                game::NativeImportantBaseStatus::missing_difficulty;
+            result.stateIndex = stateIndex;
+            result.generalId = *generalId;
+            return result;
+        }
+        return game::getNativeImportantBase(
+            mapRuntime_, sallyModeRuntimeState_,
+            state_.enteredStateMaskA7EC, state_.activeStateIndexA7E8,
+            stateIndex, *generalId, *state_.difficultyIndexA7F0, slice);
     }
 
     // One native BattleFunc movement pass using this Game's +0xA7E4 mode
