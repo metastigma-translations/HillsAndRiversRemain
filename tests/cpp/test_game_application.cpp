@@ -2415,8 +2415,7 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
                     game::NativeBaseDataSnapshotStatus::success
                 && runtime.mapRuntime().restoreNativeStateDataSnapshot(stateData) ==
                     game::NativeStateDataSnapshotStatus::success
-                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(armyData) ==
-                    game::NativeArmyDataSnapshotStatus::success,
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(armyData),
                 "battle fixture installs complete BASE_DATA, STATE_DATA and ARMY_DATA images")) {
         return false;
     }
