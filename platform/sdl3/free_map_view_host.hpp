@@ -2024,8 +2024,8 @@ private:
                 std::size_t nativeLineIndex = 0u;
                 for (const events::EventTextLine& line : page->lines) {
                     if (renderedRows >= kMaxRenderedRows) break;
-                    const auto channels =
-                        eventTextAnimation_.lineChannels(nativeLineIndex);
+                    const auto fade =
+                        eventTextAnimation_.lineFade(nativeLineIndex);
                     ++nativeLineIndex;
                     if (line.text.empty()) {
                         textY += kNativeRowStep;
@@ -2033,22 +2033,19 @@ private:
                         continue;
                     }
 
-                    // The native +0x1C8 triplets are three per-line texture
-                    // modulation channels. Apply them to SDL's fixed debug
-                    // font as an RGB projection; this is not native Texture
-                    // rasterization/blend parity.
-                    const events::NativeEventTextAnimation::ColorChannels
-                        modulation = channels.value_or(
-                            events::NativeEventTextAnimation::ColorChannels{
-                                {1.0F, 1.0F, 1.0F}});
-                    const Uint8 red = static_cast<Uint8>(
-                        std::clamp(modulation[0], 0.0F, 1.0F) * 215.0F);
-                    const Uint8 green = static_cast<Uint8>(
-                        std::clamp(modulation[1], 0.0F, 1.0F) * 224.0F);
-                    const Uint8 blue = static_cast<Uint8>(
-                        std::clamp(modulation[2], 0.0F, 1.0F) * 236.0F);
+                    // Native +0x1C8 contains one scalar fade per line. The
+                    // native getColorCoord(float) expands it to the four
+                    // RGBA bytes used for each texture vertex. Apply one
+                    // scalar to SDL's fixed debug-font colour as a projection;
+                    // this is not original Texture rasterization/blend parity.
+                    const float modulation =
+                        std::clamp(fade.value_or(0.0F), 0.0F, 1.0F);
+                    const Uint8 red = static_cast<Uint8>(215.0F * modulation);
+                    const Uint8 green = static_cast<Uint8>(224.0F * modulation);
+                    const Uint8 blue = static_cast<Uint8>(236.0F * modulation);
+                    const Uint8 alpha = static_cast<Uint8>(255.0F * modulation);
                     (void)SDL_SetRenderDrawColor(
-                        renderer_, red, green, blue, 255);
+                        renderer_, red, green, blue, alpha);
 
                     const std::size_t used = drawWrappedText(
                         line.text, textX, textY, textWidth,
