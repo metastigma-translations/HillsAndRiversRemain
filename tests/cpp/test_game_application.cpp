@@ -2120,7 +2120,7 @@ bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
 bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
     game::MapState mapState{};
     mapState.actualMapId = 32;
-    mapState.stateDataSeeds[0].initialHeadBaseIndex = 11;
+    mapState.stateDataSeeds[0].initialHeadBaseIndex = 63;
     engine::GameEngineRuntime runtime(mapState, 0);
 
     script::ScriptEventRuntimeSnapshot scriptEvents{};
@@ -2212,8 +2212,8 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
         *snapshot);
     if (!expect(stateHeadScroll.has_value() && *stateHeadScroll == 1
                     && host.pendingMapScrollTargetBase() ==
-                        std::optional<std::int32_t>{11},
-                "Map32 mapScrollScript selector0 resolves STATE_DATA[0]'s current head-base")) {
+                        std::optional<std::int32_t>{63},
+                "Map32 selector0 resolves the real Section33 STATE_DATA[0] head-base index63")) {
         return false;
     }
     for (int pass = 0;
@@ -2223,8 +2223,8 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
     }
     return expect(snapshot->queue.operationState == -1
                       && std::fabs(host.cameraOffsetX()) < 0.001F
-                      && std::fabs(host.cameraOffsetY() - 536.0F) < 0.001F,
-                  "Map32 selector0 scroll completes at the native head-base world position while preserving X");
+                      && std::fabs(host.cameraOffsetY() + 184.0F) < 0.001F,
+                  "Map32 selector0 scroll completes at BASE_DATA[63] world point (720,1024), preserving horizontal position");
 }
 
 bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
