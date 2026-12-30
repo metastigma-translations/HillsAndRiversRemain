@@ -287,6 +287,11 @@ namespace battle_math_detail {
     return signedInt32(int32Bits(left) * int32Bits(right));
 }
 
+[[nodiscard]] inline std::int32_t wrapSubtract(
+    std::int32_t left, std::int32_t right) noexcept {
+    return signedInt32(int32Bits(left) - int32Bits(right));
+}
+
 } // namespace battle_math_detail
 
 // Scene::Game::GetSolPow(soldiers,state). Neutral state -1 returns the raw
