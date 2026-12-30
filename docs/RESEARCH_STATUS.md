@@ -1,3 +1,12 @@
+## Implementation checkpoint — EventText localized dialogue path — 2026-12-30
+
+- Active owner priority remains the playable game implementation. `docs/HANDOFF.md` is authoritative for the single active workstream.
+- The EventText UI path now connects raw EventData field 1 → the imported Free Map 32 message vector → an explicit localization table/key → SDL3's dialogue panel. The catalog reads binary-plist `Game.strings`, `CommonSentence.strings`, and map-specific `StoryTxtNN.strings`; the panel preserves the raw record and reports unresolved cases instead of inventing text.
+- Confirmed table selectors: 0=Game, 1=CommonSentence, 2=StoryTxtNN. Selector 3 and higher are not attributed and remain unsupported. Only creator vector 32 is imported; other Free Map creator vectors remain explicit unsupported results.
+- New regression tests and SDL3 wiring are in the active PR branch. CI/live-resource validation is pending; no claim of an observed real event dialogue is made.
+- **Research-only score unchanged:** 65.4% (17/26 weighted Stage 0–3 points). This code integration does not add research points or change playable-port readiness.
+
+## Historical research status
 ## libsystem_blocks has no image-load initializer or C++/locale import surface — 2026-12-29
 
 - Pinned iPhoneOS4.3 /usr/lib/system/libsystem_blocks.dylib: universal Mach-O 35,968 bytes; blob SHA-1 04e6143be358833308e6fa3d304431bed042cd90; V6 offset 0x1000, size 15,488, UUID e3b784d21f9131bc8239a6cf706d8774; V7 offset 0x5000, size 15,488, UUID ccc041df3de73eafb7a59e74cdb1702b.

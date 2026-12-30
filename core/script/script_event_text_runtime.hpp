@@ -3,6 +3,7 @@
 #include "script_event_text_command.hpp"
 #include "../events/event_face_coordinates.hpp"
 #include "../events/event_name_id_lookup.hpp"
+#include "../events/event_text_message_lookup.hpp"
 
 #include <array>
 #include <cstddef>
@@ -49,9 +50,10 @@ struct ScriptEventTextResult {
 };
 
 // Owns the raw Scene::EventText EventData vector and its native mode/map/
-// cursor/cache words. It can derive the verified numeric name-ID lookup from
-// those raw words, but does not resolve localized text, face coordinates,
-// textures, animation or rendering.
+// cursor/cache words. Derived message/name/face lookups consume the raw words
+// without changing the EventData representation or suspend snapshot. Localized
+// strings come only from an explicitly loaded resource catalog; textures,
+// animation and final rendering remain presentation-host responsibilities.
 class ScriptEventTextRuntime final : public ScriptEventTextSink {
 public:
     ScriptEventTextRuntime() noexcept {
@@ -151,6 +153,31 @@ public:
             return std::nullopt;
         }
         return resolveNameIdAt(*currentRecordCursor_);
+    }
+
+    // Resolve EventData.field1 through the native message-vector lookup and
+    // the table/key pair into an explicitly loaded localization catalog.
+    // The returned string_view remains owned by the catalog, not this runtime.
+    [[nodiscard]] std::optional<events::EventTextMessageResolution>
+    resolveMessageAt(
+        std::size_t recordIndex,
+        const resources::EventTextLocalizationCatalog& localization) const {
+        if (recordIndex >= records_.size() ||
+            !modeSelector_.has_value() ||
+            !mapIndex_.has_value()) {
+            return std::nullopt;
+        }
+        return events::resolveEventTextMessage(
+            *modeSelector_, *mapIndex_, records_[recordIndex][1], localization);
+    }
+
+    [[nodiscard]] std::optional<events::EventTextMessageResolution>
+    resolveCurrentMessage(
+        const resources::EventTextLocalizationCatalog& localization) const {
+        if (!currentRecordCursor_.has_value()) {
+            return std::nullopt;
+        }
+        return resolveMessageAt(*currentRecordCursor_, localization);
     }
 
     // Derive the native face-atlas rectangle from EventData word 3 and the

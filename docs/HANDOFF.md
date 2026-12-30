@@ -1,92 +1,12 @@
-- **Current active checkpoint — CFRunLoop source collection ownership is proven, 2026-12-29:** pinned CoreFoundation CFRunLoopAddSource creates the source CFSet collections with kCFTypeSetCallBacks in both slices (V6 __nl_symbol_ptr 0xEB290 → callback table 0x105CE4; V7 0xE6288 → 0x100C74). It adds the CFRunLoopSource argument from r1 to those sets; the callback table's ___CFTypeCollectionRetain/Release wrappers call CFRetain/CFRelease. CFRunLoopRemoveSource also uses a temporary retain/release while removing. QuartzCore's +0xC4 path relies on this run-loop collection ownership and has no explicit retain/release around add/remove. Full exact PCs and header/binary evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md. **Next single action:** establish whether _IOMobileFramebufferGetVSyncRunLoopSource returns a borrowed or owned (+1) source reference by inspecting the pinned IOMobileFramebuffer API/header/binary; do not infer from the function name or absence of a local CFRelease alone.
+# Current handoff — 2026-12-30
 
+- **Active implementation checkpoint — EventText English message lookup is connected to the SDL3 dialog panel (validation pending):** `core/script/script_event_text_runtime.hpp` now resolves EventData word 1 through `events::resolveEventTextMessage`; `core/resources/event_text_localization.hpp` loads `Game.strings`, `CommonSentence.strings` and the selected `StoryTxtNN.strings` as binary plists; `platform/sdl3/free_map_view_host.hpp` displays resolved text with line wrapping. `apps/sdl3/free_map_viewer.cpp` accepts an optional `English.lproj` path (default: sibling directory to freemap.dat). Exact imported message vector remains Free Map creator 32 only. Confirmed EventText table selectors are 0=Game, 1=CommonSentence, 2=StoryTxtNN; selector 3+ remains explicitly unsupported, not guessed as FreeTxt. Regression tests are added but this checkpoint is not yet CI-verified. Technical detail: docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md (2026-12-30 implementation section).
+- **Next single action:** compile and run the new EventText localization tests and SDL3 target in the existing Linux/native CI; after verification, run the viewer with the original archive's English.lproj and freemap.dat to validate a real message on a real event. Keep the work on `implementation/battlefunc-movement-pass`; do not merge or modify `main`.
+- **Research accounting:** Stage 0–3 research remains 65.4% (17/26 weighted points). This implementation work does not change the research percentage or imply playable-port readiness.
 
+## Historical implementation/research handoffs
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-- **IOKit/AppSupport dependency checkpoint (2026-12-28):** IOKit and IOMobileFramebuffer have no `__mod_init_func` or ObjC class/category lists. AppSupport has ordinary `__objc_classlist`/`__objc_catlist`, but no non-lazy `__objc_nl*` lists and no module initializer. All three have no mangled C++ imports. AppSupport depends on sqlite3, Security, SystemConfiguration and ICU; IOMobileFramebuffer adds CoreSurface. Exact identities and dependency lists are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **UIKit private dependency checkpoint (2026-12-28):** IOSurface, MobileKeyBag and GraphicsServices each have no `__mod_init_func` or Objective-C class/category lists in either ARM slice. GraphicsServices has a direct libstdc++ load dependency but no mangled C++ imports; its other direct deps include IOMobileFramebuffer, CoreTelephony and AppSupport. Full SHA/UUIDs and dependency lists are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **CoreGraphics system-image checkpoint (2026-12-28):** CoreGraphics V6 UUID `ab0aeb3ff5013a5cbcd93c47e6a93407`, V7 UUID `65f6c8701b563542820a26b0dfc4f6a4`; neither slice has `__mod_init_func`, Objective-C class/category lists or direct C++ locale imports. Dependencies are libz, libicucore, CoreFoundation, libgcc_s and libSystem. Exact blob and ABI details are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **Dyld/Objective-C initializer-order checkpoint (2026-12-28):** the pinned SDK `usr/lib/dyld` proves state `0x2D` (45) callback precedes the image initializer vtable call in both ARM slices. `libobjc::__objc_init` registers that state callback; it enters `_load_images` / `_prepare_load_methods` / `_call_load_methods`. Foundation has one non-lazy `NSObject` category whose `+load` reads environment flags through `__NSInitializePlatform`; the scanned body and undefined-symbol tables show no direct C++ locale-ID path. `libSystem` has no direct libstdc++ dependency/import. UUID identity and private/transitive dependency closure remain Open. Full exact PCs and blob IDs: `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **iPhoneOS 4.3 SDK system-image checkpoint (2026-12-28):** the pinned `EachAndOther/Legacy-iOS-SDKs` revision `f188cd4e635c290c8a041ce857981c3d1baebdc9` contains ARMv6/ARMv7 Mach-O copies of Foundation, CoreFoundation, QuartzCore, SystemConfiguration, AudioToolbox, StoreKit, `libgcc_s`, `libobjc`, and `libSystem`. The six framework images plus `libgcc_s` have no `__mod_init_func`; `libobjc` has one entry to `__objc_init`, and `libSystem` one to `_libSystem_initializer`. No direct `ios_base::Init` / `locale::id::_M_id` imports were found in the scanned symbol tables. UUID match to the game's exact loaded runtime and Objective-C `+load` callback behavior are still Open. Full blob IDs, UUIDs, pointers and dependencies are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **Named-locale and replacement-path checkpoint (2026-12-28):** `std::locale(const char*)` builds a separate `_Impl(const char*,size_t)` and installs `std::ctype<char>` under its public ID (`0x4F418 / 0x70418`). `_M_replace_categories` is reached from `_M_coalesce` with a newly allocated destination `_Impl`; it can copy facets into combined locales but does not mutate static `c_locale_impl` in place. Pair1/pair12 share the same `time_put<char>::id` object, so pair12 replaces pair1's slot. Exact paired evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. **The current four query-helper `_M_id()` targets are confirmed separately below; do not mistake helper definitions for calls during static initialization.**
-- **Consuming game Mach-O checkpoint (2026-12-28):** the original app executable is SHA-256 verified and available from the already supplied Library ZIP. Its first `__mod_init_func` entry in both slices is `__GLOBAL__I__Z24IsDeviceOSVersionContainP8NSString`, whose static-init body calls `ios_base::Init::C1` on TU-local `__ioinit` (V7 `0x3478`, `r0=0x104ED0`; V6 `0x3CE0`, `r0=0x106ED0`). The app array has 127 entries and 126 Init C1 callsites; no later app C++ global initializer runs ahead of this first Init. App-local clean startup therefore confirms `ctype<char>::id` index27 and null classic slot27. The reduced game ZIP excludes system images; the separately pinned iPhoneOS 4.3 SDK now supplies several Mach-O candidates, but their identity against the exact runtime and their pre-app initialization effects remain to be verified. Exact paired evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **Clean startup lazy-ID checkpoint (2026-12-28):** first `basic_streambuf<char>` constructs its default locale and triggers `_S_initialize_once()` / `_Impl(2)` before narrow `basic_ios::init`. The 28 installer calls allocate 27 unique IDs (pair1/pair12 share `time_put<char>::id`) at indices0–26. The first public `ctype<char>::id` query therefore receives index27, within the 28-slot bound but with a null classic facet entry; `has_facet` returns false and skips `use_facet`. The exact call order and application-Mach-O caveat are documented in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-# Current handoff — 2026-12-27
+# Historical handoff — 2026-12-27
 
 - **Facet replacement call-graph checkpoint (2026-12-28):** named-locale C1 calls `_M_replace_categories`, which calls `_M_replace_category`, then `_M_replace_facet` (V7 `0x942E→0x8AD0→0x77B8→0x7780`; V6 `0xCFD4→0xC184→0xA4F0→0xA490`). The classic `_S_initialize_once()` path creates `c_locale_impl` through `_Impl(2)` and does not call these replacement methods. Next compare the numeric lazy IDs for `time_put<char>::id` and public `ctype<char>::id`; exact call graph is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
 - **Cache-table checkpoint (2026-12-28):** _Impl::_M_install_cache (V7 0x79BC / V6 0xA82C) uses only _Impl+0x0C, the separate cache pointer table. It is called by the six narrow/wide numpunct/moneypunct __use_cache helpers, not by ctype. It cannot register public ctype<char>::id in the facet table at _Impl+0x04. Exact slots, store instructions and caller addresses are in docs/RENDERER_NATIVE_PATH_AUDIT.md.

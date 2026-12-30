@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <string_view>
 
 namespace {
@@ -28,9 +29,9 @@ int main(int argc, char** argv) {
     using namespace hills_and_rivers;
     using namespace hills_and_rivers::platform::sdl3;
 
-    if (argc != 3) {
+    if (argc != 3 && argc != 4) {
         std::fprintf(stderr,
-            "Usage: hnr_sdl3_free_map_viewer <freemap.dat> <section-id 0..39>\n");
+            "Usage: hnr_sdl3_free_map_viewer <freemap.dat> <section-id 0..39> [English.lproj]\n");
         return 2;
     }
 
@@ -59,6 +60,25 @@ int main(int argc, char** argv) {
 
     GameApplication& application = *created.application;
     gameHost.attachRuntime(application.gameRuntime());
+
+    const std::filesystem::path englishLprojDirectory =
+        argc == 4
+            ? std::filesystem::path(argv[3])
+            : std::filesystem::path(argv[1]).parent_path() / "English.lproj";
+    const auto localization = gameHost.loadEnglishLocalization(
+        englishLprojDirectory, static_cast<std::int32_t>(mapId));
+    if (!localization.gameLoaded()) {
+        std::fprintf(stderr,
+            "English Game.strings is not loaded from %s (status=%d).\n",
+            englishLprojDirectory.string().c_str(),
+            static_cast<int>(localization.game));
+    }
+    if (!localization.commonSentenceLoaded()) {
+        std::fprintf(stderr,
+            "English CommonSentence.strings is not loaded from %s (status=%d).\n",
+            englishLprojDirectory.string().c_str(),
+            static_cast<int>(localization.commonSentence));
+    }
 
     ApplicationConfig config{};
     config.title = "Hills and Rivers Remain - Free Map";

@@ -2,6 +2,8 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -374,6 +376,191 @@ bool testEventTextFaceResolutionDistinguishesNoNameFromMissingKey() {
                   "unregistered Network dictionary key does not collapse into the no-name sentinel");
 }
 
+
+std::vector<std::uint8_t> oneStringBinaryPlist(
+    const std::string& key,
+    const std::string& value) {
+    // Minimal bplist00 dictionary with one ASCII string key/value pair.
+    std::vector<std::uint8_t> bytes{
+        'b', 'p', 'l', 'i', 's', 't', '0', '0'
+    };
+    const std::size_t dictionaryOffset = bytes.size();
+    bytes.push_back(0xD1);
+    bytes.push_back(0x01);
+    bytes.push_back(0x02);
+
+    const std::size_t keyOffset = bytes.size();
+    bytes.push_back(static_cast<std::uint8_t>(0x50u + key.size()));
+    bytes.insert(bytes.end(), key.begin(), key.end());
+
+    const std::size_t valueOffset = bytes.size();
+    bytes.push_back(static_cast<std::uint8_t>(0x50u + value.size()));
+    bytes.insert(bytes.end(), value.begin(), value.end());
+
+    const std::size_t offsetTable = bytes.size();
+    bytes.push_back(static_cast<std::uint8_t>(dictionaryOffset));
+    bytes.push_back(static_cast<std::uint8_t>(keyOffset));
+    bytes.push_back(static_cast<std::uint8_t>(valueOffset));
+
+    for (std::size_t index = 0; index < 6u; ++index) bytes.push_back(0);
+    bytes.push_back(1); // Offset integer size.
+    bytes.push_back(1); // Object reference size.
+    const auto appendBigEndian64 = [&bytes](std::uint64_t number) {
+        for (int shift = 56; shift >= 0; shift -= 8) {
+            bytes.push_back(static_cast<std::uint8_t>(
+                (number >> static_cast<unsigned>(shift)) & 0xFFu));
+        }
+    };
+    appendBigEndian64(3); // Object count.
+    appendBigEndian64(0); // Top object.
+    appendBigEndian64(static_cast<std::uint64_t>(offsetTable));
+    return bytes;
+}
+
+bool testEventTextMessageVectorResolvesThroughEnglishTables() {
+    resources::EventTextLocalizationCatalog localization;
+    const auto gameStatus = localization.loadGameBytes(
+        oneStringBinaryPlist("0", "Game line"));
+    const auto commonStatus = localization.loadCommonSentenceBytes(
+        oneStringBinaryPlist("4", "Shared line"));
+    const auto storyStatus = localization.loadStoryTextBytes(
+        oneStringBinaryPlist("7", "Story line"));
+
+    if (!expect(gameStatus == resources::EventTextTableLoadStatus::loaded
+                    && commonStatus == resources::EventTextTableLoadStatus::loaded
+                    && storyStatus == resources::EventTextTableLoadStatus::loaded,
+                "binary plist string tables load into the EventText localization catalog")) {
+        return false;
+    }
+
+    const auto gameMessage =
+        events::resolveEventTextMessage(1, 32, 0, localization);
+    const auto commonMessage =
+        events::resolveEventTextMessage(1, 32, 15, localization);
+    const auto storyMessage = localization.lookup(2, 7);
+    const auto missingKey =
+        events::resolveEventTextMessage(1, 32, 1, localization);
+    const auto noMessage =
+        events::resolveEventTextMessage(1, 32, 2, localization);
+    const auto unsupportedTable =
+        events::resolveEventTextMessage(1, 32, 110, localization);
+    const auto unsupportedMap =
+        events::resolveEventTextMessage(1, 31, 0, localization);
+    const auto outOfRange =
+        events::resolveEventTextMessage(1, 32, 256, localization);
+
+    return expect(gameMessage.resolved()
+                      && gameMessage.messageVector.pair.tableSelector == 0
+                      && gameMessage.messageVector.pair.resourceKey == 0
+                      && gameMessage.localizedText.value ==
+                          std::optional<std::string_view>{"Game line"},
+                  "Free Map 32 message index 0 resolves (Game,0) to its localized value")
+        && expect(commonMessage.resolved()
+                      && commonMessage.messageVector.pair.tableSelector == 1
+                      && commonMessage.messageVector.pair.resourceKey == 4
+                      && commonMessage.localizedText.value ==
+                          std::optional<std::string_view>{"Shared line"},
+                  "Free Map 32 message index 15 resolves (CommonSentence,4)")
+        && expect(storyMessage.status ==
+                      resources::EventTextStringLookupStatus::resolved
+                      && storyMessage.value ==
+                          std::optional<std::string_view>{"Story line"},
+                  "the confirmed selector-2 StoryTxt table family resolves independently")
+        && expect(missingKey.messageVector.status ==
+                      events::EventMessageVectorStatus::resolved
+                      && missingKey.localizedText.status ==
+                          resources::EventTextStringLookupStatus::key_not_found,
+                  "missing localization keys stay distinct from missing message-vector entries")
+        && expect(noMessage.messageVector.status ==
+                      events::EventMessageVectorStatus::no_message
+                      && noMessage.localizedText.status ==
+                          resources::EventTextStringLookupStatus::not_requested,
+                  "default Event::Data vector entries remain explicit no-message results")
+        && expect(unsupportedTable.messageVector.status ==
+                      events::EventMessageVectorStatus::resolved
+                      && unsupportedTable.messageVector.pair.tableSelector == 3
+                      && unsupportedTable.localizedText.status ==
+                          resources::EventTextStringLookupStatus::unsupported_table_selector,
+                  "unattributed native selector 3 is not guessed to be a FreeTxt table")
+        && expect(unsupportedMap.messageVector.status ==
+                      events::EventMessageVectorStatus::unsupported_creator_vector,
+                  "map 31 does not borrow the reconstructed map-32 message vector")
+        && expect(outOfRange.messageVector.status ==
+                      events::EventMessageVectorStatus::index_out_of_range,
+                  "message indices outside the native 256-entry vector are rejected");
+}
+
+bool testScriptEventTextRuntimeResolvesItsCurrentLocalizedMessage() {
+    resources::EventTextLocalizationCatalog localization;
+    (void)localization.loadCommonSentenceBytes(
+        oneStringBinaryPlist("4", "Current text"));
+
+    script::ScriptEventTextRuntime runtime;
+    runtime.show(1, 32);
+    runtime.addEventText({{{0, 15, -1, 0}}});
+
+    const auto current = runtime.resolveCurrentMessage(localization);
+    const auto missingRecord = runtime.resolveMessageAt(1, localization);
+    return expect(current.has_value() && current->resolved()
+                      && current->localizedText.value ==
+                          std::optional<std::string_view>{"Current text"},
+                  "ScriptEventTextRuntime resolves the appended current record through the loaded resource catalog")
+        && expect(!missingRecord.has_value(),
+                  "message localization rejects a record index outside the owned EventData vector");
+}
+
+bool writeBinaryPlist(
+    const std::filesystem::path& path,
+    const std::vector<std::uint8_t>& bytes) {
+    std::ofstream output(path, std::ios::binary);
+    if (!output) return false;
+    for (const std::uint8_t byte : bytes) {
+        output.put(static_cast<char>(byte));
+    }
+    return output.good();
+}
+
+bool testEventTextLocalizationLoadsEnglishLprojFiles() {
+    const auto directory =
+        std::filesystem::temp_directory_path() /
+        "hnr_event_text_localization_regression";
+    std::error_code error;
+    std::filesystem::remove_all(directory, error);
+    error.clear();
+    std::filesystem::create_directories(directory, error);
+    if (error) {
+        return expect(false, "temporary English.lproj fixture directory is created");
+    }
+
+    const bool filesWritten =
+        writeBinaryPlist(directory / "Game.strings",
+                         oneStringBinaryPlist("0", "Game text"))
+        && writeBinaryPlist(directory / "CommonSentence.strings",
+                            oneStringBinaryPlist("4", "Common text"))
+        && writeBinaryPlist(directory / "StoryTxt32.strings",
+                            oneStringBinaryPlist("7", "Story text"));
+    if (!filesWritten) {
+        std::filesystem::remove_all(directory, error);
+        return expect(false, "three English.lproj binary-plist fixtures are written");
+    }
+
+    resources::EventTextLocalizationCatalog localization;
+    const auto report = localization.loadEnglishDirectory(directory, 32);
+    const auto game = localization.lookup(0, 0);
+    const auto common = localization.lookup(1, 4);
+    const auto story = localization.lookup(2, 7);
+    std::filesystem::remove_all(directory, error);
+
+    return expect(report.gameLoaded() && report.commonSentenceLoaded()
+                      && report.storyText ==
+                          resources::EventTextTableLoadStatus::loaded,
+                  "catalog loads Game, CommonSentence and map-specific StoryTxt32 from English.lproj")
+        && expect(game.value == std::optional<std::string_view>{"Game text"}
+                      && common.value == std::optional<std::string_view>{"Common text"}
+                      && story.value == std::optional<std::string_view>{"Story text"},
+                  "file-backed lookups return the exact strings from their three native table families");
+}
+
 } // namespace
 
 int main() {
@@ -394,7 +581,10 @@ int main() {
         && testEventTextResolvesLowNameFaceCoordinatesWithSignedDelta()
         && testEventTextFaceCoordinatesUsePostOverrideNameId()
         && testEventTextFaceCoordinatesFollowSeekBarCurrentRecord()
-        && testEventTextFaceResolutionDistinguishesNoNameFromMissingKey();
+        && testEventTextFaceResolutionDistinguishesNoNameFromMissingKey()
+        && testEventTextMessageVectorResolvesThroughEnglishTables()
+        && testScriptEventTextRuntimeResolvesItsCurrentLocalizedMessage()
+        && testEventTextLocalizationLoadsEnglishLprojFiles();
     if (!passed) return 1;
-    std::cout << "[PASS] 17 Script EventText runtime tests\n";
+    std::cout << "[PASS] 20 Script EventText runtime tests\n";
 }

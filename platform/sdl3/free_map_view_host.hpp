@@ -7,6 +7,7 @@
 #include "../../core/script/script_event_predicates.hpp"
 #include "../../core/script/script_event_controller.hpp"
 #include "../../core/game/map_route_runtime.hpp"
+#include "../../core/events/event_text_message_lookup.hpp"
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
 
@@ -17,8 +18,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
+#include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace hills_and_rivers::platform::sdl3 {
@@ -67,6 +70,14 @@ public:
                 }
                 return engine::ProcessHandlerStatus::completed;
             });
+    }
+
+    [[nodiscard]] resources::EventTextLocalizationLoadReport
+    loadEnglishLocalization(
+        const std::filesystem::path& englishLprojDirectory,
+        std::int32_t mapIndex) {
+        return eventTextLocalization_.loadEnglishDirectory(
+            englishLprojDirectory, mapIndex);
     }
 
     [[nodiscard]] bool attachWindow(SDL_Window* window) {
@@ -554,6 +565,65 @@ private:
         (void)SDL_RenderDebugText(renderer_, x, y, value.c_str());
     }
 
+    void drawWrappedText(
+        std::string_view value,
+        float x,
+        float y,
+        float maxWidth,
+        std::size_t maxLines) {
+        const std::size_t maxCharacters = std::max<std::size_t>(
+            1u, static_cast<std::size_t>(std::max(1.0F, maxWidth) / 8.0F));
+        std::size_t offset = 0;
+        std::size_t linesDrawn = 0;
+        while (offset < value.size() && linesDrawn < maxLines) {
+            while (offset < value.size() &&
+                   (value[offset] == '\r' || value[offset] == '\n')) {
+                ++offset;
+            }
+            if (offset >= value.size()) break;
+
+            const std::size_t paragraphEnd =
+                value.find_first_of("\r\n", offset);
+            const std::size_t hardEnd = paragraphEnd == std::string_view::npos
+                ? value.size() : paragraphEnd;
+            std::size_t lineEnd =
+                std::min(hardEnd, offset + maxCharacters);
+            if (lineEnd < hardEnd) {
+                const std::size_t space = value.rfind(' ', lineEnd);
+                if (space != std::string_view::npos &&
+                    space > offset && space < lineEnd) {
+                    lineEnd = space;
+                }
+            }
+            if (lineEnd <= offset) {
+                lineEnd = std::min(hardEnd, offset + maxCharacters);
+            }
+
+            drawText(x, y, std::string(value.substr(offset, lineEnd - offset)));
+            y += 14.0F;
+            ++linesDrawn;
+            offset = lineEnd;
+
+            if (offset == hardEnd &&
+                paragraphEnd != std::string_view::npos) {
+                if (value[offset] == '\r' && offset + 1u < value.size() &&
+                    value[offset + 1u] == '\n') {
+                    offset += 2u;
+                } else {
+                    ++offset;
+                }
+            } else {
+                while (offset < value.size() && value[offset] == ' ') {
+                    ++offset;
+                }
+            }
+        }
+
+        if (offset < value.size() && linesDrawn == maxLines) {
+            drawText(x, y, "...");
+        }
+    }
+
     void drawMap() {
         const auto* map = mapRuntime();
         if (map == nullptr || renderer_ == nullptr) return;
@@ -756,8 +826,8 @@ private:
         if (!record.has_value()) return;
 
         const SDL_FRect panel{
-            24.0F, static_cast<float>(height) - 164.0F,
-            static_cast<float>(width) - 48.0F, 112.0F
+            24.0F, static_cast<float>(height) - 188.0F,
+            static_cast<float>(width) - 48.0F, 164.0F
         };
         (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 235);
         (void)SDL_RenderFillRect(renderer_, &panel);
@@ -766,30 +836,101 @@ private:
 
         char raw[192]{};
         std::snprintf(raw, sizeof(raw),
-            "EventText raw: route=%d messageKey=%d nameKey=%d face=%d",
+            "EventText raw: route=%d messageIndex=%d nameKey=%d face=%d",
             (*record)[0], (*record)[1], (*record)[2], (*record)[3]);
-        drawText(40.0F, static_cast<float>(height) - 142.0F, raw);
+        drawText(40.0F, static_cast<float>(height) - 172.0F, raw);
 
         const auto name = text.resolveNameIdAt(*cursor);
-        char resolved[160]{};
+        char nameLine[128]{};
         if (name.has_value()) {
-            std::snprintf(resolved, sizeof(resolved),
-                "Numeric name id: %d (status %d). Message dictionary lookup is not connected.",
-                name->finalNameId.value_or(-1), static_cast<int>(name->rawLookup.status));
+            std::snprintf(nameLine, sizeof(nameLine),
+                "Name ID: %d (lookup status %d)",
+                name->finalNameId.value_or(-1),
+                static_cast<int>(name->rawLookup.status));
         } else {
-            std::snprintf(resolved, sizeof(resolved),
-                "Numeric name id unavailable for current EventText record.");
+            std::snprintf(nameLine, sizeof(nameLine),
+                "Name ID: unavailable for current EventText record.");
         }
-        drawText(40.0F, static_cast<float>(height) - 122.0F, resolved);
-        drawText(40.0F, static_cast<float>(height) - 100.0F,
-            messageVisible_
-                ? "Enter / Space / tap: continue this Script message."
-                : "Script EventText record is active.");
-    }
+        drawText(40.0F, static_cast<float>(height) - 156.0F, nameLine);
 
+        const auto message =
+            text.resolveMessageAt(*cursor, eventTextLocalization_);
+        char messageRoute[144]{};
+        if (message.has_value() &&
+            message->messageVector.status ==
+                events::EventMessageVectorStatus::resolved) {
+            std::snprintf(messageRoute, sizeof(messageRoute),
+                "Message resource: table=%d key=%d",
+                message->messageVector.pair.tableSelector,
+                message->messageVector.pair.resourceKey);
+        } else {
+            std::snprintf(messageRoute, sizeof(messageRoute),
+                "Message resource: native vector status %d",
+                message.has_value()
+                    ? static_cast<int>(message->messageVector.status) : -1);
+        }
+        drawText(40.0F, static_cast<float>(height) - 140.0F, messageRoute);
+
+        const float messageY = static_cast<float>(height) - 122.0F;
+        if (message.has_value() && message->resolved() &&
+            message->localizedText.value.has_value()) {
+            drawWrappedText(
+                *message->localizedText.value, 40.0F, messageY,
+                static_cast<float>(width) - 80.0F, 5u);
+        } else {
+            std::string reason = "Localized EventText is unavailable.";
+            if (message.has_value()) {
+                switch (message->messageVector.status) {
+                case events::EventMessageVectorStatus::no_message:
+                    reason = "No message entry is registered for this EventText index.";
+                    break;
+                case events::EventMessageVectorStatus::unsupported_mode:
+                    reason = "This EventText mode has no connected message-vector lookup.";
+                    break;
+                case events::EventMessageVectorStatus::unsupported_creator_vector:
+                    reason = "This Free Map message vector is not imported yet.";
+                    break;
+                case events::EventMessageVectorStatus::index_out_of_range:
+                    reason = "The EventText message index is outside the native vector.";
+                    break;
+                case events::EventMessageVectorStatus::resolved:
+                    switch (message->localizedText.status) {
+                    case resources::EventTextStringLookupStatus::unsupported_table_selector:
+                        reason = "Native message table selector " +
+                            std::to_string(message->localizedText.tableSelector) +
+                            " is not mapped yet (key " +
+                            std::to_string(message->localizedText.resourceKey) + ").";
+                        break;
+                    case resources::EventTextStringLookupStatus::table_not_loaded:
+                        reason = "English localization table " +
+                            std::to_string(message->localizedText.tableSelector) +
+                            " is not loaded (key " +
+                            std::to_string(message->localizedText.resourceKey) + ").";
+                        break;
+                    case resources::EventTextStringLookupStatus::key_not_found:
+                        reason = "English localization key " +
+                            std::to_string(message->localizedText.resourceKey) +
+                            " was not found in table " +
+                            std::to_string(message->localizedText.tableSelector) + ".";
+                        break;
+                    case resources::EventTextStringLookupStatus::not_requested:
+                    case resources::EventTextStringLookupStatus::resolved:
+                        break;
+                    }
+                    break;
+                }
+            }
+            drawWrappedText(reason, 40.0F, messageY,
+                            static_cast<float>(width) - 80.0F, 5u);
+        }
+
+        drawText(40.0F, static_cast<float>(height) - 40.0F,
+            "Enter / Space / tap: continue this Script message.");
+    }
     std::uint32_t randomSeed_{0};
     battle::NativeMt19937 scriptRandom_{0};
     engine::GameEngineRuntime* runtime_{nullptr};
+    resources::EventTextLocalizationCatalog eventTextLocalization_{};
     SDL_Renderer* renderer_{nullptr};
     std::string lastRendererError_{};
     std::int32_t selectedBase_{-1};

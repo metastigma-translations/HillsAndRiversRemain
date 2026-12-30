@@ -236,3 +236,31 @@ The new strict standalone target has four groups for all low-ID offsets, signed 
 GitHub Actions [#2043](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918094252) passed exact main SHA `1ff62ed79abd58e7c75df78ea60be971101b38bc`: native progression, Python, and SDL3 platform jobs all succeeded. Native logs include 17 EventText runtime tests, 7 name-ID lookup groups, 4 face-coordinate groups, and 43 GameEngineRuntime groups.
 
 This is numeric face-atlas rectangle selection only. It does not create/load face textures or implement localized messages, animation, or rendering. The independent `getMessageId()` Event::Data dictionary remains without a full transcribed set of message vectors in the current notes and is intentionally not guessed.
+
+## EventText message localization connected to the SDL3 presentation host — implementation checkpoint 2026-12-30
+
+### Confirmed native route reused by the implementation
+
+- `ScriptEventTextRuntime` stores the native four-word EventData record unchanged. Word 1 is passed as the message index; it is distinct from word 2, which feeds the name-ID lookup.
+- The existing `Event::Map::getMessageId` projection imports the full 256-entry vector for Free Map creator 32. It yields the native `(tableSelector, resourceKey)` pair or an explicit `no_message` / unsupported status.
+- The paired ARMv6/ARMv7 `EventText::getText(int,NSString*)` audit establishes selector 0 = `Game`, selector 1 = `CommonSentence`, and selector 2 = `StoryTxt%02d`. The third table's filename is formatted with the current EventText map/stage index. Sources: `EVENTTEXT_GAME_TABLE_DYNAMIC_KEY_NOTES.md`, `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`, and `EVENT_MAP_MESSAGE_VECTOR_AUDIT.md`.
+
+### Implementation added on the active PR branch
+
+- `core/resources/event_text_localization.hpp` owns the English binary-plist dictionaries and loads `Game.strings`, `CommonSentence.strings`, and the selected `StoryTxtNN.strings` from an `English.lproj` directory. Numeric resource keys are converted to their decimal key strings without changing their values.
+- `core/events/event_text_message_lookup.hpp` composes the existing typed Event::Data vector lookup and the resource catalog. Unknown table selectors, missing files, missing keys and absent message-vector entries remain separate statuses.
+- `ScriptEventTextRuntime::resolveMessageAt()` and `resolveCurrentMessage()` use EventData word 1 and the runtime's already-owned mode/map context. No raw record or suspend payload layout changes.
+- `FreeMapViewHost` loads the catalog and renders resolved English strings in the existing SDL3 EventText panel, retaining raw key diagnostics and wrapping long/CRLF text. The standalone viewer accepts an optional `English.lproj` path; without it, it tries the directory adjacent to `freemap.dat`.
+- Regression coverage covers selector 0/1/2 success, missing localization key, default no-message, unsupported selector 3, unsupported map creator, out-of-range index, and the current-record accessor.
+
+### Evidence boundary
+
+**Confirmed in source/audits:** selector meanings 0–2; Free Map 32 message-vector entries and default pair; EventData word 1 as the message index; binary-plist parser and its file/byte loading API.
+
+**Implementation scope:** only Free Map creator 32 has a typed message vector in this branch. Other creators are reported unsupported. Selectors 3–5 are not assigned to a resource filename; in particular, selector 3 is not assumed to be `FreeTxt32`. Missing or unrecognized data is not mapped to a guessed English line.
+
+**Open / validation pending:** run the new native regression target and SDL3 platform build at the exact PR commit; then run the viewer against the supplied archive's real `freemap.dat` and `English.lproj` to confirm that an actual loaded event displays an actual source string. This is not yet a claim of a live gameplay capture. The panel still uses SDL debug text rather than the original game's font/face texture pipeline.
+
+### Historical-note correction
+
+The earlier checkpoint above states that EventText did not resolve localized messages and that the message-vector dictionary was unimplemented. That statement describes the pre-integration state only; it is superseded by this checkpoint for the implemented Free Map 32 path. It remains true that other creator vectors, selectors 3–5, portrait textures and native typography are not implemented.
