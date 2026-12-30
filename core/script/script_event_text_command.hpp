@@ -204,6 +204,93 @@ private:
 };
 
 
+enum class ScriptIfCommandError {
+    none,
+    wrong_opcode,
+    command_too_short,
+    unsupported_condition_type,
+    script_command_cursor_unavailable,
+    script_command_cursor_mismatch,
+    script_command_cursor_overflow,
+};
+
+// Implements the condition family used by the real Map32 startup events.
+// Paired ConditionCheck ARMv6/ARMv7 type 1 calls EventFlag(group, bit, 3),
+// compares the result with cmd[6] >> 7, and if true loads the branch target
+// from BE16(cmd[2..3]) into Script +0x10C minus one (ScriptFunc adds one).
+class ScriptIfCommandHost final : public ScriptCommandExecutionHost {
+public:
+    [[nodiscard]] ScriptIfCommandError lastError() const noexcept {
+        return lastError_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t,
+        std::int32_t commandIndex,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
+        ScriptEventRuntimeSnapshot& snapshot) override {
+        lastError_ = ScriptIfCommandError::none;
+        if (opcode != 37u || nativeCommandBytes.empty() ||
+            nativeCommandBytes[0] != 37u) {
+            lastError_ = ScriptIfCommandError::wrong_opcode;
+            return std::nullopt;
+        }
+        if (nativeCommandBytes.size() < 7u) {
+            lastError_ = ScriptIfCommandError::command_too_short;
+            return std::nullopt;
+        }
+        if (!snapshot.queue.commandCursor.has_value()) {
+            lastError_ =
+                ScriptIfCommandError::script_command_cursor_unavailable;
+            return std::nullopt;
+        }
+        if (*snapshot.queue.commandCursor != commandIndex) {
+            lastError_ = ScriptIfCommandError::script_command_cursor_mismatch;
+            return std::nullopt;
+        }
+        if (commandIndex == std::numeric_limits<std::int32_t>::max()) {
+            lastError_ = ScriptIfCommandError::script_command_cursor_overflow;
+            return std::nullopt;
+        }
+
+        // ConditionCheck type 1 is the native EventFlag comparison used by
+        // Map32 event 0 and deferred event 1. Other ConditionCheck families
+        // remain explicitly unsupported rather than being treated as true.
+        if (static_cast<std::int8_t>(nativeCommandBytes[1]) != 1) {
+            lastError_ = ScriptIfCommandError::unsupported_condition_type;
+            return std::nullopt;
+        }
+
+        const std::int32_t branchTarget =
+            (static_cast<std::int32_t>(nativeCommandBytes[2]) << 8) |
+            static_cast<std::int32_t>(nativeCommandBytes[3]);
+        const std::int32_t eventFlagBit =
+            (static_cast<std::int32_t>(nativeCommandBytes[4]) << 8) |
+            static_cast<std::int32_t>(nativeCommandBytes[5]);
+        const std::uint8_t encodedGroup =
+            nativeCommandBytes[6];
+        const std::int32_t eventFlagGroup =
+            static_cast<std::int32_t>(encodedGroup & 0x7Fu);
+        const std::int32_t expectedValue =
+            static_cast<std::int32_t>(encodedGroup >> 7u);
+
+        const events::EventFlagResult checked = events::executeEventFlag(
+            snapshot.eventFlags,
+            eventFlagGroup,
+            eventFlagBit,
+            static_cast<std::int32_t>(events::EventFlagOperation::check));
+        if (checked.nativeReturnValue == expectedValue) {
+            snapshot.queue.commandCursor = branchTarget - 1;
+        }
+        // Native ifScript returns zero; ScriptFunc performs its common +1.
+        return 0;
+    }
+
+private:
+    ScriptIfCommandError lastError_{ScriptIfCommandError::none};
+};
+
 enum class ScriptSkipTargetBuildError {
     none,
     wrong_opcode,
@@ -465,7 +552,8 @@ public:
         ScriptExpressionAction5CommandHost* expressionAction5Host = nullptr,
         ScriptExpressionAction4CommandHost* expressionAction4Host = nullptr,
         ScriptExpressionAction3CommandHost* expressionAction3Host = nullptr,
-        ScriptMapFillCommandHost* mapFillHost = nullptr)
+        ScriptMapFillCommandHost* mapFillHost = nullptr,
+        ScriptIfCommandHost* ifCommandHost = nullptr)
         : textHost_(stateGeneralIds, sink),
           fallback_(fallback),
           skipHost_(skipHost),
@@ -477,7 +565,8 @@ public:
           expressionAction5Host_(expressionAction5Host),
           expressionAction4Host_(expressionAction4Host),
           expressionAction3Host_(expressionAction3Host),
-          mapFillHost_(mapFillHost) {}
+          mapFillHost_(mapFillHost),
+          ifCommandHost_(ifCommandHost) {}
 
     [[nodiscard]] ScriptEventTextBuildError lastTextBuildError() const noexcept {
         return textHost_.lastBuildError();
@@ -556,6 +645,10 @@ public:
             return textHost_.executeCommand(
                 eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
         }
+        if (opcode == 37u && ifCommandHost_ != nullptr) {
+            return ifCommandHost_->executeCommand(
+                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
+        }
         if (opcode == 35u && skipHost_ != nullptr) {
             return skipHost_->executeCommand(
                 eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
@@ -621,5 +714,6 @@ private:
     ScriptExpressionAction4CommandHost* expressionAction4Host_{nullptr};
     ScriptExpressionAction3CommandHost* expressionAction3Host_{nullptr};
     ScriptMapFillCommandHost* mapFillHost_{nullptr};
+    ScriptIfCommandHost* ifCommandHost_{nullptr};
 };
 } // namespace hills_and_rivers::script
