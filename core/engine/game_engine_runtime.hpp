@@ -120,6 +120,14 @@ struct GameEngineState {
     std::int32_t dialogExceptionValue{0};
     // Raw Game +0xA844 process selector.
     std::int32_t processSelector{0};
+    // Game +0xA87C is the EventText dialog mode consumed by Game::skip().
+    // EventText appends enter mode 7; Game::skip clears it after EventText::skip.
+    std::optional<std::int32_t> dialogModeA87C{};
+    // Raw map-view position restored by Script::skip from Script +0x754/+0x758.
+    // These are retained separately from SDL camera offsets until their view
+    // transform is imported from the native MapView owner.
+    std::optional<float> mapViewPositionA648{};
+    std::optional<float> mapViewPositionA64C{};
     // Game +0xA890 is read by fade/start transitions; leave it unknown until
     // an owning native path (for example GameSceneInit/updateGameEnd) writes it.
     std::optional<std::int32_t> rawWordA890{};
@@ -2172,6 +2180,7 @@ public:
                     state_.dialogExceptionValue, *state_.mapIndexA7E0);
             }
             state_.processSelector = 7;
+            state_.dialogModeA87C = 7;
         }
         eventTextRuntime_.addEventText(arguments);
     }
@@ -2247,6 +2256,35 @@ public:
             return std::nullopt;
         }
         return script::executeScriptSkip(*scriptEventSnapshot_, host);
+    }
+
+    // Game::skip() performs the EventText history step only while Game +0xA87C
+    // equals 7, clears that mode, then always invokes Script::skip(). Preflight
+    // the Script saved view position before mutating EventText so an incomplete
+    // SDL MapView adapter cannot partially skip dialogue/history.
+    [[nodiscard]] std::optional<script::ScriptSkipResult>
+    runNativeGameSkip(script::ScriptSkipExecutionHost& host) {
+        if (!scriptEventSnapshot_.has_value()) {
+            return std::nullopt;
+        }
+        const std::int32_t target = scriptEventSnapshot_->queue.skipTarget11C;
+        if (target == -1) {
+            return runNativeScriptSkip(host);
+        }
+        if (!scriptEventSnapshot_->skipMapViewX754.has_value() ||
+            !scriptEventSnapshot_->skipMapViewY758.has_value()) {
+            return script::ScriptSkipResult{
+                script::ScriptSkipStatus::map_view_position_unavailable,
+                std::nullopt
+            };
+        }
+
+        if (state_.dialogModeA87C.has_value() &&
+            *state_.dialogModeA87C == 7) {
+            (void)eventTextRuntime_.skipToNextRecord();
+            state_.dialogModeA87C = 0;
+        }
+        return runNativeScriptSkip(host);
     }
 
     // Performs one bounded native ScriptFunc dispatch step. The injected host
@@ -2399,6 +2437,7 @@ public:
                 // ScriptFuncEnd's confirmed local effect is EventText::end().
                 // Other Game dialog-mode and presentation effects remain host-owned.
                 runtime_.eventTextRuntime().end();
+                runtime_.state().dialogModeA87C = 0;
                 downstream_.endEventScene(snapshot);
             }
             void messageFunc(
