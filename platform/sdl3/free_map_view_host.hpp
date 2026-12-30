@@ -1317,6 +1317,7 @@ private:
 
     void synchronizeEventTextPageQueue() {
         if (runtime_ == nullptr) {
+            messagePageTransition_.reset();
             messagePageInitialized_ = false;
             messagePageRecordCursor_.reset();
             messagePageMapIndex_.reset();
