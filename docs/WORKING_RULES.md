@@ -2,7 +2,8 @@
 
 > # **!!! PLATFORM PRIORITY — WINDOWS FIRST, ANDROID SECOND, LINUX THIRD !!!**
 >
-> **1. WINDOWS x64 — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
+> **1. WINDOWS — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
+> **Windows x86 (32-bit) is the mandatory baseline; Windows x64 (64-bit) is also a required build target.**
 > **2. ANDROID — SECOND TARGET. IT MUST NOT BE DROPPED OR SKIPPED.**
 > **3. LINUX — THIRD TARGET. START AFTER ANDROID.**
 >
@@ -32,7 +33,7 @@ This file is mandatory for every analysis, reverse-engineering, implementation, 
 - Reverse-engineer the original binary only when a specific implementation step is blocked by missing or ambiguous native behavior. Reuse existing confirmed ARMv6/ARMv7 notes first; inspect only the smallest missing caller/data path, then return to implementation immediately.
 - Do not replace gameplay implementation with standalone reverse-engineering, documentation expansion, CI housekeeping, status reporting, or platform/build detours. Renderer and platform work are in scope only when they directly move the playable application forward.
 - The active deliverable is working runtime behavior connected to a launchable application: game state, gameplay/update flow, input, rendering and real resource loading. A green test suite or a map preview alone is not playable-port completion.
-- **PLATFORM ORDER IS FIXED BY THE OWNER: WINDOWS x64 FIRST (PRIMARY), ANDROID SECOND, LINUX THIRD. macOS IS NOT A TARGET.** Implement and verify the first playable application on Windows x64 before moving to Android; Android is a required second target and must not be dropped or skipped; Linux follows Android. Keep the active implementation focused on Windows until its playable milestone is reached. Then port the same game core to Android, then Linux. Windows/MSVC build and runtime tests are the required application check for the current phase. Linux/native CI is supplementary test infrastructure, not an application deliverable and never proof that the owner can run the game.
+- **PLATFORM ORDER IS FIXED BY THE OWNER: WINDOWS FIRST (Win32/x86 32-bit BASELINE + x64 64-bit BUILD), ANDROID SECOND, LINUX THIRD. macOS IS NOT A TARGET.** Implement and verify the first playable Windows application with both Win32/x86 and x64 builds; x86 is a required baseline, not an optional compatibility build. Only after the Windows playable milestone, port the same game core to Android; Linux follows Android. Both MSVC architectures must be built and tested in CI for the Windows phase. Linux/native CI is supplementary test infrastructure, not an application deliverable and never proof that the owner can run the game.
 - Preserve confirmed native behavior and unknown binary fields. Never invent mechanics to avoid a missing-data blocker; label a required behavior Open, then investigate only that blocker.
 - Keep research coverage, implementation artifacts, runtime integration and playable-port readiness separate. Research/documentation commits do not increase playable-port readiness.
 - Keep the research denominator tied to the finite Stage 0–3 workstreams already present in the roadmap. Recalculate the research percentage only when a research checkpoint actually changes one of those milestones; do not use it as a measure of game readiness.
