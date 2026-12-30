@@ -2,7 +2,8 @@
 
 > # **!!! PLATFORM PRIORITY — WINDOWS FIRST, ANDROID SECOND, LINUX THIRD !!!**
 >
-> **1. WINDOWS x64 — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
+> **1. WINDOWS — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
+> **Windows x86 (32-bit) is the mandatory baseline; Windows x64 (64-bit) is also a required build target.**
 > **2. ANDROID — SECOND TARGET. IT MUST NOT BE DROPPED OR SKIPPED.**
 > **3. LINUX — THIRD TARGET. START AFTER ANDROID.**
 >
@@ -165,11 +166,13 @@ Use deterministic seeds and fixed-step tests. Keep simulation time separate from
 
 Choose a renderer after the audit: a small SDL-based shell with a suitable graphics backend is a candidate, not a decision yet.
 
-## Stage 6 — Windows x64 application (PRIMARY TARGET)
+## Stage 6 — Windows application (PRIMARY TARGET; Win32/x86 BASELINE + x64)
 
-**Status: in progress.** The Windows x64 SDL3 viewer shell builds in CI; the complete playable-game milestone is still open.
+**Status: in progress.** The SDL3 viewer shell has an earlier verified Windows x64 CI build. The Windows CI is now configured to build both Win32/x86 (32-bit) and x64 (64-bit); Win32 compatibility remains pending the new matrix run.
 
-Deliver the first playable application on Windows x64 using the shared C++ game core and resource layer.
+Deliver the first playable application on Windows using the shared C++ game core and resource layer.
+
+**Architecture requirement:** Win32/x86 (32-bit) is the mandatory baseline and must remain buildable; x64 (64-bit) is also a required Windows build. The game's original behavior does not impose a 64-bit requirement, so do not introduce pointer-width assumptions into game data, save formats or simulation state. Keep platform handles and pointers pointer-sized, and use fixed-width integers for serialized/native game fields.
 
 Minimum first playable milestone:
 - title/menu entry;
@@ -178,7 +181,7 @@ Minimum first playable milestone:
 - army movement and battle;
 - victory/defeat;
 - save/load;
-- a verified Windows x64 build and an actual playable run.
+- a verified Win32/x86 build and actual playable run, with the x64 build also passing CI.
 
 Keyboard/mouse support must coexist with touch-style controls so the same game core can be reused on Android.
 
@@ -208,7 +211,7 @@ Start Linux application work only after the Android target has been brought up. 
 
 ## Historical Stage 5–8 presentation and port scoring snapshot — 2026-12-16
 
-This table preserves the old 2026-12-16 scoring labels and is not the current platform sequence. The owner-set implementation order is now **Windows x64 → Android → Linux** (current roadmap Stages 6–8); the old desktop/Linux-first label below must not override that order. These stage snapshots use separate, explicit stage-local workstreams. Complete = 1, partial = 0.5, open = 0. They are not averaged with Stage 0–4 because the workstreams have different scope and readiness criteria.
+This table preserves the old 2026-12-16 scoring labels and is not the current platform sequence. The owner-set implementation order is now **Windows (Win32/x86 + x64) → Android → Linux** (current roadmap Stages 6–8); the old desktop/Linux-first label below must not override that order. These stage snapshots use separate, explicit stage-local workstreams. Complete = 1, partial = 0.5, open = 0. They are not averaged with Stage 0–4 because the workstreams have different scope and readiness criteria.
 
 | Stage | Control points | Complete | Partial | Open | Weighted points | Snapshot |
 |---|---:|---:|---:|---:|---:|---:|
