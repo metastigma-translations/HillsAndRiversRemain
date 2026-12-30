@@ -5,6 +5,15 @@
 - EventText::show clears +0x1B4 first; Game::addEventText then sets it from Script::isSkipable(). The earlier note incorrectly used a Game+0xBC0 base and therefore mislabelled Game+0xD80 as EventText+0x1C0.
 - The SDL host now displays the original Skip image only on the confirmed skipable state and routes release through Game::skip. Game::skip performs EventText::skip when Game+0xA87C==7, clears that mode, then calls Script::skip. No-target Script skip still preserves the preceding EventText step; a regression test covers it.
 - Research-only Stage0–3 score remains 65.4% (17/26).
+## Implementation checkpoint — SkipEnd latch, suspend MapView restore and inverse projection — 2026-12-30
+
+- Native touchEnd calls EventText::skipEnd: clear +0x1B4, set EventText+0x17/Game+0xBE3 latch and enable multi-tap. Portable GameEngineRuntime models this in finishEventTextSkipButtonPress(); runNativeGameSkip consumes the latch.
+- Game::skip ordering is now modeled exactly: if Game+0xA87C==7, advance EventData cursor one record and clear mode; then invoke Script::skip. No-target and missing-saved-view Script results do not roll back the already completed EventText step.
+- Script saved view coordinates are restored by the existing Script suspend adapter from words54/55 (signed int32 /100). Game camera scale/A648/A64C restore from outer payload words4127/4128/4129 (signed int32 /100) into GameEngineState.
+- native_map_view_transform.hpp contains all 40 native Matrix index pairs and six 11-entry stage/scroll tables. The forward Story fixture and inverse round-trip are covered. FreeMapViewHost::restoreMapViewPosition applies the inverse using Game mapIndex A7E0 and scale A644, then converts the world center to its existing SDL camera offsets.
+- SDL view remains a base-graph projection, not native pixel-exact MapView rendering. Native pinch/zoom input and all opaque ScriptInit fields beyond the bounded snapshot remain open.
+- Windows/native CI current code HEAD 9e1c6736 is pending (push 52707144782 / PR 52707154405); previous fully green checkpoint 952b2918 is older. Research-only Stage0–3 score remains 65.4% (17/26).
+
 ## Implementation checkpoint — native EventText Skip and Log controls — 2026-12-30
 
 - EventText object base is Game+0xBCC (the EventText+0x17 latch is Game+0xBE3); therefore Game+0xD80 aliases EventText+0x1B4.
@@ -13,7 +22,7 @@
 - Original native button hit rectangles: Skip (347,3,128,48), Log (5,3,128,48) in 480×320. Slider rect (121,282,238,16), touch rect (117,282,224,26).
 - SDL now renders/hit-tests Skip when EventTextRuntime::skipable() is true and sends release-inside to GameEngineRuntime::runNativeGameSkip. Log/Slider are independent and are no longer incorrectly gated by skipable.
 - Game::skip: if Game+0xA87C==7, EventText::skip advances the EventData cursor and clears A87C; then Script::skip follows the opcode35 destination.
-- The SDL host implements only the ScriptInit fields already represented by the bounded state. The saved MapView floats Script+0x754/+0x758 are still unavailable from the active MapView owner; the engine preflights them and returns map_view_position_unavailable before mutating EventText/Script. UI is present but successful Script jump remains blocked until authoritative MapView inputs are wired.
+- Script saved view values now import from suspend payload words54/55 into Script+0x754/+0x758 as signed int32 /100. Outer camera words4127–4129 restore Game+A644/A648/A64C into GameEngineState. GameSuspendResumeCoordinator commits these values during resume, and FreeMapViewHost inverts the exact Matrix/scroll-table worldToViewPos transform to restore its SDL world camera after Script::skip. GameSceneInit scale defaults to 0.5 when no saved scale is present; restored scale overrides it.
 - Last green Windows/MSVC checkpoint remains HEAD 952b29188bd79decf42cb254a8ad043c2aec8f5b (run [52701103883](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52701103883)). New Skip changes at HEAD 670d9d6a041a476606ec724191dff5dc3e927891 are under CI, not yet verified.
 - Research-only Stage0–3 score remains 65.4% (17/26); this implementation checkpoint does not change it.
 
