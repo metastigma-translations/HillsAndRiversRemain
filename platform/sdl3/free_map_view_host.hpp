@@ -1288,96 +1288,56 @@ private:
 
         const auto cursor = text.currentRecordCursor();
         if (!cursor.has_value()) return;
-        const auto record = text.record(*cursor);
-        if (!record.has_value()) return;
+        const auto message =
+            text.resolveMessageAt(*cursor, eventTextLocalization_);
 
+        // EventData field2/name-ID resolves a numeric face-atlas cell, not a
+        // human-readable speaker string. The original face atlas is absent
+        // from this source tree, so keep the dialogue panel free of invented
+        // names or substitute portraits.
         const SDL_FRect panel{
-            24.0F, static_cast<float>(height) - 188.0F,
-            static_cast<float>(width) - 48.0F, 164.0F
+            24.0F, static_cast<float>(height) - 210.0F,
+            static_cast<float>(width) - 48.0F, 186.0F
         };
-        (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 235);
+        (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 238);
         (void)SDL_RenderFillRect(renderer_, &panel);
         (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
         (void)SDL_RenderRect(renderer_, &panel);
 
-        char raw[192]{};
-        std::snprintf(raw, sizeof(raw),
-            "EventText raw: route=%d messageIndex=%d nameKey=%d face=%d",
-            (*record)[0], (*record)[1], (*record)[2], (*record)[3]);
-        drawText(40.0F, static_cast<float>(height) - 172.0F, raw);
-
-        const auto name = text.resolveNameIdAt(*cursor);
-        char nameLine[128]{};
-        if (name.has_value()) {
-            std::snprintf(nameLine, sizeof(nameLine),
-                "Name ID: %d (lookup status %d)",
-                name->finalNameId.value_or(-1),
-                static_cast<int>(name->rawLookup.status));
-        } else {
-            std::snprintf(nameLine, sizeof(nameLine),
-                "Name ID: unavailable for current EventText record.");
-        }
-        drawText(40.0F, static_cast<float>(height) - 156.0F, nameLine);
-
-        const auto message =
-            text.resolveMessageAt(*cursor, eventTextLocalization_);
-        char messageRoute[144]{};
-        if (message.has_value() &&
-            message->messageVector.status ==
-                events::EventMessageVectorStatus::resolved) {
-            std::snprintf(messageRoute, sizeof(messageRoute),
-                "Message resource: table=%d key=%d",
-                message->messageVector.pair.tableSelector,
-                message->messageVector.pair.resourceKey);
-        } else {
-            std::snprintf(messageRoute, sizeof(messageRoute),
-                "Message resource: native vector status %d",
-                message.has_value()
-                    ? static_cast<int>(message->messageVector.status) : -1);
-        }
-        drawText(40.0F, static_cast<float>(height) - 140.0F, messageRoute);
-
-        const float messageY = static_cast<float>(height) - 122.0F;
+        drawText(panel.x + 16.0F, panel.y + 12.0F, "Dialogue");
+        const float messageY = panel.y + 36.0F;
         if (message.has_value() && message->resolved() &&
             message->localizedText.value.has_value()) {
             drawWrappedText(
-                *message->localizedText.value, 40.0F, messageY,
-                static_cast<float>(width) - 80.0F, 5u);
+                *message->localizedText.value,
+                panel.x + 16.0F, messageY,
+                panel.w - 32.0F, 7u);
         } else {
-            std::string reason = "Localized EventText is unavailable.";
+            std::string fallback = "Dialogue text is unavailable.";
             if (message.has_value()) {
                 switch (message->messageVector.status) {
                 case events::EventMessageVectorStatus::no_message:
-                    reason = "No message entry is registered for this EventText index.";
+                    fallback = "No dialogue message is registered for this page.";
                     break;
                 case events::EventMessageVectorStatus::unsupported_mode:
-                    reason = "This EventText mode has no connected message-vector lookup.";
+                    fallback = "Dialogue is not available in this mode.";
                     break;
                 case events::EventMessageVectorStatus::unsupported_creator_vector:
-                    reason = "This Free Map message vector is not imported yet.";
+                    fallback = "Dialogue resources are not available for this map.";
                     break;
                 case events::EventMessageVectorStatus::index_out_of_range:
-                    reason = "The EventText message index is outside the native vector.";
+                    fallback = "This dialogue page has no matching text entry.";
                     break;
                 case events::EventMessageVectorStatus::resolved:
                     switch (message->localizedText.status) {
                     case resources::EventTextStringLookupStatus::unsupported_table_selector:
-                        reason = "Native message table selector " +
-                            std::to_string(message->localizedText.tableSelector) +
-                            " is not mapped yet (key " +
-                            std::to_string(message->localizedText.resourceKey) + ").";
+                        fallback = "This dialogue table is not supported yet.";
                         break;
                     case resources::EventTextStringLookupStatus::table_not_loaded:
-                        reason = "English localization table " +
-                            std::to_string(message->localizedText.tableSelector) +
-                            " is not loaded (key " +
-                            std::to_string(message->localizedText.resourceKey) + ").";
+                        fallback = "The required dialogue table is not loaded.";
                         break;
                     case resources::EventTextStringLookupStatus::key_not_found:
-                        reason = "English localization key " +
-                            std::to_string(message->localizedText.resourceKey) +
-                            " was not found in table " +
-                            std::to_string(message->localizedText.tableSelector) + ".";
+                        fallback = "The dialogue text entry was not found.";
                         break;
                     case resources::EventTextStringLookupStatus::not_requested:
                     case resources::EventTextStringLookupStatus::resolved:
@@ -1386,12 +1346,13 @@ private:
                     break;
                 }
             }
-            drawWrappedText(reason, 40.0F, messageY,
-                            static_cast<float>(width) - 80.0F, 5u);
+            drawWrappedText(
+                fallback, panel.x + 16.0F, messageY,
+                panel.w - 32.0F, 7u);
         }
 
-        drawText(40.0F, static_cast<float>(height) - 40.0F,
-            "Enter / Space / tap: continue this Script message.");
+        drawText(panel.x + 16.0F, panel.y + panel.h - 18.0F,
+            "Enter / Space / tap: continue");
     }
     std::uint32_t randomSeed_{0};
     battle::NativeMt19937 scriptRandom_{0};
