@@ -151,6 +151,8 @@ if(HNR_BUILD_SDL3_PLATFORM)
     endif()
 
     add_executable(test_game_application tests/cpp/test_game_application.cpp)
+    add_dependencies(test_game_application
+        hnr_event_text_button_assets hnr_event_text_window_assets)
     target_link_libraries(test_game_application PRIVATE hnr_sdl3_platform)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(test_game_application PRIVATE
