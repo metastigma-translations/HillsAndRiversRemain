@@ -134,10 +134,10 @@ bool testNativeEventTextSeekBarOpensClosesAndAutoHides() {
     }
     return expect(!seekBar.visible() && seekBar.offset() == 0
                       && seekBar.alpha() == 0.0F
-                      && seekBar.sliderValue() == 1.0F
+                      && seekBar.sliderValue() == 0.0F
                       && seekBar.command() ==
                           events::NativeEventTextSeekBar::kIdleCommand,
-                  "native close sequence fades alpha before collapsing the 42-unit offset")
+                  "native close sequence fades alpha before collapsing the 42-unit offset and preserves the last slider value")
         && expect(closeFrames == 30,
                   "native close uses ten 0.1 alpha steps then twenty 2-unit collapse steps");
 }
