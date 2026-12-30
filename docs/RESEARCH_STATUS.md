@@ -1,3 +1,9 @@
+## Implementation checkpoint — original EventText Skip/Log artwork — 2026-12-30
+
+- Supplied original extracted archive contains `English.lproj/skip_button.png` (7,091 B, 128×64, CgBI, SHA-256 958b6d780c18b6646b7084d1773d6252681ce30eaa330f1661e7122371702e0f) and `English.lproj/log_button.png` (7,046 B, 128×64, CgBI, SHA-256 053ed347b6ec9fb8fdf306ad5e505082184ed01ed5b61ff002bbc4ee92ec5c37).
+- The old missing-art assumption is corrected. Next is native paired touch/button behavior, then CgBI-compatible loading in the Windows SDL host.
+- Research-only Stage0–3 score remains 65.4% (17/26); no research milestone changed.
+
 ## Implementation checkpoint — native EventText page indicator toggle and visibility gate — 2026-12-30
 
 - EventText +0x18C toggles 0↔1 every eighth update, not an incrementing counter. Paired ARMv7 PCs are 0x844DC/0x844E0/0x844E4; ARMv6 PCs 0x85DE4/0x85DE8/0x85DEC.
