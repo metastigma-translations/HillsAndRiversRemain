@@ -5457,7 +5457,7 @@ bool testEngineBuildsSallyZeroPendingSettlementWithSecondPredicateAndCaptureTail
 
     const auto& actions = planned.plan.actions;
     const bool prefixMatches =
-        planned.plan.actionCount >= 9u &&
+        planned.plan.actionCount >= 10u &&
         actions[0].kind == game::BattleSettlementActionKind::set_base_user &&
         actions[1].kind == game::BattleSettlementActionKind::army_init &&
         actions[2].kind == game::BattleSettlementActionKind::write_game_byte &&
@@ -5496,23 +5496,38 @@ bool testEngineBattleSettlementRejectsUnknownSallyAndPendingInputs() {
     sallyMap.bases[11].ownerStateIndex = 1;
     engine::GameEngineRuntime missingPending(
         std::move(sallyMap), game::kNativeArmyDataRecordCount);
-    if (!prepareMap32OrdinaryBattleCapture(missingPending, 11, 2)) return false;
+    auto stateData = makeScriptSubstituteStateDataSnapshot();
+    if (missingPending.mapRuntime().stateDataRuntime()
+            .restoreNativeRecordSnapshot(stateData) !=
+            game::NativeStateDataSnapshotStatus::success) {
+        return false;
+    }
     auto armies = emptyNativeArmySnapshot();
     armies[5][0] = 0;
     if (!missingPending.mapRuntime().restoreNativeArmyDataSnapshot(armies) ||
-        !missingPending.mapRuntime().stateDataRuntime().setTeamIndex(1, 0)) {
+        !missingPending.mapRuntime().stateDataRuntime().setTeamIndex(0, 0) ||
+        !missingPending.mapRuntime().stateDataRuntime().setTeamIndex(1, 0) ||
+        !missingPending.mapRuntime().stateDataRuntime().setTeamIndex(2, 2) ||
+        !missingPending.mapRuntime().stateDataRuntime().setTeamIndex(3, 3) ||
+        !missingPending.mapRuntime().setBattleAttackerStateIndex(11, 2) ||
+        !missingPending.mapRuntime().setRawBattleWord20(11, 0) ||
+        !missingPending.mapRuntime().setBaseSoldierSlot(11, 2, 20)) {
         return false;
     }
     missingPending.state().activeStateIndexA7E8 = 0;
     missingPending.sallyModeRuntimeState().restoreRawFields({
         11, static_cast<std::uint8_t>(1), 0, 5, -1
     });
+    const auto missingPendingOutcome =
+        game::evaluateBattleRoundOutcome(missingPending.mapRuntime(), 11);
     const auto missingPendingResult =
-        missingPending.buildNativeBattleSettlementPlan(
-            game::evaluateBattleRoundOutcome(missingPending.mapRuntime(), 11));
-    return expect(missingPendingResult.status ==
-                      engine::NativeBattleSettlementPlanStatus::pending_send_unavailable,
-                  "missing Sally pending-send data fails closed before planning settlement");
+        missingPending.buildNativeBattleSettlementPlan(missingPendingOutcome);
+    return expect(static_cast<bool>(missingPendingOutcome) &&
+                      missingPendingOutcome.outcome ==
+                          game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement
+                      && missingPendingResult.status ==
+                          engine::NativeBattleSettlementPlanStatus::native_base_data_unavailable,
+                  "Sally planning rejects default-zero pending words when the raw BASE_DATA image is absent");
 }
 
 bool testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome() {
