@@ -23,6 +23,14 @@
 - ScriptEventTextCommandHost calls sink_.setSkipable(snapshot.queue.skipTarget11C != -1) immediately before addEventText. The Game adapter stores this at Game+D80 = EventText+1B4 after EventText::show has cleared the flag. Thus the original Skip button can appear/disappear from the live Script target in the running Free Map viewer; it is not merely driven by suspend restore or a test-injected snapshot.
 - This closes the live snapshot connection risk. A successful jump still depends on the loaded event command stream containing opcode35 with a valid target and the saved-view fields; no target remains a native no-op after EventText::skip.
 
+## Implementation checkpoint — native line-fade and page-bob runtime call point — 2026-12-30
+
+- Native +0x18C toggles 0/1 every eight EventText::update calls; three per-line channels at +0x1C8 advance +0.07f and clamp at1.0; +0x30>1.0 forces all channels to1.0. The CommonWindow page indicator uses y=139+the +0x18C bit, but the original +0x38 atlas key/asset remains unavailable.
+- The portable per-line state and native offsets are recorded in docs/EVENT_TEXT_ANIMATION_RUNTIME_NOTES.md.
+- GameEngineRuntime::update calls host.updateDialog() before EventCtrl; FreeMapViewHost::updateDialog() is currently inert. This is the correct once-per-Game-update tick point for the SDL animation state; the separate +0x1C0/+0x1C4 page transition remains in messageFunc.
+- New page text is grouped into up to three lines. The animation projection must reset its line triplets when the message identity changes and when the page transition advances inside the same source string.
+- Next: add and test a portable NativeEventTextAnimation component, wire its tick into updateDialog and color modulation into the current SDL line draw. Keep the missing CommonWindow atlas hidden; do not make a substitute.
+
 ## Implementation checkpoint — native EventText Skip and Log controls in Windows SDL — 2026-12-30
 
 - **Native object base correction:** the embedded `EventText` begins at `Game+0xBCC`, confirmed by the EventText+0x17 latch at `Game+0xBE3`. Therefore `Game+0xD80` is exactly `EventText+0x1B4` (not +0x1C0).
