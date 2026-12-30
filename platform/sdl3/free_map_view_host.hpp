@@ -550,6 +550,11 @@ public:
         return lastRequestedBgmTrack_;
     }
 
+    [[nodiscard]] const std::vector<std::int32_t>&
+    queuedBgmRequests() const noexcept {
+        return queuedBgmRequests_;
+    }
+
     [[nodiscard]] float cameraOffsetX() const noexcept {
         return cameraOffsetX_;
     }
@@ -1761,6 +1766,17 @@ private:
         return completedEventCheck(result);
     }
 
+    [[nodiscard]] bool queueBgmPlaybackRequest(std::int32_t track) noexcept {
+        if (track < 0) return false;
+        try {
+            queuedBgmRequests_.push_back(track);
+        } catch (...) {
+            return false;
+        }
+        lastRequestedBgmTrack_ = track;
+        return true;
+    }
+
     [[nodiscard]] bool dispatchWindowsCaptureSoundFallback() const noexcept {
 #if defined(_WIN32)
         // Temporary port cue, not the original game's Sound(4) asset.
@@ -1954,9 +1970,14 @@ private:
                 statusText_ = "SetBaseUser returned a BGM request without a track index.";
                 return;
             }
-            // Queue the native track request for a future audio backend. The
-            // queue is acknowledged here, but this viewer does not claim playback.
-            lastRequestedBgmTrack_ = *phaseThree.bgm.bgmIndex;
+            // Enqueue the native request for a future audio backend. This is
+            // a real host-side queue dispatch, not a claim that audio played.
+            bgmRequestDispatched =
+                queueBgmPlaybackRequest(*phaseThree.bgm.bgmIndex);
+            if (!bgmRequestDispatched) {
+                statusText_ = "Could not enqueue the pending native BGM request.";
+                return;
+            }
         }
 
         const auto completion = game::completeBattleCaptureAfterSetBaseUser(
@@ -3037,6 +3058,7 @@ private:
     std::string lastCapturePopupText_{};
     std::int32_t lastBattleFuncStatus_{0};
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
+    std::vector<std::int32_t> queuedBgmRequests_{};
     std::int32_t itemGetId_{-1};
     std::string itemGetName_{};
     std::optional<std::string> itemGetDescription_{};
