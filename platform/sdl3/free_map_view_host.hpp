@@ -930,7 +930,7 @@ public:
                 static_cast<std::int32_t>(event.code - SDLK_1);
             statusText_ = "Selected Computer state " +
                 std::to_string(selectedComputerState_ + 1) +
-                ". M: MoveHead; A: A744 prefix; I: one Inroad send; B: Bomb-only test.";
+                ". M: MoveHead; A: A744 prefix; I: Inroad; S: SendArmy; T: Retreat; B: Bomb.";
         } else if (event.code == SDLK_M) {
             runSelectedComputerMoveHead();
         } else if (event.code == SDLK_A) {
@@ -941,6 +941,8 @@ public:
             runSelectedComputerAvoidBomb();
         } else if (event.code == SDLK_I) {
             runSelectedComputerInroad();
+        } else if (event.code == SDLK_T) {
+            runSelectedComputerRetreat();
         } else if (event.code == SDLK_UP || event.code == SDLK_KP_PLUS) {
             adjustSelectedSoldiers(1);
         } else if (event.code == SDLK_DOWN || event.code == SDLK_KP_MINUS) {
@@ -2260,6 +2262,49 @@ private:
             ", dispatched " + std::to_string(result.dispatchedSoldiers) +
             ", Random(" + std::to_string(result.randomBound) + ") loss " +
             std::to_string(result.randomLoss) + ".";
+    }
+
+    void runSelectedComputerRetreat() {
+        if (runtime_ == nullptr) {
+            statusText_ = "Free Map runtime is not attached.";
+            return;
+        }
+        if (scriptIsRunning()) {
+            statusText_ = "ComputerRetreat blocked while Script is running.";
+            return;
+        }
+        const auto dialogMode = runtime_->state().dialogModeA87C;
+        if (dialogMode.has_value() && *dialogMode != 0) {
+            statusText_ = "ComputerRetreat blocked by Game +0xA87C dialog mode.";
+            return;
+        }
+
+        const auto result = runtime_->runNativeComputerRetreat(
+            selectedComputerState_, battle::NativeBattleSlice::armv7, *this);
+        if (!result) {
+            statusText_ = "ComputerRetreat failed for state " +
+                std::to_string(selectedComputerState_ + 1) +
+                " (status " +
+                std::to_string(static_cast<int>(result.status)) + ").";
+            return;
+        }
+        statusText_ = "ComputerRetreat state " +
+            std::to_string(selectedComputerState_ + 1) +
+            ": own bases " + std::to_string(result.ownedBaseCandidateCount) +
+            ", Random(200) draws " + std::to_string(result.randomDrawCount) +
+            " / threshold " + std::to_string(result.randomThreshold) +
+            ", armies evacuated " + std::to_string(result.sendCount) + ".";
+        for (std::size_t i = 0; i < result.sendCount; ++i) {
+            const auto& send = result.sends[i];
+            statusText_ += " [" + std::to_string(send.sourceBaseIndex) +
+                "->" + std::to_string(send.destinationBaseIndex) +
+                " dir " + std::to_string(send.direction) +
+                " n=" + std::to_string(send.soldierAmount) + "]";
+        }
+        if (result.sortedArmyRefreshPending) {
+            statusText_ +=
+                " updateSortedArmyData remains unprojected; route/army state is committed.";
+        }
     }
 
     void runSelectedComputerAvoidBomb() {
