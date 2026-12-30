@@ -382,21 +382,45 @@ std::vector<std::uint8_t> oneStringBinaryPlist(
     const std::string& key,
     const std::string& value) {
     // Minimal bplist00 dictionary with one ASCII string key/value pair.
+    // Extended lengths use the native 0x5F + integer length-object form;
+    // adding a long length directly to 0x50 changes the marker type.
     std::vector<std::uint8_t> bytes{
         'b', 'p', 'l', 'i', 's', 't', '0', '0'
     };
+    const auto appendString = [&bytes](const std::string& text) {
+        const std::size_t length = text.size();
+        if (length < 0x0Fu) {
+            bytes.push_back(static_cast<std::uint8_t>(0x50u | length));
+        } else if (length <= 0xFFu) {
+            bytes.push_back(0x5Fu);
+            bytes.push_back(0x10u); // One-byte integer length object.
+            bytes.push_back(static_cast<std::uint8_t>(length));
+        } else if (length <= 0xFFFFu) {
+            bytes.push_back(0x5Fu);
+            bytes.push_back(0x11u); // Two-byte integer length object.
+            bytes.push_back(static_cast<std::uint8_t>((length >> 8u) & 0xFFu));
+            bytes.push_back(static_cast<std::uint8_t>(length & 0xFFu));
+        } else {
+            bytes.push_back(0x5Fu);
+            bytes.push_back(0x12u); // Four-byte integer length object.
+            for (int shift = 24; shift >= 0; shift -= 8) {
+                bytes.push_back(static_cast<std::uint8_t>(
+                    (length >> static_cast<unsigned>(shift)) & 0xFFu));
+            }
+        }
+        bytes.insert(bytes.end(), text.begin(), text.end());
+    };
+
     const std::size_t dictionaryOffset = bytes.size();
     bytes.push_back(0xD1);
     bytes.push_back(0x01);
     bytes.push_back(0x02);
 
     const std::size_t keyOffset = bytes.size();
-    bytes.push_back(static_cast<std::uint8_t>(0x50u + key.size()));
-    bytes.insert(bytes.end(), key.begin(), key.end());
+    appendString(key);
 
     const std::size_t valueOffset = bytes.size();
-    bytes.push_back(static_cast<std::uint8_t>(0x50u + value.size()));
-    bytes.insert(bytes.end(), value.begin(), value.end());
+    appendString(value);
 
     const std::size_t offsetTable = bytes.size();
     bytes.push_back(static_cast<std::uint8_t>(dictionaryOffset));
