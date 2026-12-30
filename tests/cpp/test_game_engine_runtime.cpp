@@ -5043,6 +5043,226 @@ bool testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache() {
 
 
 
+
+script::ScriptEventRuntimeSnapshot makeMap32BattleTriggerScriptSnapshot() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.descriptorTable.descriptors.resize(12);
+
+    script::ScriptEventDescriptorRaw event10{};
+    event10[0] = 0x08;
+    event10[1] = 0x02;
+    event10[2] = 0x04;
+    event10[3] = 0x04;
+    event10[4] = 0x01;
+    event10[5] = 0x01;
+    event10[6] = 0x01;
+    event10[7] = 0x01; // ConditionCheck category 1.
+    event10[18] = 0x04; // CheckBaseEvent selector 4.
+    event10[19] = 0x00; // Exact old BASE_DATA +0x1C filter.
+    snapshot.descriptorTable.descriptors[10] = event10;
+
+    script::ScriptEventDescriptorRaw event11{};
+    event11[0] = 0x09;
+    event11[1] = 0x02;
+    event11[2] = 0x10;
+    event11[3] = 0x04;
+    event11[4] = 0x01;
+    event11[5] = 0x01;
+    event11[6] = 0x01;
+    event11[7] = 0x01; // ConditionCheck category 1.
+    event11[9] = 0x05;  // EventFlag group 0, bit 5, expected clear.
+    event11[18] = 0x04;
+    event11[19] = 0x00;
+    snapshot.descriptorTable.descriptors[11] = event11;
+    return snapshot;
+}
+
+class Map32BattleEventPredicateHost final
+    : public script::ScriptEventPredicateHost {
+public:
+    explicit Map32BattleEventPredicateHost(
+        const game::MapRouteRuntime& runtime) noexcept
+        : runtime_(runtime) {}
+
+    [[nodiscard]] std::optional<bool> isEventAppearing(
+        std::size_t,
+        const script::ScriptEventDescriptorState& descriptor) const override {
+        if (descriptor.rawDescriptorBytes.has_value() &&
+            (*descriptor.rawDescriptorBytes)[6] == 0u) {
+            return true;
+        }
+        return std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<bool> checkOtherEventPredicate(
+        std::size_t,
+        const script::ScriptEventDescriptorState& descriptor,
+        const script::ScriptEventCheckRequest& request) const override {
+        if (request.eventType != 2) return std::nullopt;
+        return script::evaluateCheckBaseEvent(
+            descriptor, request, runtime_).matched;
+    }
+
+private:
+    const game::MapRouteRuntime& runtime_;
+};
+
+bool prepareMap32OrdinaryBattleCapture(
+    engine::GameEngineRuntime& runtime,
+    std::int32_t baseIndex,
+    std::int32_t attackerStateIndex) {
+    constexpr std::array<std::int32_t, game::kStateCount> teams{{0, 1, 2, 3}};
+    for (std::size_t state = 0; state < teams.size(); ++state) {
+        const auto index = static_cast<std::int32_t>(state);
+        if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
+                index, teams[state]) ||
+            !runtime.mapRuntime().stateDataRuntime().setMainHeadBaseIndex(
+                index, -1)) {
+            return false;
+        }
+    }
+    for (std::size_t slot = 0; slot < game::kBaseSoldierSlotCount; ++slot) {
+        const std::int32_t amount =
+            slot == static_cast<std::size_t>(attackerStateIndex) ? 20 : 0;
+        if (!runtime.mapRuntime().setBaseSoldierSlot(
+                baseIndex, static_cast<std::int32_t>(slot), amount)) {
+            return false;
+        }
+    }
+    return runtime.mapRuntime().setBattleAttackerStateIndex(
+               baseIndex, attackerStateIndex) &&
+        runtime.mapRuntime().setRawBattleWord20(baseIndex, 0);
+}
+
+bool testBattleCaptureEventCheck24TriggersMap32Event10AndThenClearsMarker() {
+    game::MapState map{};
+    map.bases[11].baseTypeIndex = 1;
+    map.bases[11].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(std::move(map), 1);
+    if (!prepareMap32OrdinaryBattleCapture(runtime, 11, 0)) return false;
+
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.restoreNativeScriptEventSnapshot(
+        makeMap32BattleTriggerScriptSnapshot());
+    const auto outcome = game::evaluateBattleRoundOutcome(
+        runtime.mapRuntime(), 11);
+    if (!expect(static_cast<bool>(outcome) &&
+                    outcome.outcome == game::BattleRoundOutcomeKind::
+                        defender_eliminated_requires_settlement,
+                "Map32 base 11 fixture enters the ordinary defender-eliminated settlement")) {
+        return false;
+    }
+
+    const auto plan = game::buildBattleSettlementPlan(
+        runtime.mapRuntime(), outcome, false, false, 0, 0, -1, -1);
+    if (!expect(static_cast<bool>(plan) &&
+                    plan.branch == game::BattleSettlementBranch::ordinary_capture,
+                "Map32 base 11 produces the ordered ordinary-capture plan")) {
+        return false;
+    }
+
+    Map32BattleEventPredicateHost eventHost(runtime.mapRuntime());
+    const auto blocked = runtime.dispatchBattleCaptureEventCheck24(
+        plan, false, true, eventHost);
+    const auto markerBeforeDispatch = runtime.mapRuntime().baseRuntime().base(11);
+    if (!expect(blocked.status ==
+                    engine::BattleCaptureEventCheck24Status::callbacks_not_dispatched
+                    && markerBeforeDispatch != nullptr
+                    && markerBeforeDispatch->battleAttackerStateIndex ==
+                        std::optional<std::int32_t>{0},
+                "EventCheck(2,4) and +0x1C reset remain blocked until Sound(4) is acknowledged")) {
+        return false;
+    }
+
+    const auto dispatched = runtime.dispatchBattleCaptureEventCheck24(
+        plan, true, true, eventHost);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const auto* baseAfter = runtime.mapRuntime().baseRuntime().base(11);
+    return expect(static_cast<bool>(dispatched),
+                  "ordinary battle capture dispatches EventCheck(2,4) before SetBaseUser preparation")
+        && expect(dispatched.oldBattleAttackerMarker == 0
+                      && dispatched.eventCheck.status ==
+                          script::ScriptEventCheckStatus::reserved_active
+                      && dispatched.eventCheck.matchedEventIndex ==
+                          std::optional<std::size_t>{10},
+                  "native EventCheck arguments select Map32 Event10 for base11 with old +0x1C equal to zero")
+        && expect(dispatched.setBaseUserPreparation.battleAttackerMarkerCleared
+                      && baseAfter != nullptr
+                      && baseAfter->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{-1},
+                  "the attacker marker is cleared only after EventCheck(2,4) returns")
+        && expect(after.has_value() && after->queue.activeEventIndex == 10,
+                  "the native Script queue owns the reserved Map32 Event10 after battle capture dispatch");
+}
+
+bool testBattleCaptureEventCheck24TriggersMap32Event11ForBase15() {
+    game::MapState map{};
+    map.bases[15].baseTypeIndex = 1;
+    map.bases[15].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(std::move(map), 1);
+    if (!prepareMap32OrdinaryBattleCapture(runtime, 15, 0)) return false;
+
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.restoreNativeScriptEventSnapshot(
+        makeMap32BattleTriggerScriptSnapshot());
+    const auto outcome = game::evaluateBattleRoundOutcome(
+        runtime.mapRuntime(), 15);
+    if (!outcome) return false;
+    const auto plan = game::buildBattleSettlementPlan(
+        runtime.mapRuntime(), outcome, false, false, 0, 0, -1, -1);
+    if (!plan) return false;
+
+    Map32BattleEventPredicateHost eventHost(runtime.mapRuntime());
+    const auto dispatched = runtime.dispatchBattleCaptureEventCheck24(
+        plan, true, true, eventHost);
+    const auto* baseAfter = runtime.mapRuntime().baseRuntime().base(15);
+    return expect(static_cast<bool>(dispatched),
+                  "base15 ordinary capture traverses the same EventCheck/SetBaseUser bridge")
+        && expect(dispatched.eventCheck.status ==
+                      script::ScriptEventCheckStatus::reserved_active
+                      && dispatched.eventCheck.matchedEventIndex ==
+                          std::optional<std::size_t>{11},
+                  "native CheckBaseEvent geometry selects Map32 Event11 only for base15")
+        && expect(baseAfter != nullptr &&
+                      baseAfter->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{-1},
+                  "Map32 Event11 is queued before the attacker marker is reset");
+}
+
+bool testBattleCaptureEventCheck24PassesNonzeroOldMarkerWithoutNormalization() {
+    game::MapState map{};
+    map.bases[11].baseTypeIndex = 1;
+    map.bases[11].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(std::move(map), 1);
+    if (!prepareMap32OrdinaryBattleCapture(runtime, 11, 2)) return false;
+
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.restoreNativeScriptEventSnapshot(
+        makeMap32BattleTriggerScriptSnapshot());
+    const auto outcome = game::evaluateBattleRoundOutcome(
+        runtime.mapRuntime(), 11);
+    if (!outcome) return false;
+    const auto plan = game::buildBattleSettlementPlan(
+        runtime.mapRuntime(), outcome, false, false, 2, 0, -1, -1);
+    if (!plan) return false;
+
+    Map32BattleEventPredicateHost eventHost(runtime.mapRuntime());
+    const auto dispatched = runtime.dispatchBattleCaptureEventCheck24(
+        plan, true, true, eventHost);
+    const auto* baseAfter = runtime.mapRuntime().baseRuntime().base(11);
+    return expect(static_cast<bool>(dispatched)
+                      && dispatched.oldBattleAttackerMarker == 2,
+                  "EventCheck(2,4) receives the exact signed old BASE_DATA +0x1C value")
+        && expect(dispatched.eventCheck.status ==
+                      script::ScriptEventCheckStatus::not_found
+                      && !dispatched.eventCheck.matchedEventIndex.has_value(),
+                  "Map32 Event10/11 +19=0 filters do not match an old attacker marker of 2")
+        && expect(baseAfter != nullptr &&
+                      baseAfter->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{-1},
+                  "the ordinary capture sequence still clears +0x1C after a completed nonmatching EventCheck");
+}
+
 } // namespace
 
 int main() {
@@ -5139,8 +5359,11 @@ int main() {
         && testEngineEventCtrlRetainsEveryExpressionAction3PresentationRequest()
         && testEngineEventCtrlExpressionAction3MissingEnteredMaskIsFailureAtomic()
         && testEngineSubstituteCommandDoesNotInventMissingBaseSoldierSlots()
-        && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
+        && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue()
+        && testBattleCaptureEventCheck24TriggersMap32Event10AndThenClearsMarker()
+        && testBattleCaptureEventCheck24TriggersMap32Event11ForBase15()
+        && testBattleCaptureEventCheck24PassesNonzeroOldMarkerWithoutNormalization();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 93 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 96 GameEngineRuntime test groups\n";
 }
