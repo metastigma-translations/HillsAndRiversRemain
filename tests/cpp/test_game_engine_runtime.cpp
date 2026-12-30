@@ -5264,6 +5264,91 @@ bool testBattleCaptureEventCheck24PassesNonzeroOldMarkerWithoutNormalization() {
                   "the ordinary capture sequence still clears +0x1C after a completed nonmatching EventCheck");
 }
 
+
+bool testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 0;
+    map.bases[0].ownerStateIndex = 2;
+    map.bases[1].baseTypeIndex = 0;
+    map.bases[1].ownerStateIndex = 0;
+    map.bases[2].baseTypeIndex = 0;
+    map.bases[2].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(std::move(map), 0);
+
+    constexpr std::array<std::int32_t, game::kStateCount> teams{{7, 7, 9, 7}};
+    constexpr std::array<std::int32_t, game::kBaseSoldierSlotCount> soldiers{{
+        50, 20, 10, 5, 0
+    }};
+    for (std::size_t state = 0; state < teams.size(); ++state) {
+        if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), teams[state])) return false;
+    }
+    for (std::size_t slot = 0; slot < soldiers.size(); ++slot) {
+        if (!runtime.mapRuntime().setBaseSoldierSlot(
+                0, static_cast<std::int32_t>(slot), soldiers[slot])) return false;
+    }
+    if (!runtime.mapRuntime().setBattleAttackerStateIndex(0, 0) ||
+        !runtime.mapRuntime().setRawBattleWord20(0, 77)) {
+        return false;
+    }
+
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x02U;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.applyNativeGameStart(false);
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+    runtime.seedGameLocalRandom(5489U);
+
+    std::array<bool, game::kStateCount> ruined{};
+    std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+    effects[0] = {1, 1, 0};
+    effects[2] = {0, 0, 1};
+    const auto result = runtime.runNativeDamageCalculateRound(
+        0, 0x02U, ruined, effects, 0,
+        battle::NativeBattleSlice::armv7);
+    const auto* baseAfter = runtime.mapRuntime().baseRuntime().base(0);
+    if (!expect(static_cast<bool>(result) &&
+                    static_cast<bool>(result.calculation) &&
+                    static_cast<bool>(result.application) &&
+                    static_cast<bool>(result.outcome) &&
+                    baseAfter != nullptr,
+                "GameEngineRuntime performs one DamageCalculate RNG round, applies casualties, and resolves coalition outcome")) {
+        return false;
+    }
+
+    switch (result.outcome.outcome) {
+    case game::BattleRoundOutcomeKind::attacker_eliminated:
+        return expect(result.status ==
+                          engine::NativeDamageCalculateRoundStatus::success
+                          && static_cast<bool>(result.outcomeTransition)
+                          && baseAfter->battleAttackerStateIndex ==
+                              std::optional<std::int32_t>{-1}
+                          && baseAfter->rawBattleWord20 ==
+                              std::optional<std::int32_t>{77},
+                      "attacker elimination clears only BASE_DATA +0x1C");
+    case game::BattleRoundOutcomeKind::battle_continues:
+        return expect(result.status ==
+                          engine::NativeDamageCalculateRoundStatus::success
+                          && static_cast<bool>(result.outcomeTransition)
+                          && baseAfter->battleAttackerStateIndex ==
+                              std::optional<std::int32_t>{0}
+                          && baseAfter->rawBattleWord20 ==
+                              std::optional<std::int32_t>{0},
+                      "continuing battle clears BASE_DATA +0x20 and keeps its attacker marker");
+    case game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement:
+        return expect(result.status ==
+                          engine::NativeDamageCalculateRoundStatus::settlement_required
+                          && baseAfter->battleAttackerStateIndex ==
+                              std::optional<std::int32_t>{0}
+                          && baseAfter->rawBattleWord20 ==
+                              std::optional<std::int32_t>{77},
+                      "defender elimination leaves both settlement fields untouched for the Sally/ordinary caller");
+    }
+    return false;
+}
+
 } // namespace
 
 int main() {
@@ -5363,8 +5448,9 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue()
         && testBattleCaptureEventCheck24TriggersMap32Event10AndThenClearsMarker()
         && testBattleCaptureEventCheck24TriggersMap32Event11ForBase15()
-        && testBattleCaptureEventCheck24PassesNonzeroOldMarkerWithoutNormalization();
+        && testBattleCaptureEventCheck24PassesNonzeroOldMarkerWithoutNormalization()
+        && testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 96 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 97 GameEngineRuntime test groups\n";
 }
