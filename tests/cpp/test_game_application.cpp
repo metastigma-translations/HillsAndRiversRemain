@@ -2434,8 +2434,13 @@ bool testGameEngineComputerAvoidBombMovesBombedBaseAway() {
     game::NativeArmyDataSnapshot armies{};
     const auto emptyArmy = game::ArmyRouteState{}.rawWords();
     for (auto& row : armies) row = emptyArmy;
+    // A provisional Sally row belongs to this state but has progress -1.
+    // Native GetArmy excludes it from the in-flight army count.
+    armies[1][0] = 1;
+    armies[1][2] = 50;
+    armies[1][7] = -1;
     if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies),
-                "AI fixture restores all thirty empty ARMY_DATA records")) {
+                "AI fixture restores thirty ARMY_DATA records including one inactive Sally provisional row")) {
         return false;
     }
 
@@ -2478,6 +2483,10 @@ bool testGameEngineComputerAvoidBombMovesBombedBaseAway() {
                       && army->sourceBaseIndex == 11
                       && army->nextBaseIndex == 10,
                   "the native ARMY_DATA owner/target/count/source fields and route are committed")
+        && expect(runtime.mapRuntime().armyRoute(1) != nullptr
+                      && runtime.mapRuntime().armyRoute(1)->ownerStateIndex == 1
+                      && runtime.mapRuntime().armyRoute(1)->movementProgress.rawValue() == -1,
+                  "GetArmy excludes the existing inactive Sally provisional row (owner matches, progress is -1)")
         && expect(sourceSoldiers == std::optional<std::int32_t>{1},
                   "the bombed source retains exactly one soldier")
         && expect(sourceDispatch == std::optional<std::int32_t>{82},
