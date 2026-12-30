@@ -82,9 +82,9 @@ bool testNonResultRestoreComposesOwnedState() {
                game::SortedBaseDataUpdateStatus::success});
     assert(runtime.state().resultTierHistoryA854[0] == 90);
     assert(restored.cameraAuxiliaryCaptured);
-    assert(restored.cameraAuxiliaryRawWords ==
-           std::array<std::int32_t, game::kGameSuspendCameraAuxWordCount>{
-               {150, 1234, -567, 0x12345678, 2}});
+    assert((restored.cameraAuxiliaryRawWords ==
+            std::array<std::int32_t, game::kGameSuspendCameraAuxWordCount>{
+                {150, 1234, -567, 0x12345678, 2}}));
     assert(runtime.state().cameraScaleA644 == 1.5F);
     assert(runtime.state().mapViewPositionA648 == 12.34F);
     assert(runtime.state().mapViewPositionA64C == -5.67F);
