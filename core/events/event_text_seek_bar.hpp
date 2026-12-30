@@ -110,6 +110,8 @@ public:
         if (recordCount <= 1u || hitRectWidth <= 0.0F) {
             return std::nullopt;
         }
+        // Native touchSeekBar resets +0x2C before computing the slider index.
+        idleFrames_ = 0;
         const float normalized = (pointX - hitRectX) / hitRectWidth;
         const auto selected = static_cast<std::int32_t>(
             normalized * static_cast<float>(recordCount));
