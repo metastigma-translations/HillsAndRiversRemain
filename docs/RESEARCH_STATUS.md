@@ -1,3 +1,12 @@
+## Implementation checkpoint — native EventText page indicator toggle and visibility gate — 2026-12-30
+
+- EventText +0x18C toggles 0↔1 every eighth update, not an incrementing counter. Paired ARMv7 PCs are 0x844DC/0x844E0/0x844E4; ARMv6 PCs 0x85DE4/0x85DE8/0x85DEC.
+- isVisiblePageIcon() at ARMv7 VA 0x82458 / ARMv6 VA 0x83D20 tests all three EventText +0x1C8 float channels for each current line texture (+0x48); the icon is visible only after all channels reach 1.0. Native update adds 0.07 per frame and clamps to 1.0, or fills them immediately when +0x30>1.
+- drawRight() at ARMv7 VA 0x83780 / ARMv6 VA 0x85070 draws the icon from a UV region of the same CommonWindow texture at EventText +0x38; y is 139 + +0x18C, i.e. a one-pixel bob on the eight-frame toggle.
+- The Mach-O contains a freemap_page_icon.png filename literal but the exact Manager::getTexture key for +0x38 and its archive resource mapping are Open. The supplied extracted archive has no file at that path. SDL retains Page n/N text and does not invent an icon.
+- Next: trace the eight-character PC-relative getTexture key on both slices and resolve it through Manager's resource dictionary into the supplied archive.
+- Research-only Stage0–3 score remains 65.4% (17/26); no research milestone changed.
+
 ## Implementation checkpoint — EventText three-line page queue and 11-frame transition — 2026-12-30
 
 - Paired native `createTextQueue` (V6 0x847D8 / V7 0x82EF0) uses NSString lineRangeForRange and groups three line ranges into each page. Native `changeText` (V6 0x85A80 / V7 0x84178) creates one ipl::Texture per NSString line, not per glyph, storing texture pointers at EventText +0x48 and companion integer metadata at +0x3C.
