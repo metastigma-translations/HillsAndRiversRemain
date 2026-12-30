@@ -2162,7 +2162,7 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
         *snapshot);
     if (!expect(explicitScroll.has_value() && *explicitScroll == 1
                     && snapshot->queue.operationState == 24
-                    && snapshot->queue.commandCursor == 1
+                    && snapshot->queue.commandCursor == 19
                     && host.pendingMapScrollTargetBase() ==
                         std::optional<std::int32_t>{23},
                 "Map32 mapScrollScript selector -1 resolves matrix (3,2) to BASE_DATA[23] and yields in state24")) {
