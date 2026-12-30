@@ -329,9 +329,10 @@ game::CompleteNativeBaseDataSnapshot makeMap32BattleCaptureBaseDataSnapshot() {
     writeInt32LE(target, kRawBattleWordOffset, 0);
     writeUInt32LE(target, kItemDropGuardOffset, 0u);
     for (std::size_t slot = 0; slot < game::kBaseSoldierSlotCount; ++slot) {
+        const std::int32_t soldiers =
+            slot == 0u ? 20 : (slot == 1u ? 1 : 0);
         writeInt32LE(target,
-            kSoldierCountsOffset + slot * sizeof(std::int32_t),
-            slot == 0u ? 20 : 0);
+            kSoldierCountsOffset + slot * sizeof(std::int32_t), soldiers);
     }
     return snapshot;
 }
