@@ -154,6 +154,9 @@ struct GameEngineState {
     std::array<std::int32_t, game::kGameSuspendResultTierHistoryWordCount>
         resultTierHistoryA854{};
 
+    // Native Game::update increments this signed counter before its scene gate.
+    // It is the left operand in ComputerUseItem(state,accumulator)'s cadence gate.
+    std::int32_t gameUpdateCounterA690{0};             // Game +0xA690
     // Additional native Game globals consumed by TurnEndFunc/turnEnd().
     // Keep unavailable values optional; never fabricate a zero default.
     std::optional<std::int32_t> turnCountA7F8{};       // Game +0xA7F8
@@ -606,9 +609,10 @@ enum class ComputerUseItemHoldStatus {
     success,
     invalid_state_index,
     native_state_data_unavailable,
-    turn_count_unavailable,
+    manager_fps_unavailable,
     difficulty_unavailable,
     invalid_difficulty,
+    turn_count_unavailable,
     entered_state_mask_unavailable,
     ruin_flags_unavailable,
     army_snapshot_unavailable,
@@ -633,9 +637,14 @@ struct ComputerUseItemHoldResult {
     ComputerUseItemHoldStatus status{ComputerUseItemHoldStatus::success};
     ComputerUseItemHoldDecision decision{ComputerUseItemHoldDecision::none};
     std::int32_t stateIndex{-1};
+    std::int32_t managerFramesPerSecond{0};
+    std::int32_t gameUpdateCounter{0};
+    std::int32_t cadenceDivisor{0};
+    std::int32_t cadenceRemainder{0};
     std::int32_t turnCount{-1};
     std::int32_t difficultyIndex{-1};
     std::int32_t holdInventorySlot{-1};
+    bool invocationCadencePassed{false};
     game::NativeGetItemIndexStatus itemLookupStatus{
         game::NativeGetItemIndexStatus::native_state_data_unavailable};
     std::uint32_t qualifyingStateMask{0};
@@ -1111,6 +1120,8 @@ struct ComputerArmyStateUpdateResult {
     std::optional<ComputerInroadResult> inroad{};
     std::optional<ComputerSendArmyResult> sendArmy{};
     std::optional<ComputerRetreatResult> retreat{};
+    std::optional<ComputerUseItemHoldResult> holdPreselection{};
+    std::optional<ComputerUseItemCombatBonusResult> combatBonus{};
 };
 
 struct ComputerArmyUpdateResult {
@@ -1118,8 +1129,10 @@ struct ComputerArmyUpdateResult {
     std::array<ComputerArmyStateUpdateResult, game::kStateCount> states{};
     std::size_t updatedStateCount{0};
     std::int32_t failedStateIndex{-1};
-    // Item-selection/application is deliberately deferred until ItemUsed and
-    // process-13 have a real presentation/transaction owner in the app.
+    std::optional<ComputerUseItemSelectionResult> itemSelectionPass{};
+    bool noArgumentSelectionSkippedByWinner{false};
+    // The selection/cooldown pass can now run, but ItemUsed/process-13 and the
+    // category-6 Teleporter transaction still require a presentation owner.
     bool itemUseDeferred{true};
 
     [[nodiscard]] explicit operator bool() const noexcept {
@@ -3380,18 +3393,15 @@ public:
     }
 
 
-    // Automatic Free Map AI army pass. This is the recovered updateComputer /
-    // ComputerFunc state loop, limited to the army operations whose runtime
-    // transactions are fully implemented. Native order is state 0..3, optional
-    // A744-gated MoveHead->AvoidBomb, then Inroad->SendArmy->Retreat.
-    //
-    // Item selection/application is intentionally not called here yet:
-    // category-4 Hold, ItemUsed/process-13 presentation and category-6
-    // Teleporter dispatch still need their concrete runtime owner.
+    // Automatic Free Map AI update. Native per-state order is the
+    // A744-gated ComputerFunc prefix, Inroad, SendArmy, Retreat, then
+    // ComputerUseItem(state, accumulator). The parameterless ComputerUseItem()
+    // selection/cooldown pass follows the state loop only while A850 == -1.
     [[nodiscard]] ComputerArmyUpdateResult runNativeComputerArmyUpdate(
         bool scriptIsRunning,
         battle::NativeBattleSlice slice,
-        const script::ScriptEventPredicateHost& eventHost) {
+        const script::ScriptEventPredicateHost& eventHost,
+        std::int32_t managerFramesPerSecond = 1) {
         ComputerArmyUpdateResult result{};
 
         if (scriptIsRunning) {
@@ -3473,7 +3483,35 @@ public:
                 return result;
             }
 
+            // This overload is called once per entered computer state. Its
+            // Hold + combat-bonus branch is cadence-gated by Game +0xA690 and
+            // the integer FPS projection at Manager +0x138.
+            stateResult.holdPreselection =
+                runNativeComputerUseItemHoldPreselection(
+                    stateResult.stateIndex, managerFramesPerSecond);
+            if (stateResult.holdPreselection->invocationCadencePassed &&
+                static_cast<bool>(*stateResult.holdPreselection)) {
+                stateResult.combatBonus =
+                    runNativeComputerUseItemCombatBonus(
+                        stateResult.stateIndex,
+                        stateResult.inroad->accumulatedAttackGarrison);
+            }
+
             ++result.updatedStateCount;
+        }
+
+        // updateComputer skips only this no-argument overload after a winner
+        // has been selected; the per-state loop above still runs.
+        if (state_.stateLoopGateA850.has_value()) {
+            if (*state_.stateLoopGateA850 == -1) {
+                result.itemSelectionPass =
+                    runNativeComputerUseItemSelectionPass();
+                result.itemUseDeferred =
+                    !static_cast<bool>(*result.itemSelectionPass) ||
+                    result.itemSelectionPass->itemApplicationPending;
+            } else {
+                result.noArgumentSelectionSkippedByWinner = true;
+            }
         }
 
         result.status = ComputerArmyUpdateStatus::success;
@@ -3631,30 +3669,58 @@ public:
     }
 
     // Native ComputerUseItem(state,accumulator) category-4 Hold preselection.
-    //
-    // The original method is entered only after its outer Game/Manager cadence
-    // gate. That cadence is deliberately an explicit caller input until the
-    // Game +0xA690 / Manager +0x138 expression is wired to the SDL frame owner;
-    // this routine reproduces the Hold branch only and never fabricates a tick.
+    // The outer gate uses Game +0xA690 modulo
+    // (int(Manager +0x138) * (5 - difficulty)); the manager FPS operand is
+    // supplied by the concrete ManagerRuntimeHost, not inferred from SDL ticks.
     [[nodiscard]] ComputerUseItemHoldResult
     runNativeComputerUseItemHoldPreselection(
         std::int32_t stateIndex,
-        bool nativeInvocationCadencePassed) {
+        std::int32_t managerFramesPerSecond) {
         ComputerUseItemHoldResult result{};
         result.stateIndex = stateIndex;
+        result.managerFramesPerSecond = managerFramesPerSecond;
 
-        if (!nativeInvocationCadencePassed) {
-            result.decision =
-                ComputerUseItemHoldDecision::skipped_by_native_cadence;
-            return result;
-        }
         if (stateIndex < 0 ||
             stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
             result.status = ComputerUseItemHoldStatus::invalid_state_index;
             return result;
         }
+        if (managerFramesPerSecond <= 0) {
+            result.status = ComputerUseItemHoldStatus::manager_fps_unavailable;
+            return result;
+        }
+        if (!state_.difficultyIndexA7F0.has_value()) {
+            result.status = ComputerUseItemHoldStatus::difficulty_unavailable;
+            return result;
+        }
+        result.difficultyIndex = *state_.difficultyIndexA7F0;
+        if (result.difficultyIndex < 0 || result.difficultyIndex > 4) {
+            result.status = ComputerUseItemHoldStatus::invalid_difficulty;
+            return result;
+        }
 
-        // GetItemIndex(state,4) is performed before the Game turn-count gate.
+        result.gameUpdateCounter = state_.gameUpdateCounterA690;
+        const std::int64_t cadenceDivisor =
+            static_cast<std::int64_t>(managerFramesPerSecond) *
+            (5 - result.difficultyIndex);
+        if (cadenceDivisor <= 0 ||
+            cadenceDivisor > std::numeric_limits<std::int32_t>::max()) {
+            result.status = ComputerUseItemHoldStatus::manager_fps_unavailable;
+            return result;
+        }
+        result.cadenceDivisor = static_cast<std::int32_t>(cadenceDivisor);
+        result.cadenceRemainder = static_cast<std::int32_t>(
+            static_cast<std::int64_t>(result.gameUpdateCounter) %
+            cadenceDivisor);
+        if (result.cadenceRemainder != 0) {
+            result.decision =
+                ComputerUseItemHoldDecision::skipped_by_native_cadence;
+            return result;
+        }
+        result.invocationCadencePassed = true;
+
+        // Native GetItemIndex(state,4) follows the outer cadence gate and
+        // precedes the Game +0xA7F8 turn-count check.
         const auto holdItem = game::getNativeItemIndex(
             mapRuntime_, stateIndex, 4);
         result.itemLookupStatus = holdItem.status;
@@ -3688,15 +3754,6 @@ public:
                 ComputerUseItemHoldDecision::skipped_turn_count_gate;
             return result;
         }
-        if (!state_.difficultyIndexA7F0.has_value()) {
-            result.status = ComputerUseItemHoldStatus::difficulty_unavailable;
-            return result;
-        }
-        result.difficultyIndex = *state_.difficultyIndexA7F0;
-        if (result.difficultyIndex < 0 || result.difficultyIndex > 4) {
-            result.status = ComputerUseItemHoldStatus::invalid_difficulty;
-            return result;
-        }
         if (!state_.enteredStateMaskA7EC.has_value()) {
             result.status =
                 ComputerUseItemHoldStatus::entered_state_mask_unavailable;
@@ -3715,9 +3772,10 @@ public:
         const auto& ruinedStates = *state_.ruinStateFlagsA810;
         auto& stateData = mapRuntime_.stateDataRuntime();
 
-        // Native visits the four other STATE_DATA rows in index order. A state
-        // contributes GetArmy(state) only when entered, not ruined, hostile,
-        // and not already protected by its own Hold effect timer (+0x4C).
+        // GetArmy(otherState) counts all 30 ARMY_DATA records with matching
+        // owner and nonnegative +0x1C movement progress. The surrounding
+        // STATE_DATA gates exclude unentered, ruined, allied and already-held
+        // states before that count contributes to Random(difficulty).
         for (std::size_t index = 0; index < game::kStateCount; ++index) {
             const std::uint32_t stateBit =
                 std::uint32_t{1} << static_cast<unsigned int>(index);
@@ -3778,8 +3836,6 @@ public:
             return result;
         }
 
-        // The native branch writes the raw slot returned by its first
-        // GetItemIndex(state,4) lookup directly to STATE_DATA +0x18.
         if (!stateData.setNativeComputerItemSelectionSlotOverride(
                 stateIndex, result.holdInventorySlot)) {
             result.status =
@@ -6046,11 +6102,16 @@ public:
         return true;
     }
 
-    // One Game::update / GameScene pass. This does not impose a synthetic
-    // fixed timestep: the platform calls it at the recovered native update
-    // boundary. The +0xA690 counter is intentionally outside this first slice;
-    // its signed-range reset behavior is not a gameplay scheduling input here.
+    // One Game::update / GameScene pass. Game +0xA690 advances once at the
+    // beginning of every update callback, before the texture/GameScene gate.
     [[nodiscard]] SceneUpdateResult update(GameEngineHost& host) {
+        const std::int64_t nextUpdateCounter =
+            static_cast<std::int64_t>(state_.gameUpdateCounterA690) + 1;
+        state_.gameUpdateCounterA690 =
+            nextUpdateCounter > 2147483644LL
+                ? 0
+                : static_cast<std::int32_t>(nextUpdateCounter);
+
         if (state_.gameSceneGateValue <= 15) {
             host.loadMapTexture();
             return {SceneUpdateDisposition::texture_loading, -1,
