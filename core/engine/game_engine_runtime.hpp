@@ -123,9 +123,9 @@ struct GameEngineState {
     // Game +0xA87C is the EventText dialog mode consumed by Game::skip().
     // EventText appends enter mode 7; Game::skip clears it after EventText::skip.
     std::optional<std::int32_t> dialogModeA87C{};
-    // Raw map-view position restored by Script::skip from Script +0x754/+0x758.
-    // These are retained separately from SDL camera offsets until their view
-    // transform is imported from the native MapView owner.
+    // Game-owned MapView values restored from the five-word outer camera
+    // auxiliary block: scale A644 and normalized scroll position A648/A64C.
+    std::optional<float> cameraScaleA644{};
     std::optional<float> mapViewPositionA648{};
     std::optional<float> mapViewPositionA64C{};
     // Game +0xA890 is read by fade/start transitions; leave it unknown until
