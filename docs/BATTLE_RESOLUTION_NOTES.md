@@ -279,16 +279,22 @@ The attack state is saved locally before +0x1C is cleared, then that same state 
 
 ## 8. ItemDrop reward path
 
-The standard capture path calls `ItemDrop(baseIndex)` before EventCheck and SetBaseUser.
+The standard ordinary-capture path calls `ItemDrop(baseIndex)` after `Sound(4)` and before `EventCheck(2,4)), while BASE_DATA +0x1C still contains the attacker/recipient state.
 
-ItemDrop:
-- reads the attacker/recipient state from BASE_DATA +0x1C;
-- exits when BASE_DATA +0x2C bit 0 is already set (one-shot guard);
-- evaluates the three per-base drop thresholds at +0x70/+0x74/+0x78 using separate Random(255) calls;
-- on a successful selection, sets bit 0 in BASE_DATA +0x2C, finds the first empty entry in the recipient's five-item STATE_DATA inventory array at +0x28..+0x38, and writes the base's drop item value from BASE_DATA +0x64;
-- when the recipient is the active local player, it plays the item-get sound and displays the item-get dialog.
+**Paired native implementations:** ARMv6 `Scene::Game::ItemDrop(int)` at VA `0x161DC`; ARMv7 at `0x156E4`. Both slices have the same ordering and full-inventory behavior.
 
-The exact user-facing meaning of the three threshold tiers is not inferred here. The important ordering is confirmed: the drop routine runs while BASE_DATA +0x1C still contains the attacker state, before DamageCalculate clears that marker and changes the base owner.
+- Reads the recipient state from BASE_DATA +0x1C and returns immediately when BASE_DATA +0x2C bit0 is already set.
+- Checks the three drop thresholds at BASE_DATA +0x70, +0x74 and +0x78 in order. Each check calls Game-local `Common::Random(255)`; success is the strict comparison `threshold > roll`. It short-circuits on the first successful tier, so it consumes one, two or three MT draws. The native Random(255) result is in 0..254. If all three checks fail, no reward is selected and the +0x2C guard remains clear.
+- On a selected tier, sets bit0 of BASE_DATA +0x2C, then scans the recipient's five STATE_DATA inventory slots (+0x28..+0x38) for the first value equal to -1. The selected reward code is read from BASE_DATA +0x64 + 4*tier.
+- **Full inventory correction:** when all five slots are occupied, the native scan sets its local slot sentinel to 5 and branches around the inventory store. It does **not** write the reward into STATE_DATA +0x3C. The one-shot guard is still set; the active-player full-inventory indicator Game +0xA880 is set to 1.
+- When the recipient matches active Game state +0xA7E8, ItemDrop plays SE6, sets Game +0xA880 to 0 (slot available) or 1 (full), stores the reward in Game +0xA884, calls `setDialogMode(3)` and `ItemGet::show(rewardCode,4)`. When Game +0xA7E4 == 5, it additionally calls `sendStateData()`. A remote recipient still receives the inventory mutation but no local-player ItemGet presentation request.
+
+Portable implementation:
+- `GameEngineRuntime::runNativeItemDrop` executes the same threshold/guard/inventory logic on the Game-local MT stream and returns the presentation requests without claiming to have played sound or rendered ItemGet.
+- `MapRouteRuntime::commitNativeItemDrop` writes slots0–4 only; slot5 is a no-store sentinel. A regression test seeds STATE_DATA +0x3C with a sentinel and proves it is unchanged when the inventory is full.
+- `GameEngineRuntime::dispatchBattleCaptureEventCheck24` now calls this engine-owned ItemDrop after the caller acknowledges Sound(4), then dispatches EventCheck(2,4). The caller no longer supplies an ItemDrop-completed boolean. Success, no-reward and already-processed are valid native returns; unavailable raw tables/RNG block EventCheck and leave BASE_DATA +0x1C untouched.
+
+The exact user-facing meaning of the three threshold tiers remains unassigned. The ordering is the important native fact: ItemDrop reads the attacker marker before DamageCalculate clears it and changes the base owner.
 
 ## 9. Sally Base exception and remaining limits
 
