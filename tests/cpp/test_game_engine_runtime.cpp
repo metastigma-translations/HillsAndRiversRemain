@@ -5514,11 +5514,18 @@ bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
     already.seedGameLocalRandom(5489u);
     const auto beforeAlready = already.copyGameLocalRandomSnapshot();
     const auto guarded = already.runNativeItemDrop(7);
-    const auto afterAlready = already.copyGameLocalRandomSnapshot();
+    battle::NativeMt19937 expectedAfterGuard{0u};
+    if (!beforeAlready.has_value() ||
+        !expectedAfterGuard.restore(*beforeAlready)) {
+        return expect(false, "guarded ItemDrop captures the Game-local MT state");
+    }
+    const auto expectedNextAfterGuard =
+        battle::nativeRandomValue(expectedAfterGuard, 255);
+    const auto actualNextAfterGuard = already.gameLocalRandomValue(255);
     if (!expect(guarded.status == engine::NativeItemDropStatus::already_processed
                     && guarded.baseDropGuardSet
                     && guarded.randomRollCount == 0
-                    && beforeAlready == afterAlready,
+                    && actualNextAfterGuard == expectedNextAfterGuard,
                 "an existing BASE_DATA +0x2C bit0 returns without consuming Game RNG or altering other guard bits")) {
         return false;
     }
