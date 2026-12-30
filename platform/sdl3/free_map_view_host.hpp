@@ -934,6 +934,8 @@ public:
         } else if (event.code == SDLK_M) {
             runSelectedComputerMoveHead();
         } else if (event.code == SDLK_A) {
+            runSelectedComputerFuncHeadBomb();
+        } else if (event.code == SDLK_B) {
             runSelectedComputerAvoidBomb();
         } else if (event.code == SDLK_UP || event.code == SDLK_KP_PLUS) {
             adjustSelectedSoldiers(1);
@@ -2082,6 +2084,69 @@ private:
                 : std::string("not dispatched")) + ".";
     }
 
+    void runSelectedComputerFuncHeadBomb() {
+        if (runtime_ == nullptr) {
+            statusText_ = "Free Map runtime is not attached.";
+            return;
+        }
+        // This is the ComputerFunc prefix only. The caller-driven viewer still
+        // does not synthesize updateComputer's timer/process cadence.
+        if (scriptIsRunning()) {
+            statusText_ = "ComputerFunc prefix blocked while Script is running.";
+            return;
+        }
+        const auto dialogMode = runtime_->state().dialogModeA87C;
+        if (dialogMode.has_value() && *dialogMode != 0) {
+            statusText_ = "ComputerFunc prefix blocked by Game +0xA87C dialog mode.";
+            return;
+        }
+
+        const auto result =
+            runtime_->runNativeComputerFuncHeadAndBomb(
+                selectedComputerState_, battle::NativeBattleSlice::armv7, *this);
+        if (!result) {
+            statusText_ = "ComputerFunc prefix failed for state " +
+                std::to_string(selectedComputerState_ + 1) +
+                " (status " +
+                std::to_string(static_cast<int>(result.status)) + ").";
+            return;
+        }
+        if (result.status ==
+            engine::ComputerFuncHeadBombStatus::countdown_gate_not_reached) {
+            statusText_ = "ComputerFunc state " +
+                std::to_string(selectedComputerState_ + 1) +
+                ": Game +0xA744=" + std::to_string(result.countdownValue) +
+                ", required " + std::to_string(result.requiredCountdownValue) +
+                "; no MoveHead, EventCheck or Random draw.";
+            return;
+        }
+
+        const bool headWritten =
+            result.moveHead.has_value() && result.moveHead->mainHeadWritten;
+        const std::int32_t selectedBase =
+            result.moveHead.has_value()
+                ? result.moveHead->selectedBaseIndex : -1;
+        const std::size_t evacuations =
+            result.avoidBomb.has_value()
+                ? result.avoidBomb->evacuationCount : 0u;
+        statusText_ = "ComputerFunc prefix state " +
+            std::to_string(selectedComputerState_ + 1) +
+            " at A744=" + std::to_string(result.countdownValue) +
+            ": MoveHead selected " + std::to_string(selectedBase) +
+            (headWritten ? " (main-head updated)" : " (no head write)") +
+            "; AvoidBomb Random(100)=" +
+            std::to_string(result.avoidBomb->randomRoll) + "/" +
+            std::to_string(result.avoidBomb->randomThreshold) +
+            ", evacuations=" + std::to_string(evacuations) + ".";
+        if (evacuations > 0u) {
+            const auto& evacuation = result.avoidBomb->evacuations[0];
+            statusText_ += " First route " +
+                std::to_string(evacuation.sourceBaseIndex) + " -> " +
+                std::to_string(evacuation.targetBaseIndex) + " (" +
+                std::to_string(evacuation.soldierCount) + " soldiers).";
+        }
+    }
+
     void runSelectedComputerAvoidBomb() {
         if (runtime_ == nullptr) {
             statusText_ = "Free Map runtime is not attached.";
@@ -2575,7 +2640,7 @@ private:
         if (!messageVisible_) {
             drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
             drawText(18.0F, 29.0F,
-                "Click base / target   Up/Down: soldiers   Enter: send   R: battle round   C: settle   1-4: AI state   M: AI main-head   A: AI bomb step   ESC: cancel");
+                "Click base / target   Up/Down: soldiers   Enter: send   R: battle round   C: settle   1-4: AI state   M: MoveHead   A: ComputerFunc prefix   B: Bomb step   ESC: cancel");
         }
 
         char selection[256]{};
