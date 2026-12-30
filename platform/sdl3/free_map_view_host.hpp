@@ -2060,11 +2060,15 @@ private:
             return;
         }
         if (result.evacuationCount == 0) {
+            const bool randomGatePassed =
+                result.randomRoll < result.randomThreshold;
             statusText_ = "ComputerAvoidBomb state " +
                 std::to_string(selectedComputerState_ + 1) +
                 ": Random(100)=" + std::to_string(result.randomRoll) +
                 " / threshold " + std::to_string(result.randomThreshold) +
-                "; no bombed base required evacuation.";
+                (randomGatePassed
+                    ? "; gate passed, no eligible bombed base required evacuation."
+                    : "; native random gate rejected the scan.");
             return;
         }
         const auto& evacuation = result.evacuations[0];
