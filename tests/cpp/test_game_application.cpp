@@ -2423,6 +2423,7 @@ bool testGameEngineComputerAvoidBombMovesBombedBaseAway() {
             kEffectCountersOffset + 7u * sizeof(std::int32_t), 0);
     }
     writeInt32LE(stateData[1], kGeneralIndexOffset, 5);
+    writeInt32LE(stateData[1], kMainHeadBaseIndexOffset, 11);
     writeInt32LE(stateData[0], kBombTargetBaseIndexOffset, 11);
     writeInt32LE(
         stateData[0],
