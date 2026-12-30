@@ -277,6 +277,37 @@ struct ComputerMoveHeadResult {
     }
 };
 
+enum class ComputerFuncHeadBombStatus {
+    success,
+    countdown_gate_not_reached,
+    invalid_state_index,
+    difficulty_unavailable,
+    entered_state_mask_unavailable,
+    state_not_entered,
+    active_state_unavailable,
+    active_state_is_computer_state,
+    ruin_flags_unavailable,
+    state_ruined,
+    move_head_failed,
+    avoid_bomb_failed
+};
+
+struct ComputerFuncHeadBombResult {
+    ComputerFuncHeadBombStatus status{
+        ComputerFuncHeadBombStatus::countdown_gate_not_reached};
+    std::int32_t stateIndex{-1};
+    std::int32_t difficultyIndex{-1};
+    std::int32_t countdownValue{0};
+    std::int32_t requiredCountdownValue{0};
+    std::optional<ComputerMoveHeadResult> moveHead{};
+    std::optional<ComputerAvoidBombResult> avoidBomb{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerFuncHeadBombStatus::success ||
+            status == ComputerFuncHeadBombStatus::countdown_gate_not_reached;
+    }
+};
+
 struct BattleFuncExecutionResult {
     BattleFuncExecutionStatus status{
         BattleFuncExecutionStatus::movement_pass_failed};
@@ -1490,6 +1521,93 @@ public:
                 };
         }
 
+        return result;
+    }
+
+    // Native ComputerFunc's conditional prefix, after updateComputer has
+    // admitted this entered, non-active, non-ruined state:
+    //   if (Game +0xA744 == 1 + 10*(5 - Game +0xA7F0)):
+    //       ComputerMoveHead(state);
+    //       ComputerAvoidBomb(state);
+    // No RNG draw or Script event occurs when the countdown gate is not met.
+    // The outer updateComputer script/dialog/network guards and the later
+    // Inroad/SendArmy/Retreat/UseItem stages remain caller-owned.
+    [[nodiscard]] ComputerFuncHeadBombResult
+    runNativeComputerFuncHeadAndBomb(
+        std::int32_t stateIndex,
+        battle::NativeBattleSlice slice,
+        const script::ScriptEventPredicateHost& eventHost) {
+        ComputerFuncHeadBombResult result{};
+        result.stateIndex = stateIndex;
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = ComputerFuncHeadBombStatus::invalid_state_index;
+            return result;
+        }
+
+        if (!state_.difficultyIndexA7F0.has_value() ||
+            *state_.difficultyIndexA7F0 < 0 ||
+            *state_.difficultyIndexA7F0 > 4) {
+            result.status = ComputerFuncHeadBombStatus::difficulty_unavailable;
+            return result;
+        }
+        result.difficultyIndex = *state_.difficultyIndexA7F0;
+        result.countdownValue = turnEndCountdownRuntime_.value();
+        result.requiredCountdownValue =
+            1 + 10 * (5 - result.difficultyIndex);
+
+        if (!state_.enteredStateMaskA7EC.has_value()) {
+            result.status =
+                ComputerFuncHeadBombStatus::entered_state_mask_unavailable;
+            return result;
+        }
+        const std::uint32_t enteredBit =
+            std::uint32_t{1} << static_cast<unsigned int>(stateIndex);
+        if ((*state_.enteredStateMaskA7EC & enteredBit) == 0u) {
+            result.status = ComputerFuncHeadBombStatus::state_not_entered;
+            return result;
+        }
+        if (!state_.activeStateIndexA7E8.has_value()) {
+            result.status =
+                ComputerFuncHeadBombStatus::active_state_unavailable;
+            return result;
+        }
+        if (*state_.activeStateIndexA7E8 == stateIndex) {
+            result.status =
+                ComputerFuncHeadBombStatus::active_state_is_computer_state;
+            return result;
+        }
+        if (!state_.ruinStateFlagsA810.has_value()) {
+            result.status =
+                ComputerFuncHeadBombStatus::ruin_flags_unavailable;
+            return result;
+        }
+        if ((*state_.ruinStateFlagsA810)[static_cast<std::size_t>(stateIndex)]) {
+            result.status = ComputerFuncHeadBombStatus::state_ruined;
+            return result;
+        }
+
+        if (result.countdownValue != result.requiredCountdownValue) {
+            result.status =
+                ComputerFuncHeadBombStatus::countdown_gate_not_reached;
+            return result;
+        }
+
+        // Preserve the native call order. EventCheck(2,5) from MoveHead may
+        // reserve Script work, but the current ComputerFunc continues into
+        // ComputerAvoidBomb in the same GamePlay pass.
+        result.moveHead = runNativeComputerMoveHead(stateIndex, slice, eventHost);
+        if (!*result.moveHead) {
+            result.status = ComputerFuncHeadBombStatus::move_head_failed;
+            return result;
+        }
+        result.avoidBomb = runNativeComputerAvoidBomb(stateIndex, eventHost);
+        if (!*result.avoidBomb) {
+            result.status = ComputerFuncHeadBombStatus::avoid_bomb_failed;
+            return result;
+        }
+
+        result.status = ComputerFuncHeadBombStatus::success;
         return result;
     }
 
