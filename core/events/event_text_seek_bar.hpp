@@ -34,7 +34,7 @@ public:
             offset_ += kOffsetStep;
             if (offset_ <= 41) return;
             offset_ = kShownOffset;
-            alpha_ += 0.01F;
+            alpha_ += 0.1F;
             if (alpha_ >= 1.0F) {
                 alpha_ = 1.0F;
                 command_ = kIdleCommand;
@@ -44,7 +44,7 @@ public:
         }
 
         if (command_ == kClosedCommand) {
-            alpha_ -= 0.01F;
+            alpha_ -= 0.1F;
             if (alpha_ > 0.0F) return;
             alpha_ = 0.0F;
             idleFrames_ = 0;
@@ -94,6 +94,11 @@ public:
     [[nodiscard]] float alpha() const noexcept { return alpha_; }
     [[nodiscard]] int idleFrames() const noexcept { return idleFrames_; }
     [[nodiscard]] float sliderValue() const noexcept { return sliderValue_; }
+
+    // Native touchSeekBar resets +0x2C before it validates the mapped index.
+    void noteInteraction() noexcept {
+        idleFrames_ = 0;
+    }
 
     // EventText::touchSeekBar computes int(normalizedX * vector.size()).
     // The right edge is exclusive because it maps to exactly vector.size().
