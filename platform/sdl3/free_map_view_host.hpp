@@ -930,13 +930,15 @@ public:
                 static_cast<std::int32_t>(event.code - SDLK_1);
             statusText_ = "Selected Computer state " +
                 std::to_string(selectedComputerState_ + 1) +
-                ". Press M to update main-head; A runs one Bomb-avoidance step.";
+                ". M: MoveHead; A: A744 prefix; I: one Inroad send; B: Bomb-only test.";
         } else if (event.code == SDLK_M) {
             runSelectedComputerMoveHead();
         } else if (event.code == SDLK_A) {
             runSelectedComputerFuncHeadBomb();
         } else if (event.code == SDLK_B) {
             runSelectedComputerAvoidBomb();
+        } else if (event.code == SDLK_I) {
+            runSelectedComputerInroad();
         } else if (event.code == SDLK_UP || event.code == SDLK_KP_PLUS) {
             adjustSelectedSoldiers(1);
         } else if (event.code == SDLK_DOWN || event.code == SDLK_KP_MINUS) {
@@ -2144,6 +2146,72 @@ private:
                 std::to_string(evacuation.sourceBaseIndex) + " -> " +
                 std::to_string(evacuation.targetBaseIndex) + " (" +
                 std::to_string(evacuation.soldierCount) + " soldiers).";
+        }
+    }
+
+    void runSelectedComputerInroad() {
+        if (runtime_ == nullptr) {
+            statusText_ = "Free Map runtime is not attached.";
+            return;
+        }
+        // This is one manually stepped ComputerFunc substage, not an
+        // updateComputer scheduler. Preserve the native Script/dialog gates.
+        if (scriptIsRunning()) {
+            statusText_ = "ComputerInroad blocked while Script is running.";
+            return;
+        }
+        const auto dialogMode = runtime_->state().dialogModeA87C;
+        if (dialogMode.has_value() && *dialogMode != 0) {
+            statusText_ = "ComputerInroad blocked by Game +0xA87C dialog mode.";
+            return;
+        }
+
+        const auto result = runtime_->runNativeComputerInroad(
+            selectedComputerState_, battle::NativeBattleSlice::armv7, *this);
+        if (!result) {
+            statusText_ = "ComputerInroad failed for state " +
+                std::to_string(selectedComputerState_ + 1) +
+                " (status " +
+                std::to_string(static_cast<int>(result.status)) + ").";
+            return;
+        }
+        if (result.noFreeArmySlot) {
+            statusText_ = "ComputerInroad: GetFreeArmy returned -1; no candidate scan or RNG.";
+            return;
+        }
+        if (result.entryBlockedByArmyLimit) {
+            statusText_ = "ComputerInroad: GetArmy(state)=" +
+                std::to_string(result.inFlightArmyCount) +
+                " exceeds difficulty " + std::to_string(result.difficultyIndex) +
+                "; no candidate scan or RNG.";
+            return;
+        }
+        if (!result.dispatched) {
+            statusText_ = "ComputerInroad state " +
+                std::to_string(selectedComputerState_ + 1) +
+                ": no send. candidates=" + std::to_string(result.candidateCount) +
+                ", active-attack garrison accumulator=" +
+                std::to_string(result.accumulatedAttackGarrison) +
+                ", selected source=" + std::to_string(result.selectedSourceBase) +
+                ", Random bound=" + std::to_string(result.randomBound) + ".";
+            return;
+        }
+
+        statusText_ = "ComputerInroad state " +
+            std::to_string(selectedComputerState_ + 1) +
+            " sent " + std::to_string(result.soldierAmount) +
+            " soldiers: base " + std::to_string(result.selectedSourceBase) +
+            " -> " + std::to_string(result.selectedTargetBase) +
+            " (direction " + std::to_string(result.selectedDirection) +
+            ", score " + std::to_string(result.selectedSourceScore) +
+            ", surplus " + std::to_string(result.selectedRouteSurplus) +
+            "). Dispatch pool " +
+            std::to_string(result.dispatchPoolBefore.value_or(-1)) + " -> " +
+            std::to_string(result.dispatchPoolAfter.value_or(-1)) +
+            " (native pre-debit + SetArmyMove debit).";
+        if (result.eventCheck.has_value()) {
+            statusText_ += " EventCheck(2,2)=" +
+                std::to_string(static_cast<int>(result.eventCheck->status)) + ".";
         }
     }
 
