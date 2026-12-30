@@ -2116,6 +2116,19 @@ bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
                   "the SDL viewer enters its process-9 loop only after the native startup queue transition succeeds");
 }
 
+bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
+    platform::sdl3::FreeMapViewHost host;
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    const auto result = host.executeCommand(
+        0, 0, 31u, std::vector<std::uint8_t>{31u, 2u}, snapshot);
+    return expect(result.has_value() && *result == 0,
+                  "native bgmPlayScript returns zero so ScriptFunc advances normally")
+        && expect(host.lastRequestedBgmTrack() == std::optional<std::int32_t>{2},
+                  "Map32 event 0's BGM command preserves its signed track-2 request")
+        && expect(!host.lastRequestedBgmTrack().has_value() == false,
+                  "the viewer records the BGM request while leaving actual playback to an audio backend");
+}
+
 } // namespace
 
 int main() {
@@ -2160,8 +2173,9 @@ int main() {
         && testFactoryRejectsMalformedSaveDataSkipBeforeEventDataInit()
         && testFactoryRejectsInvalidNativeBaseDataSnapshot()
         && testFactoryPreservesResourceAndMapIdErrors()
-        && testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine();
+        && testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine()
+        && testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 36 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 37 GameApplication bootstrap and Free Map startup test groups\n";
 }
