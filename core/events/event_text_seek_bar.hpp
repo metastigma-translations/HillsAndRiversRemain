@@ -107,11 +107,12 @@ public:
         float hitRectX,
         float hitRectWidth,
         std::size_t recordCount) noexcept {
+        // Native touchSeekBar resets +0x2C before it validates the mapped
+        // EventData index, including the one-record and invalid-index cases.
+        idleFrames_ = 0;
         if (recordCount <= 1u || hitRectWidth <= 0.0F) {
             return std::nullopt;
         }
-        // Native touchSeekBar resets +0x2C before computing the slider index.
-        idleFrames_ = 0;
         const float normalized = (pointX - hitRectX) / hitRectWidth;
         // The Slider hit rectangle is checked by touchBegin/touchMove before
         // EventText::touchSeekBar is called. Keep this portable projection
