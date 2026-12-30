@@ -7230,6 +7230,157 @@ bool testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier() {
                   "the game-state send is committed while the still-unported updateSortedArmyData projection is explicitly surfaced");
 }
 
+bool testNativeComputerUseItemHoldPreselectionUsesOtherUnheldHostileArmies() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    const auto configure = [](
+        engine::GameEngineRuntime& runtime,
+        std::int32_t turnCount,
+        bool provideHostileArmy) {
+        auto bases = makeComputerInroadBaseDataSnapshot();
+        auto states = makeComputerInroadStateDataSnapshot();
+        for (std::size_t state = 0; state < game::kStateCount; ++state) {
+            writeInt32LE(
+                states[state], kComputerItemSelectionSlotOverrideOffset, -1);
+            writeInt32LE(states[state], kComputerItemCooldownOffset, 0);
+            writeInt32LE(states[state], kEffectCountersOffset + 4u * 4u, 0);
+        }
+
+        // State 0 owns the Hold item in raw inventory slot 0. State 2 is allied
+        // with state 0; state 3 is hostile but already has Hold active.
+        writeInt32LE(states[0], kTeamIndexOffset, 0);
+        writeInt32LE(states[1], kTeamIndexOffset, 1);
+        writeInt32LE(states[2], kTeamIndexOffset, 0);
+        writeInt32LE(states[3], kTeamIndexOffset, 3);
+        writeInt32LE(states[0], kItemInventorySlotsOffset, 14);
+        writeInt32LE(states[3], kEffectCountersOffset + 4u * 4u, 1);
+
+        auto armies = emptyNativeArmySnapshot();
+        armies[0][0] = 0; // the acting state's own army is excluded
+        armies[1][0] = 1;
+        armies[2][0] = 1; // two in-flight hostile armies contribute
+        armies[3][0] = 2; // union army is excluded
+        armies[4][0] = 3;
+        armies[5][0] = 3;
+        armies[6][0] = 3; // hostile state with Hold active is excluded
+        for (std::size_t row = 0; row < armies.size(); ++row) {
+            armies[row][7] = 0; // nonnegative ARMY_DATA +0x1C
+        }
+        if (!provideHostileArmy) {
+            armies[1][0] = -1;
+            armies[2][0] = -1;
+        }
+
+        if (runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) !=
+                game::NativeBaseDataSnapshotStatus::success ||
+            runtime.mapRuntime().restoreNativeStateDataSnapshot(states) !=
+                game::NativeStateDataSnapshotStatus::success ||
+            !runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies)) {
+            return false;
+        }
+        runtime.state().turnCountA7F8 = turnCount;
+        runtime.state().difficultyIndexA7F0 = 2;
+        runtime.state().activeStateIndexA7E8 = 0;
+        runtime.state().enteredStateMaskA7EC = 0x0Fu;
+        runtime.state().ruinStateFlagsA810 =
+            std::array<bool, game::kStateCount>{{false, false, false, false}};
+        runtime.seedGameLocalRandom(0u);
+        return true;
+    };
+
+    engine::GameEngineRuntime selected(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(selected, 6, true),
+                "Hold fixture imports raw state, army, turn, difficulty and Game RNG")) {
+        return false;
+    }
+    const auto beforeRandom = selected.copyGameLocalRandomSnapshot();
+    const auto result =
+        selected.runNativeComputerUseItemHoldPreselection(0, true);
+    const auto afterRandom = selected.copyGameLocalRandomSnapshot();
+    game::NativeStateDataSnapshot selectedStates{};
+    if (!expect(selected.mapRuntime().copyNativeStateDataSnapshot(
+                    selectedStates),
+                "Hold preselection exports STATE_DATA after its slot write")) {
+        return false;
+    }
+    const auto selectedSlot = readInt32LE(
+        selectedStates[0], kComputerItemSelectionSlotOverrideOffset);
+    if (!expect(static_cast<bool>(result)
+                    && result.decision ==
+                        engine::ComputerUseItemHoldDecision::selected
+                    && result.turnCount == 6
+                    && result.difficultyIndex == 2
+                    && result.holdInventorySlot == 0
+                    && result.qualifyingStateMask == (1u << 1u)
+                    && result.qualifyingInFlightArmyCount == 2
+                    && result.inFlightArmyCounts ==
+                        std::array<std::int32_t, game::kStateCount>{{0, 2, 0, 0}}
+                    && result.randomRoll == 0
+                    && result.randomDrawConsumed
+                    && result.slotOverrideWritten
+                    && selectedSlot == 0
+                    && beforeRandom.has_value()
+                    && afterRandom.has_value()
+                    && beforeRandom->index != afterRandom->index,
+                "Hold selects slot0 only when hostile unheld in-flight armies exceed Random(difficulty)")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime turnGated(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(turnGated, 5, true),
+                "turn-count Hold gate fixture imports otherwise eligible armies")) {
+        return false;
+    }
+    const auto gatedRandomBefore = turnGated.copyGameLocalRandomSnapshot();
+    const auto gated = turnGated.runNativeComputerUseItemHoldPreselection(0, true);
+    const auto gatedRandomAfter = turnGated.copyGameLocalRandomSnapshot();
+    game::NativeStateDataSnapshot gatedStates{};
+    if (!expect(turnGated.mapRuntime().copyNativeStateDataSnapshot(gatedStates),
+                "turn-count Hold gate exports STATE_DATA")) {
+        return false;
+    }
+    if (!expect(static_cast<bool>(gated)
+                    && gated.decision ==
+                        engine::ComputerUseItemHoldDecision::skipped_turn_count_gate
+                    && !gated.randomDrawConsumed
+                    && readInt32LE(
+                        gatedStates[0], kComputerItemSelectionSlotOverrideOffset) == -1
+                    && gatedRandomBefore.has_value()
+                    && gatedRandomAfter.has_value()
+                    && gatedRandomBefore->index == gatedRandomAfter->index
+                    && gatedRandomBefore->words == gatedRandomAfter->words,
+                "Hold preselection is closed through turn5 without touching Game RNG or +0x18")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime rejected(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(rejected, 6, false),
+                "Hold probability rejection fixture has no eligible hostile armies")) {
+        return false;
+    }
+    const auto rejectedResult =
+        rejected.runNativeComputerUseItemHoldPreselection(0, true);
+    game::NativeStateDataSnapshot rejectedStates{};
+    if (!expect(rejected.mapRuntime().copyNativeStateDataSnapshot(rejectedStates),
+                "rejected Hold preselection exports STATE_DATA")) {
+        return false;
+    }
+    return expect(static_cast<bool>(rejectedResult)
+                    && rejectedResult.decision ==
+                        engine::ComputerUseItemHoldDecision::random_threshold_rejected
+                    && rejectedResult.qualifyingInFlightArmyCount == 0
+                    && rejectedResult.randomRoll == 0
+                    && rejectedResult.randomDrawConsumed
+                    && !rejectedResult.slotOverrideWritten
+                    && readInt32LE(
+                        rejectedStates[0], kComputerItemSelectionSlotOverrideOffset) == -1,
+                "Hold still consumes Random(difficulty) with zero qualifying armies and uses strict total>roll");
+}
+
 bool testNativeComputerRetreatConsumesRandomBeforeAttackerMarker() {
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
@@ -7681,6 +7832,7 @@ int main() {
         && testNativeIsTeleportDestinationPredicates()
         && testNativeIsItemUseAvailabilityPredicates()
         && testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold()
+        && testNativeComputerUseItemHoldPreselectionUsesOtherUnheldHostileArmies()
         && testNativeComputerRetreatConsumesRandomBeforeAttackerMarker()
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
