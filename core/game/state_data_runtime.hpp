@@ -532,7 +532,8 @@ public:
     }
 
     // Raw STATE_DATA words consumed by native GetItemIndex. The +0x24 word is
-    // exposed without assigning it a semantic name; only its >0 gate is known.
+    // the ComputerUseItem cooldown: its decrement/reset behavior is confirmed
+    // in the paired ARMv6/ARMv7 parameterless ComputerUseItem() routine.
     [[nodiscard]] std::optional<std::int32_t>
     nativeComputerItemSelectionSlotOverride(
         std::int32_t stateIndex) const noexcept {
@@ -548,7 +549,7 @@ public:
     }
 
     [[nodiscard]] std::optional<std::int32_t>
-    nativeComputerItemSelectionGateWord(
+    nativeComputerItemCooldown(
         std::int32_t stateIndex) const noexcept {
         if (!nativeRecordsAvailable_ ||
             stateIndex < 0 ||

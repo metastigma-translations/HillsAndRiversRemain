@@ -442,7 +442,7 @@ enum class NativeGetItemIndexStatus {
     invalid_state_index,
     native_state_data_unavailable,
     selected_slot_override_active,
-    selection_gate_active,
+    cooldown_active,
     item_not_found
 };
 
@@ -461,7 +461,7 @@ struct NativeGetItemIndexResult {
 };
 
 // Exact GetItemIndex(state,itemID): reject an existing +0x18 slot override or
-// positive raw +0x24 gate, then return the first of five raw inventory slots
+// positive ComputerUseItem cooldown at +0x24, then return the first of five raw inventory slots
 // whose signed itemID % 10 equals the requested itemID % 10.
 [[nodiscard]] inline NativeGetItemIndexResult getNativeItemIndex(
     const MapRouteRuntime& runtime,
@@ -482,7 +482,7 @@ struct NativeGetItemIndexResult {
         runtime.stateDataRuntime().nativeComputerItemSelectionSlotOverride(
             stateIndex);
     const auto selectionGate =
-        runtime.stateDataRuntime().nativeComputerItemSelectionGateWord(
+        runtime.stateDataRuntime().nativeComputerItemCooldown(
             stateIndex);
     if (!selectedSlotOverride.has_value() || !selectionGate.has_value()) {
         result.status =
@@ -495,7 +495,7 @@ struct NativeGetItemIndexResult {
         return result;
     }
     if (*selectionGate > 0) {
-        result.status = NativeGetItemIndexStatus::selection_gate_active;
+        result.status = NativeGetItemIndexStatus::cooldown_active;
         return result;
     }
 

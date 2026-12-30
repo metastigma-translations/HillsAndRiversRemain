@@ -6809,13 +6809,13 @@ bool testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold() {
             writeInt32LE(
                 states[state], kComputerItemSelectionSlotOverrideOffset, -1);
             writeInt32LE(
-                states[state], kComputerItemSelectionGateWordOffset, 0);
+                states[state], kComputerItemCooldownOffset, 0);
         }
         writeInt32LE(states[0], kItemInventorySlotsOffset + 0u * 4u, 11);
         writeInt32LE(states[0], kItemInventorySlotsOffset + 1u * 4u, 12);
         writeInt32LE(states[0], kItemInventorySlotsOffset + 2u * 4u, 13);
         if (selectionGateActive) {
-            writeInt32LE(states[0], kComputerItemSelectionGateWordOffset, 1);
+            writeInt32LE(states[0], kComputerItemCooldownOffset, 1);
         }
 
         auto armies = emptyNativeArmySnapshot();
@@ -6920,7 +6920,7 @@ bool testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold() {
                     && !gatedResult.randomDrawConsumed
                     && !gatedResult.slotOverrideWritten
                     && gatedResult.lastLookupStatus ==
-                        game::NativeGetItemIndexStatus::selection_gate_active
+                        game::NativeGetItemIndexStatus::cooldown_active
                     && randomBefore.has_value()
                     && randomAfter.has_value()
                     && randomBefore->index == randomAfter->index
