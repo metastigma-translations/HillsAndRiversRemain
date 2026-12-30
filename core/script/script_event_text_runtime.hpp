@@ -92,6 +92,22 @@ public:
         return change(recordIndex);
     }
 
+    // EventText::skip() advances the EventData cursor by one, selects the next
+    // raw record when present, and leaves the vector itself untouched. At the
+    // end it preserves the one-past-end cursor, matching the native +0xCC write
+    // and end-of-record latch; the renderer can then stop showing a current row.
+    [[nodiscard]] ScriptEventTextResult skipToNextRecord() noexcept {
+        if (!currentRecordCursor_.has_value()) {
+            return {ScriptEventTextStatus::record_index_out_of_range, std::nullopt};
+        }
+        const std::size_t next = *currentRecordCursor_ + 1u;
+        currentRecordCursor_ = next;
+        if (next >= records_.size()) {
+            return {ScriptEventTextStatus::record_index_out_of_range, next};
+        }
+        return change(next);
+    }
+
     // EventText::end(): set logical vector length to zero but retain capacity.
     void end() noexcept {
         // Native EventText::end only makes vector size zero; +0xCC and the
@@ -99,8 +115,8 @@ public:
         records_.clear();
     }
 
-    // EventText::update()/skip/draw do not mutate the EventData vector; their
-    // presentation/page state is deliberately left to a separate host.
+    // EventText::update()/draw do not mutate the EventData vector; its
+    // page cursor and localized presentation are owned by this runtime/host.
     [[nodiscard]] std::size_t recordCount() const noexcept {
         return records_.size();
     }
