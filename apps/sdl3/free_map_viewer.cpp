@@ -84,6 +84,17 @@ int main(int argc, char** argv) {
             static_cast<int>(localization.commonSentence));
     }
 
+    const auto itemLocalization =
+        gameHost.loadItemLocalization(englishLprojDirectory);
+    if (!itemLocalization.ready()) {
+        std::fprintf(stderr,
+            "English Item.strings / ItemText.strings are not both loaded from %s "
+            "(names=%d, descriptions=%d).\\n",
+            englishLprojDirectory.string().c_str(),
+            static_cast<int>(itemLocalization.names),
+            static_cast<int>(itemLocalization.descriptions));
+    }
+
     ApplicationConfig config{};
     config.title = "Hills and Rivers Remain - Free Map";
     config.width = 1200;
