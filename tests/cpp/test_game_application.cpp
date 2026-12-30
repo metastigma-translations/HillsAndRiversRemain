@@ -2617,6 +2617,95 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
                   "the same host Script queue reserves Map32 Event10 during the capture callback");
 }
 
+
+bool testFreeMapViewHostAutomaticallyAdvancesAndSettlesBattlesOnCadence() {
+    game::MapState map{};
+    map.actualMapId = 32;
+    map.bases[11].baseTypeIndex = 1;
+    map.bases[11].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+
+    if (!expect(runtime.mapRuntime().restoreNativeBaseDataSnapshot(
+                    makeMap32BattleCaptureBaseDataSnapshot()) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeStateDataSnapshot(
+                    makeMap32BattleCaptureStateDataSnapshot()) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    makeEmptyNativeArmyDataSnapshot()),
+                "automatic battle fixture imports the complete native BASE/STATE/ARMY tables")) {
+        return false;
+    }
+
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), static_cast<std::int32_t>(state)) ||
+            !runtime.mapRuntime().stateDataRuntime().setMainHeadBaseIndex(
+                static_cast<std::int32_t>(state), -1)) {
+            return false;
+        }
+    }
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 0;
+    runtime.state().dialogExceptionValue = 0;
+    runtime.applyNativeGameStart(false);
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+    runtime.restoreNativeScriptEventSnapshot(
+        makeMap32BattleCaptureScriptSnapshot());
+
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.setEnteredStateMaskA7EC(0x01u)
+                    && host.attachRuntime(runtime),
+                "automatic battle host attaches with the active-player entry mask")) {
+        return false;
+    }
+    runtime.seedGameLocalRandom(5489u);
+
+    const auto start = host.automaticBattleClockMs();
+    const auto before = runtime.mapRuntime().baseSoldierSlot(11, 1);
+    if (!expect(host.automaticBattlesEnabled()
+                    && before == std::optional<std::int32_t>{1}
+                    && !host.updateAutomaticBattles(
+                        start + platform::sdl3::FreeMapViewHost::
+                            kAutomaticBattleRoundIntervalMs - 1u)
+                    && runtime.mapRuntime().baseSoldierSlot(11, 1) == before,
+                "automatic battle mode waits for the full one-second test interval")) {
+        return false;
+    }
+
+    const bool updated = host.updateAutomaticBattles(
+        start + platform::sdl3::FreeMapViewHost::
+            kAutomaticBattleRoundIntervalMs);
+    const auto* captured = runtime.mapRuntime().baseRuntime().base(11);
+    const auto scripts = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(updated && captured != nullptr &&
+                    captured->ownerStateIndex == 0 &&
+                    captured->battleAttackerStateIndex ==
+                        std::optional<std::int32_t>{-1},
+                "one automatic tick applies DamageCalculate and completes the native Map32 capture pipeline")) {
+        return false;
+    }
+
+    return expect(scripts.has_value()
+                    && scripts->queue.activeEventIndex == 10,
+                  "automatic settlement dispatches Map32 Event10 through the existing Script queue")
+        && expect(host.selectedBase() == -1,
+                  "automatic battle scanning restores the player's previous map selection")
+        && expect(host.statusText().find("Automatic battle at base 11") !=
+                      std::string::npos,
+                  "the host reports the automatic battle result visibly")
+        && expect(!host.updateAutomaticBattles(
+                      start + platform::sdl3::FreeMapViewHost::
+                          kAutomaticBattleRoundIntervalMs),
+                  "the same clock tick cannot apply a duplicate battle round");
+}
+
 bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
     platform::sdl3::FreeMapViewHost host;
     script::ScriptEventRuntimeSnapshot snapshot{};
@@ -2704,9 +2793,10 @@ int main() {
         && testFreeMapViewHostAcceptsOnlyFourParticipantBits()
         && testGameEngineComputerAvoidBombMovesBombedBaseAway()
         && testFreeMapViewHostRunsBattleRoundAndCaptureFromInput()
+        && testFreeMapViewHostAutomaticallyAdvancesAndSettlesBattlesOnCadence()
         && testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback()
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 41 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 42 GameApplication bootstrap and Free Map startup test groups\n";
 }
