@@ -1298,9 +1298,9 @@ public:
     // attempts up to three ordered Random(255) threshold checks. BASE_DATA
     // +0x2C bit0 is a one-shot guard. A successful tier stores its reward ID
     // in the attacker's first empty STATE_DATA inventory slot; when all five
-    // are occupied, the native sixth write aliases STATE_DATA +0x3C (the first
-    // effect-counter word) and the ItemGet caller receives a full-inventory UI
-    // request. Sound/dialog are returned as requests, never falsely executed.
+    // are occupied, the native slot scan returns sentinel 5 and skips the
+    // inventory write. Game +0xA880 requests the full-inventory ItemGet UI.
+    // Sound/dialog are returned as requests, never falsely executed.
     [[nodiscard]] NativeItemDropResult runNativeItemDrop(
         std::int32_t baseIndex) {
         NativeItemDropResult result{};
@@ -1402,7 +1402,7 @@ public:
         }
         result.inventorySlot = static_cast<std::int32_t>(inventorySlot);
         result.inventoryFull = inventorySlot == game::kItemInventorySlotCount;
-        result.overflowEffectCounterWordWritten = result.inventoryFull;
+        result.overflowEffectCounterWordWritten = false; // Native slot 5 skips the inventory store.
 
         if (!mapRuntime_.commitNativeItemDrop(
                 baseIndex, result.inventoryStateIndex,
