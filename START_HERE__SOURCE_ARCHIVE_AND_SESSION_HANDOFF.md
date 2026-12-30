@@ -5,6 +5,7 @@
 > **1. WINDOWS — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
 > **Windows x86 (32-bit) is the mandatory baseline; Windows x64 (64-bit) is also a required build target.**
 > **2. ANDROID — SECOND TARGET. IT MUST NOT BE DROPPED OR SKIPPED.**
+> **ANDROID BASELINE: Android 5.0 / API 21 minimum; `armeabi-v7a` (ARMv7 32-bit) + `arm64-v8a` (ARM64) both required; current SDL3 toolchain: SDK 36+ / NDK r28c+. ARMv6 Android devices are not supported.**
 > **3. LINUX — THIRD TARGET. START AFTER ANDROID.**
 >
 > **macOS IS NOT A PROJECT TARGET. DO NOT ADD macOS PORT OR CI WORK.**
@@ -25,6 +26,7 @@ This file is retained for compatibility with older sessions. The canonical proje
 - Single next action: `docs/HANDOFF.md`
 - Detailed status: `docs/PROJECT_STATUS.md`
 - Roadmap: `docs/ROADMAP.md`
+- Android OS/ABI target: `docs/ANDROID_PLATFORM_TARGET.md`
 
 Do not treat this compatibility file as a second independent task list. When its contents conflict with `docs/HANDOFF.md`, the current canonical handoff wins.
 
