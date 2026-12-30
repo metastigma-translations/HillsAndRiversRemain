@@ -285,6 +285,36 @@ struct BattleCaptureEventCheck24Result {
     }
 };
 
+enum class NativeDamageCalculateRoundStatus {
+    success,
+    settlement_required,
+    invalid_battle_base,
+    attacker_marker_unavailable,
+    game_random_unavailable,
+    round_calculation_failed,
+    casualty_application_failed,
+    outcome_unavailable_after_application,
+    outcome_transition_failed,
+    game_random_restore_failed
+};
+
+struct NativeDamageCalculateRoundResult {
+    NativeDamageCalculateRoundStatus status{
+        NativeDamageCalculateRoundStatus::invalid_battle_base};
+    std::int32_t battleBaseIndex{-1};
+    std::int32_t attackerStateIndex{-1};
+    game::BattleRoundCalculationResult calculation{};
+    game::BattleRoundApplicationResult application{};
+    game::BattleRoundOutcomeResult outcome{};
+    game::BattleRoundOutcomeTransitionResult outcomeTransition{};
+    bool gameRandomRestoredAfterFailure{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeDamageCalculateRoundStatus::success ||
+            status == NativeDamageCalculateRoundStatus::settlement_required;
+    }
+};
+
 struct GameEngineFrameResult {
     SceneUpdateResult update{};
     bool drawCalled{false};
@@ -1239,6 +1269,102 @@ public:
             mapRuntime_, battleBaseIndex, attackerStateIndex, enteredStateMask,
             ruinedStates, itemCountersByState, temporarySallyArmyBonus,
             slice, *gameLocalRandomEngine_);
+    }
+
+    // One caller-driven DamageCalculate(int) pass. This must be invoked at
+    // the native AttackAnimation::isPlayEnd() boundary, not on every frame.
+    // The attacker is read from the live BASE_DATA +0x1C marker; caller-owned
+    // Game/STATE_DATA battle inputs remain explicit until their complete
+    // native owners are connected. Terminal defender loss is returned for
+    // Sally/ordinary settlement and deliberately does not clear +0x1C here.
+    [[nodiscard]] NativeDamageCalculateRoundResult
+    runNativeDamageCalculateRound(
+        std::int32_t battleBaseIndex,
+        std::uint32_t enteredStateMask,
+        const std::array<bool, game::kStateCount>& ruinedStates,
+        const std::array<game::BattleEffectCounters, game::kStateCount>& itemCountersByState,
+        std::int32_t temporarySallyArmyBonus,
+        battle::NativeBattleSlice slice) {
+        NativeDamageCalculateRoundResult result{};
+        result.battleBaseIndex = battleBaseIndex;
+
+        const game::BaseRuntimeRecord* base =
+            mapRuntime_.baseRuntime().base(battleBaseIndex);
+        if (base == nullptr || !base->occupied()) {
+            result.status =
+                NativeDamageCalculateRoundStatus::invalid_battle_base;
+            return result;
+        }
+        if (!base->battleAttackerStateIndex.has_value() ||
+            *base->battleAttackerStateIndex < 0 ||
+            *base->battleAttackerStateIndex >=
+                static_cast<std::int32_t>(game::kStateCount)) {
+            result.status =
+                NativeDamageCalculateRoundStatus::attacker_marker_unavailable;
+            return result;
+        }
+        result.attackerStateIndex = *base->battleAttackerStateIndex;
+
+        const auto randomBefore = copyGameLocalRandomSnapshot();
+        if (!randomBefore.has_value()) {
+            result.status = NativeDamageCalculateRoundStatus::game_random_unavailable;
+            return result;
+        }
+
+        const auto calculated = calculateNativeBattleRound(
+            battleBaseIndex, result.attackerStateIndex, enteredStateMask,
+            ruinedStates, itemCountersByState, temporarySallyArmyBonus, slice);
+        if (!calculated.has_value() || !static_cast<bool>(*calculated)) {
+            if (!restoreGameLocalRandomSnapshot(*randomBefore)) {
+                result.status =
+                    NativeDamageCalculateRoundStatus::game_random_restore_failed;
+                return result;
+            }
+            result.gameRandomRestoredAfterFailure = true;
+            if (calculated.has_value()) result.calculation = *calculated;
+            result.status =
+                NativeDamageCalculateRoundStatus::round_calculation_failed;
+            return result;
+        }
+        result.calculation = *calculated;
+
+        result.application = applyBattleRoundCasualties(result.calculation);
+        if (!static_cast<bool>(result.application)) {
+            if (!restoreGameLocalRandomSnapshot(*randomBefore)) {
+                result.status =
+                    NativeDamageCalculateRoundStatus::game_random_restore_failed;
+                return result;
+            }
+            result.gameRandomRestoredAfterFailure = true;
+            result.status =
+                NativeDamageCalculateRoundStatus::casualty_application_failed;
+            return result;
+        }
+
+        result.outcome = game::evaluateBattleRoundOutcome(
+            mapRuntime_, battleBaseIndex);
+        if (!static_cast<bool>(result.outcome)) {
+            result.status =
+                NativeDamageCalculateRoundStatus::outcome_unavailable_after_application;
+            return result;
+        }
+        if (result.outcome.outcome ==
+            game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement) {
+            result.status = NativeDamageCalculateRoundStatus::settlement_required;
+            return result;
+        }
+
+        const auto transition = game::applyBattleRoundOutcomeBaseFlags(
+            mapRuntime_, result.outcome);
+        result.outcomeTransition = transition;
+        if (!static_cast<bool>(transition)) {
+            result.status =
+                NativeDamageCalculateRoundStatus::outcome_transition_failed;
+            return result;
+        }
+
+        result.status = NativeDamageCalculateRoundStatus::success;
+        return result;
     }
 
     // Native calcSoldierPoint() reads both Game +0xA808 counters. The
