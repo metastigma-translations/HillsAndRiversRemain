@@ -493,6 +493,8 @@ public:
         messagePageInitialized_ = false;
         messagePageRecordCursor_.reset();
         messagePageMapIndex_.reset();
+        messagePageModeSelector_.reset();
+        messagePageRawRecord_.reset();
         messagePageSource_ = {};
         eventTextPages_.load({});
         selectVisible_ = false;
@@ -1308,8 +1310,11 @@ private:
         const auto& text = runtime_->eventTextRuntime();
         const auto cursor = text.currentRecordCursor();
         const auto mapIndex = text.mapIndex();
+        const auto modeSelector = text.modeSelector();
+        std::optional<script::NativeEventDataRecord> rawRecord{};
         std::string_view source{};
         if (cursor.has_value()) {
+            rawRecord = text.record(*cursor);
             const auto resolved =
                 text.resolveMessageAt(*cursor, eventTextLocalization_);
             if (resolved.has_value() &&
@@ -1318,16 +1323,24 @@ private:
             }
         }
 
+        // EventText::end clears vector size but retains its cursor/cache words.
+        // Include the complete four-word EventData and mode in the page-cache
+        // identity so a new EventText::show at cursor zero cannot display the
+        // previous event's already-advanced page when its new string is empty.
         const bool changed =
             !messagePageInitialized_ ||
             cursor != messagePageRecordCursor_ ||
             mapIndex != messagePageMapIndex_ ||
+            modeSelector != messagePageModeSelector_ ||
+            rawRecord != messagePageRawRecord_ ||
             source != messagePageSource_;
         if (!changed) return;
 
         eventTextPages_.load(source);
         messagePageRecordCursor_ = cursor;
         messagePageMapIndex_ = mapIndex;
+        messagePageModeSelector_ = modeSelector;
+        messagePageRawRecord_ = rawRecord;
         messagePageSource_ = source;
         messagePageInitialized_ = true;
     }
@@ -1478,6 +1491,8 @@ private:
     events::NativeEventTextPageQueue eventTextPages_{};
     std::optional<std::size_t> messagePageRecordCursor_{};
     std::optional<std::int32_t> messagePageMapIndex_{};
+    std::optional<std::int32_t> messagePageModeSelector_{};
+    std::optional<script::NativeEventDataRecord> messagePageRawRecord_{};
     std::string_view messagePageSource_{};
     bool messagePageInitialized_{false};
     bool selectVisible_{false};
