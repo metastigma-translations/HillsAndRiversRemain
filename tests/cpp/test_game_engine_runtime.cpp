@@ -6513,6 +6513,180 @@ bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
                   "ItemDrop preflights the complete native inventory before consuming random values");
 }
 
+
+bool testNativeComputerInroadScoresAndDispatchesOneArmy() {
+    auto configure = [](
+        engine::GameEngineRuntime& runtime,
+        std::uint32_t targetFlags,
+        std::int32_t sourceBattleMarker,
+        game::NativeArmyDataSnapshot armies) -> bool {
+        using namespace game::base_data_native_snapshot_detail;
+        auto baseData = makeComputerInroadBaseDataSnapshot(targetFlags);
+        writeInt32LE(baseData[0], kBattleAttackerStateOffset,
+            sourceBattleMarker);
+        if (runtime.mapRuntime().restoreNativeStateDataSnapshot(
+                makeComputerInroadStateDataSnapshot()) !=
+                game::NativeStateDataSnapshotStatus::success) {
+            return false;
+        }
+        if (runtime.mapRuntime().restoreNativeBaseDataSnapshot(baseData) !=
+                game::NativeBaseDataSnapshotStatus::success) {
+            return false;
+        }
+        if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies)) {
+            return false;
+        }
+        runtime.state().enteredStateMaskA7EC = 0x03u;
+        runtime.state().activeStateIndexA7E8 = 1;
+        runtime.state().difficultyIndexA7F0 = 2;
+        runtime.state().ruinStateFlagsA810 =
+            std::array<bool, game::kStateCount>{{false, false, false, false}};
+        runtime.state().stateLoopGateA850 = -1;
+        runtime.state().turnCountA7F8 = 0;
+        runtime.sallyModeRuntimeState().restoreRawFields(
+            {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+        script::ScriptEventRuntimeSnapshot events{};
+        events.queue.activeEventIndex = -1;
+        events.queue.deferredStartIndex = -1;
+        runtime.restoreNativeScriptEventSnapshot(events);
+        runtime.seedGameLocalRandom(5489u);
+        return true;
+    };
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(runtime, 0u, -1, emptyNativeArmySnapshot()),
+                "ComputerInroad fixture imports full BASE_DATA/STATE_DATA/ARMY_DATA and owned Game inputs")) {
+        return false;
+    }
+
+    RecordingGameEngineScriptEventHost eventHost;
+    const auto result = runtime.runNativeComputerInroad(
+        0, battle::NativeBattleSlice::armv7, eventHost);
+    const auto sourceGarrison = runtime.mapRuntime().baseSoldierSlot(0, 0);
+    const auto dispatchPool = runtime.mapRuntime().baseDispatchPool(0, 0);
+    const game::ArmyRouteState* army = runtime.mapRuntime().armyRoute(0);
+    const auto script = runtime.copyNativeScriptEventSnapshot();
+
+    return expect(static_cast<bool>(result)
+                      && result.dispatched
+                      && result.status == engine::ComputerInroadStatus::success,
+                  "ComputerInroad completes its owned-state scoring and SetArmyMove send")
+        && expect(result.candidateCount == 1u
+                      && result.candidateBaseIndices[0] == 0
+                      && result.candidateScores[0] > 0
+                      && result.selectedSourceBase == 0
+                      && result.selectedTargetBase == 1
+                      && result.selectedDirection == 0
+                      && result.selectedRouteSurplus > 1,
+                  "ComputerInroad keeps BASE_DATA order and selects the only positive native route score")
+        && expect(result.freeArmySlot == std::optional<std::size_t>{0u}
+                      && result.inFlightArmyCount == 0
+                      && result.soldierAmount > 0
+                      && result.destinationPower == 1
+                      && result.randomBound == 5
+                      && result.randomDrawConsumed,
+                  "GetFreeArmy/GetArmy, GetBaseSolPow amount formula and one Game-local Random(q) draw match the fixture")
+        && expect(sourceGarrison ==
+                          std::optional<std::int32_t>{20 - result.soldierAmount}
+                      && dispatchPool ==
+                          std::optional<std::int32_t>{100 - 2 * result.soldierAmount},
+                  "ComputerInroad pre-debits the garrison and dispatch pool, then SetArmyMove debits +0x8C a second time")
+        && expect(army != nullptr
+                      && army->ownerStateIndex == 0
+                      && army->importantBaseIndex == -1
+                      && army->soldierCount == result.soldierAmount
+                      && army->sourceBaseIndex == 0
+                      && army->nextBaseIndex == 1
+                      && army->chainIndex == 0,
+                  "SetArmyMove writes the ARMY_DATA row, route reservation, next base and chain direction")
+        && expect(result.eventCheck.has_value()
+                      && result.eventCheck->status ==
+                          script::ScriptEventCheckStatus::not_found
+                      && script.has_value(),
+                  "ComputerInroad invokes the shared EventCheck(2,2,mainHead,state) after route setup");
+}
+
+bool testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator() {
+    auto configure = [](
+        engine::GameEngineRuntime& runtime,
+        std::uint32_t targetFlags,
+        std::int32_t sourceBattleMarker) -> bool {
+        using namespace game::base_data_native_snapshot_detail;
+        auto baseData = makeComputerInroadBaseDataSnapshot(targetFlags);
+        writeInt32LE(baseData[0], kBattleAttackerStateOffset,
+            sourceBattleMarker);
+        if (runtime.mapRuntime().restoreNativeStateDataSnapshot(
+                makeComputerInroadStateDataSnapshot()) !=
+                game::NativeStateDataSnapshotStatus::success ||
+            runtime.mapRuntime().restoreNativeBaseDataSnapshot(baseData) !=
+                game::NativeBaseDataSnapshotStatus::success ||
+            !runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                emptyNativeArmySnapshot())) {
+            return false;
+        }
+        runtime.state().enteredStateMaskA7EC = 0x03u;
+        runtime.state().activeStateIndexA7E8 = 1;
+        runtime.state().difficultyIndexA7F0 = 2;
+        runtime.state().ruinStateFlagsA810 =
+            std::array<bool, game::kStateCount>{{false, false, false, false}};
+        runtime.state().stateLoopGateA850 = -1;
+        runtime.state().turnCountA7F8 = 0;
+        runtime.sallyModeRuntimeState().restoreRawFields(
+            {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+        script::ScriptEventRuntimeSnapshot events{};
+        events.queue.activeEventIndex = -1;
+        events.queue.deferredStartIndex = -1;
+        runtime.restoreNativeScriptEventSnapshot(events);
+        runtime.seedGameLocalRandom(5489u);
+        return true;
+    };
+
+    engine::GameEngineRuntime excluded(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(excluded, 0x02u, -1),
+                "ComputerInroad target-flag fixture imports complete native state")) {
+        return false;
+    }
+    const auto beforeExcluded = excluded.copyGameLocalRandomSnapshot();
+    RecordingGameEngineScriptEventHost excludedHost;
+    const auto excludedResult = excluded.runNativeComputerInroad(
+        0, battle::NativeBattleSlice::armv7, excludedHost);
+    const auto afterExcluded = excluded.copyGameLocalRandomSnapshot();
+    if (!expect(static_cast<bool>(excludedResult)
+                    && !excludedResult.dispatched
+                    && excludedResult.selectedSourceBase == -1
+                    && excludedResult.candidateScores[0] == 0
+                    && beforeExcluded.has_value()
+                    && afterExcluded.has_value()
+                    && beforeExcluded->index == afterExcluded->index
+                    && beforeExcluded->words == afterExcluded->words,
+                "BASE_DATA +0x2C bit 0x02 excludes a target before selection and consumes no RNG")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime inBattle(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(inBattle, 0u, 1),
+                "ComputerInroad attack-marker fixture imports complete native state")) {
+        return false;
+    }
+    const auto beforeBattle = inBattle.copyGameLocalRandomSnapshot();
+    RecordingGameEngineScriptEventHost battleHost;
+    const auto battleResult = inBattle.runNativeComputerInroad(
+        0, battle::NativeBattleSlice::armv7, battleHost);
+    const auto afterBattle = inBattle.copyGameLocalRandomSnapshot();
+    return expect(static_cast<bool>(battleResult)
+                      && !battleResult.dispatched
+                      && battleResult.accumulatedAttackGarrison == 20
+                      && battleResult.selectedSourceBase == -1
+                      && beforeBattle.has_value()
+                      && afterBattle.has_value()
+                      && beforeBattle->index == afterBattle->index
+                      && beforeBattle->words == afterBattle->words,
+                  "bases with BASE_DATA +0x1C != -1 add their garrison to ComputerUseItem's accumulator and skip route scoring");
+}
+
 } // namespace
 
 int main() {
@@ -6625,8 +6799,10 @@ int main() {
         && testOwnedBattleInputsDriveDamageCalculateRound()
         && testNativeBaseSolPowUsesOwnedCoalitionAndSallyArmy()
         && testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder()
+        && testNativeComputerInroadScoresAndDispatchesOneArmy()
+        && testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator()
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 107 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 109 GameEngineRuntime test groups\n";
 }
