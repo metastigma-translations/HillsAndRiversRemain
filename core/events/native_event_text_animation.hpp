@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -24,6 +25,15 @@ public:
     // used by the SDL projection.
     void setLineCount(std::size_t lineCount) {
         lineChannels_.assign(lineCount, ColorChannels{{0.0F, 0.0F, 0.0F}});
+    }
+
+    // Native EventText::change(EventData&) copies raw word[0] to
+    // EventText+0x30. EventText::update compares that 32-bit value against 1
+    // using CMP + unsigned BLS; values above one (including the all-ones
+    // sentinel) take the instant-visible branch.
+    [[nodiscard]] static constexpr bool shouldBypassFade(
+        std::int32_t eventDataWord0) noexcept {
+        return static_cast<std::uint32_t>(eventDataWord0) > 1u;
     }
 
     // One call represents one Scene::EventText::update().
