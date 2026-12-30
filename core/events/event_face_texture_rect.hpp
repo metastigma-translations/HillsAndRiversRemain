@@ -2,6 +2,7 @@
 
 #include "../../core/events/event_face_coordinates.hpp"
 
+#include <array>
 #include <optional>
 
 namespace hills_and_rivers::events {
@@ -18,6 +19,11 @@ struct EventTextSpeakerNamePosition {
     float y{0.0F};
 };
 
+struct EventTextFrameSlice {
+    EventFacePixelRect source{};
+    EventFacePixelRect destination{};
+};
+
 inline constexpr int kNativeEventTextStageWidth = 480;
 inline constexpr int kNativeEventTextStageHeight = 320;
 inline constexpr float kNativeEventTextFaceX = 4.0F;
@@ -26,6 +32,71 @@ inline constexpr float kNativeEventTextFaceWidth = 124.0F;
 inline constexpr float kNativeEventTextFaceHeight = 148.0F;
 inline constexpr float kNativeEventTextSpeakerNameCenterX = 385.0F;
 inline constexpr float kNativeEventTextSpeakerNameY = 184.0F;
+inline constexpr float kNativeEventTextLeftFrameTopY = 172.0F;
+inline constexpr float kNativeEventTextLeftFrameBodyY = 204.0F;
+
+[[nodiscard]] inline std::optional<std::array<EventTextFrameSlice, 6>>
+resolveNativeEventTextLeftFrameSlices(
+    int outputWidth, int outputHeight, int eventTextOffset = 0) noexcept {
+    if (outputWidth <= 0 || outputHeight <= 0) return std::nullopt;
+
+    const float scaleX = static_cast<float>(outputWidth) /
+        static_cast<float>(kNativeEventTextStageWidth);
+    const float scaleY = static_cast<float>(outputHeight) /
+        static_cast<float>(kNativeEventTextStageHeight);
+    const float topY =
+        (kNativeEventTextLeftFrameTopY - static_cast<float>(eventTextOffset)) *
+        scaleY;
+    const float bodyY =
+        (kNativeEventTextLeftFrameBodyY - static_cast<float>(eventTextOffset)) *
+        scaleY;
+
+    // ARMv6 calls Texture::uv()/draw() directly with these rectangles.
+    // ARMv7 sets up matching float operands but dispatches through different
+    // helper targets; that call-target distinction remains explicit.
+    return std::array<EventTextFrameSlice, 6>{{
+        {{88.0F, 64.0F, 40.0F, 32.0F},
+         {272.0F * scaleX, topY, 40.0F * scaleX, 32.0F * scaleY}},
+        {{88.0F, 32.0F, 8.0F, 32.0F},
+         {312.0F * scaleX, topY, 124.0F * scaleX, 32.0F * scaleY}},
+        {{88.0F, 0.0F, 40.0F, 32.0F},
+         {436.0F * scaleX, topY, 40.0F * scaleX, 32.0F * scaleY}},
+        {{8.0F, 0.0F, 32.0F, 112.0F},
+         {4.0F * scaleX, bodyY, 32.0F * scaleX, 112.0F * scaleY}},
+        {{40.0F, 0.0F, 8.0F, 112.0F},
+         {36.0F * scaleX, bodyY, 408.0F * scaleX, 112.0F * scaleY}},
+        {{48.0F, 0.0F, 32.0F, 112.0F},
+         {444.0F * scaleX, bodyY, 32.0F * scaleX, 112.0F * scaleY}}
+    }};
+}
+
+[[nodiscard]] inline EventFacePixelRect nativeEventTextLeftFrameBounds(
+    int outputWidth, int outputHeight, int eventTextOffset = 0) noexcept {
+    const float scaleX = static_cast<float>(outputWidth) /
+        static_cast<float>(kNativeEventTextStageWidth);
+    const float scaleY = static_cast<float>(outputHeight) /
+        static_cast<float>(kNativeEventTextStageHeight);
+    return {
+        4.0F * scaleX,
+        (kNativeEventTextLeftFrameTopY - static_cast<float>(eventTextOffset)) * scaleY,
+        472.0F * scaleX,
+        144.0F * scaleY
+    };
+}
+
+[[nodiscard]] inline EventFacePixelRect nativeEventTextLeftFrameBody(
+    int outputWidth, int outputHeight, int eventTextOffset = 0) noexcept {
+    const float scaleX = static_cast<float>(outputWidth) /
+        static_cast<float>(kNativeEventTextStageWidth);
+    const float scaleY = static_cast<float>(outputHeight) /
+        static_cast<float>(kNativeEventTextStageHeight);
+    return {
+        36.0F * scaleX,
+        (kNativeEventTextLeftFrameBodyY - static_cast<float>(eventTextOffset)) * scaleY,
+        408.0F * scaleX,
+        112.0F * scaleY
+    };
+}
 
 // Paired ARMv6/ARMv7 EventText::show() stores zero to +0x20, and
 // EventText::update() has no writer for that member. The active dialog thus

@@ -179,6 +179,67 @@ bool testNativeDrawLeftPortraitAndNameGeometry() {
                   "invalid output dimensions or negative projected label width are rejected");
 }
 
+bool testNativeDrawLeftWindowFrameSlices() {
+    using hills_and_rivers::events::nativeEventTextLeftFrameBody;
+    using hills_and_rivers::events::nativeEventTextLeftFrameBounds;
+    using hills_and_rivers::events::resolveNativeEventTextLeftFrameSlices;
+
+    const auto native = resolveNativeEventTextLeftFrameSlices(480, 320);
+    const auto shifted = resolveNativeEventTextLeftFrameSlices(480, 320, 12);
+    const auto doubled = resolveNativeEventTextLeftFrameSlices(960, 640);
+    if (!expect(native.has_value() && native->size() == 6u,
+                "native drawLeftSentence exposes six atlas nine-slice draws")) {
+        return false;
+    }
+
+    constexpr std::array<hills_and_rivers::events::EventTextFrameSlice, 6>
+        expected{{
+            {{88.0F, 64.0F, 40.0F, 32.0F}, {272.0F, 172.0F, 40.0F, 32.0F}},
+            {{88.0F, 32.0F, 8.0F, 32.0F}, {312.0F, 172.0F, 124.0F, 32.0F}},
+            {{88.0F, 0.0F, 40.0F, 32.0F}, {436.0F, 172.0F, 40.0F, 32.0F}},
+            {{8.0F, 0.0F, 32.0F, 112.0F}, {4.0F, 204.0F, 32.0F, 112.0F}},
+            {{40.0F, 0.0F, 8.0F, 112.0F}, {36.0F, 204.0F, 408.0F, 112.0F}},
+            {{48.0F, 0.0F, 32.0F, 112.0F}, {444.0F, 204.0F, 32.0F, 112.0F}}
+        }};
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        const auto& actual = (*native)[i];
+        const auto& want = expected[i];
+        if (!expect(actual.source.x == want.source.x
+                        && actual.source.y == want.source.y
+                        && actual.source.width == want.source.width
+                        && actual.source.height == want.source.height
+                        && actual.destination.x == want.destination.x
+                        && actual.destination.y == want.destination.y
+                        && actual.destination.width == want.destination.width
+                        && actual.destination.height == want.destination.height,
+                    "native CommonWindow frame slice mismatch at index " +
+                        std::to_string(i))) {
+            return false;
+        }
+    }
+
+    const auto bounds = nativeEventTextLeftFrameBounds(480, 320);
+    const auto body = nativeEventTextLeftFrameBody(480, 320);
+    const auto shiftedBounds = nativeEventTextLeftFrameBounds(480, 320, 12);
+    return expect(bounds.x == 4.0F && bounds.y == 172.0F
+                      && bounds.width == 472.0F && bounds.height == 144.0F,
+                  "native EventText left frame bounds are (4,172,472,144)")
+        && expect(body.x == 36.0F && body.y == 204.0F
+                      && body.width == 408.0F && body.height == 112.0F,
+                  "native EventText message body is (36,204,408,112)")
+        && expect(shiftedBounds.y == 160.0F
+                      && shifted->at(0).destination.y == 160.0F
+                      && shifted->at(3).destination.y == 192.0F,
+                  "EventText +0x20 offsets the top and body slices together")
+        && expect(doubled.has_value()
+                      && doubled->at(0).destination.x == 544.0F
+                      && doubled->at(0).destination.y == 344.0F
+                      && doubled->at(4).destination.width == 816.0F,
+                  "native six-slice frame scales with a doubled render output")
+        && expect(!resolveNativeEventTextLeftFrameSlices(0, 320).has_value(),
+                  "invalid output dimensions reject native frame layout");
+}
+
 bool testNativeBinary32DimensionsAndMissingNameStates() {
     const auto resolved = resolveEventFaceCoordinates(12, 8);
     const auto noName = resolveEventFaceCoordinates(12, -1);
@@ -208,7 +269,8 @@ int main() {
         && testHighNameIdsUseRegularTwoColumnGridAndIgnoreField3()
         && testFaceTextureCropMapsToPixelRectWithoutClamping()
         && testNativeDrawLeftPortraitAndNameGeometry()
+        && testNativeDrawLeftWindowFrameSlices()
         && testNativeBinary32DimensionsAndMissingNameStates();
     if (!passed) return 1;
-    std::cout << "[PASS] 6 EventText face-coordinate test groups\n";
+    std::cout << "[PASS] 7 EventText face-coordinate test groups\n";
 }

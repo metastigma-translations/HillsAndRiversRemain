@@ -1043,10 +1043,14 @@ private:
 
     [[nodiscard]] static SDL_FRect eventTextPanelRect(
         int width, int height) noexcept {
-        return {
-            24.0F, static_cast<float>(height) - 210.0F,
-            static_cast<float>(width) - 48.0F, 186.0F
-        };
+        const auto bounds = events::nativeEventTextLeftFrameBounds(width, height);
+        return {bounds.x, bounds.y, bounds.width, bounds.height};
+    }
+
+    [[nodiscard]] static SDL_FRect eventTextMessageBodyRect(
+        int width, int height) noexcept {
+        const auto body = events::nativeEventTextLeftFrameBody(width, height);
+        return {body.x, body.y, body.width, body.height};
     }
 
     [[nodiscard]] static SDL_FRect eventTextSkipButtonRect(
@@ -2027,6 +2031,39 @@ private:
         return SDL_RenderTexture(renderer_, texture, &source, &destination);
     }
 
+    [[nodiscard]] bool drawEventTextLeftWindowFrame(
+        int outputWidth, int outputHeight) {
+        if (renderer_ == nullptr || eventTextWindowTexture_ == nullptr) {
+            return false;
+        }
+        const auto slices =
+            events::resolveNativeEventTextLeftFrameSlices(
+                outputWidth, outputHeight);
+        if (!slices.has_value()) return false;
+
+        const SDL_FRect body = eventTextMessageBodyRect(
+            outputWidth, outputHeight);
+        (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 238);
+        (void)SDL_RenderFillRect(renderer_, &body);
+
+        bool success = true;
+        for (const events::EventTextFrameSlice& slice : *slices) {
+            const SDL_FRect source{
+                slice.source.x, slice.source.y,
+                slice.source.width, slice.source.height
+            };
+            const SDL_FRect destination{
+                slice.destination.x, slice.destination.y,
+                slice.destination.width, slice.destination.height
+            };
+            if (!SDL_RenderTexture(
+                    renderer_, eventTextWindowTexture_, &source, &destination)) {
+                success = false;
+            }
+        }
+        return success;
+    }
+
     void drawEventTextPanel(int width, int height) {
         if (runtime_ == nullptr || !messageVisible_) return;
         synchronizeEventTextPageQueue();
@@ -2047,10 +2084,14 @@ private:
         // portrait-free rather than selecting a substitute.
         const SDL_FRect panel = eventTextPanelRect(width, height);
         const auto faceResolution = text.resolveCurrentFaceCoordinates();
-        (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 238);
-        (void)SDL_RenderFillRect(renderer_, &panel);
-        (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
-        (void)SDL_RenderRect(renderer_, &panel);
+        const bool hasNativeFrame =
+            drawEventTextLeftWindowFrame(width, height);
+        if (!hasNativeFrame) {
+            (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 238);
+            (void)SDL_RenderFillRect(renderer_, &panel);
+            (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
+            (void)SDL_RenderRect(renderer_, &panel);
+        }
         const bool hasPortrait = faceResolution.has_value() &&
             drawEventTextSpeakerFace(width, height, *faceResolution);
 
@@ -2100,8 +2141,10 @@ private:
             drawText(panel.x + 16.0F, panel.y + 20.0F, speakerLabel);
         }
 
-        const float textWidth = panel.w - 32.0F;
-        float textX = panel.x + 16.0F;
+        const SDL_FRect messageBody =
+            eventTextMessageBodyRect(width, height);
+        const float textWidth = messageBody.w - 16.0F;
+        float textX = messageBody.x + 8.0F;
         float textY = panel.y + (hasPortrait ? 96.0F : 78.0F);
         std::size_t renderedRows = 0u;
         constexpr std::size_t kMaxRenderedRows = 4u;
@@ -2126,16 +2169,16 @@ private:
                     static_cast<float>(maximumLineBytes) * kDebugGlyphWidth;
                 if (projectedBlockWidth <= textWidth) {
                     // Center within the message area to the right of Log.
-                    textX = panel.x + (panel.w - projectedBlockWidth) * 0.5F;
+                    textX = messageBody.x +
+                        (messageBody.w - projectedBlockWidth) * 0.5F;
                 }
 
                 // Native rows share one x origin and advance by 20 units.
                 // Keep a 20px projection in SDL; wrapped long lines are a
                 // viewport fallback, not original ipl::Texture font parity.
                 const std::size_t logicalLineCount = page->lines.size();
-                const float bodyCenterY = hasPortrait
-                    ? panel.y + 92.0F + (panel.h - 124.0F) * 0.5F
-                    : panel.y + 74.0F + (panel.h - 106.0F) * 0.5F;
+                const float bodyCenterY =
+                    messageBody.y + messageBody.h * 0.5F;
                 textY = bodyCenterY -
                     10.0F * static_cast<float>(logicalLineCount);
 
