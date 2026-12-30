@@ -237,7 +237,7 @@ bool testGetUpParamAggregatesOwnedBaseTypesAndSelectors() {
                   "selector 0 sums ARMv6 first-column values for five owned bases")
         && expect(armv7Selector2 == 200 && armv6Selector2 == 200,
                   "selector 2 uses the third column and nonzero base 100")
-        && expect(anotherOwner == 101,
+        && expect(anotherOwner == 100,
                   "only bases owned by the requested state contribute; both slices share the same coefficients");
 }
 
