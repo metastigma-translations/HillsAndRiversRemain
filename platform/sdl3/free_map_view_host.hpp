@@ -215,13 +215,144 @@ public:
                 return std::nullopt;
             }
             const auto encodedTrack = nativeCommandBytes[1];
-            lastRequestedBgmTrack_ = encodedTrack < 0x80u
-                ? static_cast<std::int32_t>(encodedTrack)
-                : static_cast<std::int32_t>(encodedTrack) - 0x100;
+            lastRequestedBgmTrack_ = signedCommandByte(encodedTrack);
             statusText_ = "Native BGM request track " +
                 std::to_string(*lastRequestedBgmTrack_) +
                 "; audio backend is not connected.";
             return 0;
+        }
+
+        if (opcode == 24u) {
+            if (nativeCommandBytes.size() < 4u ||
+                nativeCommandBytes[0] != 24u ||
+                runtime_ == nullptr) {
+                statusText_ = "Malformed or unbound native map-scroll command.";
+                return std::nullopt;
+            }
+
+            const std::int32_t targetSelector =
+                signedCommandByte(nativeCommandBytes[1]);
+            if (targetSelector == 4) {
+                // Native selector 4 returns synchronously without changing
+                // the map-view target.
+                return 0;
+            }
+
+            std::optional<std::int32_t> targetBase{};
+            if (targetSelector == -1) {
+                targetBase = findBaseAtMatrix(
+                    nativeCommandBytes[2], nativeCommandBytes[3]);
+            } else if (targetSelector >= 0 && targetSelector < 4) {
+                targetBase =
+                    runtime_->mapRuntime().stateDataRuntime().mainHeadBaseIndex(
+                        targetSelector);
+                if (!targetBase.has_value() || *targetBase < 0 ||
+                    *targetBase >= static_cast<std::int32_t>(game::kBaseCount)) {
+                    statusText_ =
+                        "Native map-scroll STATE_DATA head-base is unavailable.";
+                    return std::nullopt;
+                }
+            } else {
+                statusText_ =
+                    "Native map-scroll selector is outside the confirmed Free Map range.";
+                return std::nullopt;
+            }
+
+            game::BaseNativePosition targetPosition{};
+            if (targetBase.has_value()) {
+                const auto resolved =
+                    runtime_->mapRuntime().baseNativePosition(*targetBase);
+                if (!resolved.has_value()) {
+                    statusText_ = "Native map-scroll target has no BASE_DATA position.";
+                    return std::nullopt;
+                }
+                targetPosition = *resolved;
+            } else {
+                // The native selector -1 no-match branch feeds world point
+                // (0,0) into worldToViewPos; it does not leave the camera still.
+                targetPosition = game::BaseNativePosition{0, 0, 0.0F, 0.0F};
+            }
+
+            const std::int32_t mapId =
+                runtime_->state().mapIndexA7E0.value_or(-1);
+            constexpr float minWorldX = 272.0F;
+            constexpr float maxWorldX = 1712.0F;
+            constexpr float minWorldY = 192.0F;
+            constexpr float maxWorldY = 1488.0F;
+            targetCameraOffsetX_ =
+                (minWorldX + maxWorldX) * 0.5F - targetPosition.worldX84;
+            targetCameraOffsetY_ =
+                (minWorldY + maxWorldY) * 0.5F - targetPosition.worldY88;
+
+            // The paired native handler zeroes the X movement component for
+            // Free Map IDs 32 and 34. Preserve the current horizontal camera
+            // position for those scenarios while the SDL projection scrolls Y.
+            if (mapId == 32 || mapId == 34) {
+                targetCameraOffsetX_ = cameraOffsetX_;
+            }
+            pendingMapScrollTargetBase_ = targetBase;
+            mapScrollActive_ = true;
+            snapshot.queue.operationState = 24;
+            if (snapshot.queue.commandCursor.has_value()) {
+                ++(*snapshot.queue.commandCursor);
+            }
+            statusText_ = "Native map scroll toward " +
+                (targetBase.has_value()
+                    ? std::string("BASE_DATA[") + std::to_string(*targetBase) + "]"
+                    : std::string("the native (0,0) fallback")) + ".";
+            return 1;
+        }
+
+        if (opcode == 18u) {
+            if (nativeCommandBytes.size() < 11u ||
+                nativeCommandBytes[0] != 18u ||
+                runtime_ == nullptr) {
+                statusText_ = "Malformed or unbound native effectScript command.";
+                return std::nullopt;
+            }
+
+            const std::int32_t effectSelector =
+                signedCommandByte(nativeCommandBytes[2]);
+            const std::int32_t placementMode =
+                signedCommandByte(nativeCommandBytes[4]);
+            if (effectSelector <= 9 || placementMode == 1) {
+                return 0;
+            }
+            if (effectSelector >= 18 && effectSelector <= 23 &&
+                placementMode == 0) {
+                const auto baseIndex = findBaseAtMatrix(
+                    nativeCommandBytes[5], nativeCommandBytes[6]);
+                if (!baseIndex.has_value()) {
+                    statusText_ =
+                        "Native base-cursor effect matrix coordinate has no BASE_DATA row.";
+                    return std::nullopt;
+                }
+
+                cursorEffectMarkerBaseIndices_.push_back(*baseIndex);
+                cursorEffectSubtype_ = effectSelector - 17;
+                cursorEffectTicks_ = 0;
+                statusText_ =
+                    "Native base-cursor effect subtype " +
+                    std::to_string(cursorEffectSubtype_) +
+                    " (the original base_flash.png atlas is not present).";
+
+                if (signedCommandByte(nativeCommandBytes[10]) != 0) {
+                    cursorEffectWaitActive_ = true;
+                    snapshot.queue.operationState = 18;
+                    if (snapshot.queue.commandCursor.has_value()) {
+                        ++(*snapshot.queue.commandCursor);
+                    }
+                    return 1;
+                }
+                return 0;
+            }
+
+            // The Map32 startup only uses selector18 / placement mode0.
+            // Other selector/placement branches need their separate native
+            // resource/caller projections and are not treated as completed.
+            statusText_ =
+                "Native effectScript selector/mode requires an unconnected effect resource path.";
+            return std::nullopt;
         }
 
         lastUnsupportedEvent_ = eventIndex;
@@ -235,6 +366,31 @@ public:
     [[nodiscard]] std::optional<std::int32_t>
     lastRequestedBgmTrack() const noexcept {
         return lastRequestedBgmTrack_;
+    }
+
+    [[nodiscard]] float cameraOffsetX() const noexcept {
+        return cameraOffsetX_;
+    }
+
+    [[nodiscard]] float cameraOffsetY() const noexcept {
+        return cameraOffsetY_;
+    }
+
+    [[nodiscard]] bool mapScrollActive() const noexcept {
+        return mapScrollActive_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    pendingMapScrollTargetBase() const noexcept {
+        return pendingMapScrollTargetBase_;
+    }
+
+    [[nodiscard]] std::size_t cursorEffectMarkerCount() const noexcept {
+        return cursorEffectMarkerBaseIndices_.size();
+    }
+
+    [[nodiscard]] std::int32_t cursorEffectSubtype() const noexcept {
+        return cursorEffectSubtype_;
     }
 
     void endEventScene(script::ScriptEventRuntimeSnapshot&) override {
@@ -276,11 +432,57 @@ public:
         // no camera transform. Preserve the request for honest UI reporting.
         ++pendingVisualServiceCount_;
     }
-    void mapScrollFunc(script::ScriptEventRuntimeSnapshot&) override {
-        ++pendingVisualServiceCount_;
+    void mapScrollFunc(
+        script::ScriptEventRuntimeSnapshot& snapshot) override {
+        if (!mapScrollActive_ || snapshot.queue.operationState != 24) {
+            return;
+        }
+
+        // The native Game::MapScrollFunc advances a normalized view position
+        // by 0.06 per EventCtrl pass. This host has a BASE_DATA graph projection
+        // rather than the original stage renderer; scale that same 0.06 step
+        // by the projection's world extent to pan its camera without claiming
+        // an exact native pixel transform.
+        constexpr float minWorldX = 272.0F;
+        constexpr float maxWorldX = 1712.0F;
+        constexpr float minWorldY = 192.0F;
+        constexpr float maxWorldY = 1488.0F;
+        const float stepX = 0.06F * (maxWorldX - minWorldX);
+        const float stepY = 0.06F * (maxWorldY - minWorldY);
+
+        const auto advance = [](float current, float target, float step) {
+            const float delta = target - current;
+            if (std::fabs(delta) <= step) return target;
+            return current + std::copysign(step, delta);
+        };
+        cameraOffsetX_ =
+            advance(cameraOffsetX_, targetCameraOffsetX_, stepX);
+        cameraOffsetY_ =
+            advance(cameraOffsetY_, targetCameraOffsetY_, stepY);
+
+        if (cameraOffsetX_ == targetCameraOffsetX_ &&
+            cameraOffsetY_ == targetCameraOffsetY_) {
+            mapScrollActive_ = false;
+            snapshot.queue.operationState = -1;
+            statusText_ = "Map scroll target reached.";
+        }
     }
-    void effectFunc(script::ScriptEventRuntimeSnapshot&) override {
-        ++pendingVisualServiceCount_;
+
+    void effectFunc(
+        script::ScriptEventRuntimeSnapshot& snapshot) override {
+        if (!cursorEffectWaitActive_ ||
+            snapshot.queue.operationState != 18) {
+            return;
+        }
+        ++cursorEffectTicks_;
+        if (cursorEffectTicks_ > 60) {
+            cursorEffectMarkerBaseIndices_.clear();
+            cursorEffectWaitActive_ = false;
+            cursorEffectTicks_ = 0;
+            snapshot.queue.operationState = -1;
+            statusText_ =
+                "Native base-cursor effect wait released after 61 EventCtrl updates.";
+        }
     }
     void fadeFunc(script::ScriptEventRuntimeSnapshot&) override {
         ++pendingVisualServiceCount_;
@@ -447,6 +649,31 @@ private:
         float y{0.0F};
     };
 
+    [[nodiscard]] static std::int32_t signedCommandByte(
+        std::uint8_t value) noexcept {
+        return value < 0x80u
+            ? static_cast<std::int32_t>(value)
+            : static_cast<std::int32_t>(value) - 0x100;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> findBaseAtMatrix(
+        std::int32_t column,
+        std::int32_t row) const noexcept {
+        const auto* map = mapRuntime();
+        if (map == nullptr) return std::nullopt;
+        for (std::int32_t baseIndex = 0;
+             baseIndex < static_cast<std::int32_t>(game::kBaseCount);
+             ++baseIndex) {
+            const auto position = map->baseNativePosition(baseIndex);
+            if (position.has_value() &&
+                position->matrixColumn7C == column &&
+                position->matrixRow80 == row) {
+                return baseIndex;
+            }
+        }
+        return std::nullopt;
+    }
+
     [[nodiscard]] const game::MapRouteRuntime* mapRuntime() const noexcept {
         return runtime_ == nullptr ? nullptr : &runtime_->mapRuntime();
     }
@@ -478,8 +705,8 @@ private:
             headerHeight + (availableHeight - contentHeight) * 0.5F + margin;
 
         return {
-            offsetX + (worldX - minWorldX) * scale,
-            offsetY + (worldY - minWorldY) * scale
+            offsetX + (worldX + cameraOffsetX_ - minWorldX) * scale,
+            offsetY + (worldY + cameraOffsetY_ - minWorldY) * scale
         };
     }
 
@@ -839,6 +1066,8 @@ private:
             (void)SDL_RenderFillRect(renderer_, &marker);
         }
 
+        drawCursorEffectMarkers(width, height);
+
         (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
         drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
         drawText(18.0F, 29.0F,
@@ -877,6 +1106,29 @@ private:
 
         drawEventTextPanel(width, height);
         (void)SDL_RenderPresent(renderer_);
+    }
+
+    void drawCursorEffectMarkers(int width, int height) {
+        const auto* map = mapRuntime();
+        if (map == nullptr || cursorEffectMarkerBaseIndices_.empty()) return;
+
+        // base_flash.png is absent from the source archive. Render neutral
+        // numeric marker outlines at the confirmed BASE_DATA positions rather
+        // than inventing the missing six atlas tile appearances.
+        (void)SDL_SetRenderDrawColor(renderer_, 250, 225, 125, 255);
+        for (const std::int32_t baseIndex : cursorEffectMarkerBaseIndices_) {
+            const auto position = map->baseNativePosition(baseIndex);
+            if (!position.has_value()) continue;
+            const ScreenPoint point = toScreen(*position, width, height);
+            const SDL_FRect outer{
+                point.x - 16.0F, point.y - 16.0F, 32.0F, 32.0F
+            };
+            const SDL_FRect inner{
+                point.x - 11.0F, point.y - 11.0F, 22.0F, 22.0F
+            };
+            (void)SDL_RenderRect(renderer_, &outer);
+            (void)SDL_RenderRect(renderer_, &inner);
+        }
     }
 
     void drawEventTextPanel(int width, int height) {
@@ -1006,6 +1258,16 @@ private:
     std::int32_t selectedSoldierCount_{0};
     std::int32_t lastBattleFuncStatus_{0};
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
+    float cameraOffsetX_{0.0F};
+    float cameraOffsetY_{0.0F};
+    float targetCameraOffsetX_{0.0F};
+    float targetCameraOffsetY_{0.0F};
+    bool mapScrollActive_{false};
+    std::optional<std::int32_t> pendingMapScrollTargetBase_{};
+    std::vector<std::int32_t> cursorEffectMarkerBaseIndices_{};
+    std::int32_t cursorEffectSubtype_{0};
+    std::int32_t cursorEffectTicks_{0};
+    bool cursorEffectWaitActive_{false};
     bool manualSendActive_{false};
     bool messageVisible_{false};
     bool messageAdvanceRequested_{false};
