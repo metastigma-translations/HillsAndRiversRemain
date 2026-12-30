@@ -279,7 +279,7 @@ The attack state is saved locally before +0x1C is cleared, then that same state 
 
 ## 8. ItemDrop reward path
 
-The standard ordinary-capture path calls `ItemDrop(baseIndex)` after `Sound(4)` and before `EventCheck(2,4)), while BASE_DATA +0x1C still contains the attacker/recipient state.
+The standard ordinary-capture path calls `ItemDrop(baseIndex)` after `Sound(4)` and before `EventCheck(2,4)`, while BASE_DATA +0x1C still contains the attacker/recipient state.
 
 **Paired native implementations:** ARMv6 `Scene::Game::ItemDrop(int)` at VA `0x161DC`; ARMv7 at `0x156E4`. Both slices have the same ordering and full-inventory behavior.
 
