@@ -2598,10 +2598,10 @@ private:
             break;
         case game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement:
             pendingBattleSettlementBase_ = selectedBase_;
-            statusText_ = automatic
-                ? "Defender eliminated. Applying capture settlement automatically. Losses "
-                : "Defender eliminated. Capture settlement is ready: press C. "
-                  "Further rounds are blocked. Losses ";
+            statusText_ = (automatic
+                ? std::string("Defender eliminated. Applying capture settlement automatically. Losses ")
+                : std::string("Defender eliminated. Capture settlement is ready: press C. "
+                              "Further rounds are blocked. Losses ")) +
                 std::to_string(side0Losses) + "/" +
                 std::to_string(side1Losses) + ".";
             break;
