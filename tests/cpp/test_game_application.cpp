@@ -2411,12 +2411,22 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
     const auto baseData = makeMap32BattleCaptureBaseDataSnapshot();
     const auto stateData = makeMap32BattleCaptureStateDataSnapshot();
     const auto armyData = makeEmptyNativeArmyDataSnapshot();
-    if (!expect(runtime.mapRuntime().restoreNativeBaseDataSnapshot(baseData) ==
-                    game::NativeBaseDataSnapshotStatus::success
-                && runtime.mapRuntime().restoreNativeStateDataSnapshot(stateData) ==
-                    game::NativeStateDataSnapshotStatus::success
-                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(armyData),
-                "battle fixture installs complete BASE_DATA, STATE_DATA and ARMY_DATA images")) {
+    const auto baseRestore =
+        runtime.mapRuntime().restoreNativeBaseDataSnapshot(baseData);
+    if (!expect(baseRestore == game::NativeBaseDataSnapshotStatus::success,
+                "battle fixture restores BASE_DATA (status " +
+                    std::to_string(static_cast<int>(baseRestore)) + ")")) {
+        return false;
+    }
+    const auto stateRestore =
+        runtime.mapRuntime().restoreNativeStateDataSnapshot(stateData);
+    if (!expect(stateRestore == game::NativeStateDataSnapshotStatus::success,
+                "battle fixture restores STATE_DATA (status " +
+                    std::to_string(static_cast<int>(stateRestore)) + ")")) {
+        return false;
+    }
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(armyData),
+                "battle fixture restores the complete ARMY_DATA table")) {
         return false;
     }
 
