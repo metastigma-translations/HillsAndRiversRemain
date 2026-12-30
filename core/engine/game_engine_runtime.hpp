@@ -1750,9 +1750,9 @@ public:
         std::int32_t stateIndex,
         battle::NativeBattleSlice slice,
         const script::ScriptEventPredicateHost& eventHost) {
-        using game::battle_math_detail::wrapAdd;
-        using game::battle_math_detail::wrapMultiply;
-        using game::battle_math_detail::wrapSubtract;
+        using battle::battle_math_detail::wrapAdd;
+        using battle::battle_math_detail::wrapMultiply;
+        using battle::battle_math_detail::wrapSubtract;
 
         ComputerInroadResult result{};
         result.stateIndex = stateIndex;
