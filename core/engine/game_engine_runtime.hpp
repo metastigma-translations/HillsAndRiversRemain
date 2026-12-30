@@ -602,6 +602,55 @@ struct ComputerUseItemCombatBonusResult {
     }
 };
 
+enum class ComputerUseItemHoldStatus {
+    success,
+    invalid_state_index,
+    native_state_data_unavailable,
+    turn_count_unavailable,
+    difficulty_unavailable,
+    invalid_difficulty,
+    entered_state_mask_unavailable,
+    ruin_flags_unavailable,
+    army_snapshot_unavailable,
+    team_index_unavailable,
+    hold_effect_counter_unavailable,
+    game_random_unavailable,
+    selected_slot_write_failed
+};
+
+enum class ComputerUseItemHoldDecision {
+    none,
+    skipped_by_native_cadence,
+    skipped_turn_count_gate,
+    no_hold_item,
+    selection_override_active,
+    cooldown_active,
+    random_threshold_rejected,
+    selected
+};
+
+struct ComputerUseItemHoldResult {
+    ComputerUseItemHoldStatus status{ComputerUseItemHoldStatus::success};
+    ComputerUseItemHoldDecision decision{ComputerUseItemHoldDecision::none};
+    std::int32_t stateIndex{-1};
+    std::int32_t turnCount{-1};
+    std::int32_t difficultyIndex{-1};
+    std::int32_t holdInventorySlot{-1};
+    game::NativeGetItemIndexStatus itemLookupStatus{
+        game::NativeGetItemIndexStatus::native_state_data_unavailable};
+    std::uint32_t qualifyingStateMask{0};
+    std::array<std::int32_t, game::kStateCount> holdCounters{{0, 0, 0, 0}};
+    std::array<std::int32_t, game::kStateCount> inFlightArmyCounts{{0, 0, 0, 0}};
+    std::int32_t qualifyingInFlightArmyCount{0};
+    std::int32_t randomRoll{-1};
+    bool randomDrawConsumed{false};
+    bool slotOverrideWritten{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerUseItemHoldStatus::success;
+    }
+};
+
 struct BattleFuncExecutionResult {
     BattleFuncExecutionStatus status{
         BattleFuncExecutionStatus::movement_pass_failed};
@@ -3578,6 +3627,167 @@ public:
         if (selectedCandidateIndex >= 0) {
             state_.itemUseTargetBaseA888 = result.selectedTargetBaseIndex;
         }
+        return result;
+    }
+
+    // Native ComputerUseItem(state,accumulator) category-4 Hold preselection.
+    //
+    // The original method is entered only after its outer Game/Manager cadence
+    // gate. That cadence is deliberately an explicit caller input until the
+    // Game +0xA690 / Manager +0x138 expression is wired to the SDL frame owner;
+    // this routine reproduces the Hold branch only and never fabricates a tick.
+    [[nodiscard]] ComputerUseItemHoldResult
+    runNativeComputerUseItemHoldPreselection(
+        std::int32_t stateIndex,
+        bool nativeInvocationCadencePassed) {
+        ComputerUseItemHoldResult result{};
+        result.stateIndex = stateIndex;
+
+        if (!nativeInvocationCadencePassed) {
+            result.decision =
+                ComputerUseItemHoldDecision::skipped_by_native_cadence;
+            return result;
+        }
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = ComputerUseItemHoldStatus::invalid_state_index;
+            return result;
+        }
+
+        // GetItemIndex(state,4) is performed before the Game turn-count gate.
+        const auto holdItem = game::getNativeItemIndex(
+            mapRuntime_, stateIndex, 4);
+        result.itemLookupStatus = holdItem.status;
+        if (!holdItem) {
+            if (holdItem.status ==
+                game::NativeGetItemIndexStatus::selected_slot_override_active) {
+                result.decision =
+                    ComputerUseItemHoldDecision::selection_override_active;
+            } else if (holdItem.status ==
+                       game::NativeGetItemIndexStatus::cooldown_active) {
+                result.decision =
+                    ComputerUseItemHoldDecision::cooldown_active;
+            } else if (holdItem.status ==
+                       game::NativeGetItemIndexStatus::item_not_found) {
+                result.decision = ComputerUseItemHoldDecision::no_hold_item;
+            } else {
+                result.status =
+                    ComputerUseItemHoldStatus::native_state_data_unavailable;
+            }
+            return result;
+        }
+        result.holdInventorySlot = holdItem.inventorySlot;
+
+        if (!state_.turnCountA7F8.has_value()) {
+            result.status = ComputerUseItemHoldStatus::turn_count_unavailable;
+            return result;
+        }
+        result.turnCount = *state_.turnCountA7F8;
+        if (result.turnCount <= 5) {
+            result.decision =
+                ComputerUseItemHoldDecision::skipped_turn_count_gate;
+            return result;
+        }
+        if (!state_.difficultyIndexA7F0.has_value()) {
+            result.status = ComputerUseItemHoldStatus::difficulty_unavailable;
+            return result;
+        }
+        result.difficultyIndex = *state_.difficultyIndexA7F0;
+        if (result.difficultyIndex < 0 || result.difficultyIndex > 4) {
+            result.status = ComputerUseItemHoldStatus::invalid_difficulty;
+            return result;
+        }
+        if (!state_.enteredStateMaskA7EC.has_value()) {
+            result.status =
+                ComputerUseItemHoldStatus::entered_state_mask_unavailable;
+            return result;
+        }
+        if (!state_.ruinStateFlagsA810.has_value()) {
+            result.status = ComputerUseItemHoldStatus::ruin_flags_unavailable;
+            return result;
+        }
+        if (!mapRuntime_.hasCompleteNativeArmyDataSnapshot()) {
+            result.status = ComputerUseItemHoldStatus::army_snapshot_unavailable;
+            return result;
+        }
+
+        const std::uint32_t enteredMask = *state_.enteredStateMaskA7EC;
+        const auto& ruinedStates = *state_.ruinStateFlagsA810;
+        auto& stateData = mapRuntime_.stateDataRuntime();
+
+        // Native visits the four other STATE_DATA rows in index order. A state
+        // contributes GetArmy(state) only when entered, not ruined, hostile,
+        // and not already protected by its own Hold effect timer (+0x4C).
+        for (std::size_t index = 0; index < game::kStateCount; ++index) {
+            const std::uint32_t stateBit =
+                std::uint32_t{1} << static_cast<unsigned int>(index);
+            const std::int32_t otherState = static_cast<std::int32_t>(index);
+            if ((enteredMask & stateBit) == 0u ||
+                otherState == stateIndex || ruinedStates[index]) {
+                continue;
+            }
+
+            const auto allied = game::native_important_base_detail::isUnion(
+                mapRuntime_, otherState, stateIndex);
+            if (!allied.has_value()) {
+                result.status = ComputerUseItemHoldStatus::team_index_unavailable;
+                return result;
+            }
+            if (*allied) continue;
+
+            const auto holdCounter =
+                stateData.processPassEffectCounter(otherState, 4u);
+            if (!holdCounter.has_value()) {
+                result.status =
+                    ComputerUseItemHoldStatus::hold_effect_counter_unavailable;
+                return result;
+            }
+            result.holdCounters[index] = *holdCounter;
+            if (*holdCounter != 0) continue;
+
+            result.qualifyingStateMask |= stateBit;
+            for (std::size_t armySlot = 0;
+                 armySlot < game::kNativeArmyDataRecordCount; ++armySlot) {
+                const game::ArmyRouteState* army =
+                    mapRuntime_.armyRoute(armySlot);
+                if (army == nullptr) {
+                    result.status =
+                        ComputerUseItemHoldStatus::army_snapshot_unavailable;
+                    return result;
+                }
+                if (army->ownerStateIndex == otherState &&
+                    army->movementProgress.rawValue() >= 0) {
+                    ++result.inFlightArmyCounts[index];
+                    ++result.qualifyingInFlightArmyCount;
+                }
+            }
+        }
+
+        // Native calls Random(difficulty) even when the accumulated army count
+        // is zero. Common::Random(0) returns zero without advancing the MT state.
+        const auto randomRoll = gameLocalRandomValue(result.difficultyIndex);
+        if (!randomRoll.has_value()) {
+            result.status = ComputerUseItemHoldStatus::game_random_unavailable;
+            return result;
+        }
+        result.randomRoll = *randomRoll;
+        result.randomDrawConsumed = result.difficultyIndex > 0;
+        if (result.qualifyingInFlightArmyCount <= result.randomRoll) {
+            result.decision =
+                ComputerUseItemHoldDecision::random_threshold_rejected;
+            return result;
+        }
+
+        // The native branch writes the raw slot returned by its first
+        // GetItemIndex(state,4) lookup directly to STATE_DATA +0x18.
+        if (!stateData.setNativeComputerItemSelectionSlotOverride(
+                stateIndex, result.holdInventorySlot)) {
+            result.status =
+                ComputerUseItemHoldStatus::selected_slot_write_failed;
+            return result;
+        }
+        result.slotOverrideWritten = true;
+        result.decision = ComputerUseItemHoldDecision::selected;
         return result;
     }
 
