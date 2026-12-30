@@ -1,5 +1,14 @@
 # Session entry point
 
+> # **!!! PLATFORM PRIORITY — WINDOWS FIRST, ANDROID SECOND, LINUX THIRD !!!**
+>
+> **1. WINDOWS x64 — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
+> **2. ANDROID — SECOND TARGET. IT MUST NOT BE DROPPED OR SKIPPED.**
+> **3. LINUX — THIRD TARGET. START AFTER ANDROID.**
+>
+> **macOS IS NOT A PROJECT TARGET. DO NOT ADD macOS PORT OR CI WORK.**
+
+
 This file is retained for compatibility with older sessions. The canonical project workflow and current next action are:
 
 1. Read `docs/WORKING_RULES.md`.
