@@ -23,6 +23,7 @@
 #include "../script/save_data_skip_persistence_host.hpp"
 #include "../events/native_event_flags.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -307,6 +308,69 @@ struct ComputerFuncHeadBombResult {
             status == ComputerFuncHeadBombStatus::countdown_gate_not_reached;
     }
 };
+enum class ComputerInroadStatus {
+    success,
+    invalid_state_index,
+    entered_state_mask_unavailable,
+    state_not_entered,
+    ruin_flags_unavailable,
+    state_ruined,
+    active_state_unavailable,
+    active_state_is_computer_state,
+    difficulty_unavailable,
+    general_id_unavailable,
+    invalid_general_id,
+    base_snapshot_unavailable,
+    army_snapshot_unavailable,
+    base_state_unavailable,
+    team_index_unavailable,
+    passability_unavailable,
+    base_power_unavailable,
+    game_random_unavailable,
+    script_event_unavailable,
+    route_setup_failed,
+    chain_state_unavailable,
+    speed_timer_unavailable,
+    speed_update_failed,
+    script_event_failed,
+    dispatch_commit_failed
+};
+
+struct ComputerInroadResult {
+    ComputerInroadStatus status{ComputerInroadStatus::success};
+    game::NativeBaseSolPowStatus basePowerStatus{
+        game::NativeBaseSolPowStatus::success};
+    std::int32_t stateIndex{-1};
+    std::int32_t generalId{-1};
+    std::int32_t difficultyIndex{-1};
+    std::int32_t inFlightArmyCount{0};
+    std::optional<std::size_t> freeArmySlot{};
+    std::int32_t accumulatedAttackGarrison{0};
+    std::array<std::int32_t, game::kBaseCount> candidateBaseIndices{};
+    std::array<std::int32_t, game::kBaseCount> candidateScores{};
+    std::size_t candidateCount{0};
+    std::int32_t selectedSourceBase{-1};
+    std::int32_t selectedTargetBase{-1};
+    std::int32_t selectedDirection{-1};
+    std::int32_t selectedSourceScore{0};
+    std::int32_t selectedRouteSurplus{0};
+    std::int32_t destinationPower{0};
+    std::int32_t randomBound{0};
+    std::int32_t randomRoll{0};
+    bool randomDrawConsumed{false};
+    std::int32_t soldierAmount{0};
+    std::optional<std::int32_t> dispatchPoolBefore{};
+    std::optional<std::int32_t> dispatchPoolAfter{};
+    std::optional<std::int32_t> destinationBaseIndex{};
+    std::optional<game::ArmySpeedCalculationResult> speed{};
+    std::optional<script::ScriptEventCheckResult> eventCheck{};
+    bool dispatched{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerInroadStatus::success;
+    }
+};
+
 
 struct BattleFuncExecutionResult {
     BattleFuncExecutionStatus status{
