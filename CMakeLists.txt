@@ -63,6 +63,12 @@ if(HNR_BUILD_SDL3_PLATFORM)
             PUBLIC hnr_apple_game_suspend_store)
     endif()
     target_compile_features(hnr_sdl3_platform PUBLIC cxx_std_17)
+    if(WIN32)
+        # Prevent Win32 min/max macros from breaking std::min/std::max in
+        # shared engine headers and their SDL3 application consumers.
+        target_compile_definitions(hnr_sdl3_platform
+            PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
 
     add_executable(hnr_sdl3_free_map_viewer
         apps/sdl3/free_map_viewer.cpp)
