@@ -2593,6 +2593,63 @@ public:
         return nativeBaseDataSnapshotAvailable_;
     }
 
+    [[nodiscard]] std::optional<std::uint32_t> nativeItemDropGuardWord(
+        std::int32_t baseIndex) const noexcept {
+        if (!nativeBaseDataSnapshotAvailable_ ||
+            baseIndex < 0 ||
+            baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return std::nullopt;
+        }
+        return base_data_native_snapshot_detail::readUInt32LE(
+            nativeBaseDataSnapshot_[static_cast<std::size_t>(baseIndex)],
+            base_data_native_snapshot_detail::kItemDropGuardOffset);
+    }
+
+    // Commits the native ItemDrop memory writes as one map-owned transaction.
+    // slot 0..4 writes the five inventory words. slot 5 reproduces the native
+    // out-of-array write to STATE_DATA +0x3C (the first effect-counter word);
+    // this alias is observable in the original binary and is not normalized
+    // away by the portable model.
+    [[nodiscard]] bool commitNativeItemDrop(
+        std::int32_t baseIndex,
+        std::int32_t inventoryStateIndex,
+        std::size_t inventorySlot,
+        std::int32_t itemId) {
+        if (!nativeBaseDataSnapshotAvailable_ ||
+            !stateDataRuntime_.hasNativeRecordSnapshot() ||
+            baseIndex < 0 ||
+            baseIndex >= static_cast<std::int32_t>(kBaseCount) ||
+            inventoryStateIndex < 0 ||
+            inventoryStateIndex >= static_cast<std::int32_t>(kStateCount) ||
+            inventorySlot > kItemInventorySlotCount) {
+            return false;
+        }
+
+        MapRouteRuntime staged = *this;
+        const std::uint32_t guard =
+            base_data_native_snapshot_detail::readUInt32LE(
+                staged.nativeBaseDataSnapshot_[
+                    static_cast<std::size_t>(baseIndex)],
+                base_data_native_snapshot_detail::kItemDropGuardOffset);
+        if ((guard & 1u) != 0u) return false;
+
+        base_data_native_snapshot_detail::writeUInt32LE(
+            staged.nativeBaseDataSnapshot_[
+                static_cast<std::size_t>(baseIndex)],
+            base_data_native_snapshot_detail::kItemDropGuardOffset,
+            guard | 1u);
+
+        const bool slotWritten = inventorySlot < kItemInventorySlotCount
+            ? staged.stateDataRuntime_.setItemInventorySlot(
+                inventoryStateIndex, inventorySlot, itemId)
+            : staged.stateDataRuntime_.setProcessPassEffectCounter(
+                inventoryStateIndex, 0u, itemId);
+        if (!slotWritten) return false;
+
+        *this = std::move(staged);
+        return true;
+    }
+
     [[nodiscard]] bool hasNativeMapWorldSnapshot() const noexcept {
         return nativeBaseDataSnapshotAvailable_
             && stateDataRuntime_.hasNativeRecordSnapshot()
