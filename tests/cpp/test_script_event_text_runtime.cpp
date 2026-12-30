@@ -63,6 +63,7 @@ bool testNativeEventTextSeekBarOpensClosesAndAutoHides() {
     events::NativeEventTextSeekBar seekBar;
     seekBar.open();
     if (!expect(seekBar.visible()
+                    && seekBar.sliderValue() == 1.0F
                     && seekBar.command() ==
                         events::NativeEventTextSeekBar::kOpenCommand
                     && seekBar.offset() == 0
@@ -133,6 +134,7 @@ bool testNativeEventTextSeekBarOpensClosesAndAutoHides() {
     }
     return expect(!seekBar.visible() && seekBar.offset() == 0
                       && seekBar.alpha() == 0.0F
+                      && seekBar.sliderValue() == 1.0F
                       && seekBar.command() ==
                           events::NativeEventTextSeekBar::kIdleCommand,
                   "native close sequence fades alpha before collapsing the 42-unit offset")
