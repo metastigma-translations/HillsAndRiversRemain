@@ -160,9 +160,10 @@ struct NativeResultTimeParts {
     return NativeResultTimeParts{minutePart, secondPart};
 }
 
-// GetUpParam's static table is different in the two original universal-binary
-// slices. Keep the executable slice explicit; do not merge or normalize these
-// values. Each base type has three consecutive signed 32-bit selector values.
+// GetUpParam's table is stored at different virtual addresses in the two
+// original universal-binary slices, but the 24 signed 32-bit values are byte-for-byte
+// identical. Keep the slice selector explicit because the call/literal addresses
+// differ; both profiles intentionally carry the same extracted coefficients.
 enum class NativeBattleSlice : std::uint8_t {
     armv6,
     armv7
@@ -176,14 +177,14 @@ using GetUpParamTable = std::array<
     kGetUpParamBaseTypeCount * kGetUpParamSelectorCount>;
 
 inline constexpr GetUpParamTable kGetUpParamArmv7{{
-    1, 1, 0,
-    0, 0, 0,
-    1, 0, 0,
-    0, 0, 0,
-    0, 1, 0,
-    0, 0, 0,
-    0, 0, 0,
-    0, 0, 0
+    50, 0, 0,
+    50, 50, 0,
+    50, 0, 100,
+    50, 0, 0,
+    50, 0, 0,
+    50, 0, 0,
+    50, 0, 0,
+    50, 0, 0
 }};
 
 inline constexpr GetUpParamTable kGetUpParamArmv6{{
