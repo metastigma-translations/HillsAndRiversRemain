@@ -9,9 +9,9 @@ Last reviewed: 2026-12-31
 | Setting | Project baseline | Meaning |
 |---|---|---|
 | Minimum OS / `minSdkVersion` | **API 21 — Android 5.0 Lollipop** | Oldest Android version this SDL3 application promises to support |
-| Compile SDK | **API 36 or newer** | SDK required by the currently pinned/current SDL3 Android build documentation |
+| Compile SDK | **API 36 or newer** | Selected project baseline: current SDL3 docs specify 36+, and API 36 is needed to target API 36 for Google Play |
 | Target SDK | **API 36 as of 2026-12-31** | Current Google Play submission baseline for new apps and updates; re-check the Play policy immediately before release |
-| Android NDK | **r28c or newer** | Current SDL3 Android build requirement |
+| Android NDK | **r28c or newer** | The pinned SDL 3.4.20 Android Gradle template uses NDK revision `28.2.13676358` (r28c) |
 | 32-bit ARM ABI | **`armeabi-v7a` — required** | ARMv7; do not confuse with ARMv6 |
 | 64-bit ARM ABI | **`arm64-v8a` — required** | 64-bit ARM devices, including 64-bit-only devices |
 | x86 ABIs | Optional, not a release blocker | Add `x86` + `x86_64` only if emulator/Intel-device testing or distribution needs justify them |
@@ -26,10 +26,7 @@ Last reviewed: 2026-12-31
 
 ## Why Android 5.0 is the floor
 
-The current SDL3 Android documentation specifies:
-- Android SDK 36 or later;
-- Android NDK r28c or later;
-- minimum Android API level 21 (Android 5.0).
+The current SDL3 Android documentation specifies SDK 36+, NDK r28c+, and minimum API 21 (Android 5.0). The repository pins SDL 3.4.20. Its exact upstream Android Gradle template (`android-project/app/build.gradle`) has `minSdkVersion 21`, NDK revision `28.2.13676358` (r28c), and defaults `compileSdkVersion` / `targetSdkVersion` to 35. For this project, raise compile/target SDK to 36 to meet the current Google Play submission rule. The upstream template filters to `arm64-v8a` by default; override that filter so the required `armeabi-v7a` build is not accidentally omitted.
 
 This is a framework/toolchain constraint, not a requirement inherited from the game's original release date. Supporting Android below API 21 would require deliberately replacing or forking the current SDL3 baseline and maintaining an older Android toolchain. Do not pursue that compatibility detour unless the project owner explicitly changes the target.
 
