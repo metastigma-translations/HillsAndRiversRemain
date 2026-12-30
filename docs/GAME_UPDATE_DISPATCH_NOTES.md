@@ -35,6 +35,14 @@ It then reads `Game +0xABC0`:
 
 The branch is ARMv7 `0x3A78C–0x3A79C` and ARMv6 `0x3B9FC–0x3BA0C`. This is a strict signed `> 15` condition, not `>= 15`. The semantic name of `Game +0xABC0` is not recovered; do not call it a frame counter, delay, or timer based on this branch alone.
 
+## 2.1 Game +0xA690 also drives ComputerUseItem cadence
+
+Paired ARMv6/ARMv7 `Scene::Game::ComputerUseItem(state,accumulator)` consumes the update counter described above. Before `GetItemIndex(state,4)`, it obtains `Manager::instance()` +0x138, converts the stored FPS float to a signed integer, calculates `int(FPS) * (5 - Game +0xA7F0)`, and gates the Hold/category4 and category3/2/1 branch on signed remainder `Game +0xA690 % divisor == 0`. The routine entries are ARMv7 `0x1A324` and ARMv6 `0x1AF74`.
+
+`Manager::update()` calls the active scene update before `Manager::updateFps()`, so the Game item-cadence gate consumes the previous Manager FPS sample. `Manager::updateFps()` stores the refreshed value at Manager +0x138 after the current scene update. The SDL host mirrors that ownership/order by passing its previous one-second FPS sample into the next process9 AI update; this is a platform FPS estimate, not original-device frame timing.
+
+The portable runtime now increments Game +0xA690 once at the beginning of `GameEngineRuntime::update()`, before the map-texture/GameScene gate, and implements the exact modulo gate in Hold preselection. See `docs/COMPUTER_AI_NOTES.md` §8.11 for the integrated per-state/no-argument `updateComputer()` order and the live STATE_DATA ownership boundary.
+
 ## 3. GameScene pre-dispatch guards
 
 When `GameScene()` is reached, it performs the following sequence:
