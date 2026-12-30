@@ -5542,21 +5542,26 @@ bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
                 "full-inventory fixture imports all five native item words")) {
         return false;
     }
+    if (!expect(full.mapRuntime().stateDataRuntime().setProcessPassEffectCounter(
+                    0, 0u, 0x13572468),
+                "full-inventory fixture seeds the adjacent STATE_DATA +0x3C word")) {
+        return false;
+    }
     full.seedGameLocalRandom(5489u);
     const auto fullResult = full.runNativeItemDrop(7);
     game::NativeStateDataSnapshot fullRaw{};
     if (!expect(static_cast<bool>(fullResult)
                     && fullResult.inventoryFull
                     && fullResult.inventorySlot == 5
-                    && fullResult.overflowEffectCounterWordWritten
+                    && !fullResult.overflowEffectCounterWordWritten
                     && fullResult.requestedGameA880 == std::optional<std::int32_t>{1}
                     && fullResult.requestedGameA884 == std::optional<std::int32_t>{17}
                     && full.mapRuntime().copyNativeStateDataSnapshot(fullRaw)
                     && game::state_data_native_snapshot_detail::readInt32LE(
-                            fullRaw[0], 0x3Cu) == 17
+                            fullRaw[0], 0x3Cu) == 0x13572468
                     && game::state_data_native_snapshot_detail::readInt32LE(
                             fullRaw[0], game::state_data_native_snapshot_detail::kItemInventorySlotsOffset) == 40,
-                "native slot5 overflow writes STATE_DATA+0x3C and requests the full-inventory ItemGet path without overwriting slots0..4")) {
+                "native slot5 sentinel requests the full-inventory ItemGet path but skips the adjacent STATE_DATA +0x3C store")) {
         return false;
     }
 
