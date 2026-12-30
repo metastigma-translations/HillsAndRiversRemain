@@ -5016,6 +5016,13 @@ bool testNativeGameSkipCombinesEventTextAndConfiguredScriptJump() {
     runtime.addEventText(script::ScriptEventTextArguments{{20, 21, 22, 23}});
     runtime.addEventText(script::ScriptEventTextArguments{{30, 31, 32, 33}});
     (void)runtime.eventTextRuntime().touchSeekBar(0u);
+    runtime.eventTextRuntime().setSkipable(true);
+    runtime.finishEventTextSkipButtonPress();
+    if (!expect(!runtime.eventTextRuntime().skipable()
+                    && runtime.state().eventTextSkipEndLatchBE3,
+                "native Skip Button release clears +0x1B4 and raises the +0xBE3 latch")) {
+        return false;
+    }
 
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.commandCursor = 3;
@@ -5036,6 +5043,8 @@ bool testNativeGameSkipCombinesEventTextAndConfiguredScriptJump() {
                       && result->targetCommandIndex == 14,
                   "Game::skip applies the configured Script destination after its EventText step")
         && expect(runtime.state().dialogModeA87C == 0
+                      && !runtime.state().eventTextSkipEndLatchBE3
+                      && !runtime.eventTextRuntime().skipable()
                       && cursor == std::optional<std::size_t>{1u}
                       && runtime.eventTextRuntime().recordCount() == 3u
                       && runtime.eventTextRuntime().cachedWords() ==
@@ -5057,6 +5066,8 @@ bool testNativeGameSkipAdvancesEventTextWithoutScriptSkipTarget() {
     runtime.state().dialogModeA87C = 7;
     runtime.addEventText(script::ScriptEventTextArguments{{10, 11, 12, 13}});
     runtime.addEventText(script::ScriptEventTextArguments{{20, 21, 22, 23}});
+    runtime.eventTextRuntime().setSkipable(true);
+    runtime.finishEventTextSkipButtonPress();
 
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.commandCursor = 3;
@@ -5073,6 +5084,8 @@ bool testNativeGameSkipAdvancesEventTextWithoutScriptSkipTarget() {
                       && result->status == script::ScriptSkipStatus::no_skip_target,
                   "Script::skip still reports its no-target status")
         && expect(runtime.state().dialogModeA87C == 0
+                      && !runtime.state().eventTextSkipEndLatchBE3
+                      && !runtime.eventTextRuntime().skipable()
                       && cursor == std::optional<std::size_t>{1u}
                       && runtime.eventTextRuntime().cachedWords() ==
                           script::NativeEventDataRecord{{20, 21, 22, 23}},
