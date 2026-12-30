@@ -2108,7 +2108,12 @@ private:
                     ". Supply the real participant mask with --entered-state-mask.";
             } else {
                 statusText_ = "Battle round failed (status " +
-                    std::to_string(static_cast<int>(result.status)) + ").";
+                    std::to_string(static_cast<int>(result.status)) +
+                    ", inputs " +
+                    std::to_string(static_cast<int>(result.inputStatus)) +
+                    ", application " +
+                    std::to_string(static_cast<int>(result.application.status)) +
+                    ").";
             }
             return;
         }
