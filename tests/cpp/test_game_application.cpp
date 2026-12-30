@@ -2102,19 +2102,41 @@ bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
 
     platform::sdl3::FreeMapViewHost host;
     if (!expect(host.attachRuntime(runtime),
-                "SDL Free Map startup runs native RunStartScript before selecting process 9")) {
+                "SDL Free Map runtime attaches before participant selection")
+        || !expect(host.participantSetupVisible()
+                       && host.scriptIsRunning()
+                       && !runtime.state().enteredStateMaskA7EC.has_value(),
+                   "the default startup gate shows participant selection and keeps Game +0xA7EC unknown")) {
         return false;
     }
 
+    const auto gated = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(gated.has_value()
+                    && gated->queue.activeEventIndex == 0
+                    && gated->queue.deferredStartIndex == 1
+                    && gated->queue.scriptFuncContinuationGateB48 == 0,
+                "RunStartScript and its queue mutations do not run before participant confirmation")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent start{};
+    start.type = platform::sdl3::PlatformEventType::key_down;
+    start.code = SDLK_RETURN;
+    host.onPlatformEvent(start);
+
     const auto after = runtime.copyNativeScriptEventSnapshot();
-    return expect(after.has_value()
+    return expect(!host.participantSetupVisible()
+                      && runtime.state().enteredStateMaskA7EC ==
+                          std::optional<std::uint32_t>{0x01u},
+                  "Enter commits the selected active-player bit into the owned Game state")
+        && expect(after.has_value()
                       && after->queue.activeEventIndex == 0
                       && after->queue.pendingEventIndices[0] == 1
                       && after->queue.deferredStartIndex == -1
                       && after->queue.scriptFuncContinuationGateB48 == 1,
-                  "the immediate type-0 event remains active, deferred type-1 is queued, +0x118 is cleared and +0xB48 is enabled")
+                  "only after selection does RunStartScript queue deferred type-1 and enable +0xB48")
         && expect(runtime.state().processSelector == 9,
-                  "the SDL viewer enters its process-9 loop only after the native startup queue transition succeeds");
+                  "the process-9 handler remains registered while participant setup gates gameplay");
 }
 
 bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
@@ -2131,7 +2153,9 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
     runtime.restoreNativeScriptEventSnapshot(scriptEvents);
 
     platform::sdl3::FreeMapViewHost host;
-    if (!expect(host.attachRuntime(runtime),
+    if (!expect(host.setEnteredStateMaskA7EC(0x01u),
+                "Map32 script test supplies the active-player bit before EventDataInit")
+        || !expect(host.attachRuntime(runtime),
                 "Map32 visual-command test binds the real Free Map runtime")) {
         return false;
     }
