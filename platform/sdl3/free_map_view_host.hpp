@@ -80,6 +80,13 @@ public:
             return false;
         }
 
+        // Native GameSceneInit stores 0.5f in Game+A644. A resumed Game
+        // already has the saved value restored from outer suspend word 4127;
+        // preserve that value rather than replacing it with the startup scale.
+        if (!runtime.state().cameraScaleA644.has_value()) {
+            runtime.state().cameraScaleA644 = 0.5F;
+        }
+
         // Free Map process selector 9 is the gameplay update. Each SDL frame
         // now advances the owned native army table and dispatches its Script
         // EventCheck/ArmyArrival tail through this same host.
@@ -844,13 +851,42 @@ public:
         (void)attachWindow(window);
     }
 
-    // Script::skip restores the saved Game +0xA648/+0xA64C pair before
-    // ScriptInit. Keep the native values in GameEngineState; their transform
-    // into the SDL camera's pixel offsets remains a separate MapView seam.
+    // Script::skip restores normalized Game +0xA648/+0xA64C coordinates
+    // before ScriptInit. Invert the paired native worldToViewPos transform to
+    // recover the BASE_DATA world point that should sit at the map-view center.
+    // The SDL graph then uses the same center-minus-world convention as its
+    // existing mapScrollScript projection.
     void restoreMapViewPosition(float x, float y) override {
         if (runtime_ == nullptr) return;
         runtime_->state().mapViewPositionA648 = x;
         runtime_->state().mapViewPositionA64C = y;
+
+        const auto mapIndex = runtime_->state().mapIndexA7E0;
+        const auto scale = runtime_->state().cameraScaleA644;
+        if (!mapIndex.has_value() || !scale.has_value()) {
+            mapViewProjectionApplied_ = false;
+            statusText_ = "Native MapView position restored; SDL camera transform inputs are unavailable.";
+            return;
+        }
+
+        const auto world = game::nativeMapViewToWorldPosition(
+            *mapIndex, *scale, x, y);
+        if (!world.has_value()) {
+            mapViewProjectionApplied_ = false;
+            statusText_ = "Native MapView position restored; its Matrix row or scale is unsupported.";
+            return;
+        }
+
+        constexpr float viewerWorldCenterX = (272.0F + 1712.0F) * 0.5F;
+        constexpr float viewerWorldCenterY = (192.0F + 1488.0F) * 0.5F;
+        cameraOffsetX_ = viewerWorldCenterX - world->x;
+        cameraOffsetY_ = viewerWorldCenterY - world->y;
+        targetCameraOffsetX_ = cameraOffsetX_;
+        targetCameraOffsetY_ = cameraOffsetY_;
+        mapScrollActive_ = false;
+        pendingMapScrollTargetBase_.reset();
+        mapViewProjectionApplied_ = true;
+        statusText_ = "Native MapView position restored into the SDL world projection.";
     }
 
     // Paired ARMv6/ARMv7 ScriptInit writes: Script +0x0C=0, +0x10=0,
@@ -1224,8 +1260,15 @@ private:
         } else {
             synchronizeEventTextPageQueue();
         }
-        statusText_ = "Native Script skip jumped to command " +
-            std::to_string(result->targetCommandIndex.value_or(-1)) + ".";
+        if (mapViewProjectionApplied_) {
+            statusText_ = "Native Script skip jumped to command " +
+                std::to_string(result->targetCommandIndex.value_or(-1)) +
+                " and restored the SDL map projection.";
+        } else {
+            statusText_ = "Native Script skip jumped to command " +
+                std::to_string(result->targetCommandIndex.value_or(-1)) +
+                "; saved native MapView coordinates were retained but could not be projected.";
+        }
     }
 
     void cancelEventTextPointer() noexcept {
@@ -2031,6 +2074,7 @@ private:
     float targetCameraOffsetX_{0.0F};
     float targetCameraOffsetY_{0.0F};
     bool mapScrollActive_{false};
+    bool mapViewProjectionApplied_{false};
     std::optional<std::int32_t> pendingMapScrollTargetBase_{};
     std::vector<std::int32_t> cursorEffectMarkerBaseIndices_{};
     std::int32_t cursorEffectSubtype_{0};
