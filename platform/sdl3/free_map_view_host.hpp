@@ -10,6 +10,7 @@
 #include "../../core/game/map_route_runtime.hpp"
 #include "../../core/events/event_text_message_lookup.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
+#include "../../core/events/event_text_seek_bar.hpp"
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
 #include "event_text_button_images.hpp"
