@@ -70,8 +70,36 @@ if(HNR_BUILD_SDL3_PLATFORM)
             PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
     endif()
 
+    # The original Skip/Log controls are Apple CgBI PNGs. Decode them at
+    # build time with Python's standard library and embed RGBA data in the
+    # Windows executable; no SDL_image or runtime Python dependency is added.
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(HNR_EVENT_TEXT_BUTTON_GENERATED_DIR
+        ${CMAKE_CURRENT_BINARY_DIR}/generated/event_text_buttons)
+    set(HNR_EVENT_TEXT_BUTTON_HEADER
+        ${HNR_EVENT_TEXT_BUTTON_GENERATED_DIR}/event_text_button_images.hpp)
+    add_custom_command(
+        OUTPUT ${HNR_EVENT_TEXT_BUTTON_HEADER}
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            ${HNR_EVENT_TEXT_BUTTON_GENERATED_DIR}
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/generate_cgbi_event_text_buttons.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/resources/sdl3/event_text_buttons/skip_button.png
+            ${CMAKE_CURRENT_SOURCE_DIR}/resources/sdl3/event_text_buttons/log_button.png
+            ${HNR_EVENT_TEXT_BUTTON_HEADER}
+        DEPENDS
+            tools/generate_cgbi_event_text_buttons.py
+            resources/sdl3/event_text_buttons/skip_button.png
+            resources/sdl3/event_text_buttons/log_button.png
+        VERBATIM)
+    add_custom_target(hnr_event_text_button_assets
+        DEPENDS ${HNR_EVENT_TEXT_BUTTON_HEADER})
+
     add_executable(hnr_sdl3_free_map_viewer
         apps/sdl3/free_map_viewer.cpp)
+    add_dependencies(hnr_sdl3_free_map_viewer hnr_event_text_button_assets)
+    target_include_directories(hnr_sdl3_free_map_viewer
+        PRIVATE ${HNR_EVENT_TEXT_BUTTON_GENERATED_DIR})
     target_link_libraries(hnr_sdl3_free_map_viewer
         PRIVATE hnr_sdl3_platform)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
