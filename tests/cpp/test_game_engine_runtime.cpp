@@ -61,6 +61,47 @@ game::CompleteNativeBaseDataSnapshot makeScriptSubstituteBaseDataSnapshot() {
     return snapshot;
 }
 
+game::CompleteNativeBaseDataSnapshot makeNativeItemDropBaseDataSnapshot(
+    std::int32_t attackerState,
+    const std::array<std::uint8_t, 3>& thresholds,
+    const std::array<std::int32_t, 3>& rewardCodes,
+    std::uint32_t initialGuard = 0u) {
+    auto snapshot = makeScriptSubstituteBaseDataSnapshot();
+    auto& base = snapshot[7];
+    game::base_data_native_snapshot_detail::writeInt32LE(
+        base, game::base_data_native_snapshot_detail::kBattleAttackerStateOffset,
+        attackerState);
+    game::base_data_native_snapshot_detail::writeUInt32LE(
+        base, game::base_data_native_snapshot_detail::kItemDropGuardOffset,
+        initialGuard);
+    for (std::size_t tier = 0; tier < 3; ++tier) {
+        game::base_data_native_snapshot_detail::writeInt32LE(
+            base, game::base_data_native_snapshot_detail::kItemDropCodesOffset +
+                tier * sizeof(std::int32_t),
+            rewardCodes[tier]);
+        game::base_data_native_snapshot_detail::writeInt32LE(
+            base, game::base_data_native_snapshot_detail::kItemDropThresholdsOffset +
+                tier * sizeof(std::int32_t),
+            thresholds[tier]);
+    }
+    return snapshot;
+}
+
+game::NativeStateDataSnapshot makeNativeItemDropStateDataSnapshot(
+    const game::StateDataItemInventorySnapshot& inventories) {
+    auto snapshot = makeScriptSubstituteStateDataSnapshot();
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        for (std::size_t slot = 0; slot < game::kItemInventorySlotCount; ++slot) {
+            game::state_data_native_snapshot_detail::writeInt32LE(
+                snapshot[state],
+                game::state_data_native_snapshot_detail::kItemInventorySlotsOffset +
+                    slot * sizeof(std::int32_t),
+                inventories[state][slot]);
+        }
+    }
+    return snapshot;
+}
+
 game::NativeStateDataSnapshot makeScriptSubstituteStateDataSnapshot() {
     game::NativeStateDataSnapshot snapshot{};
     for (auto& state : snapshot) {
@@ -5349,6 +5390,206 @@ bool testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome() {
     return false;
 }
 
+bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
+    using Inventory = game::StateDataItemInventorySnapshot;
+    const auto emptyInventories = [] {
+        Inventory inventories{};
+        for (auto& state : inventories) state.fill(-1);
+        return inventories;
+    };
+    const auto install = [](
+        engine::GameEngineRuntime& runtime,
+        std::int32_t attacker,
+        const std::array<std::uint8_t, 3>& thresholds,
+        const std::array<std::int32_t, 3>& codes,
+        const Inventory& inventories,
+        std::uint32_t guard = 0u) {
+        const auto baseStatus = runtime.mapRuntime().restoreNativeBaseDataSnapshot(
+            makeNativeItemDropBaseDataSnapshot(attacker, thresholds, codes, guard));
+        const auto stateStatus = runtime.mapRuntime().restoreNativeStateDataSnapshot(
+            makeNativeItemDropStateDataSnapshot(inventories));
+        return baseStatus == game::NativeBaseDataSnapshotStatus::success
+            && stateStatus == game::NativeStateDataSnapshotStatus::success;
+    };
+
+    const std::array<std::int32_t, 3> codes{{17, 27, 37}};
+
+    // MT seed 5489 produces native Random(255) values 230, 6, 90, 146...
+    // The first tier with threshold > roll wins and stops further draws.
+    engine::GameEngineRuntime tier0(game::MapState{}, 0);
+    tier0.state().activeStateIndexA7E8 = 0;
+    tier0.state().dialogExceptionValue = 5;
+    if (!expect(install(tier0, 0, {{231, 7, 91}}, codes, emptyInventories())
+                    ,
+                "ItemDrop imports the complete native base and state tables")) {
+        return false;
+    }
+    tier0.seedGameLocalRandom(5489u);
+    const auto first = tier0.runNativeItemDrop(7);
+    game::CompleteNativeBaseDataSnapshot writtenBases{};
+    game::NativeStateDataSnapshot writtenStates{};
+    if (!expect(static_cast<bool>(first)
+                    && first.status == engine::NativeItemDropStatus::success
+                    && first.rewardTier == 0
+                    && first.rewardCode == 17
+                    && first.randomRollCount == 1
+                    && first.randomRolls[0] == 230
+                    && first.inventorySlot == 0
+                    && first.baseDropGuardSet
+                    && first.activeOwnerPresentationRequested
+                    && first.requestedSoundEffect == std::optional<std::int32_t>{6}
+                    && first.requestedDialogMode == std::optional<std::int32_t>{3}
+                    && first.requestedItemGetStyle == std::optional<std::int32_t>{4}
+                    && first.requestedGameA880 == std::optional<std::int32_t>{0}
+                    && first.requestedGameA884 == std::optional<std::int32_t>{17}
+                    && first.requestedSendStateData
+                    && tier0.mapRuntime().copyNativeBaseDataSnapshot(writtenBases)
+                    && tier0.mapRuntime().copyNativeStateDataSnapshot(writtenStates)
+                    && (game::base_data_native_snapshot_detail::readUInt32LE(
+                            writtenBases[7],
+                            game::base_data_native_snapshot_detail::kItemDropGuardOffset) & 1u) != 0u
+                    && game::state_data_native_snapshot_detail::readInt32LE(
+                            writtenStates[0],
+                            game::state_data_native_snapshot_detail::kItemInventorySlotsOffset) == 17,
+                "tier0 uses one Random(255), sets only guard bit0, stores the item and returns native active-owner UI requests")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime tier1(game::MapState{}, 0);
+    if (!expect(install(tier1, 0, {{0, 7, 91}}, codes, emptyInventories()),
+                "tier1 fixture imports native snapshots")) {
+        return false;
+    }
+    tier1.seedGameLocalRandom(5489u);
+    const auto second = tier1.runNativeItemDrop(7);
+    if (!expect(static_cast<bool>(second)
+                    && second.rewardTier == 1
+                    && second.rewardCode == 27
+                    && second.randomRollCount == 2
+                    && second.randomRolls[0] == 230
+                    && second.randomRolls[1] == 6,
+                "tier1 is selected only after the first threshold fails and the second strictly exceeds its roll")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime tier2(game::MapState{}, 0);
+    if (!expect(install(tier2, 0, {{0, 0, 91}}, codes, emptyInventories()),
+                "tier2 fixture imports native snapshots")) {
+        return false;
+    }
+    tier2.seedGameLocalRandom(5489u);
+    const auto third = tier2.runNativeItemDrop(7);
+    if (!expect(static_cast<bool>(third)
+                    && third.rewardTier == 2
+                    && third.rewardCode == 37
+                    && third.randomRollCount == 3
+                    && third.randomRolls[2] == 90,
+                "tier2 is selected only after two failed checks and the third threshold exceeds roll90")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime none(game::MapState{}, 0);
+    if (!expect(install(none, 0, {{0, 0, 0}}, codes, emptyInventories()),
+                "no-drop fixture imports native snapshots")) {
+        return false;
+    }
+    none.seedGameLocalRandom(5489u);
+    const auto noDrop = none.runNativeItemDrop(7);
+    const auto nextRoll = none.gameLocalRandomValue(255);
+    if (!expect(static_cast<bool>(noDrop)
+                    && noDrop.status == engine::NativeItemDropStatus::no_reward
+                    && noDrop.randomRollCount == 3
+                    && !noDrop.baseDropGuardSet
+                    && nextRoll == std::optional<std::int32_t>{146},
+                "three failed thresholds consume three Game-local outputs but do not set the one-shot guard")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime already(game::MapState{}, 0);
+    if (!expect(install(already, 0, {{255, 0, 0}}, codes,
+                        emptyInventories(), 0xA5u),
+                "already-processed fixture imports pre-existing guard bits")) {
+        return false;
+    }
+    already.seedGameLocalRandom(5489u);
+    const auto beforeAlready = already.copyGameLocalRandomSnapshot();
+    const auto guarded = already.runNativeItemDrop(7);
+    const auto afterAlready = already.copyGameLocalRandomSnapshot();
+    if (!expect(guarded.status == engine::NativeItemDropStatus::already_processed
+                    && guarded.baseDropGuardSet
+                    && guarded.randomRollCount == 0
+                    && beforeAlready == afterAlready,
+                "an existing BASE_DATA +0x2C bit0 returns without consuming Game RNG or altering other guard bits")) {
+        return false;
+    }
+
+    Inventory fullInventories{};
+    for (auto& state : fullInventories) {
+        for (std::size_t slot = 0; slot < game::kItemInventorySlotCount; ++slot) {
+            state[slot] = static_cast<std::int32_t>(40u + slot);
+        }
+    }
+    engine::GameEngineRuntime full(game::MapState{}, 0);
+    full.state().activeStateIndexA7E8 = 0;
+    if (!expect(install(full, 0, {{231, 0, 0}}, codes, fullInventories),
+                "full-inventory fixture imports all five native item words")) {
+        return false;
+    }
+    full.seedGameLocalRandom(5489u);
+    const auto fullResult = full.runNativeItemDrop(7);
+    game::NativeStateDataSnapshot fullRaw{};
+    if (!expect(static_cast<bool>(fullResult)
+                    && fullResult.inventoryFull
+                    && fullResult.inventorySlot == 5
+                    && fullResult.overflowEffectCounterWordWritten
+                    && fullResult.requestedGameA880 == std::optional<std::int32_t>{1}
+                    && fullResult.requestedGameA884 == std::optional<std::int32_t>{17}
+                    && full.mapRuntime().copyNativeStateDataSnapshot(fullRaw)
+                    && game::state_data_native_snapshot_detail::readInt32LE(
+                            fullRaw[0], 0x3Cu) == 17
+                    && game::state_data_native_snapshot_detail::readInt32LE(
+                            fullRaw[0], game::state_data_native_snapshot_detail::kItemInventorySlotsOffset) == 40,
+                "native slot5 overflow writes STATE_DATA+0x3C and requests the full-inventory ItemGet path without overwriting slots0..4")) {
+        return false;
+    }
+
+    Inventory nonActiveInventory = emptyInventories();
+    engine::GameEngineRuntime remoteOwner(game::MapState{}, 0);
+    remoteOwner.state().activeStateIndexA7E8 = 0;
+    if (!expect(install(remoteOwner, 1, {{231, 0, 0}}, codes, nonActiveInventory),
+                "non-active attacker inventory fixture imports native snapshots")) {
+        return false;
+    }
+    remoteOwner.seedGameLocalRandom(5489u);
+    const auto remote = remoteOwner.runNativeItemDrop(7);
+    if (!expect(static_cast<bool>(remote)
+                    && remote.inventoryStateIndex == 1
+                    && !remote.activeOwnerPresentationRequested
+                    && !remote.requestedSoundEffect.has_value()
+                    && !remote.requestedDialogMode.has_value(),
+                "a non-active attacker receives the raw inventory item without local-owner sound or ItemGet presentation")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime missing(game::MapState{}, 0);
+    if (!expect(missing.mapRuntime().restoreNativeBaseDataSnapshot(
+                    makeNativeItemDropBaseDataSnapshot(
+                        0, {{231, 0, 0}}, codes)) ==
+                    game::NativeBaseDataSnapshotStatus::success,
+                "missing-state fixture still imports BASE_DATA")) {
+        return false;
+    }
+    missing.seedGameLocalRandom(5489u);
+    const auto beforeMissing = missing.copyGameLocalRandomSnapshot();
+    const auto unavailable = missing.runNativeItemDrop(7);
+    const auto afterMissing = missing.copyGameLocalRandomSnapshot();
+    return expect(unavailable.status ==
+                      engine::NativeItemDropStatus::native_state_data_unavailable
+                    && unavailable.randomRollCount == 0
+                    && beforeMissing == afterMissing,
+                  "ItemDrop preflights the complete native inventory before consuming random values");
+}
+
 } // namespace
 
 int main() {
@@ -5449,8 +5690,9 @@ int main() {
         && testBattleCaptureEventCheck24TriggersMap32Event10AndThenClearsMarker()
         && testBattleCaptureEventCheck24TriggersMap32Event11ForBase15()
         && testBattleCaptureEventCheck24PassesNonzeroOldMarkerWithoutNormalization()
-        && testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome();
+        && testGameEngineRunsNativeDamageCalculateThroughCasualtiesAndOutcome()
+        && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 97 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 98 GameEngineRuntime test groups\n";
 }
