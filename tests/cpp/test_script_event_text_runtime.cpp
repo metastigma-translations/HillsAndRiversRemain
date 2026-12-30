@@ -102,6 +102,11 @@ bool testNativeEventTextSeekBarOpensClosesAndAutoHides() {
                 "seek-bar remains visible through 90 idle frames")) {
         return false;
     }
+    if (!expect(!seekBar.selectAt(341.0F, 117.0F, 224.0F, 5u).has_value()
+                    && seekBar.idleFrames() == 0,
+                "touchSeekBar resets +0x2C before rejecting the exclusive right edge")) {
+        return false;
+    }
     if (!expect(seekBar.selectAt(117.0F, 117.0F, 224.0F, 5u) ==
                     std::optional<std::size_t>{0}
                     && seekBar.idleFrames() == 0,
