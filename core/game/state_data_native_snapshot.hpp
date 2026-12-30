@@ -32,7 +32,7 @@ inline constexpr std::size_t kFieldHqBaseIndexOffset = 0x10;
 // Five exact-value item IDs in STATE_DATA +0x28..+0x38.
 inline constexpr std::size_t kComputerItemSelectionSlotOverrideOffset = 0x18;
 inline constexpr std::size_t kComputerItemTargetBaseIndexOffset = 0x1C;
-// Native GetItemIndex reads this raw gate word; its higher-level meaning is unnamed.
+// Native GetItemIndex rejects a positive ComputerUseItem cooldown at this word.
 inline constexpr std::size_t kComputerItemCooldownOffset = 0x24;
 inline constexpr std::size_t kItemInventorySlotsOffset = 0x28;
 inline constexpr std::size_t kEffectCountersOffset = 0x3C;

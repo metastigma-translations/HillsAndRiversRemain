@@ -24,3 +24,10 @@
 - Paired ARMv6/ARMv7 disassembly of the parameterless `ComputerUseItem()` confirms `STATE_DATA +0x24` is a cooldown: each state row decrements it to a floor of zero; the selected state resets it to `4*(4-difficulty)`. It gathers selected-slot candidates through `IsItemUse`, draws one `Random(candidateCount)` only for non-empty candidates, and clears all four `+0x18` selected-slot overrides on exit.
 - Code checkpoint `4310485b53d39fb9e2829b87f1ab369f701a5249` adds IsItemUse and regression; native progression and Python passed there. Identifier follow-up `0746fa45da1f34dac392162c1d7c12903af4221c` names +0x24 as cooldown; exact-head CI is pending.
 - This is an implementation checkpoint, not a research score change. Stage0–3 remains **65.4% (17/26)**.
+## Implementation checkpoint — parameterless ComputerUseItem selection pass — 2026-12-30
+
+- Added `runNativeComputerUseItemSelectionPass()` from the paired ARMv6/ARMv7 trace: decrement all four cooldowns (+0x24), scan selected inventory slots in STATE_DATA order, filter through `nativeIsItemUse`, use exactly one Game-local `Random(candidateCount)` only when the list is non-empty, reset the selected cooldown to `4*(4-difficulty)`, publish the selected +0x1C target base to Game +0xA888, and clear all four +0x18 overrides.
+- Regression covers a two-candidate selection (`Random(2)==0`), selected cooldown reset, other-state cooldown decrement, target-base publication and override cleanup. The empty-list case decrements cooldowns and clears overrides without consuming RNG or changing Game +0xA888.
+- Code/test SHA `dcc25a8784396dd89becef8dbbbd239ab4c3d274`, run `52841150383`: Python passed; native progression passed (114 GameEngineRuntime groups); Windows/MSVC x64 viewer build passed; Windows CTest 7/7 passed; viewer artifact `18279175116` uploaded. Apple Foundation job remained queued.
+- Pending: category4 Hold preselection, `ItemUsed::show()`/process13 presentation, `IsTeleport`, category6 Teleporter ARMY_DATA creation and dispatch/garrison debits, and automatic `updateComputer` cadence.
+- This is an implementation checkpoint, not a research score change. Stage0–3 remains **65.4% (17/26)**.

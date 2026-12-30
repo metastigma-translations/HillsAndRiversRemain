@@ -350,7 +350,7 @@ Both slices agree on the accumulator source, zero initialization, call order, di
 The original universal Mach-O was checked in both ARMv6 and ARMv7 slices. The `GetItemIndex(state,itemID)` helper agrees in both slices:
 
 - It first returns -1 when `STATE_DATA[state] +0x18 != -1`.
-- It next returns -1 when the raw word at `STATE_DATA[state] +0x24` is positive. Its higher-level meaning is not assigned here.
+- It next returns -1 when `STATE_DATA[state] +0x24` holds a positive ComputerUseItem cooldown. The parameterless routine decrements this value toward zero on each pass; see §8.8.
 - Otherwise it computes signed `itemID % 10`, scans the five raw inventory words at `STATE_DATA +0x28..+0x38` in slot order, compares each signed `storedItemID % 10`, and returns the first matching raw slot 0..4. No compacted inventory index is used.
 - Address correction: ARMv7 `GetItemIndex` starts at 0xFE44 (not 0x1FE44; that extra leading `1` was a transcription error in this checkpoint); ARMv6 starts at 0x1081C. `ComputerUseItem(state,int)` enters at ARMv7 0x1A324 and ARMv6 0x1AF74. The category-3/2/1 candidate flow and combat-bonus arithmetic agree between slices.
 
@@ -363,7 +363,7 @@ The portable engine now implements only the category-3/2/1 combat-bonus selectio
 
 `GetSoldier(state)` reuses the already implemented native projection: all occupied BASE_DATA garrisons for the state plus ARMY_DATA +0x08 from each row whose owner is the state. The portable engine preserves 32-bit multiplication wrap and signed division truncation, and refuses zero/overflow division rather than invoking undefined C++ behavior.
 
-Regression uses Game seed 0. The accepted case has numerator 400, GetSoldier 25, threshold 16 and roll 2; the equality case has threshold 2 and roll 2 and therefore does not write +0x18; a positive raw +0x24 gate blocks GetItemIndex and preserves the RNG snapshot. Both ARM slices agree on the arithmetic, timer order, helper checks, strict comparison and selected-slot write.
+Regression uses Game seed 0. The accepted case has numerator 400, GetSoldier 25, threshold 16 and roll 2; the equality case has threshold 2 and roll 2 and therefore does not write +0x18; a positive cooldown at +0x24 blocks GetItemIndex and preserves the RNG snapshot. Both ARM slices agree on the arithmetic, timer order, helper checks, strict comparison and selected-slot write.
 
 **Scope boundary — not full ComputerUseItem:** the preceding category-4 Hold branch, later item selection/application paths, parameterless `ComputerUseItem()`, and automatic `ComputerFunc` cadence remain open. This substep must not be used as evidence that the whole AI item path is complete.
 ### 8.8 Parameterless ComputerUseItem: confirmed cooldown and candidate selection
@@ -373,7 +373,7 @@ The paired ARMv6/ARMv7 `Scene::Game::ComputerUseItem()` routine is ARMv7 `0x19E3
 - Read raw `STATE_DATA[state] +0x24`, subtract one, and store `max(oldValue - 1, 0)`. This is the ComputerUseItem cooldown counter; the `GetItemIndex` gate is therefore specifically a positive-cooldown rejection, not an unexplained opaque condition.
 - If `STATE_DATA[state] +0x18 != -1`, read the selected raw inventory slot at `+0x28 + 4*(+0x18)` and call `IsItemUse(itemID,state,STATE_DATA[state]+0x1C)`. Only a passing predicate adds that state to the local candidate list.
 - If the candidate list is empty, the function skips the random draw. Otherwise it calls the Game-owned `Common::Random(candidateCount)` exactly once and selects one state.
-- For the selected state, store `4*(4-difficulty)` at `STATE_DATA +0x24` (16,12,8,4,0 for difficulty0..4), and copy its `STATE_DATA +0x1C` source base to `Game +0xA888`.
+- For the selected state, store `4*(4-difficulty)` at `STATE_DATA +0x24` (16,12,8,4,0 for difficulty0..4), and copy its `STATE_DATA +0x1C` selected target base to `Game +0xA888`.
 - Item category is the selected item ID modulo10. Category6 enters the Teleporter path (`GetFreeArmy`, then `IsTeleport(state,source,destination)` and the provisional ARMY_DATA/debit sequence); other categories proceed to `setProcess(13)` and `ItemUsed::show(...)`.
 - On every exit path, clear `STATE_DATA[state] +0x18` to -1 for all four state rows. This includes no-candidate and failed Teleporter attempts.
 
@@ -397,3 +397,16 @@ Address checkpoints: ARMv7 cooldown decrement for STATE_DATA[0] `0x19E68–0x19E
 For the active Teleporter branch the helper requires a complete native BASE_DATA snapshot before scanning dispatch pools; it does not treat the runtime's default zeroes as confirmed data. Missing required state/team/base inputs return an explicit unknown status rather than inventing an availability result. Regression covers ordinary ownership, Bomb pending/union gates, Field-HQ target/head gates, both Teleporter branches, and missing raw BASE_DATA.
 
 **Implementation boundary:** the helper is only the availability predicate. The parameterless `ComputerUseItem()` candidate list/random selection/cooldown pass, `IsTeleport`, Teleporter ARMY_DATA creation and dispatch debits, `setProcess(13)`, and `ItemUsed::show()` are not yet connected as one runtime operation. Do not equate predicate coverage with complete item use.
+### 8.10 Parameterless ComputerUseItem cooldown/candidate pass — implemented
+
+`GameEngineRuntime::runNativeComputerUseItemSelectionPass()` implements the deterministic selection portion of the parameterless `ComputerUseItem()` routine, using the paired ARMv6/ARMv7 trace from §8.8 and the `nativeIsItemUse()` predicate from §8.9:
+
+1. It requires a complete native STATE_DATA inventory image and reads each state's selected slot (+0x18), cooldown (+0x24), and selected target base (+0x1C) only when a slot is selected.
+2. It scans STATE_DATA rows in order 0,1,2,3. A selected slot must be in the raw five-slot inventory range; its exact item ID is passed to `nativeIsItemUse(itemID,state,targetBase,activeState)`. Only `available` results enter the candidate list; `unavailable` is skipped, and incomplete predicate inputs fail closed.
+3. If at least one candidate exists, it validates difficulty and consumes exactly one Game-local `Random(candidateCount)` to choose the candidate in list order. An empty candidate list consumes no random value.
+4. On every successful pass, all four cooldowns are decremented with a zero floor, the chosen state's cooldown is reset to `4*(4-difficulty)`, and all four selected-slot overrides at +0x18 are set to -1. If a candidate was chosen, its +0x1C target base is stored in the `Game +0xA888` projection.
+5. The result marks ordinary ItemUsed presentation or category-6 Teleporter as pending. The method does not claim to execute `setProcess(13)`, `ItemUsed::show()`, `GetFreeArmy`, `IsTeleport`, ARMY_DATA creation, or source/dispatch debits.
+
+Regression covers two eligible states, deterministic `Random(2)==0` selection, selected-state cooldown reset to16 at difficulty0, decrements on the other rows, target-base publication and clearing all four +0x18 overrides. A no-candidate case still decrements cooldowns and clears +0x18 but leaves the RNG snapshot and Game +0xA888 unchanged.
+
+**Scope boundary:** this is the no-argument ComputerUseItem candidate/cooldown pass only. The category4 Hold preselection in `ComputerUseItem(state,int)`, actual ItemUsed/process13 presentation, the full category6 Teleporter army transaction, and automatic `updateComputer` cadence remain open.
