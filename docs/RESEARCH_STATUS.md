@@ -1,10 +1,12 @@
-## Implementation checkpoint — EventText localized dialogue path — 2026-12-30
+## Implementation checkpoint — Map32 EventText and startup integration — 2026-12-30
 
-- Active owner priority remains the playable game implementation. `docs/HANDOFF.md` is authoritative for the single active workstream.
-- The EventText UI path connects raw EventData field 1 → imported Free Map 32 message vector → native table selector/key → SDL3 dialogue panel. The catalog loads Game, CommonSentence, StoryTxtNN, FreeTxtNN, Tutorial and Epilogue binary-plist tables.
-- Paired ARMv6/ARMv7 native dispatch confirms selectors 0=Game, 1=CommonSentence, 2=StoryTxt%02d (`mapIndex`), 3=FreeTxt%02d (`mapIndex-1`), 4=Tutorial, 5=Epilogue. In Free Map 32, selector 3 loads `FreeTxt31.strings`. Selectors above 5 remain unsupported.
-- Only creator vector 32 is imported; other Free Map creator vectors remain explicit unsupported results. Regression tests now cover the six table mappings and file-name projection. CI caught a vexing-parse compile error in `BinaryPlistStringTable::loadFile`; explicit byte-by-byte file reading fixed it. On commit `8818ab2`, the full native-progression test job passed, `hnr_sdl3_platform` and `hnr_sdl3_free_map_viewer` built successfully, and SDL3 CTest passed 4/4.
-- **Platform correction:** the owner target is Windows x64. Linux CI is not a deliverable and does not prove that the owner can run the application. A Windows/MSVC build, SDL3 runtime test, EventText test and downloadable `.exe` artifact are being added.
+- The Windows x64 SDL3 viewer now invokes the native `RunStartScript` transition before its process-9 loop. EventDataInit's immediate type-0 event remains active; deferred type-1 is appended after it; Script +0x118 is cleared and +0xB48 is enabled. A Windows test verifies this queue state.
+- The original archive is available in Library. Real Map32 data: `freemap.dat` 329,995 bytes, 16 events in section33. Its type-1 dialogue indices111–118 map to `FreeTxt31.strings` keys1–8; key0 is a separate intro narration. ARMv6/ARMv7 selector mapping is documented in `docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md`.
+- **Native correction now in code:** both `messageScript` opcode0 and `generalMessageScript` opcode1 set Script +0x110=0, increment +0x10C themselves and return1. The previous opcode0 common-postamble model was wrong. Paired `Script::MessageFunc` consumes Game +0xBE1 and sets +0x110=-1. Regression test updated for both yield contracts.
+- Windows x64 run [52654047786](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52654047786) passed configure, build, 5/5 CTest, native progression, Python and artifact upload. It predates the opcode-0 correction; a new Windows run is required on the current head.
+- **Next implementation gap:** Map32 type-0 EventData command path must complete before deferred type-1 dialogue is reached. First unmatched command is opcode37 `ifScript`; Event0 also uses EventFlag, opcode35, opcode31, sentenceScript and wait. Implement only proven native behavior in this path.
+- **Research-only score unchanged:** 65.4% (17/26 weighted Stage0–3). This does not measure application or playable-port readiness.
+
 
 ## Historical research status
 ## libsystem_blocks has no image-load initializer or C++/locale import surface — 2026-12-29
