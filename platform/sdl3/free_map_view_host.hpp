@@ -11,6 +11,7 @@
 #include "../../core/game/native_map_view_transform.hpp"
 #include "../../core/events/event_text_message_lookup.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
+#include "../../core/events/native_event_text_animation.hpp"
 #include "../../core/events/event_text_seek_bar.hpp"
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
@@ -257,7 +258,17 @@ public:
     // start-animation, texture or process-9 owner yet. Those callbacks remain
     // inert rather than claiming that an unavailable native service completed.
     void updateFlagAnimation() override {}
-    [[nodiscard]] bool updateDialog() override { return false; }
+    [[nodiscard]] bool updateDialog() override {
+        if (runtime_ != nullptr && messageVisible_) {
+            // Game::updateDialog is the native once-per-Game-update call site
+            // for EventText::update, before this frame's EventCtrl/MessageFunc.
+            synchronizeEventTextPageQueue();
+            // The live +0x30 bypass owner is not imported yet; keep this SDL
+            // projection on the confirmed ordinary +0.07f fade path.
+            eventTextAnimation_.update(false);
+        }
+        return false;
+    }
     void loadMapTexture() override {}
     void updateStartAnimation() override {}
     void eventCtrl() override {}
@@ -529,6 +540,7 @@ public:
         messagePageRawRecord_.reset();
         messagePageSource_ = {};
         eventTextPages_.load({});
+        eventTextAnimation_.setLineCount(0u);
         selectVisible_ = false;
         if (runtime_ != nullptr) {
             // This SDL application returns to the Free Map gameplay loop after
@@ -558,6 +570,9 @@ public:
         if (snapshot.queue.operationState == 0 &&
             messagePageTransition_.tick()) {
             if (eventTextPages_.advance()) {
+                const events::EventTextPage* page = eventTextPages_.currentPage();
+                eventTextAnimation_.setLineCount(
+                    page != nullptr ? page->lines.size() : 0u);
                 statusText_ = "Dialogue page advanced.";
             } else {
                 // A page queue mutation during the transition must not leave
@@ -1780,7 +1795,7 @@ private:
         }
     }
 
-    void drawItemGetPanel(int width, int height) {
+    void drawItemGetPanel(int width, int /*height*/) {
         if (!itemGetVisible_) return;
 
         constexpr float panelWidth = 390.0F;
@@ -1831,6 +1846,7 @@ private:
             messagePageRawRecord_.reset();
             messagePageSource_ = {};
             eventTextPages_.load({});
+            eventTextAnimation_.setLineCount(0u);
             return;
         }
 
@@ -1865,6 +1881,9 @@ private:
 
         messagePageTransition_.reset();
         eventTextPages_.load(source);
+        const events::EventTextPage* page = eventTextPages_.currentPage();
+        eventTextAnimation_.setLineCount(
+            page != nullptr ? page->lines.size() : 0u);
         messagePageRecordCursor_ = cursor;
         messagePageMapIndex_ = mapIndex;
         messagePageModeSelector_ = modeSelector;
@@ -1997,13 +2016,35 @@ private:
                 textY = bodyCenterY -
                     10.0F * static_cast<float>(logicalLineCount);
 
+                std::size_t nativeLineIndex = 0u;
                 for (const events::EventTextLine& line : page->lines) {
                     if (renderedRows >= kMaxRenderedRows) break;
+                    const auto channels =
+                        eventTextAnimation_.lineChannels(nativeLineIndex);
+                    ++nativeLineIndex;
                     if (line.text.empty()) {
                         textY += kNativeRowStep;
                         ++renderedRows;
                         continue;
                     }
+
+                    // The native +0x1C8 triplets are three per-line texture
+                    // modulation channels. Apply them to SDL's fixed debug
+                    // font as an RGB projection; this is not native Texture
+                    // rasterization/blend parity.
+                    const events::NativeEventTextAnimation::ColorChannels
+                        modulation = channels.value_or(
+                            events::NativeEventTextAnimation::ColorChannels{
+                                {1.0F, 1.0F, 1.0F}});
+                    const Uint8 red = static_cast<Uint8>(
+                        std::clamp(modulation[0], 0.0F, 1.0F) * 215.0F);
+                    const Uint8 green = static_cast<Uint8>(
+                        std::clamp(modulation[1], 0.0F, 1.0F) * 224.0F);
+                    const Uint8 blue = static_cast<Uint8>(
+                        std::clamp(modulation[2], 0.0F, 1.0F) * 236.0F);
+                    (void)SDL_SetRenderDrawColor(
+                        renderer_, red, green, blue, 255);
+
                     const std::size_t used = drawWrappedText(
                         line.text, textX, textY, textWidth,
                         kMaxRenderedRows - renderedRows);
@@ -2051,6 +2092,7 @@ private:
                 fallback, textX, textY, textWidth, kMaxRenderedRows);
         }
 
+        (void)SDL_SetRenderDrawColor(renderer_, 215, 224, 236, 255);
         const std::size_t pageNumber = eventTextPages_.currentPageIndex() + 1u;
         const std::size_t pageCount = eventTextPages_.pageCount();
         const std::string footer = eventTextPages_.hasNextPage()
@@ -2105,6 +2147,7 @@ private:
     bool messageVisible_{false};
     bool messageAdvanceRequested_{false};
     events::NativeEventTextPageQueue eventTextPages_{};
+    events::NativeEventTextAnimation eventTextAnimation_{};
     events::NativeEventTextPageTransition messagePageTransition_{};
     events::EventTextPointerGesture eventTextPointerGesture_{};
     EventTextPointerKind eventTextPointerKind_{EventTextPointerKind::none};
