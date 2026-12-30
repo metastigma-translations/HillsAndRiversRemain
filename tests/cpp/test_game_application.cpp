@@ -2257,7 +2257,11 @@ bool testFreeMapViewHostAcceptsOnlyFourParticipantBits() {
                 "explicit Free Map participant bits are provided to Game startup")) {
         return false;
     }
-    return expect(!host.setEnteredStateMaskA7EC(0x10u)
+    return expect(!host.setEnteredStateMaskA7EC(0x02u)
+                    && host.scriptEnteredStateMaskA7EC() ==
+                        std::optional<std::uint32_t>{0x05u},
+                  "a participant mask without the active player is rejected")
+        && expect(!host.setEnteredStateMaskA7EC(0x10u)
                     && host.scriptEnteredStateMaskA7EC() ==
                         std::optional<std::uint32_t>{0x05u},
                   "unsupported participant bits are rejected without replacing the accepted mask");
