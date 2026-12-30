@@ -5338,18 +5338,22 @@ bool testBattleCaptureEventCheck24PassesNonzeroOldMarkerWithoutNormalization() {
 bool prepareNativeSallyBattleSettlement(
     engine::GameEngineRuntime& runtime,
     std::int32_t baseIndex,
+    std::int32_t activeStateIndex,
     std::int32_t pendingSendWord) {
     auto armies = emptyNativeArmySnapshot();
-    armies[5][0] = 0; // Provisional Sally row is owned by active state 0.
-    if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies) ||
+    armies[5][0] = activeStateIndex;
+    const auto activeTeam =
+        runtime.mapRuntime().stateDataRuntime().teamIndex(activeStateIndex);
+    if (!activeTeam.has_value() ||
+        !runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies) ||
         !runtime.mapRuntime().setPendingBaseSendAmount(
-            baseIndex, 0, pendingSendWord) ||
-        !runtime.mapRuntime().stateDataRuntime().setTeamIndex(1, 0)) {
+            baseIndex, activeStateIndex, pendingSendWord) ||
+        !runtime.mapRuntime().stateDataRuntime().setTeamIndex(1, *activeTeam)) {
         return false;
     }
-    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().activeStateIndexA7E8 = activeStateIndex;
     runtime.sallyModeRuntimeState().restoreRawFields({
-        baseIndex, static_cast<std::uint8_t>(1), 0, 5, -1
+        baseIndex, static_cast<std::uint8_t>(1), activeStateIndex, 5, -1
     });
     return true;
 }
@@ -5390,9 +5394,14 @@ bool testEngineBuildsSallyNonzeroPendingSettlementWithoutOrdinaryCaptureEvents()
     engine::GameEngineRuntime runtime(
         std::move(map), game::kNativeArmyDataRecordCount);
     if (!prepareMap32OrdinaryBattleCapture(runtime, 11, 2) ||
-        !prepareNativeSallyBattleSettlement(runtime, 11, -13)) {
+        !prepareNativeSallyBattleSettlement(runtime, 11, 0, -13)) {
         return false;
     }
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{0, 0}},
+        5
+    });
 
     const auto outcome = game::evaluateBattleRoundOutcome(runtime.mapRuntime(), 11);
     const auto planned = runtime.buildNativeBattleSettlementPlan(outcome);
@@ -5408,28 +5417,70 @@ bool testEngineBuildsSallyNonzeroPendingSettlementWithoutOrdinaryCaptureEvents()
                  && action.arg1 == 2 && action.arg2 == 4);
         }
     }
-    return expect(static_cast<bool>(outcome) &&
-                      outcome.outcome == game::BattleRoundOutcomeKind::
-                          defender_eliminated_requires_settlement,
-                  "Sally transfer fixture reaches defender elimination")
-        && expect(static_cast<bool>(planned)
-                      && planned.firstIsSallyBase == std::optional<bool>{true}
-                      && !planned.zeroPendingIsSallyBaseRecheck.has_value()
-                      && planned.activeStateIndex == 0
-                      && planned.rawPendingSendWord == -13
-                      && planned.provisionalArmyIndex == 5
-                      && planned.plan.branch ==
-                          game::BattleSettlementBranch::sally_nonzero_pending_transfer,
-                  "engine-owned Sally predicate preserves negative nonzero pending-send")
-        && expect(!hasCaptureSound && !hasOrdinaryTypeTwoEventCheck,
-                  "Sally nonzero-pending transfer bypasses Sound(4), ItemDrop and EventCheck(2,4)")
-        && expect(planned.plan.actions[0].kind ==
-                      game::BattleSettlementActionKind::set_base_user
-                      && planned.plan.actions[1].kind ==
-                      game::BattleSettlementActionKind::copy_pending_send_to_soldier_slot
-                      && planned.plan.actions[2].kind ==
-                      game::BattleSettlementActionKind::overwrite_dispatch_from_soldier_slot,
-                  "Sally transfer preserves owner-change then direct pending/soldier/dispatch order");
+    if (!expect(static_cast<bool>(outcome) &&
+                    outcome.outcome == game::BattleRoundOutcomeKind::
+                        defender_eliminated_requires_settlement,
+                "Sally transfer fixture reaches defender elimination")) {
+        return false;
+    }
+    if (!expect(static_cast<bool>(planned)
+                    && planned.firstIsSallyBase == std::optional<bool>{true}
+                    && !planned.zeroPendingIsSallyBaseRecheck.has_value()
+                    && planned.activeStateIndex == 0
+                    && planned.rawPendingSendWord == -13
+                    && planned.provisionalArmyIndex == 5
+                    && planned.plan.branch ==
+                        game::BattleSettlementBranch::sally_nonzero_pending_transfer,
+                "engine-owned Sally predicate preserves negative nonzero pending-send")) {
+        return false;
+    }
+    if (!expect(!hasCaptureSound && !hasOrdinaryTypeTwoEventCheck
+                    && planned.plan.actions[0].kind ==
+                        game::BattleSettlementActionKind::set_base_user
+                    && planned.plan.actions[1].kind ==
+                        game::BattleSettlementActionKind::copy_pending_send_to_soldier_slot
+                    && planned.plan.actions[2].kind ==
+                        game::BattleSettlementActionKind::overwrite_dispatch_from_soldier_slot,
+                "Sally nonzero transfer includes owner handoff then bypasses ordinary capture callbacks")) {
+        return false;
+    }
+
+    const auto ownerTransition =
+        runtime.mapRuntime().setBaseUserOwnerTransitionWithSally(
+            11, 0, 0, 0, runtime.sallyModeRuntimeState());
+    if (!expect(static_cast<bool>(ownerTransition)
+                    && ownerTransition.sallyHandoffStatus ==
+                        std::optional<game::SallyBaseBattleHandoffStatus>{
+                            game::SallyBaseBattleHandoffStatus::same_owner_no_battle},
+                "the planned Sally SetBaseUser(active) handoff completes before its settlement prefix")) {
+        return false;
+    }
+
+    const auto settled = runtime.applyNativeBattleSallySettlement(planned.plan);
+    const auto armyAfter = runtime.mapRuntime().armyRecordRawWords(5);
+    const auto pendingAfter = runtime.mapRuntime().pendingBaseSendAmount(11, 0);
+    const auto soldierAfter = runtime.mapRuntime().baseSoldierSlot(11, 0);
+    const auto dispatchAfter = runtime.mapRuntime().baseDispatchPool(11, 0);
+    const auto* baseAfter = runtime.mapRuntime().baseRuntime().base(11);
+    return expect(static_cast<bool>(settled)
+                      && settled.transfer
+                      && settled.gameMatchArmyCleared
+                      && pendingAfter == std::optional<std::int32_t>{0}
+                      && soldierAfter == std::optional<std::int32_t>{-13}
+                      && dispatchAfter == std::optional<std::int32_t>{-13}
+                      && armyAfter.has_value()
+                      && (*armyAfter)[0] == -1 && (*armyAfter)[1] == -1
+                      && (*armyAfter)[2] == 0
+                      && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
+                          std::optional<std::int32_t>{-1}
+                      && runtime.sallyModeRuntimeState().rawFields().modeFlag ==
+                          std::optional<std::uint8_t>{0}
+                      && baseAfter != nullptr
+                      && baseAfter->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{2}
+                      && baseAfter->rawBattleWord20 ==
+                          std::optional<std::int32_t>{0},
+                  "Sally nonzero transfer writes raw pending to soldiers/dispatch, runs ArmyInit and keeps +0x1C");
 }
 
 bool testEngineBuildsSallyZeroPendingSettlementWithSecondPredicateAndCaptureTail() {
@@ -5438,10 +5489,18 @@ bool testEngineBuildsSallyZeroPendingSettlementWithSecondPredicateAndCaptureTail
     map.bases[11].ownerStateIndex = 1;
     engine::GameEngineRuntime runtime(
         std::move(map), game::kNativeArmyDataRecordCount);
-    if (!prepareMap32OrdinaryBattleCapture(runtime, 11, 2) ||
-        !prepareNativeSallyBattleSettlement(runtime, 11, 0)) {
+    if (!prepareMap32OrdinaryBattleCapture(runtime, 11, 0) ||
+        !prepareNativeSallyBattleSettlement(runtime, 11, 1, 0)) {
         return false;
     }
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{0, 0}},
+        5
+    });
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.restoreNativeScriptEventSnapshot(
+        makeMap32BattleTriggerScriptSnapshot());
 
     const auto outcome = game::evaluateBattleRoundOutcome(runtime.mapRuntime(), 11);
     const auto planned = runtime.buildNativeBattleSettlementPlan(outcome);
@@ -5450,28 +5509,72 @@ bool testEngineBuildsSallyZeroPendingSettlementWithSecondPredicateAndCaptureTail
                         game::BattleSettlementBranch::sally_zero_pending_cleanup_then_capture
                     && planned.firstIsSallyBase == std::optional<bool>{true}
                     && planned.zeroPendingIsSallyBaseRecheck ==
-                        std::optional<bool>{true},
+                        std::optional<bool>{true}
+                    && planned.activeStateIndex == 1
+                    && planned.rawPendingSendWord == 0,
                 "zero pending performs the second owned IsSallyBase check and chooses Sally cleanup")) {
         return false;
     }
 
     const auto& actions = planned.plan.actions;
     const bool prefixMatches =
-        planned.plan.actionCount >= 10u &&
-        actions[0].kind == game::BattleSettlementActionKind::set_base_user &&
-        actions[1].kind == game::BattleSettlementActionKind::army_init &&
+        planned.plan.actionCount >= 12u &&
+        actions[0].kind == game::BattleSettlementActionKind::army_init &&
+        actions[1].kind == game::BattleSettlementActionKind::write_game_byte &&
         actions[2].kind == game::BattleSettlementActionKind::write_game_byte &&
         actions[3].kind == game::BattleSettlementActionKind::write_game_byte &&
-        actions[4].kind == game::BattleSettlementActionKind::write_game_byte &&
-        actions[5].kind == game::BattleSettlementActionKind::write_game_word &&
-        actions[6].kind == game::BattleSettlementActionKind::write_base_word &&
-        actions[7].kind == game::BattleSettlementActionKind::play_capture_sound &&
-        actions[8].kind == game::BattleSettlementActionKind::item_drop;
-    return expect(prefixMatches,
-                  "Sally zero-pending cleanup precedes the ordinary capture callback sequence")
-        && expect(actions[9].kind == game::BattleSettlementActionKind::event_check
-                      && actions[9].arg1 == 2 && actions[9].arg2 == 4,
-                  "ordinary EventCheck(2,4) follows the Sally zero-pending cleanup");
+        actions[4].kind == game::BattleSettlementActionKind::write_game_word &&
+        actions[5].kind == game::BattleSettlementActionKind::write_base_word &&
+        actions[6].kind == game::BattleSettlementActionKind::play_capture_sound &&
+        actions[7].kind == game::BattleSettlementActionKind::item_drop &&
+        actions[8].kind == game::BattleSettlementActionKind::event_check;
+    if (!expect(prefixMatches && actions[8].arg1 == 2 && actions[8].arg2 == 4,
+                "Sally zero-pending cleanup is followed by the ordinary capture tail")) {
+        return false;
+    }
+
+    const auto cleanup = runtime.applyNativeBattleSallySettlement(planned.plan);
+    const auto armyAfter = runtime.mapRuntime().armyRecordRawWords(5);
+    const auto pendingAfter = runtime.mapRuntime().pendingBaseSendAmount(11, 1);
+    const auto* baseAfterCleanup = runtime.mapRuntime().baseRuntime().base(11);
+    if (!expect(static_cast<bool>(cleanup)
+                    && cleanup.zeroCleanup
+                    && cleanup.gameMatchArmyCleared
+                    && armyAfter.has_value() && (*armyAfter)[0] == -1
+                    && (*armyAfter)[1] == -1 && (*armyAfter)[2] == 0
+                    && pendingAfter == std::optional<std::int32_t>{0}
+                    && baseAfterCleanup != nullptr
+                    && baseAfterCleanup->rawBattleWord20 ==
+                        std::optional<std::int32_t>{0}
+                    && runtime.sallyModeRuntimeState().rawFields().modeFlag ==
+                        std::optional<std::uint8_t>{0}
+                    && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
+                        std::optional<std::int32_t>{-1},
+                "engine-owned Sally cleanup applies ArmyInit, native raw resets and Game +0xA800 match clear")) {
+        return false;
+    }
+
+    Map32BattleEventPredicateHost eventHost(runtime.mapRuntime());
+    const auto dispatched = runtime.dispatchBattleCaptureEventCheck24(
+        planned.plan, true, eventHost);
+    const auto* baseAfter = runtime.mapRuntime().baseRuntime().base(11);
+    const auto eventSnapshot = runtime.copyNativeScriptEventSnapshot();
+    return expect(static_cast<bool>(dispatched)
+                      && dispatched.itemDrop.status == engine::NativeItemDropStatus::no_reward
+                      && dispatched.itemDrop.randomRollCount == 3
+                      && dispatched.oldBattleAttackerMarker == 0
+                      && dispatched.eventCheck.status ==
+                          script::ScriptEventCheckStatus::reserved_active
+                      && dispatched.eventCheck.matchedEventIndex ==
+                          std::optional<std::size_t>{10},
+                  "Sally zero-pending cleanup continues through native ItemDrop and Map32 EventCheck(2,4)")
+        && expect(dispatched.setBaseUserPreparation.battleAttackerMarkerCleared
+                      && baseAfter != nullptr
+                      && baseAfter->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{-1}
+                      && eventSnapshot.has_value()
+                      && eventSnapshot->queue.activeEventIndex == 10,
+                  "Map32 Event10 is reserved before the ordinary capture bridge clears +0x1C");
 }
 
 bool testEngineBattleSettlementRejectsUnknownSallyAndPendingInputs() {
