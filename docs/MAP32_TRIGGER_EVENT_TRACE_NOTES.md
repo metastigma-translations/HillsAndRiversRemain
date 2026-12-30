@@ -89,6 +89,13 @@ Each type-2 event requires its own group-0 bit clear and sets that same bit in i
 
 **Inferred:** each record is a one-shot event gate until another writer clears its bit. Do not label bits0/5 beyond their exact native role. No group-2 persistence conclusion applies to these group-0 bits.
 
+## 1.7 Implementation handoff — DamageCalculate integration remains open
+
+- **Confirmed current code boundary:** `GameEngineRuntime::calculateNativeBattleRound()` owns the native DamageCalculate arithmetic/RNG projection; `applyBattleRoundCasualties()` applies the resulting loss snapshot to BASE_DATA and Game result counters. `runBattleFuncMovementAndArrivals()` separately drives movement EventCheck(3,0) and arrival EventCheck(2,2). These are not yet one integrated battle lifecycle.
+- **Open integration:** the caller in `Scene::Game::DamageCalculate(int)` performs `EventCheck(2,4,baseIndex,oldBaseField)` using the value loaded from BASE_DATA +0x1C, then immediately stores -1 into that field. Map32 Event10 and Event11 depend on this call for base11 and base15 respectively.
+- **Implementation order constraint:** preserve and forward the pre-reset +0x1C value to EventCheck argument4, then mirror the native -1 reset immediately after the EventCheck call. Do not substitute the post-reset -1 value. The exact placement of this EventCheck relative to casualty application must be confirmed from the caller body before joining the two currently separate runtime methods; do not infer it from the caller's name alone.
+- **Next single gameplay slice:** implement this DamageCalculate → EventCheck(2,4,base,oldField) → +0x1C reset handoff in the engine-owned battle flow, then test matching and nonmatching Map32 type2 descriptors. Once reserved, the existing Event10/Event11 scripts should run through the same Script queue. Keep map IDs/descriptors and group0 bits exact; no semantic names are inferred.
+
 ## 2. Type-4 records: state-end and turn-end callers
 
 ### 2.1 Native selector dispatch — corrected from both executable slices
