@@ -1,3 +1,12 @@
+## Next implementation — EventText line animation on the live SDL update path — 2026-12-30
+
+- Confirmed: EventText::update applies +0.07f to all three per-line +0x1C8 channels (clamped to1.0) and toggles +0x18C every eight calls. +0x30>1.0 is a bypass condition; its live owner is not yet imported.
+- Confirmed call point: GameEngineRuntime::update calls FreeMapViewHost::updateDialog before EventCtrl. That host method currently returns false and does no animation work; tick the per-line projection there once per Game update.
+- Reset line-channel state when EventData/message identity changes and when the same NSString source advances to its next three-line queue segment.
+- Keep the page-icon image hidden because the +0x38 CommonWindow resource mapping and bitmap remain Open. Apply only the confirmed per-line channel progression as an SDL debug-text color projection; label it as a rendering approximation, not native Texture/blend parity.
+- Current code validation: push run [52709182002](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52709182002) for source HEAD 7b91dd79 had Python, native progression and Windows/MSVC/CTest+viewer artifact success. The supplementary Apple Foundation job failed on unused parameter height in drawItemGetPanel(int width, int height); the Windows target is green. Fix the unused parameter warning in a separate small cleanup after this animation slice.
+- Research-only Stage0–3 score remains 65.4% (17/26).
+
 ## Implementation correction — EventText base is Game+0xBCC; Script Skipable sets +0x1B4 — 2026-12-30
 
 - Independent latch Game+0xBE3 equals EventText+0x17, proving the embedded EventText base is Game+0xBCC.
