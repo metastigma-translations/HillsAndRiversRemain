@@ -68,23 +68,18 @@ public:
         // translation-unit streams; each static initializer seeds from time(0).
         runtime.seedGameLocalRandom(randomSeed_);
 
-        // Free Map startup reaches RunStartScript from updateMapView before the
-        // ordinary process-9 loop. It moves EventDataInit's deferred type-1
-        // record (+0x118) behind any immediately reserved type-0 record and
-        // enables Script +0xB48. The compact SDL viewer omits the native
-        // MapView/YAS presentation stages, so perform that same scheduling
-        // transition here before entering its process-9 loop.
-        const auto startScript = runtime.runNativeScriptStart();
-        if (!startScript.has_value()) {
-            lastRuntimeAttachError_ =
-                "Native RunStartScript requires a loaded Script event snapshot.";
-            return false;
-        }
-        if (!*startScript) {
-            lastRuntimeAttachError_ =
-                "Native RunStartScript could not reserve the deferred Script event (status " +
-                std::to_string(static_cast<int>(startScript->status)) + ").";
-            return false;
+        // A supplied launch mask can enter the map immediately. Without it,
+        // keep the runtime gated behind a small participant setup screen; the
+        // player explicitly chooses the four Game +0xA7EC state bits before
+        // RunStartScript or process-9 gameplay is allowed to advance.
+        if (enteredStateMaskA7EC_.has_value()) {
+            runtime.state().enteredStateMaskA7EC = *enteredStateMaskA7EC_;
+            if (!scheduleFreeMapStartScript()) return false;
+        } else {
+            participantSetupVisible_ = true;
+            participantSetupMask_ = 0x01u; // State slot 0 is the active player.
+            statusText_ =
+                "Choose participating states: keys 2-4 toggle AI states; Enter starts Free Map.";
         }
 
         // Native GameSceneInit stores 0.5f in Game+A644. A resumed Game
@@ -107,6 +102,9 @@ public:
                 9,
                 [this](engine::GameEngineRuntime& game,
                        engine::GameEngineHost&) {
+                    if (participantSetupVisible_) {
+                        return engine::ProcessHandlerStatus::completed;
+                    }
                     const auto result =
                         game.runBattleFuncMovementAndArrivals(false, *this);
                     lastBattleFuncStatus_ =
@@ -131,8 +129,14 @@ public:
 
     [[nodiscard]] bool setEnteredStateMaskA7EC(
         std::uint32_t mask) noexcept {
-        if ((mask & ~std::uint32_t{0x0F}) != 0u) return false;
+        if ((mask & ~std::uint32_t{0x0F}) != 0u ||
+            (mask & 0x01u) == 0u) {
+            return false;
+        }
         enteredStateMaskA7EC_ = mask;
+        if (runtime_ != nullptr) {
+            runtime_->state().enteredStateMaskA7EC = mask;
+        }
         return true;
     }
 
@@ -303,6 +307,7 @@ public:
     void updateStartAnimation() override {}
     void eventCtrl() override {}
     [[nodiscard]] bool scriptIsRunning() const override {
+        if (participantSetupVisible_) return true;
         if (runtime_ == nullptr) return false;
         const auto snapshot = runtime_->copyNativeScriptEventSnapshot();
         return snapshot.has_value() &&
@@ -315,11 +320,11 @@ public:
     }
 
     script::ScriptCommandExecutionHost* scriptCommandExecutionHost() override {
-        return this;
+        return participantSetupVisible_ ? nullptr : this;
     }
 
     script::ScriptEventControllerServices* scriptEventControllerServices() override {
-        return this;
+        return participantSetupVisible_ ? nullptr : this;
     }
 
     script::ScriptCommonRandomHost* scriptCommonRandomHost() override {
@@ -796,6 +801,10 @@ public:
 
     // GamePlatformServices.
     void onPlatformEvent(const PlatformEvent& event) override {
+        if (participantSetupVisible_) {
+            handleParticipantSetupEvent(event);
+            return;
+        }
         if (itemGetVisible_) {
             if (event.type == PlatformEventType::mouse_button_down ||
                 event.type == PlatformEventType::touch_down) {
@@ -973,6 +982,107 @@ public:
     }
 
 private:
+    [[nodiscard]] bool scheduleFreeMapStartScript() {
+        if (runtime_ == nullptr) {
+            lastRuntimeAttachError_ = "Free Map runtime is not attached.";
+            return false;
+        }
+        const auto startScript = runtime_->runNativeScriptStart();
+        if (!startScript.has_value()) {
+            lastRuntimeAttachError_ =
+                "Native RunStartScript requires a loaded Script event snapshot.";
+            return false;
+        }
+        if (!*startScript) {
+            lastRuntimeAttachError_ =
+                "Native RunStartScript could not reserve the deferred Script event (status " +
+                std::to_string(static_cast<int>(startScript->status)) + ").";
+            return false;
+        }
+        startScriptScheduled_ = true;
+        lastRuntimeAttachError_.clear();
+        return true;
+    }
+
+    void handleParticipantSetupEvent(const PlatformEvent& event) {
+        if (event.type != PlatformEventType::key_down) return;
+        std::int32_t stateIndex = -1;
+        switch (event.code) {
+        case SDLK_2: stateIndex = 1; break;
+        case SDLK_3: stateIndex = 2; break;
+        case SDLK_4: stateIndex = 3; break;
+        default: break;
+        }
+        if (stateIndex >= 1 && stateIndex < 4) {
+            participantSetupMask_ ^=
+                (std::uint32_t{1} << static_cast<unsigned int>(stateIndex));
+            char maskText[96]{};
+            std::snprintf(maskText, sizeof(maskText),
+                "Participant mask 0x%02X. Toggle states 2-4; Enter starts.",
+                static_cast<unsigned int>(participantSetupMask_));
+            statusText_ = maskText;
+            return;
+        }
+        if (event.code == SDLK_RETURN || event.code == SDLK_KP_ENTER ||
+            event.code == SDLK_SPACE) {
+            if ((participantSetupMask_ & 0x01u) == 0u ||
+                (participantSetupMask_ & ~std::uint32_t{0x0F}) != 0u) {
+                statusText_ = "The active player state (State 1) must remain selected.";
+                return;
+            }
+            enteredStateMaskA7EC_ = participantSetupMask_;
+            runtime_->state().enteredStateMaskA7EC = participantSetupMask_;
+            if (!scheduleFreeMapStartScript()) {
+                participantSetupVisible_ = true;
+                enteredStateMaskA7EC_.reset();
+                runtime_->state().enteredStateMaskA7EC.reset();
+                statusText_ = lastRuntimeAttachError_;
+                return;
+            }
+            participantSetupVisible_ = false;
+            char maskText[96]{};
+            std::snprintf(maskText, sizeof(maskText),
+                "Free Map started with participant mask 0x%02X.",
+                static_cast<unsigned int>(participantSetupMask_));
+            statusText_ = maskText;
+        }
+    }
+
+    void drawParticipantSetup(int width, int height) {
+        if (renderer_ == nullptr) return;
+        const float panelWidth = std::min(560.0F, static_cast<float>(width) - 32.0F);
+        const float panelHeight = 250.0F;
+        const SDL_FRect panel{
+            (static_cast<float>(width) - panelWidth) * 0.5F,
+            (static_cast<float>(height) - panelHeight) * 0.5F,
+            panelWidth, panelHeight
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 9, 15, 25, 245);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 184, 197, 215, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+        drawText(panel.x + 22.0F, panel.y + 22.0F,
+            "Free Map - choose participating states");
+        for (std::int32_t state = 0; state < 4; ++state) {
+            const bool enabled =
+                (participantSetupMask_ &
+                 (std::uint32_t{1} << static_cast<unsigned int>(state))) != 0u;
+            const std::string label =
+                std::string(enabled ? "[X] " : "[ ] ") +
+                "State " + std::to_string(state + 1) +
+                (state == 0 ? " (active player)" :
+                    " (press " + std::to_string(state + 1) + ")");
+            drawText(panel.x + 34.0F,
+                panel.y + 62.0F + static_cast<float>(state) * 27.0F,
+                label);
+        }
+        drawText(panel.x + 22.0F, panel.y + panel.h - 42.0F,
+            "Keys 2-4 toggle opponents. Enter / Space: start.");
+        drawText(panel.x + 22.0F, panel.y + panel.h - 23.0F,
+            "State 1 remains selected as the active player.");
+    }
+
     enum class EventTextPointerKind {
         none,
         mouse,
@@ -2092,6 +2202,9 @@ private:
 
         drawEventTextPanel(width, height);
         drawItemGetPanel(width, height);
+        if (participantSetupVisible_) {
+            drawParticipantSetup(width, height);
+        }
         (void)SDL_RenderPresent(renderer_);
     }
 
@@ -2611,6 +2724,9 @@ private:
     std::uint32_t randomSeed_{0};
     battle::NativeMt19937 scriptRandom_{0};
     std::optional<std::uint32_t> enteredStateMaskA7EC_{};
+    std::uint32_t participantSetupMask_{0x01u};
+    bool participantSetupVisible_{false};
+    bool startScriptScheduled_{false};
     engine::GameEngineRuntime* runtime_{nullptr};
     resources::EventTextLocalizationCatalog eventTextLocalization_{};
     resources::ItemLocalizationCatalog itemLocalization_{};
