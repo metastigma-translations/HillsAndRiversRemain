@@ -510,6 +510,8 @@ public:
         eventSceneEnded_ = true;
         messageVisible_ = false;
         messageAdvanceRequested_ = false;
+        eventTextLogVisible_ = false;
+        cancelEventTextPointer();
         messagePageTransition_.reset();
         messagePageInitialized_ = false;
         messagePageRecordCursor_.reset();
@@ -1051,7 +1053,7 @@ private:
             } else {
                 const auto& text = runtime_->eventTextRuntime();
                 const std::size_t visibleRows =
-                    std::min<std::size_t>(6u,
+                    std::min<std::size_t>(5u,
                         text.recordCount() > eventTextLogFirstVisible_
                             ? text.recordCount() - eventTextLogFirstVisible_ : 0u);
                 for (std::size_t row = 0; row < visibleRows; ++row) {
@@ -1968,7 +1970,10 @@ private:
     engine::GameEngineRuntime* runtime_{nullptr};
     resources::EventTextLocalizationCatalog eventTextLocalization_{};
     resources::ItemLocalizationCatalog itemLocalization_{};
+    SDL_Window* window_{nullptr};
     SDL_Renderer* renderer_{nullptr};
+    SDL_Texture* skipButtonTexture_{nullptr};
+    SDL_Texture* logButtonTexture_{nullptr};
     std::string lastRendererError_{};
     std::string lastRuntimeAttachError_{};
     std::int32_t selectedBase_{-1};
@@ -2002,6 +2007,15 @@ private:
     bool messageAdvanceRequested_{false};
     events::NativeEventTextPageQueue eventTextPages_{};
     events::NativeEventTextPageTransition messagePageTransition_{};
+    events::EventTextPointerGesture eventTextPointerGesture_{};
+    EventTextPointerKind eventTextPointerKind_{EventTextPointerKind::none};
+    EventTextPointerTarget eventTextPointerTarget_{EventTextPointerTarget::none};
+    std::uint64_t eventTextPointerDeviceId_{0};
+    std::uint64_t eventTextPointerContactId_{0};
+    std::size_t eventTextPointerRecordIndex_{0u};
+    std::size_t eventTextPointerVisibleRow_{0u};
+    std::size_t eventTextLogFirstVisible_{0u};
+    bool eventTextLogVisible_{false};
     std::optional<std::size_t> messagePageRecordCursor_{};
     std::optional<std::int32_t> messagePageMapIndex_{};
     std::optional<std::int32_t> messagePageModeSelector_{};
