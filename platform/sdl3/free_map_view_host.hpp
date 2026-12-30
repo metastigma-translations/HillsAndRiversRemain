@@ -38,6 +38,16 @@
 #include <string_view>
 #include <vector>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace hills_and_rivers::platform::sdl3 {
 
 // Concrete SDL3 presentation/input owner for the first native Free Map view.
@@ -897,6 +907,8 @@ public:
             clearSelection();
         } else if (event.code == SDLK_R) {
             advanceSelectedBattle();
+        } else if (event.code == SDLK_C) {
+            settleSelectedBattle();
         } else if (event.code == SDLK_UP || event.code == SDLK_KP_PLUS) {
             adjustSelectedSoldiers(1);
         } else if (event.code == SDLK_DOWN || event.code == SDLK_KP_MINUS) {
@@ -1722,6 +1734,275 @@ private:
         }
     }
 
+    [[nodiscard]] static bool completedEventCheck(
+        const script::ScriptEventCheckResult& result) noexcept {
+        switch (result.status) {
+        case script::ScriptEventCheckStatus::reserved_active:
+        case script::ScriptEventCheckStatus::queued:
+        case script::ScriptEventCheckStatus::not_found:
+        case script::ScriptEventCheckStatus::winner_present:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    [[nodiscard]] bool dispatchSetBaseEventCheck(
+        std::int32_t eventType,
+        std::int32_t eventCode,
+        std::int32_t predicateValue,
+        std::int32_t auxiliaryValue) {
+        script::ScriptEventCheckRequest request{};
+        request.eventType = eventType;
+        request.descriptorSelector = eventCode;
+        request.predicateValue = predicateValue;
+        request.auxiliaryValue = auxiliaryValue;
+        const auto result = runtime_->runScriptEventCheck(request, *this);
+        return completedEventCheck(result);
+    }
+
+    [[nodiscard]] bool dispatchWindowsCaptureSoundFallback() const noexcept {
+#if defined(_WIN32)
+        // Temporary port cue, not the original game's Sound(4) asset.
+        // MessageBeep dispatches through the Windows system-sound mechanism.
+        (void)::MessageBeep(MB_OK);
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    void settleSelectedBattle() {
+        if (runtime_ == nullptr || selectedBase_ < 0 ||
+            pendingBattleSettlementBase_ != selectedBase_) {
+            statusText_ = "Select a battle that has reached defender elimination.";
+            return;
+        }
+        if (battleSettlementAttemptedBase_ == selectedBase_) {
+            statusText_ =
+                "Settlement was already attempted for this battle; no repeated mutations are allowed.";
+            return;
+        }
+
+        const auto outcome =
+            game::evaluateBattleRoundOutcome(runtime_->mapRuntime(), selectedBase_);
+        if (!outcome ||
+            outcome.outcome !=
+                game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement) {
+            statusText_ = "Battle outcome is no longer ready for settlement.";
+            return;
+        }
+        const auto planned = runtime_->buildNativeBattleSettlementPlan(outcome);
+        if (!planned) {
+            statusText_ = "Capture plan blocked by native state (status " +
+                std::to_string(static_cast<int>(planned.status)) + ").";
+            return;
+        }
+
+        const game::BattleSettlementPlan& plan = planned.plan;
+        if (plan.branch ==
+            game::BattleSettlementBranch::sally_nonzero_pending_transfer) {
+            const auto active = runtime_->state().activeStateIndexA7E8;
+            if (!active.has_value()) {
+                statusText_ = "Sally transfer requires the active Game state.";
+                return;
+            }
+            const auto newOwnerTeam =
+                runtime_->mapRuntime().stateDataRuntime().teamIndex(*active);
+            const auto activeTeam =
+                runtime_->mapRuntime().stateDataRuntime().teamIndex(*active);
+            if (!newOwnerTeam.has_value() || !activeTeam.has_value()) {
+                statusText_ = "Sally transfer requires known active-state team data.";
+                return;
+            }
+            const auto ownerTransition =
+                runtime_->mapRuntime().setBaseUserOwnerTransitionWithSally(
+                    selectedBase_, *active, *newOwnerTeam, *activeTeam,
+                    runtime_->sallyModeRuntimeState());
+            if (!ownerTransition) {
+                statusText_ = "Sally owner handoff failed (status " +
+                    std::to_string(static_cast<int>(ownerTransition.status)) + ").";
+                return;
+            }
+            battleSettlementAttemptedBase_ = selectedBase_;
+            const auto transfer = runtime_->applyNativeBattleSallySettlement(plan);
+            if (!transfer) {
+                statusText_ = "Sally transfer mutation failed (status " +
+                    std::to_string(static_cast<int>(transfer.status)) + ").";
+                return;
+            }
+            statusText_ =
+                "Sally pending transfer applied. Native +0x1C marker is preserved; "
+                "no ordinary capture callbacks were fabricated.";
+            return;
+        }
+
+        if (plan.branch ==
+            game::BattleSettlementBranch::sally_zero_pending_cleanup_then_capture) {
+            battleSettlementAttemptedBase_ = selectedBase_;
+            const auto cleanup = runtime_->applyNativeBattleSallySettlement(plan);
+            if (!cleanup) {
+                statusText_ = "Sally zero-pending cleanup failed (status " +
+                    std::to_string(static_cast<int>(cleanup.status)) + ").";
+                return;
+            }
+        }
+
+        // The Windows port has no recovered Sound(4) asset. Dispatch a generic
+        // Windows system cue as a clearly-labelled temporary replacement.
+        const bool captureCueDispatched = dispatchWindowsCaptureSoundFallback();
+        if (!captureCueDispatched) {
+            statusText_ =
+                "Capture needs the Sound(4) presentation callback; this platform has no fallback cue.";
+            return;
+        }
+
+        // From here on ItemDrop/EventCheck may mutate owned state. Lock retries
+        // even if a later callback fails; never apply the same reward twice.
+        battleSettlementAttemptedBase_ = selectedBase_;
+        const auto capture =
+            runtime_->dispatchBattleCaptureEventCheck24(plan, true, *this);
+        if (!capture) {
+            statusText_ = "Capture EventCheck(2,4)/SetBaseUser preparation failed (status " +
+                std::to_string(static_cast<int>(capture.status)) +
+                "). Battle mutations are locked against duplicate retries.";
+            return;
+        }
+
+        const auto& preparation = capture.setBaseUserPreparation;
+        const auto& notifications = preparation.setBaseUser.notifications;
+        if (notifications.eventCheck.has_value()) {
+            const auto& request = *notifications.eventCheck;
+            if (!dispatchSetBaseEventCheck(
+                    request.eventType, request.eventCode,
+                    request.newOwnerStateIndex, request.argument3)) {
+                statusText_ = "SetBaseUser EventCheck(4,5) callback failed.";
+                return;
+            }
+        }
+        if (notifications.popupSetIn.has_value()) {
+            const auto& popup = *notifications.popupSetIn;
+            lastCapturePopupText_ =
+                "CAPTURE: base " + std::to_string(popup.baseIndex) +
+                " -> state " + std::to_string(popup.newOwnerStateIndex);
+        }
+
+        const auto active = runtime_->state().activeStateIndexA7E8;
+        const auto enteredMask = runtime_->state().enteredStateMaskA7EC;
+        if (!active.has_value() || !enteredMask.has_value()) {
+            statusText_ = "SetBaseUser phase two requires active state and entered-state mask.";
+            return;
+        }
+        std::array<std::int32_t, game::kStateCount> soldierTotals{};
+        std::array<std::int32_t, game::kStateCount> speedBonusTimers{};
+        for (std::size_t state = 0; state < game::kStateCount; ++state) {
+            const auto soldiers = runtime_->mapRuntime().nativeGetSoldierCount(
+                static_cast<std::int32_t>(state));
+            const auto speedTimer =
+                runtime_->mapRuntime().stateDataRuntime().processPassEffectCounter(
+                    static_cast<std::int32_t>(state), 0u);
+            if (!soldiers.has_value() || !speedTimer.has_value()) {
+                statusText_ = "SetBaseUser phase two is missing SoldierTotal or Speed-up timer data.";
+                return;
+            }
+            soldierTotals[state] = *soldiers;
+            speedBonusTimers[state] = *speedTimer;
+        }
+
+        const auto phaseTwo = game::applyBattleCaptureSetBaseUserAfterNotifications(
+            runtime_->mapRuntime(), preparation, true, *active,
+            runtime_->state().dialogExceptionValue, *enteredMask,
+            soldierTotals, speedBonusTimers, runtime_->sallyModeRuntimeState());
+        if (!phaseTwo) {
+            statusText_ = "SetBaseUser owner transition failed (status " +
+                std::to_string(static_cast<int>(phaseTwo.status)) + ").";
+            return;
+        }
+
+        const auto stateWrites =
+            runtime_->mapRuntime().applySetNewHeadStateWrites(phaseTwo.setBaseUser);
+        if (!stateWrites) {
+            statusText_ = "SetNewHead STATE_DATA writes failed (status " +
+                std::to_string(static_cast<int>(stateWrites.status)) + ").";
+            return;
+        }
+        bool setNewHeadEventDispatched = true;
+        if (phaseTwo.setBaseUser.setNewHeadSelection.eventCheck.has_value()) {
+            const auto& request =
+                *phaseTwo.setBaseUser.setNewHeadSelection.eventCheck;
+            setNewHeadEventDispatched = dispatchSetBaseEventCheck(
+                request.eventType, request.eventCode,
+                request.headBaseIndex, request.previousOwnerStateIndex);
+        }
+        if (!setNewHeadEventDispatched) {
+            statusText_ = "SetNewHead EventCheck(2,5) callback failed.";
+            return;
+        }
+
+        const auto phaseThree =
+            runtime_->mapRuntime().continueSetBaseUserTransitionAfterSetNewHead(
+                phaseTwo.setBaseUser, setNewHeadEventDispatched);
+        if (!phaseThree) {
+            statusText_ = "SetBaseUser phase-three continuation failed (status " +
+                std::to_string(static_cast<int>(phaseThree.status)) + ").";
+            return;
+        }
+
+        bool bgmRequestDispatched = true;
+        if (phaseThree.bgm.status == game::SetBaseUserBgmRequestStatus::request_bgm) {
+            if (!phaseThree.bgm.bgmIndex.has_value()) {
+                statusText_ = "SetBaseUser returned a BGM request without a track index.";
+                return;
+            }
+            // Queue the native track request for a future audio backend. The
+            // queue is acknowledged here, but this viewer does not claim playback.
+            lastRequestedBgmTrack_ = *phaseThree.bgm.bgmIndex;
+        }
+
+        const auto completion = game::completeBattleCaptureAfterSetBaseUser(
+            runtime_->mapRuntime(), plan, preparation, phaseTwo.setBaseUser,
+            phaseThree, bgmRequestDispatched);
+        if (!completion) {
+            statusText_ = "Battle capture phase-three completion failed (status " +
+                std::to_string(static_cast<int>(completion.status)) + ").";
+            return;
+        }
+
+        const auto& eventCheck26 = completion.eventCheck26;
+        if (!dispatchSetBaseEventCheck(
+                eventCheck26.arg1, eventCheck26.arg2,
+                eventCheck26.arg0, eventCheck26.arg3)) {
+            statusText_ = "Battle capture EventCheck(2,6) callback failed.";
+            return;
+        }
+        const auto headBase =
+            game::applyBattleCaptureAttackerHeadBaseAfterEventCheck26(
+                runtime_->mapRuntime(), plan, completion, true);
+        if (!headBase) {
+            statusText_ = "Attacker head-base update failed (status " +
+                std::to_string(static_cast<int>(headBase.status)) + ").";
+            return;
+        }
+        if (headBase.hasEventCheck25 &&
+            !dispatchSetBaseEventCheck(
+                headBase.eventCheck25.arg1, headBase.eventCheck25.arg2,
+                headBase.eventCheck25.arg0, headBase.eventCheck25.arg3)) {
+            statusText_ = "Battle capture EventCheck(2,5) callback failed.";
+            return;
+        }
+
+        pendingBattleSettlementBase_.reset();
+        battleSettlementAttemptedBase_.reset();
+        const auto* capturedBase =
+            runtime_->mapRuntime().baseRuntime().base(selectedBase_);
+        statusText_ = "Base captured by state " +
+            std::to_string(capturedBase != nullptr ? capturedBase->ownerStateIndex : -1) +
+            ". Sound is a Windows system cue; BGM request " +
+            (lastRequestedBgmTrack_.has_value()
+                ? std::to_string(*lastRequestedBgmTrack_) : std::string("skipped")) +
+            " is queued without music playback.";
+    }
+
     void advanceSelectedBattle() {
         if (runtime_ == nullptr || selectedBase_ < 0 ||
             !baseHasActiveBattle(selectedBase_)) {
@@ -2149,7 +2430,7 @@ private:
         if (!messageVisible_) {
             drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
             drawText(18.0F, 29.0F,
-                "Click base / target   Up/Down: soldiers   Enter: send   R: advance selected battle   Right click or ESC: cancel");
+                "Click base / target   Up/Down: soldiers   Enter: send   R: battle round   C: settle victory   Right click or ESC: cancel");
         }
 
         char selection[256]{};
@@ -2196,6 +2477,10 @@ private:
                           selectedBase_, targetBase_);
         }
         drawText(18.0F, static_cast<float>(height) - 42.0F, selection);
+        if (!lastCapturePopupText_.empty()) {
+            drawText(18.0F, static_cast<float>(height) - 76.0F,
+                lastCapturePopupText_);
+        }
         if (pendingBattleSettlementBase_ == selectedBase_ &&
             selectedBase_ >= 0) {
             drawText(18.0F, static_cast<float>(height) - 58.0F,
@@ -2748,6 +3033,8 @@ private:
     std::int32_t lastSentArmySlot_{-1};
     std::int32_t selectedSoldierCount_{0};
     std::optional<std::int32_t> pendingBattleSettlementBase_{};
+    std::optional<std::int32_t> battleSettlementAttemptedBase_{};
+    std::string lastCapturePopupText_{};
     std::int32_t lastBattleFuncStatus_{0};
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
     std::int32_t itemGetId_{-1};
