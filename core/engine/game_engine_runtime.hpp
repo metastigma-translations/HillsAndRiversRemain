@@ -507,6 +507,48 @@ struct ComputerInroadResult {
 };
 
 
+enum class ComputerUseItemCombatBonusStatus {
+    success,
+    invalid_state_index,
+    difficulty_unavailable,
+    invalid_difficulty,
+    effect_timer_unavailable,
+    native_state_data_unavailable,
+    soldier_total_unavailable,
+    zero_soldier_total,
+    division_overflow,
+    game_random_unavailable,
+    selected_slot_write_failed
+};
+
+struct ComputerUseItemCombatBonusResult {
+    ComputerUseItemCombatBonusStatus status{
+        ComputerUseItemCombatBonusStatus::success};
+    std::int32_t stateIndex{-1};
+    std::int32_t accumulatedAttackGarrison{0};
+    std::int32_t difficultyIndex{-1};
+    std::array<std::int32_t, 3> effectCounters{{0, 0, 0}}; // categories 3, 2, 1
+    std::int32_t candidateItemCategory{-1};
+    std::int32_t candidateItemId{-1};
+    std::int32_t candidateInventorySlot{-1};
+    std::int32_t soldierTotal{0};
+    std::int32_t scaledNumerator{0};
+    std::int32_t thresholdBeforeDeductions{0};
+    std::int32_t randomThreshold{0};
+    std::int32_t randomRoll{-1};
+    game::NativeGetItemIndexStatus lastLookupStatus{
+        game::NativeGetItemIndexStatus::native_state_data_unavailable};
+    game::NativeGetItemIndexStatus finalLookupStatus{
+        game::NativeGetItemIndexStatus::native_state_data_unavailable};
+    bool candidateAvailable{false};
+    bool randomDrawConsumed{false};
+    bool slotOverrideWritten{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerUseItemCombatBonusStatus::success;
+    }
+};
+
 struct BattleFuncExecutionResult {
     BattleFuncExecutionStatus status{
         BattleFuncExecutionStatus::movement_pass_failed};
@@ -3191,6 +3233,136 @@ public:
             }
         }
         result.status = ComputerRetreatStatus::success;
+        return result;
+    }
+
+    // Native ComputerUseItem(state,accumulator) category-3/2/1 combat-bonus
+    // selection substep. This does not model the preceding category-4 Hold
+    // branch, other item categories, or the parameterless item application.
+    [[nodiscard]] ComputerUseItemCombatBonusResult
+    runNativeComputerUseItemCombatBonus(
+        std::int32_t stateIndex,
+        std::int32_t accumulatedAttackGarrison) {
+        using battle::battle_math_detail::wrapMultiply;
+        using battle::battle_math_detail::wrapSubtract;
+
+        ComputerUseItemCombatBonusResult result{};
+        result.stateIndex = stateIndex;
+        result.accumulatedAttackGarrison = accumulatedAttackGarrison;
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status =
+                ComputerUseItemCombatBonusStatus::invalid_state_index;
+            return result;
+        }
+        if (!state_.difficultyIndexA7F0.has_value()) {
+            result.status =
+                ComputerUseItemCombatBonusStatus::difficulty_unavailable;
+            return result;
+        }
+        result.difficultyIndex = *state_.difficultyIndexA7F0;
+        if (result.difficultyIndex < 0 || result.difficultyIndex > 4) {
+            result.status =
+                ComputerUseItemCombatBonusStatus::invalid_difficulty;
+            return result;
+        }
+
+        // Native checks category3, then2, then1. Each later available item
+        // replaces the prior candidate, so category1 has final priority.
+        static constexpr std::array<std::int32_t, 3> kItemCategories{{3, 2, 1}};
+        for (std::size_t index = 0; index < kItemCategories.size(); ++index) {
+            const std::int32_t category = kItemCategories[index];
+            const auto timer =
+                mapRuntime_.stateDataRuntime().processPassEffectCounter(
+                    stateIndex, static_cast<std::size_t>(category));
+            if (!timer.has_value()) {
+                result.status =
+                    ComputerUseItemCombatBonusStatus::effect_timer_unavailable;
+                return result;
+            }
+            result.effectCounters[index] = *timer;
+            if (*timer != 0) continue;
+
+            const auto itemIndex = game::getNativeItemIndex(
+                mapRuntime_, stateIndex, category);
+            result.lastLookupStatus = itemIndex.status;
+            if (itemIndex.status ==
+                game::NativeGetItemIndexStatus::native_state_data_unavailable) {
+                result.status =
+                    ComputerUseItemCombatBonusStatus::native_state_data_unavailable;
+                return result;
+            }
+            if (!itemIndex) continue;
+
+            result.candidateAvailable = true;
+            result.candidateItemCategory = category;
+            result.candidateItemId = itemIndex.storedItemId;
+            result.candidateInventorySlot = itemIndex.inventorySlot;
+        }
+
+        // No category candidate means native code returns before GetSoldier or
+        // Random(100); the Game-local MT stream must remain untouched.
+        if (!result.candidateAvailable) return result;
+
+        const auto soldierTotal =
+            mapRuntime_.nativeGetSoldierCount(stateIndex);
+        if (!soldierTotal.has_value()) {
+            result.status =
+                ComputerUseItemCombatBonusStatus::soldier_total_unavailable;
+            return result;
+        }
+        result.soldierTotal = *soldierTotal;
+        if (result.soldierTotal == 0) {
+            result.status =
+                ComputerUseItemCombatBonusStatus::zero_soldier_total;
+            return result;
+        }
+
+        const std::int32_t multiplier =
+            40 + 4 * result.difficultyIndex;
+        result.scaledNumerator = wrapMultiply(
+            accumulatedAttackGarrison, multiplier);
+        if (result.scaledNumerator == (-2147483647 - 1) &&
+            result.soldierTotal == -1) {
+            result.status =
+                ComputerUseItemCombatBonusStatus::division_overflow;
+            return result;
+        }
+        result.thresholdBeforeDeductions =
+            result.scaledNumerator / result.soldierTotal;
+        result.randomThreshold = result.thresholdBeforeDeductions;
+        for (const std::int32_t timer : result.effectCounters) {
+            if (timer > 0) {
+                result.randomThreshold =
+                    wrapSubtract(result.randomThreshold, 10);
+            }
+        }
+
+        const auto randomRoll = gameLocalRandomValue(100);
+        if (!randomRoll.has_value()) {
+            result.status =
+                ComputerUseItemCombatBonusStatus::game_random_unavailable;
+            return result;
+        }
+        result.randomRoll = *randomRoll;
+        result.randomDrawConsumed = true;
+        if (result.randomThreshold <= result.randomRoll) return result;
+
+        // Native repeats GetItemIndex with the selected raw item ID and stores
+        // its return value (including -1) directly at STATE_DATA +0x18.
+        const auto finalLookup = game::getNativeItemIndex(
+            mapRuntime_, stateIndex, result.candidateItemId);
+        result.finalLookupStatus = finalLookup.status;
+        const std::int32_t selectedSlot = finalLookup
+            ? finalLookup.inventorySlot : -1;
+        if (!mapRuntime_.stateDataRuntime()
+                 .setNativeComputerItemSelectionSlotOverride(
+                     stateIndex, selectedSlot)) {
+            result.status =
+                ComputerUseItemCombatBonusStatus::selected_slot_write_failed;
+            return result;
+        }
+        result.slotOverrideWritten = true;
         return result;
     }
 

@@ -531,6 +531,51 @@ public:
         return nativeRecordsAvailable_;
     }
 
+    // Raw STATE_DATA words consumed by native GetItemIndex. The +0x24 word is
+    // exposed without assigning it a semantic name; only its >0 gate is known.
+    [[nodiscard]] std::optional<std::int32_t>
+    nativeComputerItemSelectionSlotOverride(
+        std::int32_t stateIndex) const noexcept {
+        if (!nativeRecordsAvailable_ ||
+            stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return std::nullopt;
+        }
+        return state_data_native_snapshot_detail::readInt32LE(
+            nativeRecords_[static_cast<std::size_t>(stateIndex)],
+            state_data_native_snapshot_detail::
+                kComputerItemSelectionSlotOverrideOffset);
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    nativeComputerItemSelectionGateWord(
+        std::int32_t stateIndex) const noexcept {
+        if (!nativeRecordsAvailable_ ||
+            stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return std::nullopt;
+        }
+        return state_data_native_snapshot_detail::readInt32LE(
+            nativeRecords_[static_cast<std::size_t>(stateIndex)],
+            state_data_native_snapshot_detail::
+                kComputerItemSelectionGateWordOffset);
+    }
+
+    [[nodiscard]] bool setNativeComputerItemSelectionSlotOverride(
+        std::int32_t stateIndex, std::int32_t inventorySlot) noexcept {
+        if (!nativeRecordsAvailable_ ||
+            stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return false;
+        }
+        state_data_native_snapshot_detail::writeInt32LE(
+            nativeRecords_[static_cast<std::size_t>(stateIndex)],
+            state_data_native_snapshot_detail::
+                kComputerItemSelectionSlotOverrideOffset,
+            inventorySlot);
+        return true;
+    }
+
     // A native suspend restore provides four complete 40-word packed records,
     // but deliberately does not fabricate the three in-memory words at +0x18
     // through +0x20. Keep this availability separate from a full 0xAC image.

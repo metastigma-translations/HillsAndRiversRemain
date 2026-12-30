@@ -6657,6 +6657,138 @@ bool testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory() {
 
 
 
+bool testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold() {
+    using namespace game::state_data_native_snapshot_detail;
+
+    const auto configure = [](
+        engine::GameEngineRuntime& runtime,
+        bool selectionGateActive,
+        bool setInFlightArmy) {
+        auto bases = makeComputerInroadBaseDataSnapshot();
+        auto states = makeComputerInroadStateDataSnapshot();
+        for (std::size_t state = 0; state < game::kStateCount; ++state) {
+            writeInt32LE(
+                states[state], kComputerItemSelectionSlotOverrideOffset, -1);
+            writeInt32LE(
+                states[state], kComputerItemSelectionGateWordOffset, 0);
+        }
+        writeInt32LE(states[0], kItemInventorySlotsOffset + 0u * 4u, 11);
+        writeInt32LE(states[0], kItemInventorySlotsOffset + 1u * 4u, 12);
+        writeInt32LE(states[0], kItemInventorySlotsOffset + 2u * 4u, 13);
+        if (selectionGateActive) {
+            writeInt32LE(states[0], kComputerItemSelectionGateWordOffset, 1);
+        }
+
+        auto armies = emptyNativeArmySnapshot();
+        if (setInFlightArmy) {
+            armies[0][0] = 0;
+            armies[0][2] = 5;
+        }
+        if (runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) !=
+                game::NativeBaseDataSnapshotStatus::success ||
+            runtime.mapRuntime().restoreNativeStateDataSnapshot(states) !=
+                game::NativeStateDataSnapshotStatus::success ||
+            !runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies)) {
+            return false;
+        }
+        runtime.state().difficultyIndexA7F0 = 0;
+        runtime.seedGameLocalRandom(0u);
+        return true;
+    };
+
+    engine::GameEngineRuntime accepted(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(accepted, false, true),
+                "ComputerUseItem combat-bonus fixture imports native STATE/BASE/ARMY and seed0")) {
+        return false;
+    }
+    const auto acceptedResult =
+        accepted.runNativeComputerUseItemCombatBonus(0, 10);
+    const auto acceptedSoldiers =
+        accepted.mapRuntime().nativeGetSoldierCount(0);
+    game::NativeStateDataSnapshot acceptedStates{};
+    const auto acceptedIndex = game::getNativeItemIndex(
+        accepted.mapRuntime(), 0, 11);
+    if (!expect(accepted.mapRuntime().copyNativeStateDataSnapshot(
+                    acceptedStates),
+                "accepted combat-bonus fixture exports the raw STATE_DATA result")) {
+        return false;
+    }
+    const auto acceptedSlot = readInt32LE(
+        acceptedStates[0], kComputerItemSelectionSlotOverrideOffset);
+    if (!expect(static_cast<bool>(acceptedResult)
+                    && acceptedResult.candidateAvailable
+                    && acceptedResult.candidateItemCategory == 1
+                    && acceptedResult.candidateItemId == 11
+                    && acceptedResult.candidateInventorySlot == 0
+                    && acceptedResult.soldierTotal == 25
+                    && acceptedSoldiers == std::optional<std::int32_t>{25}
+                    && acceptedResult.scaledNumerator == 400
+                    && acceptedResult.thresholdBeforeDeductions == 16
+                    && acceptedResult.randomThreshold == 16
+                    && acceptedResult.randomRoll == 2
+                    && acceptedResult.randomDrawConsumed
+                    && acceptedResult.slotOverrideWritten
+                    && acceptedSlot == 0,
+                "categories3/2/1 select the later category1 item, use GetSoldier=25 and write slot0 when 16>Random(100)=2")) {
+        return false;
+    }
+    if (!expect(acceptedIndex.status ==
+                    game::NativeGetItemIndexStatus::selected_slot_override_active,
+                "GetItemIndex rejects a later lookup after +0x18 receives the selected raw slot")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime equality(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(equality, false, false),
+                "strict-threshold fixture imports the same item categories without in-flight troops")) {
+        return false;
+    }
+    const auto equalityResult =
+        equality.runNativeComputerUseItemCombatBonus(0, 1);
+    game::NativeStateDataSnapshot equalityStates{};
+    if (!expect(equality.mapRuntime().copyNativeStateDataSnapshot(
+                    equalityStates),
+                "strict-threshold fixture exports STATE_DATA")) {
+        return false;
+    }
+    if (!expect(static_cast<bool>(equalityResult)
+                    && equalityResult.soldierTotal == 20
+                    && equalityResult.thresholdBeforeDeductions == 2
+                    && equalityResult.randomRoll == 2
+                    && equalityResult.randomDrawConsumed
+                    && !equalityResult.slotOverrideWritten
+                    && readInt32LE(
+                        equalityStates[0],
+                        kComputerItemSelectionSlotOverrideOffset) == -1,
+                "threshold equality fails strictly and leaves STATE_DATA +0x18 unchanged")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime gated(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(gated, true, true),
+                "positive GetItemIndex gate fixture imports otherwise eligible candidates")) {
+        return false;
+    }
+    const auto randomBefore = gated.copyGameLocalRandomSnapshot();
+    const auto gatedResult =
+        gated.runNativeComputerUseItemCombatBonus(0, 10);
+    const auto randomAfter = gated.copyGameLocalRandomSnapshot();
+    return expect(static_cast<bool>(gatedResult)
+                    && !gatedResult.candidateAvailable
+                    && !gatedResult.randomDrawConsumed
+                    && !gatedResult.slotOverrideWritten
+                    && gatedResult.lastLookupStatus ==
+                        game::NativeGetItemIndexStatus::selection_gate_active
+                    && randomBefore.has_value()
+                    && randomAfter.has_value()
+                    && randomBefore->index == randomAfter->index
+                    && randomBefore->words == randomAfter->words,
+                "positive raw STATE_DATA +0x24 gate blocks GetItemIndex and consumes no Game RNG");
+}
+
 bool testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier() {
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
@@ -7079,9 +7211,10 @@ int main() {
         && testNativeComputerInroadScoresAndDispatchesOneArmy()
         && testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator()
         && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
+        && testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold()
         && testNativeComputerRetreatConsumesRandomBeforeAttackerMarker()
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 111 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 112 GameEngineRuntime test groups\n";
 }
