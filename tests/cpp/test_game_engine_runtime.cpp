@@ -8709,6 +8709,8 @@ bool testNativeComputerUseItemEarlierTargetBranchesAndPriority() {
     auto bombStates = prepareStateData();
     writeInt32LE(bombStates[1], kItemInventorySlotsOffset, 17);
     auto bombBases = prepareThreeBases();
+    // Only Base0 belongs to the AI for this case; Base1 belongs to State1.
+    writeSignedByte(bombBases[1], kOwnerStateIndexOffset, 0);
     writeInt32LE(bombBases[0], kNeighborLinksOffset, 2);
     writeInt32LE(bombBases[0], kNeighborLinksOffset + 4u, -1);
     if (!expect(prepare(bombRuntime, bombBases, bombStates,
