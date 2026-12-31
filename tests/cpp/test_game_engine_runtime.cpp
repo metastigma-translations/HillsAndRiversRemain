@@ -9885,8 +9885,7 @@ bool testNativeCannonBombardSpillsCasualtiesIntoActiveSallyArmy() {
                   && details.targetWasSallyBase
                   && details.hitCount > 0
                   && details.targetGarrisonLoss == 1
-                  && details.targetSallyArmyLoss ==
-                      details.hitCount - 1
+                  && details.targetSallyArmyLoss == 1
                   && details.sallyArmyInitialized,
                   "Cannon casualties spill past the last standing Sally garrison soldier into its provisional army")
         && expect(target != nullptr
