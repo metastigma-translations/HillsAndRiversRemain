@@ -240,8 +240,11 @@ bool testYasAnimationCursorMatchesNativePlaybackModes() {
                   && resumedTick == YasPlaybackUpdate::advanced_frame
                   && !paused.isPlayEnd(),
                   "hidden animation updates are gated and resume without losing the frame")
-        && expect(!paused.isPlaying() && !paused.isPlayEnd(),
-                  "native stop clears playing without fabricating terminal state");
+        && expect(!paused.isPlaying() && !paused.isPlayEnd()
+                  && paused.playbackState() == 3
+                  && paused.currentFrame() != nullptr
+                  && paused.frameIndex() == 1u,
+                  "native stop clears only the playing flag and retains animation state");
 }
 
 bool testRejectsTruncationAndUnconsumedFrameBytes() {
