@@ -2902,8 +2902,10 @@ bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
         || !expect(host.lastRequestedBgmTrack() == std::optional<std::int32_t>{2},
                    "Map32 event 0's BGM command preserves its signed track-2 request")
         || !expect(host.statusText().find("could not start") !=
-                       std::string::npos,
-                   "the host records the native track request when no SDL audio device is attached")) {
+                       std::string::npos
+                       && host.statusText().find("scenario.m4a") !=
+                           std::string::npos,
+                   "the host attempts the native track directly from its loose resource root")) {
         return false;
     }
 
