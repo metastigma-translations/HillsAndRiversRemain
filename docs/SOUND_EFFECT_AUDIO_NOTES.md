@@ -182,3 +182,19 @@ game root. Keyboard changes save immediately; slider drags save once on
 release/input cancellation. A missing or malformed file leaves the native
 0.5 constructor default in place. Persistence is tested with isolated
 temporary preference directories.
+
+
+## Additional original root effect atlases
+
+The four remaining standalone PNGs from the expanded app tree are now
+checked in byte-for-byte and decoded by the same CgBI generator as the
+existing YAS atlases. Their dimensions are:
+- base_flash.png: 512x256 (eight visible icon cells in a 4x2 visual layout);
+- effect_002.png: 512x256 (blue/green/yellow particle and impact artwork);
+- effect_004.png: 512x256 (violet structure/particle artwork);
+- sound_seekbar.png: 64x64 (thumb and two horizontal capsule states).
+
+The sound seekbar regions are used by the Free Map audio panel. The other
+three are embedded but are not submitted until their native selector and YAS
+source-record callers identify the exact destination/crop/cadence. No atlas
+cell is assigned to an effect selector by visual guesswork.

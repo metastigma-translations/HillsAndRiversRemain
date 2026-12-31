@@ -77,7 +77,7 @@ class YasAtlasImageGeneratorTests(unittest.TestCase):
             MODULE.generate_header(source, output)
             generated = output.read_text(encoding="utf-8")
 
-        for filename in ("cannon_001.png", "effect_001.png", "effect_003.png", "sound_seekbar.png"):
+        for filename in ("cannon_001.png", "effect_001.png", "effect_003.png", "base_flash.png", "effect_002.png", "effect_004.png", "sound_seekbar.png"):
             self.assertIn(f'{{"{filename}", 0, 0, nullptr, 0u}}', generated)
         self.assertIn("kYasAtlasImages", generated)
 
@@ -122,16 +122,26 @@ class YasAtlasImageGeneratorTests(unittest.TestCase):
             "cannon_001.png": (256, 128),
             "effect_001.png": (512, 256),
             "effect_003.png": (512, 256),
+            "base_flash.png": (512, 256),
+            "effect_002.png": (512, 256),
+            "effect_004.png": (512, 256),
             "sound_seekbar.png": (64, 64),
+        }
+        expected_hashes = {
+            "base_flash.png": "50142adaccfd79dcc3eb137132812b7ecd061470c1183bf9db7fae772d1549cc",
+            "effect_002.png": "4e53f5fa1a966994f2631395ae27d3442620dadce8355ce92357777054b319dd",
+            "effect_004.png": "b97a782bd84e4fe7784d2941b6bace99af30f4b6101f076a6199755f0aa140bf",
+            "sound_seekbar.png": "ed7bd421d47451ea643d8ac44afef92390c40c83e75b94ddd6f4c580f5b87e64",
         }
         for filename, dimensions in expected.items():
             path = resource_dir / filename
             self.assertTrue(path.is_file(), f"missing original atlas {filename}")
-            if filename == "sound_seekbar.png":
+            if filename in expected_hashes:
                 import hashlib
                 self.assertEqual(
                     hashlib.sha256(path.read_bytes()).hexdigest(),
-                    "ed7bd421d47451ea643d8ac44afef92390c40c83e75b94ddd6f4c580f5b87e64",
+                    expected_hashes[filename],
+                    filename,
                 )
             width, height, pixels = MODULE.decode_cgbi_rgba(
                 path,

@@ -3049,3 +3049,20 @@ respectively. The control still uses Config::createSlider's confirmed
 The old geometry remains as a safe fallback if the atlas cannot be embedded.
 This connects the image to the visible volume control without changing the
 runtime resource root: the game EXE does not read PNG ZIPs.
+
+## Remaining original root CgBI atlases imported — 2027-01-01
+
+The validated loose root files are now checked into
+resources/sdl3/yas_atlases as their original CgBI PNG bytes:
+base_flash.png (512x256), effect_002.png (512x256), effect_004.png
+(512x256), and sound_seekbar.png (64x64). The build-time generator embeds
+all seven atlases into premultiplied RGBA and SDL uploads them with the
+existing premultiplied blend mode. Regression tests verify dimensions and
+SHA-256 for the four newly recovered files.
+
+The sound volume panel now uses the original seekbar capsule/thumb regions
+instead of the old primitive track and knob. The eight base_flash sprites
+and the effect_002/effect_004 particle atlases are embedded but are not yet
+connected to a guessed selector/crop: their native source/destination mapping
+remains tied to the relevant draw callers and must not be inferred solely
+from the artwork. main and the runtime loose-resource contract are unchanged.

@@ -24,6 +24,9 @@ ATLAS_NAMES = (
     ("cannon_001.png", "kCannon001Rgba"),
     ("effect_001.png", "kEffect001Rgba"),
     ("effect_003.png", "kEffect003Rgba"),
+    ("base_flash.png", "kBaseFlashRgba"),
+    ("effect_002.png", "kEffect002Rgba"),
+    ("effect_004.png", "kEffect004Rgba"),
     ("sound_seekbar.png", "kSoundSeekbarRgba"),
 )
 MAX_ATLAS_PIXELS = 16_777_216
@@ -94,7 +97,7 @@ def generate_header(source_dir: pathlib.Path, output: pathlib.Path) -> None:
         "};\n\n"
         + "\n".join(arrays)
         + ("\n" if arrays else "")
-        + "inline constexpr std::array<YasAtlasImageView, 4> "
+        + "inline constexpr std::array<YasAtlasImageView, 7> "
         "kYasAtlasImages{{\n"
         + "\n".join(entries)
         + "\n}};\n\n"

@@ -3278,8 +3278,8 @@ private:
             // (0,37,24,12). Keep the source artwork intact and scale only
             // its destination rectangles to the native 480x320 slider.
             const SDL_FRect thumbSource{0.0F, 0.0F, 26.0F, 26.0F};
-            const SDL_FRect trackSource{0.0F, 25.0F, 24.0F, 13.0F};
-            const SDL_FRect fillSource{0.0F, 37.0F, 24.0F, 12.0F};
+            const SDL_FRect trackSource{0.0F, 26.0F, 24.0F, 12.0F};
+            const SDL_FRect fillSource{0.0F, 38.0F, 24.0F, 10.0F};
             const float trackHeight = 12.0F * scale;
             const float trackY = slider.y + (slider.h - trackHeight) * 0.5F;
             const SDL_FRect trackDestination{
