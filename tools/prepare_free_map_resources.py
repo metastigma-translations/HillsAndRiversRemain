@@ -302,6 +302,11 @@ def stage_pvr_map_tiles(
     ]
     if all(path.is_file() and not path.is_symlink() for path in raw_sources):
         for relative, source in zip(tile_files, raw_sources):
+            source_size = source.stat().st_size
+            if source_size > MAX_MEMBER_BYTES:
+                raise ValueError(
+                    f"{relative} exceeds the {MAX_MEMBER_BYTES}-byte loose PVR limit"
+                )
             data = source.read_bytes()
             validate_pvr_tile_bytes(relative, data)
             target = output_directory / relative
