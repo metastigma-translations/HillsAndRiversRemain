@@ -1566,6 +1566,11 @@ bool testFactoryUsesSameNativeStateDataInventoryForEventInitAndRuntime() {
                       && inventory == std::optional<game::StateDataItemInventorySnapshot>{
                           inventories},
                   "the same full raw inventory image is installed in long-lived MapRouteRuntime")
+        && expect(created.application->gameRuntime().state().stateGeneralIdsA14[0] ==
+                      std::optional<std::int32_t>{0}
+                      && created.application->gameRuntime().state().stateGeneralIdsA14[3] ==
+                      std::optional<std::int32_t>{0},
+                  "Game-side General IDs are hydrated from the authoritative raw STATE_DATA +0x14 words")
         && expect(scriptSnapshot.has_value()
                       && scriptSnapshot->queue.activeEventIndex == 0,
                   "EventDataInit counts the imported state-0 item matches and reserves the event")
@@ -1604,6 +1609,10 @@ bool testFactoryWithoutNativeInventorySnapshotRetainsCategory2HostFallback() {
                       && snapshot.has_value()
                       && snapshot->queue.activeEventIndex == 0,
                   "host fallback reserves the initial event without inventing a native inventory")
+        && expect(!created.application->gameRuntime().state().stateGeneralIdsA14[0].has_value()
+                       && !created.application->gameRuntime().mapRuntime()
+                              .stateDataRuntime().generalIndex(0).has_value(),
+                   "the factory leaves Game/STATE_DATA General IDs unknown when neither raw data nor SetRegulation supplies them")
         && expect(predicateHost.calls == std::vector<std::size_t>{0},
                   "the application appearance host is called exactly once for the missing inventory");
 }
