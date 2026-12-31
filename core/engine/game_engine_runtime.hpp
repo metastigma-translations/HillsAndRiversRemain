@@ -10,6 +10,7 @@
 #include "../game/ordinary_item_use_runtime.hpp"
 #include "../game/shield_item_use_runtime.hpp"
 #include "../game/draft_item_use_runtime.hpp"
+#include "../game/hold_item_use_runtime.hpp"
 #include "../game/battle_func_movement_pass.hpp"
 #include "../game/army_arrival_runtime.hpp"
 #include "../battle/native_mt19937.hpp"
@@ -1166,6 +1167,7 @@ enum class NativeItemUseBeginStatus {
     army_data_unavailable,
     item_unavailable,
     general_id_unavailable,
+    team_data_unavailable,
     invalid_process_selector
 };
 
@@ -1193,7 +1195,8 @@ enum class NativeItemUsedPassStatus {
     script_event_failed,
     ordinary_effect_failed,
     shield_effect_failed,
-    draft_effect_failed
+    draft_effect_failed,
+    hold_effect_failed
 };
 
 struct NativeItemUsedPassResult {
@@ -1209,6 +1212,7 @@ struct NativeItemUsedPassResult {
     std::optional<game::NativeOrdinaryItemUseResult> ordinaryEffect{};
     std::optional<game::NativeShieldItemUseResult> shieldEffect{};
     std::optional<game::NativeDraftItemUseResult> draftEffect{};
+    std::optional<game::NativeHoldItemUseResult> holdEffect{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == NativeItemUsedPassStatus::presenting ||
@@ -6502,8 +6506,8 @@ public:
     }
 
     // Begin the regular ItemSelect -> ItemUsed path for the active faction.
-    // Ordinary timed categories 0..3, per-base Shield category 5 and Draft 9
-    // are connected; categories 4 and 6..8 retain their distinct native branches.
+    // Timed categories 0..4, per-base Shield 5 and immediate Draft 9 are
+    // connected when Hold's native four-state team identities are available.
     [[nodiscard]] NativeItemUseBeginResult beginNativeItemUse(
         std::int32_t stateIndex,
         std::int32_t inventorySlot,
@@ -6559,7 +6563,7 @@ public:
         result.itemId = itemId;
         result.itemCategory = itemId % 10;
         if (result.itemCategory < 0 ||
-            (result.itemCategory > 3 && result.itemCategory != 5 &&
+            (result.itemCategory > 4 && result.itemCategory != 5 &&
              result.itemCategory != 9)) {
             result.status = NativeItemUseBeginStatus::item_category_not_connected;
             return result;
@@ -6567,6 +6571,11 @@ public:
         if ((result.itemCategory == 0 || result.itemCategory == 9) &&
             !mapRuntime_.hasCompleteNativeArmyDataSnapshot()) {
             result.status = NativeItemUseBeginStatus::army_data_unavailable;
+            return result;
+        }
+        if (result.itemCategory == 4 &&
+            !game::nativeHoldItemUseTeamDataAvailable(mapRuntime_)) {
+            result.status = NativeItemUseBeginStatus::team_data_unavailable;
             return result;
         }
 
@@ -6686,7 +6695,20 @@ public:
             return result;
         }
 
-        if (result.itemCategory == 5) {
+        if (result.itemCategory == 4) {
+            const auto holdEffect = game::applyNativeHoldItemUse(
+                mapRuntime_, pending.stateIndex, pending.itemId);
+            result.holdEffect = holdEffect;
+            if (!holdEffect) {
+                mapRuntime_ = previousMap;
+                if (previousScriptSnapshot.has_value()) {
+                    restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+                }
+                bombItemRuntimeState_.restoreRawFields(previousBombFields);
+                result.status = NativeItemUsedPassStatus::hold_effect_failed;
+                return result;
+            }
+        } else if (result.itemCategory == 5) {
             const auto shieldEffect = game::applyNativeShieldItemUse(
                 mapRuntime_, pending.stateIndex,
                 pending.baseIndex, pending.itemId);
