@@ -9593,6 +9593,27 @@ bool testNativeCannonTargetMaskAndTurnEndPass() {
     const std::array<std::int32_t, 3> expectedCandidates{{
         24, 45, 54
     }};
+    if (!static_cast<bool>(selected) ||
+        selected.candidateCount != expectedCandidates.size() ||
+        !std::equal(expectedCandidates.begin(), expectedCandidates.end(),
+                    selected.candidateBaseIndices.begin()) ||
+        selected.randomBound != 3 || selected.randomRoll != 2 ||
+        selected.selectedTargetBaseIndex != 54 ||
+        !selected.randomDrawConsumed || callbackCount != 1 ||
+        callbackBound != 3) {
+        std::cerr << "[DEBUG] Cannon target status="
+                  << static_cast<int>(selected.status)
+                  << " candidates=" << selected.candidateCount << " [";
+        for (std::size_t i = 0; i < selected.candidateCount; ++i) {
+            if (i != 0u) std::cerr << ",";
+            std::cerr << selected.candidateBaseIndices[i];
+        }
+        std::cerr << "] bound=" << selected.randomBound
+                  << " roll=" << selected.randomRoll
+                  << " selected=" << selected.selectedTargetBaseIndex
+                  << " calls=" << callbackCount
+                  << " callbackBound=" << callbackBound << "\\n";
+    }
     if (!expect(static_cast<bool>(selected)
                     && selected.candidateCount == expectedCandidates.size()
                     && std::equal(
