@@ -668,14 +668,16 @@ public:
         return nativeRecordsAvailable_ || itemInventoryProjection_.has_value();
     }
 
-    // Install all four five-slot arrays atomically. IDs are exact native item
-    // candidate IDs (0..29); -1 is the empty-slot sentinel. When a complete raw
-    // image exists, mirror the same values into its +0x28..+0x38 words.
+    // Install all four five-slot arrays atomically. -1 is the empty-slot
+    // sentinel; nonnegative IDs are kept losslessly because other native
+    // producers (for example ItemDrop) can write tiered IDs above 29. The
+    // fresh-start SetFreeItem generator itself is bounded to candidates 0..29.
+    // When a complete raw image exists, mirror the values into +0x28..+0x38.
     [[nodiscard]] bool setItemInventorySnapshot(
         const StateDataItemInventorySnapshot& snapshot) noexcept {
         for (const auto& row : snapshot) {
             for (const std::int32_t itemId : row) {
-                if (itemId < -1 || itemId >= 30) return false;
+                if (itemId < -1) return false;
             }
         }
 
@@ -708,7 +710,7 @@ public:
         if (stateIndex < 0 ||
             stateIndex >= static_cast<std::int32_t>(kStateDataInventoryStateCount) ||
             slot >= kItemInventorySlotCount ||
-            itemId < -1 || itemId >= 30 ||
+            itemId < -1 ||
             (!nativeRecordsAvailable_ && !itemInventoryProjection_.has_value())) {
             return false;
         }
