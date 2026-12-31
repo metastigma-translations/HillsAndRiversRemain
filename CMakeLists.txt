@@ -195,6 +195,14 @@ if(HNR_BUILD_SDL3_PLATFORM)
             -Wall -Wextra -Werror -pedantic)
     endif()
 
+    add_executable(test_native_bomb_animation
+        tests/cpp/test_native_bomb_animation.cpp)
+    target_compile_features(test_native_bomb_animation PRIVATE cxx_std_17)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_native_bomb_animation PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     add_executable(test_native_cannon_animation
         tests/cpp/test_native_cannon_animation.cpp)
     target_compile_features(test_native_cannon_animation PRIVATE cxx_std_17)
@@ -260,6 +268,7 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_test(NAME yas-animation-resource COMMAND test_yas_animation_resource)
     add_test(NAME native-teleporter-animation COMMAND test_native_teleporter_animation)
     add_test(NAME native-cannon-animation COMMAND test_native_cannon_animation)
+    add_test(NAME native-bomb-animation COMMAND test_native_bomb_animation)
     if(WIN32)
         add_test(NAME windows-event-text-rasterizer
             COMMAND test_windows_event_text_rasterizer)
