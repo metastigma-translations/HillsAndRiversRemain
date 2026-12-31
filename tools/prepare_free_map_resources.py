@@ -579,7 +579,7 @@ def prepare_free_map_resources(
         "LAUNCH:\n"
         "1. Copy hnr_sdl3_free_map_viewer.exe (Win32/x86 or x64) into this folder.\n"
         "2. Double-click RUN_VIEWER.bat. It opens section 31 by default.\n"
-        "3. To choose another section, run: RUN_VIEWER.bat 32\n\n"
+        "3. This bundle currently contains map32 terrain for section 31.\n\n"
         "The viewer finds freemap.dat and shared YAS files beside its own EXE,\n"
         "and English.lproj below that directory. It does not depend on the\n"
         "working directory from which Windows starts the process. The BAT file\n"
