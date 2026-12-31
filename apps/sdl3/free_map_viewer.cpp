@@ -147,6 +147,14 @@ int main(int argc, char** argv) {
             gameHost.nativeCannonAnimationResourceStatus().c_str());
     }
 
+    if (!gameHost.loadNativeBombAnimationResources(resourceDirectory)) {
+        std::fprintf(stderr, "BombAnimation YAS resources are unavailable: %s\n",
+            gameHost.nativeBombAnimationResourceStatus().c_str());
+    } else {
+        std::fprintf(stderr, "%s\n",
+            gameHost.nativeBombAnimationResourceStatus().c_str());
+    }
+
     const auto localization = gameHost.loadEnglishLocalization(
         englishLprojDirectory, static_cast<std::int32_t>(mapId));
     if (!localization.gameLoaded()) {
