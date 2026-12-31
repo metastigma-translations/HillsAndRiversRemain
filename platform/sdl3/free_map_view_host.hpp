@@ -54,6 +54,7 @@ namespace hills_and_rivers::platform::sdl3 {
 // It deliberately renders the decoded BASE_DATA graph, not fabricated terrain
 // or interpolated army positions. The engine remains the owner of map state.
 class FreeMapViewHost final : public engine::GameEngineHost,
+                              public engine::GamePlayProcess9Host,
                               public engine::ManagerRuntimeHost,
                               public GamePlatformServices,
                               public script::ScriptEventPredicateHost,
@@ -78,6 +79,16 @@ public:
         // Game::Common::Rand and Script::Common::Rand are separate native
         // translation-unit streams; each static initializer seeds from time(0).
         runtime.seedGameLocalRandom(randomSeed_);
+
+        // GameStart(false) calls Script::ScriptInit, which initializes the
+        // embedded timer owner: Script +0x0C/Game +0x10 flags = 0 and
+        // Script +0x10/Game +0x14 value = 0. Keep both known in this fresh
+        // Free Map session so TurnEndFunc's timer preflight can run.
+        runtime.state().scriptTimerFlagsA710 = std::uint8_t{0};
+        runtime.state().scriptTimerValueA714 = 0;
+        gamePlayCallbackFailed_ = false;
+        bombAnimationActive_ = false;
+        bombAnimationTargetCount_ = 0;
 
         // This host starts a fresh Free Map session. When invoked directly
         // by a test or diagnostic caller, seed the same unmodified native
@@ -164,76 +175,17 @@ public:
                     if (participantSetupVisible_) {
                         return engine::ProcessHandlerStatus::completed;
                     }
-                    // Native updateGamePlay order begins with updateCharacter
-                    // (BattleFunc movement/arrivals), then updateComputer.
-                    const auto movement =
-                        game.runBattleFuncMovementAndArrivals(false, *this);
-                    lastBattleFuncStatus_ =
-                        static_cast<std::int32_t>(movement.status);
-                    if (!movement) {
-                        statusText_ = "Gameplay update requires an unresolved native Script predicate.";
-                        return engine::ProcessHandlerStatus::failed;
-                    }
 
-                    const auto computer = game.runNativeComputerArmyUpdate(
-                        gameHost.scriptIsRunning(),
-                        battle::NativeBattleSlice::armv7,
-                        *this,
-                        managerFramesPerSecondForNativeItemCadence());
-                    if (!computer) {
+                    const auto gameplay = game.runGamePlayProcess9(
+                        battle::NativeBattleSlice::armv7, false, *this);
+                    if (!gameplay || gamePlayCallbackFailed_) {
                         statusText_ =
-                            "Automatic AI army update paused at state " +
-                            std::to_string(computer.failedStateIndex + 1) +
-                            " (runtime status " +
-                            std::to_string(static_cast<int>(computer.status)) +
-                            "); map movement continues.";
-                    } else if (computer.status ==
-                               engine::ComputerArmyUpdateStatus::success) {
-                        std::string dispatchSummary;
-                        for (const auto& state : computer.states) {
-                            if (!state.eligible) continue;
-                            const std::string stateLabel =
-                                "AI state " + std::to_string(state.stateIndex + 1);
-                            if (state.inroad.has_value() &&
-                                state.inroad->dispatched) {
-                                dispatchSummary +=
-                                    stateLabel + " sent " +
-                                    std::to_string(state.inroad->soldierAmount) +
-                                    " from base " +
-                                    std::to_string(state.inroad->selectedSourceBase) +
-                                    " toward " +
-                                    std::to_string(state.inroad->selectedTargetBase) +
-                                    ". ";
-                            }
-                            if (state.sendArmy.has_value() &&
-                                state.sendArmy->routeCommitted) {
-                                dispatchSummary +=
-                                    stateLabel + " sent " +
-                                    std::to_string(state.sendArmy->dispatchedSoldiers) +
-                                    " from base " +
-                                    std::to_string(state.sendArmy->sourceBaseIndex) +
-                                    " toward " +
-                                    std::to_string(state.sendArmy->targetBaseIndex) +
-                                    ". ";
-                            }
-                            if (state.retreat.has_value()) {
-                                for (std::size_t send = 0;
-                                     send < state.retreat->sendCount; ++send) {
-                                    const auto& retreat = state.retreat->sends[send];
-                                    dispatchSummary +=
-                                        stateLabel + " evacuated " +
-                                        std::to_string(retreat.soldierAmount) +
-                                        " from base " +
-                                        std::to_string(retreat.sourceBaseIndex) +
-                                        " to " +
-                                        std::to_string(retreat.destinationBaseIndex) +
-                                        ". ";
-                                }
-                            }
-                        }
-                        if (!dispatchSummary.empty()) {
-                            statusText_ = std::move(dispatchSummary);
-                        }
+                            "Native GamePlay/TurnEndFunc paused (status " +
+                            std::to_string(static_cast<int>(gameplay.status)) +
+                            ")." + (gamePlayCallbackFailed_
+                                ? " A required Script/presentation callback failed."
+                                : "");
+                        return engine::ProcessHandlerStatus::failed;
                     }
 
                     // Test-build pacing only: native AttackAnimation timing is
@@ -630,10 +582,227 @@ public:
         }
         return false;
     }
-    void loadMapTexture() override {}
-    void updateStartAnimation() override {}
-    void eventCtrl() override {}
-    [[nodiscard]] bool scriptIsRunning() const override {
+    // GamePlayProcess9Host: callbacks are composed by the engine in native
+    // updateGamePlay order. Movement/AI remain the existing engine routines.
+    void updateCharacter() override {
+        gamePlayCallbackFailed_ = false;
+        if (runtime_ == nullptr) {
+            gamePlayCallbackFailed_ = true;
+            return;
+        }
+        const auto movement =
+            runtime_->runBattleFuncMovementAndArrivals(false, *this);
+        lastBattleFuncStatus_ =
+            static_cast<std::int32_t>(movement.status);
+        if (!movement) {
+            gamePlayCallbackFailed_ = true;
+            statusText_ =
+                "BattleFunc movement requires an unresolved native Script predicate.";
+        }
+    }
+
+    void updateComputer() override {
+        if (runtime_ == nullptr) {
+            gamePlayCallbackFailed_ = true;
+            return;
+        }
+        const auto computer = runtime_->runNativeComputerArmyUpdate(
+            scriptIsRunning(),
+            battle::NativeBattleSlice::armv7,
+            *this,
+            managerFramesPerSecondForNativeItemCadence());
+        if (!computer) {
+            statusText_ =
+                "Automatic AI army update paused at state " +
+                std::to_string(computer.failedStateIndex + 1) +
+                " (runtime status " +
+                std::to_string(static_cast<int>(computer.status)) +
+                "); the rest of GamePlay continues.";
+            return;
+        }
+
+        if (computer.status != engine::ComputerArmyUpdateStatus::success) return;
+        std::string dispatchSummary;
+        for (const auto& state : computer.states) {
+            if (!state.eligible) continue;
+            const std::string stateLabel =
+                "AI state " + std::to_string(state.stateIndex + 1);
+            if (state.inroad.has_value() && state.inroad->dispatched) {
+                dispatchSummary +=
+                    stateLabel + " sent " +
+                    std::to_string(state.inroad->soldierAmount) +
+                    " from base " +
+                    std::to_string(state.inroad->selectedSourceBase) +
+                    " toward " +
+                    std::to_string(state.inroad->selectedTargetBase) + ". ";
+            }
+            if (state.sendArmy.has_value() && state.sendArmy->routeCommitted) {
+                dispatchSummary +=
+                    stateLabel + " sent " +
+                    std::to_string(state.sendArmy->dispatchedSoldiers) +
+                    " from base " +
+                    std::to_string(state.sendArmy->sourceBaseIndex) +
+                    " toward " +
+                    std::to_string(state.sendArmy->targetBaseIndex) + ". ";
+            }
+            if (state.retreat.has_value()) {
+                for (std::size_t send = 0;
+                     send < state.retreat->sendCount; ++send) {
+                    const auto& retreat = state.retreat->sends[send];
+                    dispatchSummary +=
+                        stateLabel + " evacuated " +
+                        std::to_string(retreat.soldierAmount) +
+                        " from base " +
+                        std::to_string(retreat.sourceBaseIndex) +
+                        " to " +
+                        std::to_string(retreat.destinationBaseIndex) + ". ";
+                }
+            }
+        }
+        if (!dispatchSummary.empty()) statusText_ = std::move(dispatchSummary);
+    }
+
+    void setGameEnd() override {
+        if (runtime_ != nullptr &&
+            runtime_->state().stateLoopGateA850.has_value() &&
+            *runtime_->state().stateLoopGateA850 != -1) {
+            statusText_ = "Native winner flag is set; result-scene transition is not connected yet.";
+        }
+    }
+
+    void bombardFunc() override {
+        if (runtime_ != nullptr && hasCannonBase()) {
+            statusText_ =
+                "Cannon bases are present; native GetBombardTarget/AttackAnimation is not connected.";
+        }
+    }
+
+    void writeScriptTimerValue(std::int32_t value) override {
+        if (runtime_ != nullptr) {
+            runtime_->state().scriptTimerValueA714 = value;
+        } else {
+            gamePlayCallbackFailed_ = true;
+        }
+    }
+
+    void eventCheckTimerTypeFive() override {
+        dispatchGamePlayEventCheck(5, 0, 0, 0);
+    }
+
+    void sendTurnEnd() override {
+        // Free Map viewer is a local session, not native Network mode.
+    }
+
+    void playSoundEffect(std::int32_t effectIndex) override {
+        lastRequestedSoundEffect_ = effectIndex;
+        // The original Sound assets are not wired into the Windows SDL host.
+        // Keep the native request observable without substituting a fake cue.
+    }
+
+    void eventCheck(
+        std::int32_t eventType,
+        std::int32_t selector,
+        std::int32_t argument3,
+        std::int32_t argument4) override {
+        dispatchGamePlayEventCheck(
+            eventType, selector, argument3, argument4);
+    }
+
+    void ensureBombAnimationTextureLoaded() override {
+        // The original BombAnimation texture is not available in this host;
+        // drawMap renders the requested target markers as a geometry fallback.
+    }
+
+    void setBombAnimationPositions(
+        const std::array<game::BombAnimationTargetRequest, game::kStateCount>& positions,
+        std::size_t count) override {
+        bombAnimationTargets_.fill({});
+        bombAnimationTargetCount_ = std::min(count, positions.size());
+        for (std::size_t index = 0; index < bombAnimationTargetCount_; ++index) {
+            bombAnimationTargets_[index] = positions[index];
+        }
+    }
+
+    void playBombAnimation() override {
+        bombAnimationActive_ = bombAnimationTargetCount_ != 0u;
+        bombAnimationUntilMs_ = SDL_GetTicks() + 450u;
+    }
+
+    void turnEndBombard(game::MapRouteRuntime&) override {
+        // Native GetBombardTarget is still outstanding. Do not invent a
+        // cannon target; keep all other logical-turn effects active and report
+        // the missing Cannon-specific behavior on maps that contain one.
+        if (hasCannonBase()) {
+            statusText_ =
+                "Logical turn advanced; Cannon targeting remains unavailable.";
+        }
+    }
+
+    void popupSetIn(
+        std::int32_t popupType,
+        std::int32_t baseIndex,
+        std::int32_t stateIndex) override {
+        lastLogicalTurnPopup_ = std::array<std::int32_t, 3>{
+            popupType, baseIndex, stateIndex};
+        statusText_ = "Logical turn special-base popup requested.";
+    }
+
+    void updateLavaAnimation() override {}
+
+    void updateBombAnimation() override {
+        if (bombAnimationActive_ &&
+            SDL_GetTicks() >= bombAnimationUntilMs_) {
+            bombAnimationActive_ = false;
+            bombAnimationTargetCount_ = 0;
+        }
+    }
+
+    [[nodiscard]] bool bombAnimationHasPendingEffects() const override {
+        return bombAnimationActive_;
+    }
+
+    void updateWarInfo() override {}
+
+    [[nodiscard]] bool hasCannonBase() const noexcept {
+        if (runtime_ == nullptr) return false;
+        for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+            const auto* base = runtime_->mapRuntime().baseRuntime().base(
+                static_cast<std::int32_t>(index));
+            if (base != nullptr && base->baseTypeIndex == 4) return true;
+        }
+        return false;
+    }
+
+    void dispatchGamePlayEventCheck(
+        std::int32_t eventType,
+        std::int32_t selector,
+        std::int32_t argument3,
+        std::int32_t argument4) {
+        if (runtime_ == nullptr) {
+            gamePlayCallbackFailed_ = true;
+            return;
+        }
+        script::ScriptEventCheckRequest request{};
+        request.eventType = eventType;
+        request.descriptorSelector = selector;
+        request.predicateValue = argument3;
+        request.auxiliaryValue = argument4;
+        const auto result = runtime_->runScriptEventCheck(request, *this);
+        switch (result.status) {
+        case script::ScriptEventCheckStatus::reserved_active:
+        case script::ScriptEventCheckStatus::queued:
+        case script::ScriptEventCheckStatus::not_found:
+        case script::ScriptEventCheckStatus::winner_present:
+            break;
+        default:
+            gamePlayCallbackFailed_ = true;
+            statusText_ =
+                "Logical turn EventCheck failed (status " +
+                std::to_string(static_cast<int>(result.status)) + ").";
+            break;
+        }
+    }
+
         if (participantSetupVisible_) return true;
         if (runtime_ == nullptr) return false;
         const auto snapshot = runtime_->copyNativeScriptEventSnapshot();
