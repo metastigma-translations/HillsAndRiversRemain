@@ -701,7 +701,7 @@ public:
             gamePlayCallbackFailed_ = true;
             return;
         }
-        const auto computer = runtime_->runNativeComputerArmyUpdate(
+        auto computer = runtime_->runNativeComputerArmyUpdate(
             scriptIsRunning(),
             battle::NativeBattleSlice::armv7,
             *this,
@@ -717,6 +717,46 @@ public:
         }
 
         if (computer.status != engine::ComputerArmyUpdateStatus::success) return;
+
+        if (computer.itemSelectionPass.has_value() &&
+            computer.itemSelectionPass->itemApplicationPending) {
+            const auto& selection = *computer.itemSelectionPass;
+            if (selection.kind ==
+                engine::ComputerUseItemSelectionKind::ordinary_item_pending) {
+                const auto begin =
+                    runtime_->beginNativeComputerItemUse(selection);
+                if (begin) {
+                    itemUsePresentationVisible_ = true;
+                    itemUsePresentationFailed_ = false;
+                    itemUsePresentationItemId_ = begin.itemId;
+                    itemUsePresentationItemName_ =
+                        "AI State " + std::to_string(begin.stateIndex + 1) +
+                        ": " + itemUseName(begin.itemId);
+                    itemUseUpdatePassCount_ = 0;
+                    statusText_ =
+                        "AI State " + std::to_string(begin.stateIndex + 1) +
+                        " is using " + itemUseName(begin.itemId) +
+                        " through native ItemUsed/process13.";
+                } else {
+                    statusText_ =
+                        "AI selected " + std::to_string(selection.selectedItemId) +
+                        " for State " +
+                        std::to_string(selection.selectedStateIndex + 1) +
+                        " but process13 could not start (runtime status " +
+                        std::to_string(static_cast<int>(begin.status)) + ").";
+                }
+            } else if (selection.kind ==
+                       engine::ComputerUseItemSelectionKind::teleporter_pending) {
+                // ComputerUseItem's category6 path creates a separate
+                // temporary ARMY_DATA row via GetFreeArmy/IsTeleport. Do not
+                // send it through the manual active-Sally destination flow.
+                statusText_ =
+                    "AI State " +
+                    std::to_string(selection.selectedStateIndex + 1) +
+                    " selected Teleporter; its AI temporary-army transaction is still deferred.";
+            }
+        }
+
         std::string dispatchSummary;
         for (const auto& state : computer.states) {
             if (!state.eligible) continue;
