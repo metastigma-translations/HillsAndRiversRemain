@@ -119,6 +119,68 @@ struct Coefficients {
 
 } // namespace native_map_view_detail
 
+struct NativeMapScrollLimits {
+    float lowerX{0.0F};
+    float upperX{0.0F};
+    float lowerY{0.0F};
+    float upperY{0.0F};
+};
+
+// Exact Scene::Game::setScrollLimit(scale) writes to A668/A66C/A670/A674.
+// A670 is getStageScrollMaxX() + getStageScrollOffsetMaxX()*(1-scale);
+// A668 is -1.2*(1-scale); A66C is (1-scale);
+// A674 is getStageScrollMaxY() - getStageScrollOffsetMaxY()*(1-scale).
+[[nodiscard]] inline std::optional<NativeMapScrollLimits>
+nativeMapViewScrollLimits(int mapIndex, float scale) noexcept {
+    if (!std::isfinite(scale) || scale < 0.5F || scale > 1.0F) {
+        return std::nullopt;
+    }
+    const auto c = native_map_view_detail::coefficients(mapIndex, scale);
+    if (!c.has_value()) return std::nullopt;
+
+    const NativeMapViewMatrixIndex matrix =
+        native_map_view_detail::kMatrix[static_cast<std::size_t>(mapIndex)];
+    const float oneMinusScale = 1.0F - scale;
+    const auto xIndex = static_cast<std::size_t>(matrix.x);
+    const auto yIndex = static_cast<std::size_t>(matrix.y);
+
+    NativeMapScrollLimits limits{
+        native_map_view_detail::kScrollMaxX[xIndex] +
+            native_map_view_detail::kScrollOffsetMaxX[xIndex] *
+                oneMinusScale,
+        -1.2F * oneMinusScale,
+        oneMinusScale,
+        native_map_view_detail::kScrollMaxY[yIndex] -
+            native_map_view_detail::kScrollOffsetMaxY[yIndex] *
+                oneMinusScale
+    };
+    if (!std::isfinite(limits.lowerX) ||
+        !std::isfinite(limits.upperX) ||
+        !std::isfinite(limits.lowerY) ||
+        !std::isfinite(limits.upperY) ||
+        limits.lowerX > limits.upperX ||
+        limits.lowerY > limits.upperY) {
+        return std::nullopt;
+    }
+    return limits;
+}
+
+[[nodiscard]] inline std::optional<NativeMapViewPosition>
+nativeClampMapViewScroll(
+    int mapIndex,
+    float scale,
+    NativeMapViewPosition scroll) noexcept {
+    if (!std::isfinite(scroll.x) || !std::isfinite(scroll.y)) {
+        return std::nullopt;
+    }
+    const auto limits = nativeMapViewScrollLimits(mapIndex, scale);
+    if (!limits.has_value()) return std::nullopt;
+    return NativeMapViewPosition{
+        std::clamp(scroll.x, limits->lowerX, limits->upperX),
+        std::clamp(scroll.y, limits->lowerY, limits->upperY)
+    };
+}
+
 // Native worldToViewPos: maps a BASE_DATA world point to normalized MapView
 // scroll coordinates. Used by the original Script::mapScrollScript caller.
 [[nodiscard]] inline std::optional<NativeMapViewPosition>
