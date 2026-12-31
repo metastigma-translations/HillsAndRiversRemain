@@ -8724,16 +8724,51 @@ bool testNativeComputerUseItemEarlierTargetBranchesAndPriority() {
         .nativeComputerItemSelectionSlotOverride(1);
     const auto bombTarget = bombRuntime.mapRuntime().stateDataRuntime()
         .nativeComputerItemTargetBaseIndex(1);
-    return expect(static_cast<bool>(bomb)
-                      && bomb.branches[2].decision ==
+    if (!expect(static_cast<bool>(bomb)
+                    && bomb.branches[2].decision ==
+                        engine::ComputerUseItemTargetBranchDecision::selected
+                    && bomb.branches[2].candidateBaseIndex == 0
+                    && bomb.branches[2].targetBaseIndex == 2
+                    && bomb.branches[2].direction == 0
+                    && bomb.branches[2].randomDrawConsumed
+                    && bombSlot == std::optional<std::int32_t>{0}
+                    && bombTarget == std::optional<std::int32_t>{2},
+                "AI Bomb selects the strongest hostile adjacent base after its Random(30) gate and writes the directional target")) {
+        return false;
+    }
+
+    // The native accumulator also allows a stronger own-base GetSolPow to
+    // replace the hostile neighbor candidate; that path uses direction slot 3.
+    engine::GameEngineRuntime ownPowerBombRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    auto ownPowerBombStates = prepareStateData();
+    writeInt32LE(ownPowerBombStates[1], kItemInventorySlotsOffset, 17);
+    auto ownPowerBombBases = prepareThreeBases();
+    writeSignedByte(ownPowerBombBases[1], kOwnerStateIndexOffset, 0);
+    writeInt32LE(ownPowerBombBases[0], kSoldierCountsOffset + 4u, 5000);
+    writeInt32LE(ownPowerBombBases[0], kNeighborLinksOffset, 2);
+    writeInt32LE(ownPowerBombBases[0], kNeighborLinksOffset + 4u, -1);
+    writeInt32LE(ownPowerBombBases[0], kNeighborLinksOffset + 3u * 4u, 2);
+    writeInt32LE(ownPowerBombBases[2], kSoldierCountsOffset + 2u * 4u, 1);
+    if (!expect(prepare(ownPowerBombRuntime, ownPowerBombBases,
+                        ownPowerBombStates, emptyNativeArmySnapshot()),
+                "Bomb own-power fallback fixture restores a large owned garrison and valid direction-3 target")) {
+        return false;
+    }
+    const auto ownPowerBomb =
+        ownPowerBombRuntime.runNativeComputerUseItemTargetPreselection(
+            1, battle::NativeBattleSlice::armv7);
+    const auto ownPowerBombTarget =
+        ownPowerBombRuntime.mapRuntime().stateDataRuntime()
+            .nativeComputerItemTargetBaseIndex(1);
+    return expect(static_cast<bool>(ownPowerBomb)
+                      && ownPowerBomb.branches[2].decision ==
                           engine::ComputerUseItemTargetBranchDecision::selected
-                      && bomb.branches[2].candidateBaseIndex == 0
-                      && bomb.branches[2].targetBaseIndex == 2
-                      && bomb.branches[2].direction == 0
-                      && bomb.branches[2].randomDrawConsumed
-                      && bombSlot == std::optional<std::int32_t>{0}
-                      && bombTarget == std::optional<std::int32_t>{2},
-                  "AI Bomb selects the strongest hostile adjacent base after its Random(30) gate and writes the directional target");
+                      && ownPowerBomb.branches[2].candidateBaseIndex == 0
+                      && ownPowerBomb.branches[2].direction == 3
+                      && ownPowerBomb.branches[2].targetBaseIndex == 2
+                      && ownPowerBombTarget == std::optional<std::int32_t>{2},
+                  "AI Bomb preserves the native own-power winner and reads its fourth neighbor slot");
 }
 
 bool testNativeComputerUseItemHoldArmyCountAcceleratedBranch() {
