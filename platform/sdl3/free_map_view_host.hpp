@@ -616,7 +616,7 @@ public:
                     teleporterAnimationMissingAtlases_[i];
             }
             teleporterAnimationResourceStatus_ +=
-                "; SDL projects the active YAS frame geometry until its atlas is available."
+                "; SDL projects the active YAS frame geometry until its atlas is available.";
         } else {
             teleporterAnimationResourceStatus_ +=
                 " Effect atlases are present; sprite decoding is not connected.";
@@ -703,10 +703,10 @@ public:
                     cannonAnimationMissingAtlases_[i];
             }
             cannonAnimationResourceStatus_ +=
-                "; SDL retains native-position path markers.";
+                "; SDL projects native YAS frame geometry until the cannon atlas is available.";
         } else {
             cannonAnimationResourceStatus_ +=
-                " Atlas present; SDL currently projects YAS frame geometry."
+                " Atlas present; SDL currently projects YAS frame geometry.";
         }
         return true;
     }
@@ -841,8 +841,8 @@ public:
                 bombAnimationResourceStatus_ += bombAnimationMissingAtlases_[i];
             }
             bombAnimationResourceStatus_ +=
-                "; SDL projects c_hit_001 texture-record geometry while its atlas is missing."
-        } else {
+                "; SDL projects c_hit_001 texture-record geometry while its atlas is missing.";
+        }
             bombAnimationResourceStatus_ +=
                 " Atlas present; PNG-to-SDL frame rendering remains open.";
         }
