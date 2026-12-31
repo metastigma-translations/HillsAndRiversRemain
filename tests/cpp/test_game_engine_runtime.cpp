@@ -8180,18 +8180,25 @@ bool testGameEngineManualTeleporterWithoutSallyUsesProcess15Prompt() {
         zeroPending.sallyModeRuntimeState().rawFields();
     const auto inventoryAfterCancel =
         zeroPending.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto* rolledBackArmy =
+        zeroPending.mapRuntime().armyRoute(
+            static_cast<std::size_t>(provisional.armySlot));
     return expect(static_cast<bool>(cancelledPrompt)
                   && zeroPending.state().processSelector == 15
                   && zeroPending.state().dialogModeA87C ==
                       std::optional<std::int32_t>{8}
+                  && sallyAfterCancel.modeFlag ==
+                      std::optional<std::uint8_t>{0}
                   && sallyAfterCancel.provisionalArmyIndex ==
-                      std::optional<std::int32_t>{-1}
-                  && sallyAfterCancel.teleporterArmyIndex ==
-                      std::optional<std::int32_t>{-1}
+                      std::optional<std::int32_t>{provisional.armySlot}
+                  && rolledBackArmy != nullptr
+                  && rolledBackArmy->ownerStateIndex == -1
+                  && rolledBackArmy->importantBaseIndex == -1
+                  && rolledBackArmy->soldierCount == 0
                   && !zeroPending.pendingNativeItemUse().has_value()
                   && inventoryAfterCancel.has_value()
                   && (*inventoryAfterCancel)[0][0] == 6,
-                  "nonpositive pending amount rolls back Sally and takes the same process15 prompt without consuming the item");
+                  "nonpositive pending amount restores the Sally garrison, clears only mode +0xA698, partially resets ARMY_DATA, and opens process15 without consuming the item");
 }
 
 bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
