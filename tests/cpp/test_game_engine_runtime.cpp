@@ -8573,7 +8573,8 @@ bool testNativeComputerUseItemEarlierTargetBranchesAndPriority() {
         runtime.seedGameLocalRandom(0u);
         runtime.sallyModeRuntimeState().restoreRawFields(
             game::SallyModeRawFields{0, 0u, 0, -1, -1});
-        return runtime.mapRuntime().restoreNativeStateDataSnapshot(states)
+        return runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                game::NativeStateDataSnapshotStatus::success
             && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
                 game::NativeBaseDataSnapshotStatus::success
             && runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies);
