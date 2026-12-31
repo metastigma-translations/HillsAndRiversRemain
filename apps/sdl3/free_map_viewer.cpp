@@ -155,6 +155,14 @@ int main(int argc, char** argv) {
             gameHost.nativeBombAnimationResourceStatus().c_str());
     }
 
+    if (!gameHost.loadNativeLavaCannonAnimationResources(resourceDirectory)) {
+        std::fprintf(stderr, "Lava Cannon YAS resources are unavailable: %s\n",
+            gameHost.nativeLavaCannonAnimationResourceStatus().c_str());
+    } else {
+        std::fprintf(stderr, "%s\n",
+            gameHost.nativeLavaCannonAnimationResourceStatus().c_str());
+    }
+
     const auto localization = gameHost.loadEnglishLocalization(
         englishLprojDirectory, static_cast<std::int32_t>(mapId));
     if (!localization.gameLoaded()) {
