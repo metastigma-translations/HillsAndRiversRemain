@@ -167,6 +167,53 @@ bool testRejectsMalformedSectionAndReferenceBounds() {
                   "unterminated fixed-width texture names are rejected");
 }
 
+bool testYasAnimationCursorUsesNativeTickDurationsAndModes() {
+    const auto parsed = parseYasAnimation(makeValidYas());
+    if (!expect(static_cast<bool>(parsed),
+                "cursor fixture parses before playback")) {
+        return false;
+    }
+
+    YasAnimationCursor once{};
+    if (!expect(once.start(*parsed.resource, YasPlaybackMode::once),
+                "one-shot cursor starts on a nonempty resource")) {
+        return false;
+    }
+    const auto* initialFrame = once.currentFrame();
+    const auto firstTick = once.updateOneNativeTick();
+    const auto* secondFrame = once.currentFrame();
+    const auto secondTick = once.updateOneNativeTick();
+    const auto thirdTick = once.updateOneNativeTick();
+    const auto fourthTick = once.updateOneNativeTick();
+
+    YasAnimationCursor loop{};
+    const bool loopStarted = loop.start(*parsed.resource, YasPlaybackMode::loop);
+    const auto loopFirstTick = loop.updateOneNativeTick();
+    const auto loopSecondTick = loop.updateOneNativeTick();
+    const auto loopThirdTick = loop.updateOneNativeTick();
+    const auto loopFourthTick = loop.updateOneNativeTick();
+
+    return expect(initialFrame != nullptr && initialFrame->durationTicks == 1
+                  && firstTick == YasPlaybackUpdate::advanced_frame
+                  && once.frameIndex() == 1u
+                  && secondFrame != nullptr && secondFrame->durationTicks == 3,
+                  "one native tick advances the first frame and exposes the second")
+        && expect(secondTick == YasPlaybackUpdate::same_frame
+                  && thirdTick == YasPlaybackUpdate::same_frame
+                  && fourthTick == YasPlaybackUpdate::completed
+                  && once.isPlayEnd() && !once.isPlaying()
+                  && once.currentFrame() == secondFrame,
+                  "one-shot playback completes after the final frame's native duration")
+        && expect(loopStarted
+                  && loopFirstTick == YasPlaybackUpdate::advanced_frame
+                  && loopSecondTick == YasPlaybackUpdate::same_frame
+                  && loopThirdTick == YasPlaybackUpdate::same_frame
+                  && loopFourthTick == YasPlaybackUpdate::advanced_frame
+                  && loop.frameIndex() == 0u && loop.isPlaying()
+                  && !loop.isPlayEnd(),
+                  "looping playback wraps only after the final frame duration");
+}
+
 bool testRejectsTruncationAndUnconsumedFrameBytes() {
     auto truncatedHeader = makeValidYas();
     truncatedHeader.resize(17u);
@@ -194,8 +241,9 @@ int main() {
     const bool passed =
         testValidResourcePreservesNativeTextureAndFrameFields()
         && testRejectsMalformedSectionAndReferenceBounds()
+        && testYasAnimationCursorUsesNativeTickDurationsAndModes()
         && testRejectsTruncationAndUnconsumedFrameBytes();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 3 native YAS resource test groups\n";
+    std::cout << "[PASS] 4 native YAS resource test groups\n";
 }
