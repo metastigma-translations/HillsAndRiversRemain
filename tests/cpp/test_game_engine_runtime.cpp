@@ -7282,6 +7282,165 @@ bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
                   "stacked Shield keeps the per-base duration capped and increments category5 use count");
 }
 
+
+bool testNativeDraftItemUseAddsSoldiersForAllThreeTiers() {
+    game::MapState map{};
+    map.bases[7].baseTypeIndex = 1;
+    map.bases[7].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
+
+    game::NativeArmyDataSnapshot emptyArmies{};
+    const auto emptyArmyRow = game::ArmyRouteState{}.rawWords();
+    for (auto& row : emptyArmies) row = emptyArmyRow;
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(emptyArmies),
+                "Draft fixture installs all thirty known empty ARMY_DATA rows")) {
+        return false;
+    }
+
+    game::SallyModeRuntimeState sallyMode;
+    sallyMode.restoreRawFields({0, static_cast<std::uint8_t>(0), 0, -1, -1});
+
+    constexpr std::array<std::int32_t, 3> itemIds{{9, 19, 29}};
+    constexpr std::array<std::int32_t, 3> expectedAdds{{10, 15, 20}};
+    for (std::size_t tier = 0; tier < itemIds.size(); ++tier) {
+        const auto oldGarrison = runtime.baseRuntime().soldierSlot(7, 0);
+        const auto oldPool = runtime.baseDispatchPool(7, 0);
+        const auto result = game::applyNativeDraftItemUse(
+            runtime, 0, 7, itemIds[tier], 1, sallyMode);
+        const auto newGarrison = runtime.baseRuntime().soldierSlot(7, 0);
+        const auto newPool = runtime.baseDispatchPool(7, 0);
+        if (!expect(static_cast<bool>(result)
+                        && result.requestedSoldiers == expectedAdds[tier]
+                        && result.soldiersAdded() == expectedAdds[tier]
+                        && result.addSoldier.has_value()
+                        && result.addSoldier->status ==
+                            game::NativeAddSoldierStatus::success,
+                    "Draft item IDs9/19/29 request native AddSoldier amounts10/15/20")
+            || !expect(oldGarrison.has_value() && newGarrison.has_value()
+                           && *newGarrison == *oldGarrison + expectedAdds[tier],
+                       "Draft adds the selected tier's soldier amount to the owned base")
+            || !expect(oldPool.has_value() && newPool.has_value()
+                           && *newPool == *oldPool + expectedAdds[tier],
+                       "AddSoldier moves the exact Draft soldier delta into the dispatch pool")
+            || !expect(runtime.stateDataRuntime().itemUseCounter(0, 9) ==
+                           std::optional<std::int32_t>{
+                               static_cast<std::int32_t>(14u + tier)},
+                       "Draft increments category9's independent native item-use counter")) {
+            return false;
+        }
+    }
+
+    game::MapState missingArmyMap{};
+    missingArmyMap.bases[7].baseTypeIndex = 1;
+    missingArmyMap.bases[7].ownerStateIndex = 0;
+    game::MapRouteRuntime missingArmy(std::move(missingArmyMap), 0);
+    const auto missing = game::applyNativeDraftItemUse(
+        missingArmy, 0, 7, 9, 1, sallyMode);
+    return expect(missing.status ==
+                      game::NativeDraftItemUseStatus::army_data_unavailable
+                      && missingArmy.baseRuntime().soldierSlot(7, 0) ==
+                          std::optional<std::int32_t>{0},
+                  "Draft fails closed without all thirty ARMY_DATA rows and leaves the garrison unchanged");
+}
+
+bool testGameEngineDraftItemUsedCompletesOnPass31() {
+    game::MapState map{};
+    map.bases[7].baseTypeIndex = 1;
+    map.bases[7].ownerStateIndex = 0;
+    engine::GameEngineRuntime runtime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+    game::NativeArmyDataSnapshot emptyArmies{};
+    const auto emptyArmyRow = game::ArmyRouteState{}.rawWords();
+    for (auto& row : emptyArmies) row = emptyArmyRow;
+    if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(emptyArmies)) {
+        return false;
+    }
+
+    auto inventory = game::StateDataItemInventorySnapshot{};
+    for (auto& row : inventory) row.fill(-1);
+    inventory[0][0] = 9; // Draft, base tier.
+    if (!runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0) ||
+        !runtime.mapRuntime().stateDataRuntime().setItemInventorySnapshot(inventory)) {
+        return false;
+    }
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    if (runtime.setProcessSelector(9) !=
+        engine::ProcessSelectorStatus::success) {
+        return false;
+    }
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        0, static_cast<std::uint8_t>(0), 0, -1, -1
+    });
+    script::ScriptEventRuntimeSnapshot scriptSnapshot{};
+    runtime.restoreNativeScriptEventSnapshot(scriptSnapshot);
+
+    const auto begin = runtime.beginNativeItemUse(0, 0, 7);
+    if (!expect(static_cast<bool>(begin)
+                    && begin.itemId == 9
+                    && begin.itemCategory == 9
+                    && runtime.state().processSelector == 13,
+                "an owned base passes IsItemUse and starts Draft through process13")) {
+        return false;
+    }
+
+    class EmptyDraftEventHost final : public script::ScriptEventPredicateHost {
+    public:
+        std::optional<bool> isEventAppearing(
+            std::size_t,
+            const script::ScriptEventDescriptorState&) const override {
+            return std::nullopt;
+        }
+        std::optional<bool> checkOtherEventPredicate(
+            std::size_t,
+            const script::ScriptEventDescriptorState&,
+            const script::ScriptEventCheckRequest&) const override {
+            return std::nullopt;
+        }
+    };
+    static const EmptyDraftEventHost noEventHost{};
+
+    for (int passIndex = 0; passIndex < 30; ++passIndex) {
+        const auto pass = runtime.advanceNativeItemUsedPass(noEventHost);
+        if (!expect(pass.status == engine::NativeItemUsedPassStatus::presenting
+                        && pass.updatePassCount == passIndex + 1,
+                    "Draft retains the common ItemUsed presentation through update pass30")) {
+            return false;
+        }
+    }
+
+    const auto oldPool = runtime.mapRuntime().baseDispatchPool(7, 0);
+    const auto completed = runtime.advanceNativeItemUsedPass(noEventHost);
+    const auto inventoryAfter =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto garrison = runtime.mapRuntime().baseRuntime().soldierSlot(7, 0);
+    const auto poolAfter = runtime.mapRuntime().baseDispatchPool(7, 0);
+    return expect(completed.status ==
+                      engine::NativeItemUsedPassStatus::completed
+                      && completed.updatePassCount == 31
+                      && completed.eventCheck.has_value()
+                      && completed.eventCheck->status ==
+                          script::ScriptEventCheckStatus::not_found
+                      && completed.draftEffect.has_value()
+                      && static_cast<bool>(*completed.draftEffect)
+                      && completed.draftEffect->requestedSoldiers == 10
+                      && completed.draftEffect->soldiersAdded() == 10,
+                  "the 31st pass reserves EventCheck(4,0,9,0) and applies Draft via AddSoldier")
+        && expect(inventoryAfter.has_value() && (*inventoryAfter)[0][0] == -1,
+                  "Draft consumes its original inventory slot")
+        && expect(garrison == std::optional<std::int32_t>{10},
+                  "Draft adds ten soldiers to the selected owned base")
+        && expect(oldPool.has_value() && poolAfter.has_value()
+                      && *poolAfter == *oldPool + 10,
+                  "Draft's AddSoldier update adds the same ten to the dispatch pool")
+        && expect(runtime.mapRuntime().stateDataRuntime().itemUseCounter(0, 9) ==
+                      std::optional<std::int32_t>{14},
+                  "Draft increments category9's STATE_DATA item-use counter")
+        && expect(runtime.state().processSelector == 9
+                      && !runtime.pendingNativeItemUse().has_value(),
+                  "successful Draft returns process13 to gameplay process9");
+}
+
 bool testGameEngineItemUsedRetainsActiveInventoryForTeleporterArmy() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     auto inventory = game::StateDataItemInventorySnapshot{};
@@ -8342,6 +8501,8 @@ int main() {
         && testNativeFreeMapItemInventoryUsesWeightedSelectionWithoutReplacement()
         && testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory()
         && testNativeOrdinaryItemUseCategoriesUpdateCountersAndDurations()
+        && testNativeDraftItemUseAddsSoldiersForAllThreeTiers()
+        && testGameEngineDraftItemUsedCompletesOnPass31()
         && testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot()
         && testGameEngineItemUsedRetainsActiveInventoryForTeleporterArmy()
         && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
