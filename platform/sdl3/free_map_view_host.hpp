@@ -9,6 +9,7 @@
 #include "../../core/script/script_event_controller.hpp"
 #include "../../core/game/map_route_runtime.hpp"
 #include "../../core/game/native_map_view_transform.hpp"
+#include "../../core/game/native_teleporter_animation.hpp"
 #include "../../core/events/event_text_message_lookup.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
 #include "../../core/events/native_event_text_animation.hpp"
@@ -36,6 +37,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 #if defined(_WIN32)
@@ -104,6 +107,9 @@ public:
         gamePlayCallbackFailed_ = false;
         bombAnimationActive_ = false;
         bombAnimationTargetCount_ = 0;
+        teleporterAnimationSequence_.reset();
+        teleporterNativeSequenceActive_ = false;
+        teleporterEffectVisible_ = false;
 
         // This host starts a fresh Free Map session. When invoked directly
         // by a test or diagnostic caller, seed the same unmodified native
@@ -240,6 +246,28 @@ public:
                             teleporterEffectEndMs_ =
                                 teleporterEffectStartMs_ + 600u;
                             teleporterEffectVisible_ = true;
+                            teleporterNativeSequenceActive_ = false;
+                            if (teleporterYasAssetsLoaded_) {
+                                const auto source = game.mapRuntime()
+                                    .baseNativePosition(effect.sourceBaseIndex);
+                                const auto destination = game.mapRuntime()
+                                    .baseNativePosition(effect.destinationBaseIndex);
+                                if (source.has_value() && destination.has_value()) {
+                                    teleporterNativeSequenceActive_ =
+                                        teleporterAnimationSequence_.start(
+                                            *teleporterInboundYas_,
+                                            *teleporterMoveYas_,
+                                            *teleporterOutboundYas_,
+                                            game::NativeTeleporterPoint{
+                                                source->worldX84,
+                                                source->worldY88
+                                            },
+                                            game::NativeTeleporterPoint{
+                                                destination->worldX84,
+                                                destination->worldY88
+                                            });
+                                }
+                            }
                             statusText_ =
                                 "Teleporter is moving " +
                                 std::to_string(effect.soldierAmount) +
@@ -247,7 +275,9 @@ public:
                                 std::to_string(effect.sourceBaseIndex) +
                                 " to Base " +
                                 std::to_string(effect.destinationBaseIndex) +
-                                ".";
+                                (teleporterNativeSequenceActive_
+                                    ? " with native YAS frame timing."
+                                    : "; native YAS unavailable, using the 600 ms fallback.");
                             return engine::ProcessHandlerStatus::completed;
                         }
                         if (pass.bombEffect.has_value()) {
@@ -332,7 +362,18 @@ public:
                     if (!teleporterEffectVisible_) {
                         return engine::ProcessHandlerStatus::failed;
                     }
-                    if (SDL_GetTicks() < teleporterEffectEndMs_) {
+                    if (teleporterNativeSequenceActive_) {
+                        const auto update =
+                            teleporterAnimationSequence_.updateOneNativeTick();
+                        if (update == game::NativeTeleporterTick::inactive) {
+                            statusText_ =
+                                "Native Teleporter YAS sequence became inactive before arrival.";
+                            return engine::ProcessHandlerStatus::failed;
+                        }
+                        if (!teleporterAnimationSequence_.isComplete()) {
+                            return engine::ProcessHandlerStatus::completed;
+                        }
+                    } else if (SDL_GetTicks() < teleporterEffectEndMs_) {
                         return engine::ProcessHandlerStatus::completed;
                     }
                     const auto arrival = game.resolveNativeTeleporterArrival();
@@ -350,6 +391,8 @@ public:
                     teleporterEffectSoldierAmount_ = 0;
                     teleporterEffectStartMs_ = 0;
                     teleporterEffectEndMs_ = 0;
+                    teleporterNativeSequenceActive_ = false;
+                    teleporterAnimationSequence_.reset();
                     statusText_ = arrival.status ==
                             engine::NativeTeleporterArrivalStatus::success_merged
                         ? "Teleporter arrived and merged " +
@@ -413,6 +456,106 @@ public:
     loadItemLocalization(
         const std::filesystem::path& englishLprojDirectory) {
         return itemLocalization_.loadEnglishDirectory(englishLprojDirectory);
+    }
+
+
+    // getAnimationFileName(6/12/13) resolves the native inbound/move/outbound
+    // Teleporter resources. These YAS files are installed beside freemap.dat.
+    // The effect_001/effect_003 texture atlases are checked separately; until
+    // their PNG decoder is connected, the SDL host retains its path marker.
+    [[nodiscard]] bool loadNativeTeleporterAnimationResources(
+        const std::filesystem::path& resourceDirectory) {
+        teleporterAnimationSequence_.reset();
+        teleporterNativeSequenceActive_ = false;
+        teleporterYasAssetsLoaded_ = false;
+        teleporterInboundYas_.reset();
+        teleporterMoveYas_.reset();
+        teleporterOutboundYas_.reset();
+        teleporterAnimationResourceStatus_.clear();
+        teleporterAnimationMissingAtlases_.clear();
+
+        const auto inbound = resources::loadYasAnimationFile(
+            resourceDirectory / "e_sodo_001.yas");
+        if (!inbound) {
+            teleporterAnimationResourceStatus_ =
+                "e_sodo_001.yas failed to load (YAS status " +
+                std::to_string(static_cast<int>(inbound.error)) + ").";
+            return false;
+        }
+        const auto move = resources::loadYasAnimationFile(
+            resourceDirectory / "e_jiwa_001.yas");
+        if (!move) {
+            teleporterAnimationResourceStatus_ =
+                "e_jiwa_001.yas failed to load (YAS status " +
+                std::to_string(static_cast<int>(move.error)) + ").";
+            return false;
+        }
+        const auto outbound = resources::loadYasAnimationFile(
+            resourceDirectory / "e_jien_001.yas");
+        if (!outbound) {
+            teleporterAnimationResourceStatus_ =
+                "e_jien_001.yas failed to load (YAS status " +
+                std::to_string(static_cast<int>(outbound.error)) + ").";
+            return false;
+        }
+
+        teleporterInboundYas_ = std::move(*inbound.resource);
+        teleporterMoveYas_ = std::move(*move.resource);
+        teleporterOutboundYas_ = std::move(*outbound.resource);
+        teleporterYasAssetsLoaded_ = true;
+
+        const auto inspectTextureNames =
+            [this, &resourceDirectory](
+                const resources::YasAnimationResource& animation) {
+                for (const std::string& textureName : animation.textureNames) {
+                    if (textureName.empty()) continue;
+                    std::error_code existsError;
+                    const bool exists = std::filesystem::exists(
+                        resourceDirectory / textureName, existsError);
+                    if (!exists || existsError) {
+                        if (std::find(
+                                teleporterAnimationMissingAtlases_.begin(),
+                                teleporterAnimationMissingAtlases_.end(),
+                                textureName) ==
+                            teleporterAnimationMissingAtlases_.end()) {
+                            teleporterAnimationMissingAtlases_.push_back(
+                                textureName);
+                        }
+                    }
+                }
+            };
+        inspectTextureNames(*teleporterInboundYas_);
+        inspectTextureNames(*teleporterMoveYas_);
+        inspectTextureNames(*teleporterOutboundYas_);
+
+        teleporterAnimationResourceStatus_ =
+            "Native YAS loaded: inbound " +
+            std::to_string(teleporterInboundYas_->frames.size()) +
+            ", move " + std::to_string(teleporterMoveYas_->frames.size()) +
+            ", outbound " +
+            std::to_string(teleporterOutboundYas_->frames.size()) +
+            " frames.";
+        if (!teleporterAnimationMissingAtlases_.empty()) {
+            teleporterAnimationResourceStatus_ +=
+                " Missing effect atlas: ";
+            for (std::size_t i = 0;
+                 i < teleporterAnimationMissingAtlases_.size(); ++i) {
+                if (i != 0u) teleporterAnimationResourceStatus_ += ", ";
+                teleporterAnimationResourceStatus_ +=
+                    teleporterAnimationMissingAtlases_[i];
+            }
+            teleporterAnimationResourceStatus_ +=
+                "; SDL uses the native-timed path marker.";
+        } else {
+            teleporterAnimationResourceStatus_ +=
+                " Effect atlases are present; sprite decoding is not connected.";
+        }
+        return true;
+    }
+
+    [[nodiscard]] const std::string&
+    nativeTeleporterAnimationResourceStatus() const noexcept {
+        return teleporterAnimationResourceStatus_;
     }
 
     // Consume only the presentation requests produced by native ItemDrop.
@@ -4038,19 +4181,34 @@ private:
                     toScreen(*sourcePosition, width, height);
                 const ScreenPoint destination =
                     toScreen(*destinationPosition, width, height);
-                const std::uint64_t now = SDL_GetTicks();
-                const std::uint64_t duration =
-                    teleporterEffectEndMs_ > teleporterEffectStartMs_
-                        ? teleporterEffectEndMs_ - teleporterEffectStartMs_
-                        : 1u;
-                const float progress = static_cast<float>(
-                    std::min(now > teleporterEffectStartMs_
-                            ? now - teleporterEffectStartMs_ : 0u,
-                        duration)) / static_cast<float>(duration);
-                const float markerX =
-                    source.x + (destination.x - source.x) * progress;
-                const float markerY =
-                    source.y + (destination.y - source.y) * progress;
+                float markerX = source.x;
+                float markerY = source.y;
+                float progress = 0.0F;
+                if (teleporterNativeSequenceActive_) {
+                    const auto animation =
+                        teleporterAnimationSequence_.snapshot();
+                    const ScreenPoint marker = toScreen(
+                        animation.armyEffectPosition.x + 32.0F,
+                        animation.armyEffectPosition.y + 32.0F,
+                        width, height);
+                    markerX = marker.x;
+                    markerY = marker.y;
+                    progress = animation.movementProgress;
+                } else {
+                    const std::uint64_t now = SDL_GetTicks();
+                    const std::uint64_t duration =
+                        teleporterEffectEndMs_ > teleporterEffectStartMs_
+                            ? teleporterEffectEndMs_ - teleporterEffectStartMs_
+                            : 1u;
+                    progress = static_cast<float>(
+                        std::min(now > teleporterEffectStartMs_
+                                ? now - teleporterEffectStartMs_ : 0u,
+                            duration)) / static_cast<float>(duration);
+                    markerX =
+                        source.x + (destination.x - source.x) * progress;
+                    markerY =
+                        source.y + (destination.y - source.y) * progress;
+                }
                 (void)SDL_SetRenderDrawColor(renderer_, 112, 218, 241, 255);
                 (void)SDL_RenderLine(
                     renderer_, source.x, source.y,
@@ -4769,6 +4927,14 @@ private:
     std::uint64_t teleporterEffectStartMs_{0u};
     std::uint64_t teleporterEffectEndMs_{0u};
     bool teleporterEffectVisible_{false};
+    std::optional<resources::YasAnimationResource> teleporterInboundYas_{};
+    std::optional<resources::YasAnimationResource> teleporterMoveYas_{};
+    std::optional<resources::YasAnimationResource> teleporterOutboundYas_{};
+    game::NativeTeleporterAnimationSequence teleporterAnimationSequence_{};
+    std::vector<std::string> teleporterAnimationMissingAtlases_{};
+    std::string teleporterAnimationResourceStatus_{};
+    bool teleporterYasAssetsLoaded_{false};
+    bool teleporterNativeSequenceActive_{false};
     float cameraOffsetX_{0.0F};
     float cameraOffsetY_{0.0F};
     float targetCameraOffsetX_{0.0F};
