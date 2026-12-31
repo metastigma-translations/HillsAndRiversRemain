@@ -3,12 +3,14 @@
 // Bounds-checked parser for the native YAS animation resource container.
 // Rendering and texture ownership remain platform adapters.
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace hills_and_rivers::resources {
