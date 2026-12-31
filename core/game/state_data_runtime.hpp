@@ -22,6 +22,11 @@ struct StateDataRuntimeRecord {
     std::optional<std::int32_t> teamIndex{};
     // STATE_DATA +0x04. The map section always provides one signed byte per state.
     std::optional<std::int32_t> mainHeadBaseIndex{};
+    // Constructor / initState item-selection fields. The complete native
+    // raw image, when imported, remains authoritative for all three words.
+    std::optional<std::int32_t> computerItemSelectionSlotOverride{-1}; // +0x18
+    std::optional<std::int32_t> computerItemTargetBaseIndex{-1};       // +0x1C
+    std::optional<std::int32_t> computerItemCooldown{0};                // +0x24
     // Game::initState(int) writes Bomb +0x08 and Field-HQ +0x10 to -1.
     // STATE_DATA construction zeros the +0x3C effect array; slots [7]/[8]
     // therefore begin at zero. Suspend restore overlays the saved raw words.
@@ -175,6 +180,9 @@ public:
         record->mainHeadBaseIndex = packedRecord.mainHeadBaseIndex();
         record->bombTargetBaseIndex = packedRecord.valueAtNativeOffset(0x08);
         record->bombVariantIndex = packedRecord.valueAtNativeOffset(0x0C);
+        // The serialized suspend record carries +0x24, but its in-memory
+        // gaps +0x18/+0x1C are not present and retain their constructor values.
+        record->computerItemCooldown = packedRecord.valueAtNativeOffset(0x24);
         record->bombDurationSlot7 = packedRecord.valueAtNativeOffset(0x3C + 7 * sizeof(std::int32_t));
         record->fieldHqBaseIndex = packedRecord.fieldHqBaseIndex();
         record->fieldHqDurationSlot8 = packedRecord.fieldHqDurationSlot8();
@@ -231,6 +239,7 @@ public:
             !record->mainHeadBaseIndex.has_value() ||
             !record->bombTargetBaseIndex.has_value() ||
             !record->bombVariantIndex.has_value() ||
+            !record->computerItemCooldown.has_value() ||
             !record->bombDurationSlot7.has_value() ||
             !record->fieldHqBaseIndex.has_value() ||
             !record->fieldHqDurationSlot8.has_value()) {
@@ -245,6 +254,7 @@ public:
         (void)next.setValueAtNativeOffset(0x04, *record->mainHeadBaseIndex);
         (void)next.setValueAtNativeOffset(0x08, *record->bombTargetBaseIndex);
         (void)next.setValueAtNativeOffset(0x0C, *record->bombVariantIndex);
+        (void)next.setValueAtNativeOffset(0x24, *record->computerItemCooldown);
         (void)next.setValueAtNativeOffset(0x3C + 7 * sizeof(std::int32_t), *record->bombDurationSlot7);
         (void)next.setValueAtNativeOffset(0x10, *record->fieldHqBaseIndex);
         (void)next.setValueAtNativeOffset(0x3C + 8 * sizeof(std::int32_t),
@@ -576,77 +586,116 @@ public:
         return nativeRecordsAvailable_;
     }
 
-    // Raw STATE_DATA words consumed by native GetItemIndex. The +0x24 word is
-    // the ComputerUseItem cooldown: its decrement/reset behavior is confirmed
-    // in the paired ARMv6/ARMv7 parameterless ComputerUseItem() routine.
+    // Typed owners for the three per-faction AI selection words. A full
+    // 0xAC raw record is authoritative; otherwise the fresh Free Map path
+    // uses the constructor/initState values and mirrors all writes here.
     [[nodiscard]] std::optional<std::int32_t>
     nativeComputerItemSelectionSlotOverride(
         std::int32_t stateIndex) const noexcept {
-        if (!nativeRecordsAvailable_ ||
-            stateIndex < 0 ||
-            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
-            return std::nullopt;
+        const auto* record = state(stateIndex);
+        if (record == nullptr) return std::nullopt;
+        if (nativeRecordsAvailable_) {
+            return state_data_native_snapshot_detail::readInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::
+                    kComputerItemSelectionSlotOverrideOffset);
         }
-        return state_data_native_snapshot_detail::readInt32LE(
-            nativeRecords_[static_cast<std::size_t>(stateIndex)],
-            state_data_native_snapshot_detail::
-                kComputerItemSelectionSlotOverrideOffset);
+        return record->computerItemSelectionSlotOverride;
     }
 
     [[nodiscard]] std::optional<std::int32_t>
     nativeComputerItemCooldown(
         std::int32_t stateIndex) const noexcept {
-        if (!nativeRecordsAvailable_ ||
-            stateIndex < 0 ||
-            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
-            return std::nullopt;
+        const auto* record = state(stateIndex);
+        if (record == nullptr) return std::nullopt;
+        if (nativeRecordsAvailable_) {
+            return state_data_native_snapshot_detail::readInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::kComputerItemCooldownOffset);
         }
-        return state_data_native_snapshot_detail::readInt32LE(
-            nativeRecords_[static_cast<std::size_t>(stateIndex)],
-            state_data_native_snapshot_detail::
-                kComputerItemCooldownOffset);
+        const auto& suspendRecord =
+            suspendRecords_[static_cast<std::size_t>(stateIndex)];
+        if (suspendRecord.has_value()) {
+            const auto saved = suspendRecord->valueAtNativeOffset(0x24);
+            if (saved.has_value()) return saved;
+        }
+        return record->computerItemCooldown;
     }
 
     [[nodiscard]] std::optional<std::int32_t>
     nativeComputerItemTargetBaseIndex(
         std::int32_t stateIndex) const noexcept {
-        if (!nativeRecordsAvailable_ ||
-            stateIndex < 0 ||
-            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
-            return std::nullopt;
+        const auto* record = state(stateIndex);
+        if (record == nullptr) return std::nullopt;
+        if (nativeRecordsAvailable_) {
+            return state_data_native_snapshot_detail::readInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::
+                    kComputerItemTargetBaseIndexOffset);
         }
-        return state_data_native_snapshot_detail::readInt32LE(
-            nativeRecords_[static_cast<std::size_t>(stateIndex)],
-            state_data_native_snapshot_detail::
-                kComputerItemTargetBaseIndexOffset);
+        return record->computerItemTargetBaseIndex;
     }
 
     [[nodiscard]] bool setNativeComputerItemCooldown(
         std::int32_t stateIndex, std::int32_t cooldown) noexcept {
-        if (!nativeRecordsAvailable_ ||
-            stateIndex < 0 ||
-            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
-            return false;
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+
+        std::optional<StateDataSuspendRecord> stagedSuspend;
+        auto& suspendRecord =
+            suspendRecords_[static_cast<std::size_t>(stateIndex)];
+        if (suspendRecord.has_value()) {
+            stagedSuspend = *suspendRecord;
+            if (!stagedSuspend->setValueAtNativeOffset(0x24, cooldown)) {
+                return false;
+            }
         }
-        state_data_native_snapshot_detail::writeInt32LE(
-            nativeRecords_[static_cast<std::size_t>(stateIndex)],
-            state_data_native_snapshot_detail::kComputerItemCooldownOffset,
-            cooldown);
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::kComputerItemCooldownOffset,
+                cooldown);
+        }
+        record->computerItemCooldown = cooldown;
+        if (stagedSuspend.has_value()) suspendRecord = *stagedSuspend;
         return true;
     }
 
     [[nodiscard]] bool setNativeComputerItemSelectionSlotOverride(
         std::int32_t stateIndex, std::int32_t inventorySlot) noexcept {
-        if (!nativeRecordsAvailable_ ||
-            stateIndex < 0 ||
-            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr ||
+            inventorySlot < -1 ||
+            inventorySlot >= static_cast<std::int32_t>(kItemInventorySlotCount)) {
             return false;
         }
-        state_data_native_snapshot_detail::writeInt32LE(
-            nativeRecords_[static_cast<std::size_t>(stateIndex)],
-            state_data_native_snapshot_detail::
-                kComputerItemSelectionSlotOverrideOffset,
-            inventorySlot);
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::
+                    kComputerItemSelectionSlotOverrideOffset,
+                inventorySlot);
+        }
+        record->computerItemSelectionSlotOverride = inventorySlot;
+        return true;
+    }
+
+    [[nodiscard]] bool setNativeComputerItemTargetBaseIndex(
+        std::int32_t stateIndex, std::int32_t targetBaseIndex) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr ||
+            targetBaseIndex < -1 ||
+            targetBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return false;
+        }
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::
+                    kComputerItemTargetBaseIndexOffset,
+                targetBaseIndex);
+        }
+        record->computerItemTargetBaseIndex = targetBaseIndex;
         return true;
     }
 
@@ -781,6 +830,12 @@ public:
             record.bombTargetBaseIndex = readInt32LE(raw, kBombTargetBaseIndexOffset);
             record.bombVariantIndex = readInt32LE(raw, kBombVariantOffset);
             record.fieldHqBaseIndex = readInt32LE(raw, kFieldHqBaseIndexOffset);
+            record.computerItemSelectionSlotOverride =
+                readInt32LE(raw, kComputerItemSelectionSlotOverrideOffset);
+            record.computerItemTargetBaseIndex =
+                readInt32LE(raw, kComputerItemTargetBaseIndexOffset);
+            record.computerItemCooldown =
+                readInt32LE(raw, kComputerItemCooldownOffset);
 
             for (std::size_t slot = 0;
                  slot < record.processPassEffectCounters.size(); ++slot) {
@@ -823,6 +878,9 @@ public:
                 !record.bombTargetBaseIndex.has_value() ||
                 !record.bombVariantIndex.has_value() ||
                 !record.fieldHqBaseIndex.has_value() ||
+                !record.computerItemSelectionSlotOverride.has_value() ||
+                !record.computerItemTargetBaseIndex.has_value() ||
+                !record.computerItemCooldown.has_value() ||
                 !record.bombDurationSlot7.has_value() ||
                 !record.fieldHqDurationSlot8.has_value()) {
                 return false;
@@ -840,6 +898,14 @@ public:
             writeInt32LE(raw, kBombTargetBaseIndexOffset, *record.bombTargetBaseIndex);
             writeInt32LE(raw, kBombVariantOffset, *record.bombVariantIndex);
             writeInt32LE(raw, kFieldHqBaseIndexOffset, *record.fieldHqBaseIndex);
+            writeInt32LE(
+                raw, kComputerItemSelectionSlotOverrideOffset,
+                *record.computerItemSelectionSlotOverride);
+            writeInt32LE(
+                raw, kComputerItemTargetBaseIndexOffset,
+                *record.computerItemTargetBaseIndex);
+            writeInt32LE(
+                raw, kComputerItemCooldownOffset, *record.computerItemCooldown);
             for (std::size_t slot = 0;
                  slot < record.processPassEffectCounters.size(); ++slot) {
                 writeInt32LE(
