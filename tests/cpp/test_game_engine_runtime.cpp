@@ -7021,7 +7021,49 @@ bool testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory() {
 }
 
 bool testNativeOrdinaryItemUseCategoriesUpdateCountersAndDurations() {
+    game::MapRouteRuntime noArmyRuntime(game::MapState{}, 0);
+    const auto speedWithoutArmy =
+        game::applyNativeOrdinaryItemUse(noArmyRuntime, 0, 0);
+    if (!expect(speedWithoutArmy.status ==
+                    game::NativeOrdinaryItemUseStatus::army_data_unavailable
+                    && noArmyRuntime.stateDataRuntime().itemUseCounter(0, 0) ==
+                        std::optional<std::int32_t>{13}
+                    && noArmyRuntime.stateDataRuntime().processPassEffectCounter(0, 0) ==
+                        std::optional<std::int32_t>{0},
+                "Speed-up fails closed without the complete native ARMY_DATA owner and commits no timer/counter")) {
+        return false;
+    }
+
+    game::MapRouteRuntime speedRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!speedRuntime.restoreNativeArmyDataSnapshot(emptyNativeArmySnapshot())) {
+        return false;
+    }
+    const auto speed = game::applyNativeOrdinaryItemUse(speedRuntime, 0, 0);
+    if (!expect(static_cast<bool>(speed)
+                    && speed.itemCategory == 0
+                    && speed.itemTier == 0
+                    && speed.effectTimerAfter == 600
+                    && speed.speedUpdatedArmyCount == 0,
+                "Speed-up updates its native timer and scans the complete army table without touching inactive armies")) {
+        return false;
+    }
+
+    game::NativeStateDataSnapshot raw{};
+    using namespace game::state_data_native_snapshot_detail;
+    writeInt32LE(raw[0], kItemUseCountersOffset + 4u * sizeof(std::int32_t), 27);
+    game::StateDataRuntime imported;
+    if (!imported.restoreNativeRecordSnapshot(raw) ||
+        imported.itemUseCounter(0, 4) != std::optional<std::int32_t>{27}) {
+        return false;
+    }
+
     game::MapRouteRuntime runtime(game::MapState{}, 0);
+    if (!expect(runtime.stateDataRuntime().itemUseCounter(0, 0) ==
+                    std::optional<std::int32_t>{13},
+                "native STATE_DATA construction seeds all ten per-category item-use counters to 13")) {
+        return false;
+    }
     const auto firstBattle =
         game::applyNativeOrdinaryItemUse(runtime, 0, 21);
     if (!expect(static_cast<bool>(firstBattle)
@@ -7062,7 +7104,10 @@ bool testNativeOrdinaryItemUseCategoriesUpdateCountersAndDurations() {
                       std::optional<std::int32_t>{15}
                       && runtime.stateDataRuntime().processPassEffectCounter(0, 1) ==
                       std::optional<std::int32_t>{1800},
-                  "the portable STATE_DATA owner retains the native usage count and capped duration");
+                  "the portable STATE_DATA owner retains the native usage count and capped duration")
+        && expect(imported.itemUseCounter(0, 4) ==
+                      std::optional<std::int32_t>{27},
+                  "a complete raw STATE_DATA import hydrates the native +0x84 item-use counter block");
 }
 
 bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
@@ -7070,6 +7115,7 @@ bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
     auto inventory = game::StateDataItemInventorySnapshot{};
     for (auto& row : inventory) row.fill(-1);
     inventory[0][2] = 11; // Battle, tier 1.
+    inventory[0][4] = 14; // Hold, intentionally not connected in the UI yet.
     if (!runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0) ||
         !runtime.mapRuntime().stateDataRuntime().setItemInventorySnapshot(inventory)) {
         return false;
@@ -7084,6 +7130,13 @@ bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
         return false;
     }
 
+    const auto unsupported = runtime.beginNativeItemUse(0, 4, -1);
+    if (!expect(unsupported.status ==
+                    engine::NativeItemUseBeginStatus::item_category_not_connected
+                    && runtime.state().processSelector == 9,
+                "the inventory selector refuses unconnected Hold/category4 without entering process13")) {
+        return false;
+    }
     const auto begin = runtime.beginNativeItemUse(0, 2, -1);
     if (!expect(static_cast<bool>(begin)
                     && begin.itemId == 11
