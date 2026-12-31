@@ -13,6 +13,7 @@
 #include "../../core/game/native_cannon_animation.hpp"
 #include "../../core/game/native_bomb_animation.hpp"
 #include "../../core/game/native_deferred_map_tap.hpp"
+#include "../../core/game/native_lava_cannon_animation.hpp"
 #include "../../core/events/event_text_message_lookup.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
 #include "../../core/events/native_event_text_animation.hpp"
@@ -695,6 +696,82 @@ public:
     [[nodiscard]] const std::string&
     nativeCannonAnimationResourceStatus() const noexcept {
         return cannonAnimationResourceStatus_;
+    }
+
+    // Script::playLava owns the second Game CannonAnimation at +0x4B68:
+    // mode1 shot c_sho_001 -> hit c_hit_002. This is independent from the
+    // mode0 target/shot/hit clip trio used by the first Cannon owner.
+    [[nodiscard]] bool loadNativeLavaCannonAnimationResources(
+        const std::filesystem::path& resourceDirectory) {
+        lavaCannonAnimationSequence_.reset();
+        lavaCannonNativeSequenceActive_ = false;
+        lavaCannonFallbackActive_ = false;
+        lavaCannonShotYas_.reset();
+        lavaCannonHitYas_.reset();
+        lavaCannonAnimationMissingAtlases_.clear();
+        lavaCannonAnimationResourceStatus_.clear();
+
+        const auto shot = resources::loadYasAnimationFile(
+            resourceDirectory / "c_sho_001.yas");
+        if (!shot) {
+            lavaCannonAnimationResourceStatus_ =
+                "c_sho_001.yas failed to load (YAS status " +
+                std::to_string(static_cast<int>(shot.error)) + ").";
+            return false;
+        }
+        const auto hit = resources::loadYasAnimationFile(
+            resourceDirectory / "c_hit_002.yas");
+        if (!hit) {
+            lavaCannonAnimationResourceStatus_ =
+                "c_hit_002.yas failed to load (YAS status " +
+                std::to_string(static_cast<int>(hit.error)) + ").";
+            return false;
+        }
+
+        lavaCannonShotYas_ = std::move(*shot.resource);
+        lavaCannonHitYas_ = std::move(*hit.resource);
+        for (const auto* animation : {
+                 &*lavaCannonShotYas_, &*lavaCannonHitYas_}) {
+            for (const std::string& textureName : animation->textureNames) {
+                if (textureName.empty()) continue;
+                std::error_code existsError;
+                if (!std::filesystem::exists(
+                        resourceDirectory / textureName, existsError) ||
+                    existsError) {
+                    if (std::find(
+                            lavaCannonAnimationMissingAtlases_.begin(),
+                            lavaCannonAnimationMissingAtlases_.end(),
+                            textureName) ==
+                        lavaCannonAnimationMissingAtlases_.end()) {
+                        lavaCannonAnimationMissingAtlases_.push_back(
+                            textureName);
+                    }
+                }
+            }
+        }
+
+        lavaCannonAnimationResourceStatus_ =
+            "Native playLava mode1 YAS loaded: shot " +
+            std::to_string(lavaCannonShotYas_->frames.size()) +
+            ", hit " + std::to_string(lavaCannonHitYas_->frames.size()) +
+            " frames.";
+        if (!lavaCannonAnimationMissingAtlases_.empty()) {
+            lavaCannonAnimationResourceStatus_ += " Missing atlas: ";
+            for (std::size_t i = 0;
+                 i < lavaCannonAnimationMissingAtlases_.size(); ++i) {
+                if (i != 0u) lavaCannonAnimationResourceStatus_ += ", ";
+                lavaCannonAnimationResourceStatus_ +=
+                    lavaCannonAnimationMissingAtlases_[i];
+            }
+            lavaCannonAnimationResourceStatus_ +=
+                "; SDL retains native vector markers.";
+        }
+        return true;
+    }
+
+    [[nodiscard]] const std::string&
+    nativeLavaCannonAnimationResourceStatus() const noexcept {
+        return lavaCannonAnimationResourceStatus_;
     }
 
     // BombAnimation owns a single one-shot hit child. It shares the
