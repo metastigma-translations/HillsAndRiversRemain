@@ -652,10 +652,9 @@ public:
         return record->computerItemTargetBaseIndex;
     }
 
-    // Scene::Game::ComputerUseItem() reads STATE_DATA +0x20 as the
-    // Teleporter destination BASE_DATA index after a category-6 candidate
-    // wins. This word remains opaque to the general STATE_DATA projection:
-    // expose it only when an imported raw/suspend record actually supplies it.
+    // AI ComputerUseItem(state,accumulator) writes +0x20 after its category-6
+    // destination search. Imported raw STATE_DATA is authoritative; when it is
+    // absent, this narrow live-session owner preserves the result of that writer.
     [[nodiscard]] std::optional<std::int32_t>
     nativeComputerTeleporterDestinationBaseIndex(
         std::int32_t stateIndex) const noexcept {
