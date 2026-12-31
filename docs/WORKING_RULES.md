@@ -74,12 +74,12 @@ The concise status/handoff files are navigation and current-state records, not r
 
 ## Evidence and correction discipline
 
-- The executable/archive is the authority for native behavior. A statement in an earlier assistant message or an existing document is a lead to verify, not proof by itself.
+- The original executable and the expanded app resources are the authorities for native behavior. A statement in an earlier assistant message or an existing document is a lead to verify, not proof by itself.
 - Check both ARMv6 and ARMv7 when both slices exist. Record architecture-specific differences instead of smoothing them over.
 - Keep facts, inferences, and unknowns visibly separate.
 - A correction must explicitly identify the prior false statement, state the corrected behavior, and link the technical evidence. Do not leave contradictory old wording active elsewhere in the handoff/status.
 - Do not claim a live playthrough, runtime capture, user-visible result, wall-clock duration, or parity unless that evidence was actually obtained.
 - A green CI run validates only the tests that ran; it does not prove unrelated native behavior.
 - Do not stop after a documentation or code commit. Verify the active PR-branch HEAD and relevant checks; do not require `main` to move and do not merge without owner instruction.
-- Never ask the user to repeat information already present in repository files or the existing archive/Library. Ask only when a genuine missing input or user decision blocks proof.
+- Never ask the user to repeat information already present in repository files, the expanded app filesystem, or the existing conversation Library. Ask only when a genuine missing input or user decision blocks proof.
 - Preserve all source resources and unknown binary fields. Do not quietly patch around a native parser/data discrepancy.
