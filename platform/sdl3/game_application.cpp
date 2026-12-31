@@ -306,6 +306,11 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // selector is exactly 1; the generic GameEngineRuntime default remains
     // separate for Story/other launch paths.
     application->gameRuntime().state().dialogExceptionValue = 1;
+    // The viewer enters Free Map without the original StageConfig screen. Use
+    // the native unmodified item-count default after TeamConfig's per-map
+    // FixCondition override; a future StageConfig host may replace this value.
+    application->gameRuntime().state().freeMapInitialItemCountA82C =
+        game::nativeDefaultFreeMapInitialItemCount(actualMapId);
     application->gameRuntime().state().enteredStateMaskA7EC =
         enteredStateMaskA7EC;
     application->gameRuntime().state().ruinStateFlagsA810 =
