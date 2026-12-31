@@ -209,7 +209,7 @@ bool testNativeMapViewZoomAppliesSetScrollLimitAfterAnchor() {
                   && std::fabs(step->scale - 0.6F) < 0.0001F,
                   "the first native zoom update reaches the 0.6 scale")
         && expect(std::fabs(step->scroll.x - limits->lowerX) < 0.0001F
-                  && std::fabs(step->scroll.y - limits->upperY) < 0.0001F,
+                  && std::fabs(step->scroll.y - limits->lowerY) < 0.0001F,
                   "each Game::zoom step applies native limitScroll after focus anchoring");
 }
 
