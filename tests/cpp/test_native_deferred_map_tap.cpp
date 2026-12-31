@@ -149,6 +149,70 @@ bool testProcess15RejectsInvalidPointsAndCanRearm() {
                   "Escape/focus-loss cancellation clears waiting, queued point and elapsed counter");
 }
 
+bool testNativeMapViewSetScrollLimitUsesStageSpecificBounds() {
+    const auto limits = nativeMapViewScrollLimits(31, 0.5F);
+    if (!expect(limits.has_value(),
+                "map31 scale0.5 has native scroll bounds")) {
+        return false;
+    }
+
+    return expect(std::fabs(limits->lowerX - (-2.765F)) < 0.0001F
+                  && std::fabs(limits->upperX - (-0.6F)) < 0.0001F
+                  && std::fabs(limits->lowerY - 0.5F) < 0.0001F
+                  && std::fabs(limits->upperY - 4.0F) < 0.0001F,
+                  "map31 uses GetStageScrollMax/OffsetMax values for all four native bounds")
+        && expect(!nativeMapViewScrollLimits(31, 0.49F).has_value()
+                  && !nativeMapViewScrollLimits(31, 1.01F).has_value()
+                  && !nativeMapViewScrollLimits(-1, 0.5F).has_value(),
+                  "invalid map and out-of-range scales fail closed");
+}
+
+bool testNativeMapViewLimitScrollClampsBothCoordinates() {
+    const auto clamped = nativeClampMapViewScroll(
+        31, 0.5F, NativeMapViewPosition{10.0F, -5.0F});
+    if (!expect(clamped.has_value(),
+                "native limitScroll resolves the map31 bound values")) {
+        return false;
+    }
+    const auto limits = nativeMapViewScrollLimits(31, 0.5F);
+    return expect(limits.has_value()
+                  && std::fabs(clamped->x - limits->upperX) < 0.0001F
+                  && std::fabs(clamped->y - limits->lowerY) < 0.0001F,
+                  "limitScroll independently clamps X to A668 and Y to A66C")
+        && expect(!nativeClampMapViewScroll(
+                      31, 0.5F,
+                      NativeMapViewPosition{
+                          std::numeric_limits<float>::quiet_NaN(), 0.0F
+                      }).has_value(),
+                  "non-finite normalized camera scroll fails closed");
+}
+
+bool testNativeMapViewZoomAppliesSetScrollLimitAfterAnchor() {
+    constexpr std::int32_t mapIndex = 31;
+    const auto initialScroll = nativeWorldToMapViewPosition(
+        mapIndex, 0.5F, 1024.0F, 880.0F);
+    if (!expect(initialScroll.has_value(),
+                "map31 has a native initial camera scroll")) {
+        return false;
+    }
+
+    NativeMapViewZoomCursor zoom{};
+    if (!expect(zoom.start(
+                    mapIndex, 0.5F, *initialScroll,
+                    NativeMapWorldPosition{100000.0F, -100000.0F}),
+                "extreme-focus zoom starts so the clamp is exercised")) {
+        return false;
+    }
+    const auto step = zoom.updateOneNativeTick();
+    const auto limits = nativeMapViewScrollLimits(mapIndex, 0.6F);
+    return expect(step.has_value() && limits.has_value()
+                  && std::fabs(step->scale - 0.6F) < 0.0001F,
+                  "the first native zoom update reaches the 0.6 scale")
+        && expect(std::fabs(step->scroll.x - limits->lowerX) < 0.0001F
+                  && std::fabs(step->scroll.y - limits->upperY) < 0.0001F,
+                  "each Game::zoom step applies native limitScroll after focus anchoring");
+}
+
 bool testNativeMapViewZoomUsesFocusAnchorAndNativeScrollTransform() {
     constexpr std::int32_t mapIndex = 31;
     constexpr float startScale = 0.5F;
@@ -298,8 +362,11 @@ int main() {
         && testProcess15ThresholdBoundaryDoesNotCountAsDoubleTap()
         && testProcess15RejectsInvalidPointsAndCanRearm()
         && testNativeDoubleTapZoomUsesDirectionAndTenPercentTicks()
+        && testNativeMapViewSetScrollLimitUsesStageSpecificBounds()
+        && testNativeMapViewLimitScrollClampsBothCoordinates()
+        && testNativeMapViewZoomAppliesSetScrollLimitAfterAnchor()
         && testNativeMapViewZoomUsesFocusAnchorAndNativeScrollTransform()
         && testNativeMapViewZoomDownSetsNativeEndpointFlag();
     if (!passed) return 1;
-    std::cout << "[PASS] 8 native process15 deferred-tap/zoom test groups\n";
+    std::cout << "[PASS] 11 native process15 deferred-tap/zoom test groups\n";
 }
