@@ -2827,8 +2827,14 @@ bool testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional() {
                     && stateData.bombVariantIndex(0) == std::optional<std::int32_t>{0}
                     && stateData.bombDurationSlot7(0) == std::optional<std::int32_t>{0}
                     && stateData.fieldHqBaseIndex(0) == std::optional<std::int32_t>{-1}
-                    && stateData.fieldHqDurationSlot8(0) == std::optional<std::int32_t>{0},
-                "Game::initState and STATE_DATA constructor seed Bomb target/variant/timer and Field-HQ state")) {
+                    && stateData.fieldHqDurationSlot8(0) == std::optional<std::int32_t>{0}
+                    && stateData.nativeComputerItemSelectionSlotOverride(0) ==
+                        std::optional<std::int32_t>{-1}
+                    && stateData.nativeComputerItemTargetBaseIndex(0) ==
+                        std::optional<std::int32_t>{-1}
+                    && stateData.nativeComputerItemCooldown(0) ==
+                        std::optional<std::int32_t>{0},
+                "STATE_DATA constructor seeds AI slot/target/cooldown and Bomb/Field-HQ fields")) {
         return false;
     }
 
@@ -2986,7 +2992,7 @@ bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
     words[1] = -1;
     words[4] = 27;
     words[2] = 42;  // STATE_DATA +0x08, Bomb target base
-    words[6] = 0x24682468;
+    words[6] = 360; // STATE_DATA +0x24, AI item cooldown.
     words[16] = 777; // STATE_DATA +0x3C[4], Hold timer
     words[19] = 55;  // STATE_DATA +0x3C[7], Bomb duration
     words[20] = 88;  // STATE_DATA +0x3C[8], Field-HQ duration
@@ -3009,8 +3015,10 @@ bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
                     && runtime.fieldHqBaseIndex(2) ==
                        std::optional<std::int32_t>{27}
                     && runtime.fieldHqDurationSlot8(2) ==
-                       std::optional<std::int32_t>{88},
-                "the four StateDataRuntime fields load from packed words 0,1,4,20")) {
+                       std::optional<std::int32_t>{88}
+                    && runtime.nativeComputerItemCooldown(2) ==
+                       std::optional<std::int32_t>{360},
+                "suspend restore hydrates team/head/Bomb/Field-HQ plus serialized AI cooldown")) {
         return false;
     }
 
@@ -3025,7 +3033,8 @@ bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
     if (!expect(runtime.setTeamIndex(2, 0x7f)
                     && runtime.setMainHeadBaseIndex(2, 54)
                     && runtime.setBombTargetAndDuration(2, 62, 56)
-                    && runtime.setFieldHqTargetAndDuration(2, 61, 93),
+                    && runtime.setFieldHqTargetAndDuration(2, 61, 93)
+                    && runtime.setNativeComputerItemCooldown(2, 120),
                 "four projected values accept runtime updates")) return false;
 
     game::StateDataSuspendRecord exported{};
@@ -3039,18 +3048,19 @@ bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
         if (index == 1) expected = 54;
         if (index == 2) expected = 62;
         if (index == 4) expected = 61;
+        if (index == 6) expected = 120;
         if (index == 19) expected = 56;
         if (index == 20) expected = 93;
         if (exported.words()[index] != expected) {
             return expect(false,
-                "only packed words 0,1,4,20 may change; all other opaque words remain exact");
+                "only packed words 0,1,2,4,6,20 may change; all other opaque words remain exact");
         }
     }
-    return expect(exported.words()[6] == 0x24682468
+    return expect(exported.words()[6] == 120
                       && exported.words()[16] == 777
                       && exported.words()[2] == 62
                       && exported.words()[19] == 56,
-                  "+0x24/Hold opaque words survive while Bomb offsets overlay explicitly");
+                  "+0x24 cooldown updates while unprojected suspend words remain bit-exact");
 }
 
 bool testStateDataRuntimeDoesNotSynthesizeSuspendRecordFromMapSeeds() {
@@ -4875,6 +4885,78 @@ bool testNativeStateDataSnapshotImportsAndExportsAllFourAcRecords() {
         }();
 }
 
+bool testStateDataComputerItemFieldsWorkWithTypedAndRawOwners() {
+    using namespace game::state_data_native_snapshot_detail;
+
+    game::StateDataRuntime partial{};
+    if (!expect(!partial.hasNativeRecordSnapshot()
+                    && partial.nativeComputerItemSelectionSlotOverride(0) ==
+                        std::optional<std::int32_t>{-1}
+                    && partial.nativeComputerItemTargetBaseIndex(0) ==
+                        std::optional<std::int32_t>{-1}
+                    && partial.nativeComputerItemCooldown(0) ==
+                        std::optional<std::int32_t>{0},
+                "STATE_DATA constructor fields are available from the typed projection without a 0xAC image")) {
+        return false;
+    }
+
+    if (!expect(partial.setNativeComputerItemSelectionSlotOverride(0, 3)
+                    && partial.setNativeComputerItemTargetBaseIndex(0, 27)
+                    && partial.setNativeComputerItemCooldown(0, 360)
+                    && partial.nativeComputerItemSelectionSlotOverride(0) ==
+                        std::optional<std::int32_t>{3}
+                    && partial.nativeComputerItemTargetBaseIndex(0) ==
+                        std::optional<std::int32_t>{27}
+                    && partial.nativeComputerItemCooldown(0) ==
+                        std::optional<std::int32_t>{360}
+                    && !partial.hasNativeRecordSnapshot(),
+                "AI item writes update only typed +0x18/+0x1C/+0x24 owners, without fabricating raw records")) {
+        return false;
+    }
+    if (!expect(!partial.setNativeComputerItemSelectionSlotOverride(0, 5)
+                    && !partial.setNativeComputerItemTargetBaseIndex(0, 100)
+                    && !partial.setNativeComputerItemCooldown(-1, 0),
+                "typed AI item setters reject invalid slots, targets and state indices")) {
+        return false;
+    }
+
+    auto source = makeNativeStateDataSnapshot();
+    writeInt32LE(source[0], kComputerItemSelectionSlotOverrideOffset, 2);
+    writeInt32LE(source[0], kComputerItemTargetBaseIndexOffset, 19);
+    writeInt32LE(source[0], kComputerItemCooldownOffset, 777);
+    game::StateDataRuntime raw{};
+    if (!expect(raw.restoreNativeRecordSnapshot(source)
+                    && raw.nativeComputerItemSelectionSlotOverride(0) ==
+                        std::optional<std::int32_t>{2}
+                    && raw.nativeComputerItemTargetBaseIndex(0) ==
+                        std::optional<std::int32_t>{19}
+                    && raw.nativeComputerItemCooldown(0) ==
+                        std::optional<std::int32_t>{777},
+                "a complete imported 0xAC record overrides the constructor projection with exact raw words")) {
+        return false;
+    }
+
+    if (!expect(raw.setNativeComputerItemSelectionSlotOverride(0, 4)
+                    && raw.setNativeComputerItemTargetBaseIndex(0, 23)
+                    && raw.setNativeComputerItemCooldown(0, 123),
+                "AI selection and cooldown setters remain writable with a full raw owner")) {
+        return false;
+    }
+
+    game::NativeStateDataSnapshot exported{};
+    return expect(raw.copyNativeRecordSnapshot(exported)
+                      && readInt32LE(
+                          exported[0], kComputerItemSelectionSlotOverrideOffset) == 4
+                      && readInt32LE(
+                          exported[0], kComputerItemTargetBaseIndexOffset) == 23
+                      && readInt32LE(
+                          exported[0], kComputerItemCooldownOffset) == 123,
+                  "raw STATE_DATA export overlays all three typed AI item fields at exact native offsets")
+        && expect(exported[0][0x30] == source[0][0x30]
+                      && exported[0][0x40] == source[0][0x40],
+                  "AI field projection preserves neighbouring opaque STATE_DATA bytes");
+}
+
 bool testStateDataInventorySnapshotRequiresAndRetainsFullNativeRecords() {
     game::MapRouteRuntime unavailableRuntime(game::MapState{}, 0);
     if (!expect(!unavailableRuntime.stateDataRuntime()
@@ -6053,6 +6135,7 @@ int main() {
         && testNativeBaseDataSnapshotOverlaysWritesAndPreservesOpaqueBytes()
         && testNativeBaseDataSnapshotRejectsInvalidProjectionAtomically()
         && testNativeStateDataSnapshotImportsAndExportsAllFourAcRecords()
+        && testStateDataComputerItemFieldsWorkWithTypedAndRawOwners()
         && testStateDataInventorySnapshotRequiresAndRetainsFullNativeRecords()
         && testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords()
         && testNativeGetSoldierCountUsesNeutralBaseSlotWithoutArmyTable()
