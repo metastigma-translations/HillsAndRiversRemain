@@ -9,6 +9,7 @@
 #include "../game/free_map_item_inventory_runtime.hpp"
 #include "../game/ordinary_item_use_runtime.hpp"
 #include "../game/shield_item_use_runtime.hpp"
+#include "../game/draft_item_use_runtime.hpp"
 #include "../game/battle_func_movement_pass.hpp"
 #include "../game/army_arrival_runtime.hpp"
 #include "../battle/native_mt19937.hpp"
@@ -1191,7 +1192,8 @@ enum class NativeItemUsedPassStatus {
     teleporter_state_unavailable,
     script_event_failed,
     ordinary_effect_failed,
-    shield_effect_failed
+    shield_effect_failed,
+    draft_effect_failed
 };
 
 struct NativeItemUsedPassResult {
@@ -1206,6 +1208,7 @@ struct NativeItemUsedPassResult {
     std::optional<script::ScriptEventCheckResult> eventCheck{};
     std::optional<game::NativeOrdinaryItemUseResult> ordinaryEffect{};
     std::optional<game::NativeShieldItemUseResult> shieldEffect{};
+    std::optional<game::NativeDraftItemUseResult> draftEffect{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == NativeItemUsedPassStatus::presenting ||
@@ -6499,8 +6502,8 @@ public:
     }
 
     // Begin the regular ItemSelect -> ItemUsed path for the active faction.
-    // Ordinary timed categories 0..3 and the per-base Shield category 5 are
-    // connected; categories 4 and 6..9 retain their distinct native branches.
+    // Ordinary timed categories 0..3, per-base Shield category 5 and Draft 9
+    // are connected; categories 4 and 6..8 retain their distinct native branches.
     [[nodiscard]] NativeItemUseBeginResult beginNativeItemUse(
         std::int32_t stateIndex,
         std::int32_t inventorySlot,
@@ -6556,11 +6559,12 @@ public:
         result.itemId = itemId;
         result.itemCategory = itemId % 10;
         if (result.itemCategory < 0 ||
-            (result.itemCategory > 3 && result.itemCategory != 5)) {
+            (result.itemCategory > 3 && result.itemCategory != 5 &&
+             result.itemCategory != 9)) {
             result.status = NativeItemUseBeginStatus::item_category_not_connected;
             return result;
         }
-        if (result.itemCategory == 0 &&
+        if ((result.itemCategory == 0 || result.itemCategory == 9) &&
             !mapRuntime_.hasCompleteNativeArmyDataSnapshot()) {
             result.status = NativeItemUseBeginStatus::army_data_unavailable;
             return result;
@@ -6694,6 +6698,21 @@ public:
                 }
                 bombItemRuntimeState_.restoreRawFields(previousBombFields);
                 result.status = NativeItemUsedPassStatus::shield_effect_failed;
+                return result;
+            }
+        } else if (result.itemCategory == 9) {
+            const auto draftEffect = game::applyNativeDraftItemUse(
+                mapRuntime_, pending.stateIndex, pending.baseIndex,
+                pending.itemId, state_.dialogExceptionValue,
+                sallyModeRuntimeState_);
+            result.draftEffect = draftEffect;
+            if (!draftEffect) {
+                mapRuntime_ = previousMap;
+                if (previousScriptSnapshot.has_value()) {
+                    restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+                }
+                bombItemRuntimeState_.restoreRawFields(previousBombFields);
+                result.status = NativeItemUsedPassStatus::draft_effect_failed;
                 return result;
             }
         } else {
