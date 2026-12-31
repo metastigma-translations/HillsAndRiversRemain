@@ -233,6 +233,7 @@ public:
                     // Test-build pacing only: native AttackAnimation timing is
                     // not yet owned by this SDL host. Never advance battles
                     // while Script is presenting/yielding.
+                    advanceNativeDoubleTapZoom();
                     if (!gameHost.scriptIsRunning()) {
                         (void)updateAutomaticBattles(SDL_GetTicks());
                     }
@@ -373,11 +374,15 @@ public:
                     if (!teleporterProcess15Tap_.isAwaitingPoint()) {
                         return engine::ProcessHandlerStatus::failed;
                     }
+
+                    advanceNativeDoubleTapZoom();
+                    const float threshold = managerFpsA138_ * 8.0F / 30.0F;
                     const auto point =
-                        teleporterProcess15Tap_.consumeOnNextNativeUpdate();
+                        teleporterProcess15Tap_.updateOneNativeTick(threshold);
                     if (!point.has_value()) {
                         return engine::ProcessHandlerStatus::completed;
                     }
+
                     game.state().dialogModeA87C = 0;
                     if (game.setProcessSelector(9) !=
                         engine::ProcessSelectorStatus::success) {
@@ -386,12 +391,12 @@ public:
                         return engine::ProcessHandlerStatus::failed;
                     }
 
-                    // This is the ordinary base-map tap path. It intentionally
-                    // does not call the process-16 IsTeleport destination gate.
+                    // Native updateSelectItemBase's process-15 branch calls
+                    // ordinary singleTapEnd, not the process-16 IsTeleport gate.
                     selectAt(point->x, point->y);
                     if (statusText_.empty()) {
                         statusText_ =
-                            "Process-15 deferred map tap dispatched through ordinary selection.";
+                            "Process-15 adaptive single tap dispatched through ordinary selection.";
                     }
                     return engine::ProcessHandlerStatus::completed;
                 })) {
@@ -2209,12 +2214,12 @@ public:
             return;
         }
         if (teleporterProcess15Tap_.isAwaitingPoint()) {
-            if ((event.type == PlatformEventType::mouse_button_down &&
+            if ((event.type == PlatformEventType::mouse_button_up &&
                  event.code == SDL_BUTTON_LEFT) ||
-                event.type == PlatformEventType::touch_down) {
+                event.type == PlatformEventType::touch_up) {
                 float x = event.x;
                 float y = event.y;
-                if (event.type == PlatformEventType::touch_down) {
+                if (event.type == PlatformEventType::touch_up) {
                     int width = 0;
                     int height = 0;
                     if (renderer_ == nullptr ||
@@ -2226,13 +2231,26 @@ public:
                     x *= static_cast<float>(width);
                     y *= static_cast<float>(height);
                 }
-                if (!teleporterProcess15Tap_.capture(x, y)) {
+
+                const float threshold = managerFpsA138_ * 8.0F / 30.0F;
+                const auto captured =
+                    teleporterProcess15Tap_.capture(x, y, threshold);
+                if (captured.status ==
+                    game::NativeDeferredMapTapCaptureStatus::rejected) {
                     statusText_ =
-                        "Process-15 tap was rejected because no deferred tap is pending or its coordinates are invalid.";
+                        "Process-15 release was rejected because its coordinates or adaptive threshold are invalid.";
                     return;
                 }
-                statusText_ =
-                    "Process-15 map tap queued for the next native update.";
+                if (captured.status ==
+                    game::NativeDeferredMapTapCaptureStatus::double_tap) {
+                    beginNativeDoubleTapZoom(x, y);
+                    statusText_ = nativeDoubleTapZoom_.isActive()
+                        ? "Process-15 double tap started the native 0.1-step zoom."
+                        : "Process-15 double tap matched the native zoom path; an active zoom was left unchanged.";
+                } else {
+                    statusText_ =
+                        "Process-15 single tap queued; awaiting the Manager-FPS adaptive expiry.";
+                }
             } else if (event.type == PlatformEventType::key_down &&
                        (event.code == SDLK_ESCAPE ||
                         event.code == SDLK_BACKSPACE)) {
@@ -3477,9 +3495,15 @@ private:
         return runtime_ == nullptr ? nullptr : &runtime_->mapRuntime();
     }
 
-    [[nodiscard]] ScreenPoint toScreen(
-        float worldX,
-        float worldY,
+    struct MapProjectionGeometry {
+        float zoomScale{1.0F};
+        float worldCenterX{0.0F};
+        float worldCenterY{0.0F};
+        float screenCenterX{0.0F};
+        float screenCenterY{0.0F};
+    };
+
+    [[nodiscard]] MapProjectionGeometry mapProjectionGeometry(
         int width,
         int height) const noexcept {
         constexpr float minWorldX = 272.0F;
@@ -3493,19 +3517,129 @@ private:
             1.0F, static_cast<float>(width) - margin * 2.0F);
         const float availableHeight = std::max(
             1.0F, static_cast<float>(height) - margin * 2.0F - headerHeight);
-        const float scale = std::min(
+        const float fitScale = std::min(
             availableWidth / (maxWorldX - minWorldX),
             availableHeight / (maxWorldY - minWorldY));
-
-        const float contentWidth = (maxWorldX - minWorldX) * scale;
-        const float contentHeight = (maxWorldY - minWorldY) * scale;
-        const float offsetX = (static_cast<float>(width) - contentWidth) * 0.5F;
-        const float offsetY =
-            headerHeight + (availableHeight - contentHeight) * 0.5F + margin;
-
+        const float nativeScale = runtime_ != nullptr &&
+                runtime_->state().cameraScaleA644.has_value()
+            ? *runtime_->state().cameraScaleA644
+            : 0.5F;
+        const float displayZoom = std::clamp(nativeScale / 0.5F, 1.0F, 2.0F);
         return {
-            offsetX + (worldX + cameraOffsetX_ - minWorldX) * scale,
-            offsetY + (worldY + cameraOffsetY_ - minWorldY) * scale
+            fitScale * displayZoom,
+            (minWorldX + maxWorldX) * 0.5F,
+            (minWorldY + maxWorldY) * 0.5F,
+            static_cast<float>(width) * 0.5F,
+            headerHeight + margin + availableHeight * 0.5F
+        };
+    }
+
+    [[nodiscard]] std::optional<game::NativeMapWorldPosition>
+    mapWorldPointAtScreen(float screenX, float screenY) const noexcept {
+        int width = 0;
+        int height = 0;
+        if (renderer_ == nullptr ||
+            !SDL_GetRenderOutputSize(renderer_, &width, &height) ||
+            width <= 0 || height <= 0) {
+            return std::nullopt;
+        }
+        const MapProjectionGeometry geometry =
+            mapProjectionGeometry(width, height);
+        if (!std::isfinite(screenX) || !std::isfinite(screenY) ||
+            geometry.zoomScale <= 0.0F) {
+            return std::nullopt;
+        }
+        return game::NativeMapWorldPosition{
+            geometry.worldCenterX - cameraOffsetX_ +
+                (screenX - geometry.screenCenterX) / geometry.zoomScale,
+            geometry.worldCenterY - cameraOffsetY_ +
+                (screenY - geometry.screenCenterY) / geometry.zoomScale
+        };
+    }
+
+    void beginNativeDoubleTapZoom(float screenX, float screenY) {
+        if (runtime_ == nullptr) return;
+        if (!runtime_->state().cameraScaleA644.has_value()) {
+            statusText_ =
+                "Double-tap zoom requires the native Game +0xA644 scale.";
+            return;
+        }
+        if (nativeDoubleTapZoom_.isActive()) return;
+
+        const auto focus = mapWorldPointAtScreen(screenX, screenY);
+        if (!focus.has_value()) {
+            statusText_ =
+                "Double-tap zoom could not resolve the SDL map focus point.";
+            return;
+        }
+        if (!nativeDoubleTapZoom_.start(
+                *runtime_->state().cameraScaleA644)) {
+            return;
+        }
+
+        nativeDoubleTapZoomFocus_ = *focus;
+        nativeDoubleTapZoomScreenX_ = screenX;
+        nativeDoubleTapZoomScreenY_ = screenY;
+    }
+
+    void advanceNativeDoubleTapZoom() {
+        if (runtime_ == nullptr || !nativeDoubleTapZoom_.isActive() ||
+            !nativeDoubleTapZoomFocus_.has_value()) {
+            return;
+        }
+        const auto currentScale = runtime_->state().cameraScaleA644;
+        if (!currentScale.has_value()) {
+            nativeDoubleTapZoom_.cancel();
+            nativeDoubleTapZoomFocus_.reset();
+            return;
+        }
+
+        const auto nextScale =
+            nativeDoubleTapZoom_.updateOneNativeTick(*currentScale);
+        if (!nextScale.has_value()) return;
+        runtime_->state().cameraScaleA644 = *nextScale;
+
+        int width = 0;
+        int height = 0;
+        if (renderer_ == nullptr ||
+            !SDL_GetRenderOutputSize(renderer_, &width, &height) ||
+            width <= 0 || height <= 0) {
+            return;
+        }
+        const MapProjectionGeometry geometry =
+            mapProjectionGeometry(width, height);
+        if (geometry.zoomScale <= 0.0F) return;
+
+        cameraOffsetX_ = geometry.worldCenterX -
+            nativeDoubleTapZoomFocus_->x +
+            (nativeDoubleTapZoomScreenX_ - geometry.screenCenterX) /
+                geometry.zoomScale;
+        cameraOffsetY_ = geometry.worldCenterY -
+            nativeDoubleTapZoomFocus_->y +
+            (nativeDoubleTapZoomScreenY_ - geometry.screenCenterY) /
+                geometry.zoomScale;
+        targetCameraOffsetX_ = cameraOffsetX_;
+        targetCameraOffsetY_ = cameraOffsetY_;
+
+        if (!nativeDoubleTapZoom_.isActive()) {
+            nativeDoubleTapZoomFocus_.reset();
+        }
+    }
+
+    [[nodiscard]] ScreenPoint toScreen(
+        float worldX,
+        float worldY,
+        int width,
+        int height) const noexcept {
+        const MapProjectionGeometry geometry =
+            mapProjectionGeometry(width, height);
+        return {
+            geometry.screenCenterX +
+                (worldX + cameraOffsetX_ - geometry.worldCenterX) *
+                    geometry.zoomScale,
+            geometry.screenCenterY +
+                (worldY + cameraOffsetY_ - geometry.worldCenterY) *
+                    geometry.zoomScale
         };
     }
 
@@ -5495,6 +5629,10 @@ private:
     std::uint32_t randomSeed_{0};
     battle::NativeMt19937 scriptRandom_{0};
     float managerFpsA138_{1.0F};
+    game::NativeDoubleTapZoomCursor nativeDoubleTapZoom_{};
+    std::optional<game::NativeMapWorldPosition> nativeDoubleTapZoomFocus_{};
+    float nativeDoubleTapZoomScreenX_{0.0F};
+    float nativeDoubleTapZoomScreenY_{0.0F};
     std::uint64_t managerFpsWindowStartCounter_{0u};
     std::uint64_t managerFpsFrameCount_{0u};
     bool managerFpsClockStarted_{false};
