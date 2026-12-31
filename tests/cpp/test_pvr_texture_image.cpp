@@ -173,7 +173,7 @@ bool testNativeStageDimensionsAndTileCropping() {
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     const bool passed =
         testDecodesPvrtc2And4BppToRgba8888()
         && testDecodesFullMap32MipChain()
@@ -182,4 +182,28 @@ int main() {
         && testNativeStageDimensionsAndTileCropping();
     if (!passed) return 1;
     std::cout << "[PASS] 5 PVR image and map-dimension test groups\n";
+
+    // Optional real-resource mode is used by Windows CI after the catalogued
+    // map32 files have been expanded from repository storage into loose files.
+    for (int index = 1; index < argc; ++index) {
+        const std::filesystem::path path(argv[index]);
+        const auto decoded = loadPvrTextureImage(path);
+        if (!decoded) {
+            std::cerr << "[FAIL] original PVR resource did not decode: "
+                      << path.string() << " (error="
+                      << static_cast<int>(decoded.error) << ")\n";
+            return 1;
+        }
+        if (decoded.image.width != 512u || decoded.image.height != 512u ||
+            decoded.image.rgba.size() != 512u * 512u * 4u) {
+            std::cerr << "[FAIL] original PVR resource has unexpected decoded "
+                      << "dimensions: " << path.string() << "\n";
+            return 1;
+        }
+    }
+    if (argc > 1) {
+        std::cout << "[PASS] decoded " << (argc - 1)
+                  << " original loose map32 PVR resources\n";
+    }
+    return 0;
 }
