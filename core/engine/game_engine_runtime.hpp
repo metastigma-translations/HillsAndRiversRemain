@@ -1331,6 +1331,15 @@ public:
                 std::numeric_limits<std::int32_t>::max())) {
             state_.mapIndexA7E0 = static_cast<std::int32_t>(mapIndex);
         }
+
+        // Scene::Game::Game() explicitly initializes the two independent
+        // temporary army indices: Sally provisional +0xABB8 and Teleporter
+        // resolution +0xABBC. The rest of the Sally-mode fields are not
+        // constructor defaults and remain unknown until their owning path.
+        game::SallyModeRawFields initialSallyFields{};
+        initialSallyFields.provisionalArmyIndex = -1;
+        initialSallyFields.teleporterArmyIndex = -1;
+        sallyModeRuntimeState_.restoreRawFields(initialSallyFields);
     }
 
     [[nodiscard]] GameEngineState& state() noexcept { return state_; }
