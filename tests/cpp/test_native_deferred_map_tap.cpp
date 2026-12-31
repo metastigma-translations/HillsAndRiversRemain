@@ -134,11 +134,19 @@ bool testProcess15RejectsInvalidPointsAndCanRearm() {
                 "a later process15 prompt creates a fresh deferred-tap window")) {
         return false;
     }
+    if (!expect(tap.capture(30.0F, 40.0F, 16.0F).status ==
+                    NativeDeferredMapTapCaptureStatus::queued
+                && tap.hasPendingPoint(),
+                "a fresh pending tap is queued before cancellation")) {
+        return false;
+    }
+    (void)tap.updateOneNativeTick(16.0F);
     tap.cancel();
     return expect(!tap.isAwaitingPoint()
                   && !tap.hasPendingPoint()
+                  && tap.elapsedNativeTicks() == 0u
                   && !tap.updateOneNativeTick(16.0F).has_value(),
-                  "Escape/cancel clears waiting, queued point and elapsed counter");
+                  "Escape/focus-loss cancellation clears waiting, queued point and elapsed counter");
 }
 
 bool testNativeDoubleTapZoomUsesDirectionAndTenPercentTicks() {
