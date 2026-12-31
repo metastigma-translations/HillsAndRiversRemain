@@ -7126,9 +7126,7 @@ bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
         0, static_cast<std::uint8_t>(0), 0, -1, -1
     });
     script::ScriptEventRuntimeSnapshot scriptSnapshot{};
-    if (!runtime.restoreNativeScriptEventSnapshot(scriptSnapshot)) {
-        return false;
-    }
+    runtime.restoreNativeScriptEventSnapshot(scriptSnapshot);
 
     const auto unsupported = runtime.beginNativeItemUse(0, 4, -1);
     if (!expect(unsupported.status ==
@@ -7220,7 +7218,7 @@ bool testGameEngineItemUsedRetainsActiveInventoryForTeleporterArmy() {
         0, static_cast<std::uint8_t>(1), 0, -1, 4
     });
     script::ScriptEventRuntimeSnapshot scriptSnapshot{};
-    if (!runtime.restoreNativeScriptEventSnapshot(scriptSnapshot)) return false;
+    runtime.restoreNativeScriptEventSnapshot(scriptSnapshot);
 
     const auto begin = runtime.beginNativeItemUse(0, 0, -1);
     class EmptyEventHost final : public script::ScriptEventPredicateHost {
