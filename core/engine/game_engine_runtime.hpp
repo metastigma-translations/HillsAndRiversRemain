@@ -15,6 +15,7 @@
 #include "../game/bomb_item_use_runtime.hpp"
 #include "../game/battle_func_movement_pass.hpp"
 #include "../game/native_cannon_target_runtime.hpp"
+#include "../game/native_cannon_bombard_runtime.hpp"
 #include "../game/army_arrival_runtime.hpp"
 #include "../battle/native_mt19937.hpp"
 #include "../game/battle_runtime.hpp"
@@ -6198,6 +6199,27 @@ public:
         return lastNativeCannonTurnEndResult_;
     }
 
+    [[nodiscard]] game::NativeCannonBombardPassResult
+    runNativeCannonBombardResolvePass(battle::NativeBattleSlice slice) {
+        lastNativeCannonBombardResult_ =
+            game::runNativeCannonBombardResolvePass(
+                mapRuntime_,
+                state_.enteredStateMaskA7EC,
+                state_.activeStateIndexA7E8,
+                sallyModeRuntimeState_,
+                bombItemRuntimeState_,
+                slice,
+                [this](std::int32_t bound) {
+                    return gameLocalRandomValue(bound);
+                });
+        return *lastNativeCannonBombardResult_;
+    }
+
+    [[nodiscard]] const std::optional<game::NativeCannonBombardPassResult>&
+    lastNativeCannonBombardResult() const noexcept {
+        return lastNativeCannonBombardResult_;
+    }
+
     // Native Scene::Game::SetFreeItem(state) clears the five raw inventory
     // slots, skips non-entered states, then performs Game +0xA82C weighted
     // selections from the selected General's exact 30-entry row. Selected
@@ -9176,6 +9198,8 @@ private:
     std::optional<battle::NativeMt19937> gameLocalRandomEngine_{};
     std::optional<game::NativeCannonTurnEndResult>
         lastNativeCannonTurnEndResult_{};
+    std::optional<game::NativeCannonBombardPassResult>
+        lastNativeCannonBombardResult_{};
     game::MapRouteRuntime mapRuntime_;
     game::OverrideMapRuntime overrideMapRuntime_{};
     game::OverrideMapRewriteRuntime overrideMapRewriteRuntime_{};
