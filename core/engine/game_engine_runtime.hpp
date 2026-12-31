@@ -6990,7 +6990,7 @@ public:
             std::memcpy(&value, &bits, sizeof(value));
             return value;
         };
-        const auto getTotalSoldier = [this, destinationBaseIndex](
+        const auto getTotalSoldier = [this, destinationBaseIndex, &wrapInt32](
             bool useBattleAttacker) -> std::optional<std::int32_t> {
             const auto* base =
                 mapRuntime_.baseRuntime().base(destinationBaseIndex);
