@@ -2247,7 +2247,7 @@ public:
                         beginNativeDoubleTapZoom(x, y);
                     statusText_ = zoomStarted
                         ? "Process-15 double tap started the native 0.1-step zoom."
-                        : nativeDoubleTapZoom_.isActive()
+                        : nativeMapViewZoom_.isActive()
                             ? "Process-15 double tap was ignored while the current zoom is active."
                             : "Process-15 double tap could not resolve a supported map focus.";
                 } else {
@@ -3584,7 +3584,7 @@ private:
 
         const std::int32_t mapIndex = *runtime_->state().mapIndexA7E0;
         const float scale = *runtime_->state().cameraScaleA644;
-        NativeMapViewPosition currentScroll{};
+        game::NativeMapViewPosition currentScroll{};
         if (runtime_->state().mapViewPositionA648.has_value() &&
             runtime_->state().mapViewPositionA64C.has_value()) {
             currentScroll = {
