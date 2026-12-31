@@ -26,7 +26,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
         for tile_x, tile_y in MODULE.MAP32_TILE_COORDINATES:
             name = f"map_fr32_{tile_x}_{tile_y}.pvr"
             catalog_lines.append(
-                f"file,Payload/国破れて山河.app/{name},{name},.pvr,174900,,,,"
+                f"file,Payload/国破れて山河.app/{name},{name},.pvr,174900,,,"
             )
         (root / "file_catalog.csv").write_text(
             "\n".join(catalog_lines) + "\n", encoding="utf-8"
