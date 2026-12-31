@@ -262,7 +262,14 @@ public:
                         engine::NativeItemUsedPassStatus::completed) {
                         itemUsePresentationVisible_ = false;
                         itemUsePresentationFailed_ = false;
-                        if (pass.fieldHqEffect.has_value()) {
+                        if (pass.bombEffect.has_value()) {
+                            statusText_ =
+                                "Bomb armed at Base " +
+                                std::to_string(pass.bombEffect->targetBaseIndex) +
+                                " for " +
+                                std::to_string(pass.bombEffect->logicalTurnsAdded) +
+                                " faction turns; turnEnd schedules its animation.";
+                        } else if (pass.fieldHqEffect.has_value()) {
                             statusText_ =
                                 "Field HQ set at Base " +
                                 std::to_string(
@@ -1568,7 +1575,7 @@ private:
         drawText(panel.x + 20.0F, panel.y + panel.h - 42.0F,
             "Up/Down: select raw slot   Enter: use   Escape: close");
         drawText(panel.x + 20.0F, panel.y + panel.h - 24.0F,
-            "Ready: Speed/Battle/Offense/Defense/Hold/Shield/Field HQ/Draft.");
+            "Ready: Speed/Battle/Offense/Defense/Hold/Shield/Bomb/Field HQ/Draft.");
     }
 
     void drawItemUsedPresentation(int width, int height) {
