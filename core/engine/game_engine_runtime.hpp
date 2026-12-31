@@ -4403,33 +4403,6 @@ public:
             return static_cast<std::int32_t>(
                 *passability.neighbor.neighborBaseIndex);
         };
-        const auto lookupDecision = [](
-            const game::NativeGetItemIndexResult& item,
-            ComputerUseItemTargetBranchResult& branch) -> bool {
-            branch.itemLookupStatus = item.status;
-            if (item) {
-                branch.itemId = item.storedItemId;
-                branch.inventorySlot = item.inventorySlot;
-                return true;
-            }
-            if (item.status ==
-                    game::NativeGetItemIndexStatus::selected_slot_override_active) {
-                branch.decision =
-                    ComputerUseItemTargetBranchDecision::blocked_by_prior_selection;
-                return false;
-            }
-            if (item.status == game::NativeGetItemIndexStatus::cooldown_active) {
-                branch.decision =
-                    ComputerUseItemTargetBranchDecision::cooldown_active;
-                return false;
-            }
-            if (item.status == game::NativeGetItemIndexStatus::item_not_found) {
-                branch.decision = ComputerUseItemTargetBranchDecision::no_item;
-                return false;
-            }
-            return false;
-        };
-
         // Branch 0: request category 9, then category 8. Category 8 replaces
         // category 9 when both exist, matching the native stack overwrite.
         ComputerUseItemTargetBranchResult& fieldHqDraft = result.branches[0];
