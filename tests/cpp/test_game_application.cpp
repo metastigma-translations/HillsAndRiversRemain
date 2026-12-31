@@ -2230,22 +2230,56 @@ bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
         return false;
     }
 
+    platform::sdl3::PlatformEvent selectPlayerGeneral{};
+    selectPlayerGeneral.type = platform::sdl3::PlatformEventType::key_down;
+    selectPlayerGeneral.code = SDLK_UP;
+    host.onPlatformEvent(selectPlayerGeneral);
+
+    platform::sdl3::PlatformEvent addAiParticipant{};
+    addAiParticipant.type = platform::sdl3::PlatformEventType::key_down;
+    addAiParticipant.code = SDLK_2;
+    host.onPlatformEvent(addAiParticipant);
+
+    platform::sdl3::PlatformEvent selectAiGeneralState{};
+    selectAiGeneralState.type = platform::sdl3::PlatformEventType::key_down;
+    selectAiGeneralState.code = SDLK_TAB;
+    host.onPlatformEvent(selectAiGeneralState);
+
+    platform::sdl3::PlatformEvent selectAiGeneral{};
+    selectAiGeneral.type = platform::sdl3::PlatformEventType::key_down;
+    selectAiGeneral.code = SDLK_DOWN;
+    host.onPlatformEvent(selectAiGeneral);
+
     platform::sdl3::PlatformEvent start{};
     start.type = platform::sdl3::PlatformEventType::key_down;
     start.code = SDLK_RETURN;
     host.onPlatformEvent(start);
 
     const auto after = runtime.copyNativeScriptEventSnapshot();
+    game::NativeStateDataSnapshot noRawStateData{};
     return expect(!host.participantSetupVisible()
                       && runtime.state().enteredStateMaskA7EC ==
-                          std::optional<std::uint32_t>{0x01u},
-                  "Enter commits the selected active-player bit into the owned Game state")
+                          std::optional<std::uint32_t>{0x03u},
+                  "Enter commits active State 1 and the selected AI participant bit into the owned Game state")
+        && expect(runtime.state().stateGeneralIdsA14[0] ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.state().stateGeneralIdsA14[1] ==
+                      std::optional<std::int32_t>{6}
+                      && runtime.mapRuntime().stateDataRuntime().generalIndex(0) ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.mapRuntime().stateDataRuntime().generalIndex(1) ==
+                      std::optional<std::int32_t>{6},
+                  "participant setup publishes each chosen General ID through Game and the typed STATE_DATA +0x14 owner")
+        && expect(!runtime.mapRuntime().copyNativeStateDataSnapshot(noRawStateData)
+                      && !runtime.mapRuntime().stateDataRuntime()
+                              .copyItemInventorySnapshot().has_value(),
+                  "General selection does not fabricate the unknown full STATE_DATA image or its inventory")
         && expect(after.has_value()
                       && after->queue.activeEventIndex == 0
                       && after->queue.pendingEventIndices[0] == 1
                       && after->queue.deferredStartIndex == -1
                       && after->queue.scriptFuncContinuationGateB48 == 1,
-                  "only after selection does RunStartScript queue deferred type-1 and enable +0xB48")
+                  "only after participant/General selection does RunStartScript queue deferred type-1 and enable +0xB48")
         && expect(runtime.state().processSelector == 9,
                   "the process-9 handler remains registered while participant setup gates gameplay");
 }
