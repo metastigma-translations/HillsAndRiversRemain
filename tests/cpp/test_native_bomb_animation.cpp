@@ -55,8 +55,9 @@ bool testBombAnimationUsesOneShotHitClipForNineteenNativeTicks() {
                   "BombAnimation completes and hides its one-shot child on tick 19")
         && expect(sequence.updateOneNativeTick() ==
                       NativeBombAnimationTick::completed
-                  && sequence.snapshot().nativeUpdateTicks == 19u,
-                  "completed BombAnimation stops consuming native update ticks");
+                  && sequence.snapshot().nativeUpdateTicks == 19u
+                  && sequence.isComplete() && !sequence.active(),
+                  "completed BombAnimation remains terminal without consuming additional native update ticks");
 }
 
 bool testBombAnimationDoesNotWaitForMissingTextureAtlas() {
