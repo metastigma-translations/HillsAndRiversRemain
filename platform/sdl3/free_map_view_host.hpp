@@ -4539,7 +4539,7 @@ private:
         }
         selectedSoldierCount_ = selection.selection.selectedAmount;
         statusText_ = "Selected " + std::to_string(selectedSoldierCount_) +
-            " soldiers. Press Enter to send.";
+            " soldiers. Tap a connected destination to send (Enter also works).";
     }
 
     void commitSelectedRoute() {
