@@ -80,6 +80,21 @@ public:
         // translation-unit streams; each static initializer seeds from time(0).
         runtime.seedGameLocalRandom(randomSeed_);
 
+        // This is a fresh Free Map Game owner, not a restored suspend. Seed
+        // the idle BombItem state so the normal post-lava update can distinguish
+        // "no pending animation" from an unavailable raw Game field.
+        const auto& bombRaw = runtime.bombItemRuntimeState().rawFields();
+        if (!bombRaw.animationFlag.has_value()) {
+            (void)runtime.bombItemRuntimeState().setAnimationFlag(0);
+        }
+        if (!bombRaw.lossCounters.has_value()) {
+            (void)runtime.bombItemRuntimeState().setLossCounters(
+                std::array<std::int32_t, 2>{{0, 0}});
+        }
+        if (!bombRaw.matchArmyIndex.has_value()) {
+            (void)runtime.bombItemRuntimeState().setMatchArmyIndex(-1);
+        }
+
         // GameStart(false) calls Script::ScriptInit, which initializes the
         // embedded timer owner: Script +0x0C/Game +0x10 flags = 0 and
         // Script +0x10/Game +0x14 value = 0. Keep both known in this fresh
