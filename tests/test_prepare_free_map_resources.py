@@ -1,7 +1,9 @@
 import importlib.util
+import io
 import pathlib
 import tempfile
 import unittest
+import wave
 import zipfile
 
 
@@ -27,6 +29,11 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             name = f"map_fr32_{tile_x}_{tile_y}.pvr"
             catalog_lines.append(
                 f"file,Payload/国破れて山河.app/{name},{name},.pvr,174900,,,"
+            )
+        for name in MODULE.AUDIO_FILES:
+            extension = pathlib.Path(name).suffix
+            catalog_lines.append(
+                f"file,Payload/国破れて山河.app/{name},{name},{extension},1024,,,"
             )
         (root / "file_catalog.csv").write_text(
             "\n".join(catalog_lines) + "\n", encoding="utf-8"
@@ -59,6 +66,29 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                     "English.lproj/" + name,
                     ("localized:" + name).encode("ascii"),
                 )
+
+        m4a_fixture = (
+            b"\\x00\\x00\\x00\\x18ftypM4A "
+            b"\\x00\\x00\\x02\\x00M4A isom"
+        )
+        with zipfile.ZipFile(
+            app / "m4a.zip", "w", compression=zipfile.ZIP_DEFLATED
+        ) as archive:
+            for name in MODULE.M4A_FILES:
+                archive.writestr(name, m4a_fixture)
+
+        wav_stream = io.BytesIO()
+        with wave.open(wav_stream, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(8000)
+            wav.writeframes(b"\\x00\\x00" * 64)
+        wav_fixture = wav_stream.getvalue()
+        with zipfile.ZipFile(
+            app / "wav.zip", "w", compression=zipfile.ZIP_DEFLATED
+        ) as archive:
+            for name in MODULE.WAV_FILES:
+                archive.writestr(name, wav_fixture)
 
         # Match the original 512x512 PVR v2 map32 tile records. The test only
         # needs valid headers and bounded payloads; the runtime decoder has
@@ -93,9 +123,9 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             manifest = MODULE.prepare_free_map_resources(app, output)
 
-            # dat.zip: 2 files; yas.zip: 7; png.zip: 3; English: 8.
-            self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 4)
-            self.assertEqual(manifest["extracted_file_count"], 20)
+            # dat/yas/png/English/m4a/wav storage containers expand to 60 files.
+            self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 6)
+            self.assertEqual(manifest["extracted_file_count"], 60)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(
                 (output / "map_fr32_0_0.pvr").stat().st_size, 174900
@@ -115,6 +145,16 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertEqual(
                 (output / "English.lproj" / "FreeTxt30.strings").read_bytes(),
                 b"localized:FreeTxt30.strings",
+            )
+            self.assertEqual(
+                (output / "title.m4a").read_bytes()[4:8], b"ftyp"
+            )
+            self.assertEqual(
+                (output / "se_01.wav").read_bytes()[:4], b"RIFF"
+            )
+            self.assertEqual(
+                sum(1 for name in MODULE.AUDIO_FILES if (output / name).is_file()),
+                40,
             )
             self.assertTrue((output / "resource_manifest.json").is_file())
             self.assertTrue((output / "RUN_VIEWER.txt").is_file())
@@ -164,13 +204,15 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             self.assertEqual(manifest["source_mode"], "expanded_game_filesystem")
             self.assertEqual(manifest["repository_storage_containers_expanded"], [])
-            self.assertEqual(len(manifest["loose_game_files_copied"]), 19)
+            self.assertEqual(len(manifest["loose_game_files_copied"]), 59)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
             self.assertEqual(
                 (output / "map_fr32_0_0.pvr").stat().st_size, 174900
             )
             self.assertTrue((output / "English.lproj" / "Game.strings").is_file())
+            self.assertTrue((output / "title.m4a").is_file())
+            self.assertTrue((output / "se_picker.wav").is_file())
             self.assertFalse(any(
                 path.name.endswith(".zip") or ".zip." in path.name
                 for path in output.rglob("*")
@@ -222,10 +264,44 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             app = self.make_source_app(root)
             catalog = root / "file_catalog.csv"
             rows = catalog.read_text(encoding="utf-8").splitlines()
-            catalog.write_text("\n".join(rows[:-1]) + "\n", encoding="utf-8")
+            missing_tile = next(
+                index for index, row in enumerate(rows)
+                if "/map_fr32_3_3.pvr," in row
+            )
+            rows.pop(missing_tile)
+            catalog.write_text("\n".join(rows) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "map32 tile inventory"):
                 MODULE.prepare_free_map_resources(app, root / "out")
 
+    def test_catalog_is_required_and_must_list_all_sixteen_map32_tiles(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            app = self.make_source_app(root)
+            catalog = root / "file_catalog.csv"
+            rows = catalog.read_text(encoding="utf-8").splitlines()
+            missing_tile = next(
+                index for index, row in enumerate(rows)
+                if "/map_fr32_3_3.pvr," in row
+            )
+            rows.pop(missing_tile)
+            catalog.write_text("\n".join(rows) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "map32 tile inventory"):
+                MODULE.prepare_free_map_resources(app, root / "out")
+
+    def test_catalog_must_include_all_native_audio_assets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            app = self.make_source_app(root)
+            catalog = root / "file_catalog.csv"
+            rows = catalog.read_text(encoding="utf-8").splitlines()
+            missing_audio = next(
+                index for index, row in enumerate(rows)
+                if row.endswith("/se_01.wav,se_01.wav,.wav,1024,,,")
+            )
+            rows.pop(missing_audio)
+            catalog.write_text("\n".join(rows) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "native audio inventory"):
+                MODULE.prepare_free_map_resources(app, root / "out")
     def test_incomplete_loose_tree_and_missing_repository_containers_are_reported(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)

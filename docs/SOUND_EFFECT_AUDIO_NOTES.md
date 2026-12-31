@@ -114,3 +114,25 @@ setNativeVolume(). The same value is used for effects and music; the port
 does not invent separate SE/BGM sliders. Volume is clamped to 0..1, with
 invalid non-finite values forced to silence. The Windows settings preference
 load/save UI remains open.
+
+
+## Loose audio playtest bundle and Windows decoder smoke test
+
+The expanded-filesystem preparer now includes all 40 original top-level audio
+files in its required runtime set: the ten Manager::playBgm M4A tracks and
+the thirty Manager::loadSe WAV effects. It verifies the file_catalog.csv
+inventory against the native filename tables and validates RIFF/WAVE and
+ISO-BMFF ftyp signatures before writing the manifest.
+
+For the companion repository storage representation only, m4a.zip and
+wav.zip are additional source containers alongside dat/yas/png/English.
+They are expanded into ordinary top-level loose audio files before the EXE
+runs. They are never copied into the runtime folder and are never opened by
+the game executable. Direct expanded-game mode copies the same forty loose
+files and does not require or inspect any ZIP.
+
+The Windows-only optional-resource CI smoke test now loads all thirty WAV
+files through SDL_LoadWAV and decodes each of the ten M4A tracks through the
+same Windows Media Foundation adapter used at runtime. It does not open an
+audio playback device, so the test is suitable for the CI runner and verifies
+the source audio can be decoded without claiming audible playback.

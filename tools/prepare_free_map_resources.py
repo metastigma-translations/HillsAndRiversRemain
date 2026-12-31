@@ -21,7 +21,9 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-ARCHIVE_NAMES = ("dat.zip", "yas.zip", "png.zip", "English.lproj.zip")
+ARCHIVE_NAMES = (
+    "dat.zip", "yas.zip", "png.zip", "English.lproj.zip", "m4a.zip", "wav.zip"
+)
 REPOSITORY_PVR_ZIP_PARTS = (
     "pvr.zip.001", "pvr.zip.002", "pvr.zip.003", "pvr.zip.004"
 )
@@ -40,6 +42,51 @@ YAS_FILES = (
     "e_jien_001.yas",
 )
 PNG_FILES = ("cannon_001.png", "effect_001.png", "effect_003.png")
+M4A_FILES = (
+    "title.m4a",
+    "menu.m4a",
+    "scenario.m4a",
+    "game.m4a",
+    "chance.m4a",
+    "pinch.m4a",
+    "sorrow.m4a",
+    "boss.m4a",
+    "new_game.m4a",
+    "add_scenario.m4a",
+)
+WAV_FILES = (
+    "se_01.wav",
+    "se_02.wav",
+    "se_03.wav",
+    "se_04.wav",
+    "se_05.wav",
+    "se_06.wav",
+    "se_07.wav",
+    "se_08.wav",
+    "se_09.wav",
+    "se_10.wav",
+    "se_11.wav",
+    "se_12.wav",
+    "se_13.wav",
+    "se_14.wav",
+    "se_15.wav",
+    "se_16.wav",
+    "se_17.wav",
+    "se_18.wav",
+    "se_19.wav",
+    "se_20.wav",
+    "se_21.wav",
+    "se_22_1.wav",
+    "se_22_2.wav",
+    "se_23.wav",
+    "se_24.wav",
+    "se_25.wav",
+    "se_26.wav",
+    "se_27.wav",
+    "se_28.wav",
+    "se_picker.wav",
+)
+AUDIO_FILES = (*M4A_FILES, *WAV_FILES)
 ENGLISH_FILES = (
     "Game.strings",
     "CommonSentence.strings",
@@ -55,6 +102,7 @@ REQUIRED_FILES = (
     *YAS_FILES,
     *PNG_FILES,
     *(f"English.lproj/{name}" for name in ENGLISH_FILES),
+    *AUDIO_FILES,
 )
 GENERATED_NAMES = ("resource_manifest.json", "RUN_VIEWER.txt", "RUN_VIEWER.bat")
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
@@ -217,6 +265,16 @@ def validate_prepared_resources(output_root: Path) -> None:
         if (output_root / relative).read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
             raise ValueError(f"{relative} has an invalid PNG signature")
 
+    for relative in M4A_FILES:
+        header = (output_root / relative).read_bytes()[:12]
+        if len(header) < 8 or header[4:8] != b"ftyp":
+            raise ValueError(f"{relative} has an invalid ISO BMFF/M4A signature")
+
+    for relative in WAV_FILES:
+        header = (output_root / relative).read_bytes()[:12]
+        if len(header) < 12 or header[:4] != b"RIFF" or header[8:12] != b"WAVE":
+            raise ValueError(f"{relative} has an invalid RIFF/WAVE signature")
+
 
 
 def validate_pvr_tile_bytes(relative: str, data: bytes) -> None:
@@ -287,6 +345,41 @@ def catalogued_map32_tile_files(source_app_directory: Path) -> tuple[str, ...]:
         found[(tile_x, tile_y)]
         for tile_x, tile_y in MAP32_TILE_COORDINATES
     )
+
+
+def catalogued_audio_files(source_app_directory: Path) -> tuple[str, ...]:
+    # Use the same authoritative expanded-game catalog as the loose files.
+    repository_root = source_app_directory.parent.parent
+    catalog_path = repository_root / "file_catalog.csv"
+    if not catalog_path.is_file():
+        raise ValueError(
+            f"repository root file_catalog.csv is missing: {catalog_path}"
+        )
+
+    app_relative_path = source_app_directory.relative_to(repository_root).as_posix()
+    found: set[str] = set()
+    with catalog_path.open("r", encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if row.get("type") != "file":
+                continue
+            relative_path = row.get("relative_path", "")
+            if not relative_path:
+                continue
+            path = PurePosixPath(relative_path)
+            if path.parent.as_posix() != app_relative_path:
+                continue
+            if path.suffix.lower() in {".m4a", ".wav"}:
+                found.add(path.name)
+
+    expected = set(AUDIO_FILES)
+    if found != expected:
+        missing = sorted(expected - found)
+        unexpected = sorted(found - expected)
+        raise ValueError(
+            "file_catalog.csv native audio inventory does not match the "
+            f"expected loose root files (missing={missing}, unexpected={unexpected})"
+        )
+    return AUDIO_FILES
 
 
 def stage_pvr_map_tiles(
@@ -492,6 +585,9 @@ def prepare_free_map_resources(
     # the input folder is already expanded or is the companion repository's
     # storage representation.
     map32_tile_files = catalogued_map32_tile_files(source_app_directory)
+    audio_files = catalogued_audio_files(source_app_directory)
+    if audio_files != AUDIO_FILES:
+        raise ValueError("native audio catalog order differs from runtime requirements")
     loose_game_paths = (*REQUIRED_FILES, *map32_tile_files)
     has_complete_loose_game_files = all(
         (source_app_directory / relative).is_file() and
@@ -643,8 +739,8 @@ def prepare_free_map_resources(
         "output_resource_root": str(output_directory),
         "runtime_path_rule": (
             "The Windows viewer defaults to the directory containing its EXE. "
-            "freemap.dat and shared YAS files are at that root; English.lproj "
-            "is a child directory."
+            "freemap.dat, shared YAS files and native WAV/M4A audio are at that "
+            "root; English.lproj is a child directory."
         ),
         "repository_storage_containers_expanded": repository_container_manifest,
         "extracted_file_count": len(extracted_files),
@@ -657,10 +753,6 @@ def prepare_free_map_resources(
         "required_files": list(required_files),
         "required_file_sha256": required_hashes,
         "repository_containers_not_expanded_for_this_viewer": {
-            "m4a.zip and wav.zip": (
-                "These are repository storage containers for original audio files. "
-                "Audio playback is not yet connected."
-            ),
             "French.lproj.zip, German.lproj.zip, Japanese.lproj.zip and Spanish.lproj.7z": (
                 "These repository storage containers hold other locale files; this "
                 "playtest viewer currently loads English."
@@ -693,14 +785,16 @@ def prepare_free_map_resources(
         "1. Copy hnr_sdl3_free_map_viewer.exe (Win32/x86 or x64) into this folder.\n"
         "2. Double-click RUN_VIEWER.bat. It opens section 31 by default.\n"
         "3. This bundle currently contains map32 terrain for section 31.\n\n"
-        "The viewer finds freemap.dat and shared YAS files beside its own EXE,\n"
-        "and English.lproj below that directory. It does not depend on the\n"
+        "The viewer finds freemap.dat, shared YAS files and native WAV/M4A audio\n"
+        "beside its own EXE, and English.lproj below that directory. It does not depend on the\n"
         "working directory from which Windows starts the process. The BAT file\n"
         "uses %~dp0 and disables delayed expansion to preserve paths with spaces,\n"
         "Cyrillic characters and exclamation marks.\n\n"
         "The viewer opens the sixteen loose map32 .pvr files directly.\n"
         "It does not read repository ZIP containers.\n\n"
-        "Audio and other-language resources are not expanded yet.\n"
+        "All 40 native audio assets (10 M4A tracks and 30 WAV effects) are\n"
+        "expanded as loose files beside the EXE. The viewer reads them directly.\n"
+        "Other-language resources are not expanded yet.\n"
         "See resource_manifest.json for source inputs and loose output files.\n"
     )
     (output_directory / "RUN_VIEWER.txt").write_text(

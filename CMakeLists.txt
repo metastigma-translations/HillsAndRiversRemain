@@ -276,6 +276,15 @@ if(HNR_BUILD_SDL3_PLATFORM)
             -Wall -Wextra -Werror -pedantic)
     endif()
 
+    add_executable(test_native_audio_assets
+        tests/cpp/test_native_audio_assets.cpp)
+    target_link_libraries(test_native_audio_assets PRIVATE hnr_sdl3_platform)
+    target_compile_features(test_native_audio_assets PRIVATE cxx_std_17)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_native_audio_assets PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     add_executable(test_native_sound_effect_catalog
         tests/cpp/test_native_sound_effect_catalog.cpp)
     target_compile_features(test_native_sound_effect_catalog

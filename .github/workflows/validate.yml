@@ -518,6 +518,8 @@ jobs:
             /Payload/国破れて山河.app/yas.zip
             /Payload/国破れて山河.app/png.zip
             /Payload/国破れて山河.app/English.lproj.zip
+            /Payload/国破れて山河.app/m4a.zip
+            /Payload/国破れて山河.app/wav.zip
             /Payload/国破れて山河.app/pvr.zip.001
             /Payload/国破れて山河.app/pvr.zip.002
             /Payload/国破れて山河.app/pvr.zip.003
@@ -538,7 +540,7 @@ jobs:
           test_native_teleporter_animation
           test_native_cannon_animation
           test_native_bomb_animation test_native_sound_effect_catalog
-          test_native_deferred_map_tap
+          test_native_audio_assets test_native_deferred_map_tap
           --parallel 2
       - name: Run Windows SDL3 and EventText tests
         run: ctest --test-dir build-${{ matrix.architecture }} -C Release --output-on-failure
@@ -579,6 +581,46 @@ jobs:
             "c_hit_001.yas",
             "cannon_001.png",
             "English.lproj/Game.strings",
+            "title.m4a",
+            "menu.m4a",
+            "scenario.m4a",
+            "game.m4a",
+            "chance.m4a",
+            "pinch.m4a",
+            "sorrow.m4a",
+            "boss.m4a",
+            "new_game.m4a",
+            "add_scenario.m4a",
+            "se_01.wav",
+            "se_02.wav",
+            "se_03.wav",
+            "se_04.wav",
+            "se_05.wav",
+            "se_06.wav",
+            "se_07.wav",
+            "se_08.wav",
+            "se_09.wav",
+            "se_10.wav",
+            "se_11.wav",
+            "se_12.wav",
+            "se_13.wav",
+            "se_14.wav",
+            "se_15.wav",
+            "se_16.wav",
+            "se_17.wav",
+            "se_18.wav",
+            "se_19.wav",
+            "se_20.wav",
+            "se_21.wav",
+            "se_22_1.wav",
+            "se_22_2.wav",
+            "se_23.wav",
+            "se_24.wav",
+            "se_25.wav",
+            "se_26.wav",
+            "se_27.wav",
+            "se_28.wav",
+            "se_picker.wav",
             "resource_manifest.json",
             "RUN_VIEWER.bat"
           )
@@ -606,6 +648,12 @@ jobs:
           & $pvrTest $tilePaths
           if ($LASTEXITCODE -ne 0) {
             throw "Original map32 PVR decoding failed for Windows ${{ matrix.architecture }}"
+          }
+
+          $audioTest = "build-${{ matrix.architecture }}/Release/test_native_audio_assets.exe"
+          & $audioTest (Resolve-Path $runtime).Path
+          if ($LASTEXITCODE -ne 0) {
+            throw "Original loose WAV/M4A decoding failed for Windows ${{ matrix.architecture }}"
           }
 
       - name: Upload Windows viewer executable (loose game resources required)

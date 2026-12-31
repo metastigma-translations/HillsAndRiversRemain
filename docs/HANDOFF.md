@@ -2955,3 +2955,22 @@ apply a changed preference live; updating the value changes existing streams
 as well as future streams. A Windows persistence/UI path for the native
 NSUserDefaults "volume" preference is not part of this checkpoint.
 
+## Original loose audio added to the Windows playtest bundle — 2027-01-01
+
+The companion repository tree confirms two repository-only storage inputs,
+m4a.zip and wav.zip. These containers are not present in the expanded game
+filesystem; their contents are the forty ordinary root files listed in
+file_catalog.csv and used by Manager::playBgm / Manager::loadSe. The staging
+tool now validates that exact 10-M4A/30-WAV catalogue, checks M4A ftyp and
+RIFF/WAVE signatures, then either copies the forty loose files from an
+already-expanded app directory or expands the two storage containers to
+those loose root paths. No container reaches the EXE's runtime directory.
+
+The Windows workflow sparse-checks out m4a.zip and wav.zip only when the
+read-only companion token is configured. The runtime package asserts all
+forty loose audio files exist and contains no ZIP/7z/rar files. A separate
+Windows smoke target runs SDL_LoadWAV on all thirty effects and decodes all
+ten M4A tracks through WindowsM4aDecoder without opening an output device.
+This checks actual source-file compatibility rather than only testing the
+static filename tables.
+
