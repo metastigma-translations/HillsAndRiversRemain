@@ -2445,6 +2445,48 @@ bool testFreeMapViewHostAcceptsOnlyFourParticipantBits() {
                   "unsupported participant bits are rejected without replacing the accepted mask");
 }
 
+bool testFreeMapViewHostOffersOnlyMapSpecificGeneralPieces() {
+    const auto selectGeneral = [](std::size_t mapId, std::size_t upPresses) {
+        game::MapState map{};
+        map.actualMapId = mapId;
+        engine::GameEngineRuntime runtime(
+            std::move(map), game::kNativeArmyDataRecordCount);
+        script::ScriptEventRuntimeSnapshot scriptEvents{};
+        scriptEvents.queue.activeEventIndex = 0;
+        scriptEvents.queue.commandCursor = 0;
+        scriptEvents.queue.operationState = -1;
+        scriptEvents.queue.deferredStartIndex = 1;
+        scriptEvents.queue.scriptFuncContinuationGateB48 = 0;
+        runtime.restoreNativeScriptEventSnapshot(scriptEvents);
+
+        platform::sdl3::FreeMapViewHost host;
+        if (!host.attachRuntime(runtime) || !host.participantSetupVisible()) {
+            return std::optional<std::int32_t>{};
+        }
+        for (std::size_t press = 0; press < upPresses; ++press) {
+            platform::sdl3::PlatformEvent up{};
+            up.type = platform::sdl3::PlatformEventType::key_down;
+            up.code = SDLK_UP;
+            host.onPlatformEvent(up);
+        }
+        platform::sdl3::PlatformEvent start{};
+        start.type = platform::sdl3::PlatformEventType::key_down;
+        start.code = SDLK_RETURN;
+        host.onPlatformEvent(start);
+        if (host.participantSetupVisible()) {
+            return std::optional<std::int32_t>{};
+        }
+        return runtime.state().stateGeneralIdsA14[0];
+    };
+
+    const auto map29General = selectGeneral(29u, 10u);
+    const auto ordinaryMapGeneral = selectGeneral(32u, 10u);
+    return expect(map29General == std::optional<std::int32_t>{11},
+                  "Map29 Free Map setup exposes its map-specific General Piece ID11")
+        && expect(ordinaryMapGeneral == std::optional<std::int32_t>{0},
+                  "ordinary Map32 setup does not expose Map29's extra Piece and cycles the nine common Generals");
+}
+
 bool testGameEngineComputerAvoidBombMovesBombedBaseAway() {
     game::MapState map{};
     map.actualMapId = 32;
@@ -2834,6 +2876,7 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors()
         && testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine()
         && testFreeMapViewHostAcceptsOnlyFourParticipantBits()
+        && testFreeMapViewHostOffersOnlyMapSpecificGeneralPieces()
         && testGameEngineComputerAvoidBombMovesBombedBaseAway()
         && testFreeMapViewHostRunsBattleRoundAndCaptureFromInput()
         && testFreeMapViewHostAutomaticallyAdvancesAndSettlesBattlesOnCadence()
@@ -2841,5 +2884,5 @@ int main() {
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 42 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 43 GameApplication bootstrap and Free Map startup test groups\n";
 }
