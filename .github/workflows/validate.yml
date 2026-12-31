@@ -514,6 +514,7 @@ jobs:
           test_event_face_coordinates test_windows_event_text_rasterizer
           test_yas_animation_resource
           test_native_teleporter_animation
+          test_native_cannon_animation
           --parallel 2
       - name: Run Windows SDL3 and EventText tests
         run: ctest --test-dir build-${{ matrix.architecture }} -C Release --output-on-failure
