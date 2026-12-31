@@ -3574,28 +3574,48 @@ private:
         float screenX, float screenY) {
         if (runtime_ == nullptr ||
             !runtime_->state().cameraScaleA644.has_value() ||
-            nativeDoubleTapZoom_.isActive()) {
+            !runtime_->state().mapIndexA7E0.has_value() ||
+            nativeMapViewZoom_.isActive()) {
             return false;
         }
 
         const auto focus = mapWorldPointAtScreen(screenX, screenY);
-        if (!focus.has_value() ||
-            !nativeDoubleTapZoom_.start(
-                *runtime_->state().cameraScaleA644)) {
-            return false;
+        if (!focus.has_value()) return false;
+
+        const std::int32_t mapIndex = *runtime_->state().mapIndexA7E0;
+        const float scale = *runtime_->state().cameraScaleA644;
+        NativeMapViewPosition currentScroll{};
+        if (runtime_->state().mapViewPositionA648.has_value() &&
+            runtime_->state().mapViewPositionA64C.has_value()) {
+            currentScroll = {
+                *runtime_->state().mapViewPositionA648,
+                *runtime_->state().mapViewPositionA64C
+            };
+        } else {
+            // Fresh Free Map does not yet expose the complete native initial
+            // scroll calculation. Derive the current view position from the
+            // active SDL graph center, then use the exact native transform
+            // for all subsequent zoom steps.
+            constexpr float viewerWorldCenterX = (272.0F + 1712.0F) * 0.5F;
+            constexpr float viewerWorldCenterY = (192.0F + 1488.0F) * 0.5F;
+            const auto view = game::nativeWorldToMapViewPosition(
+                mapIndex, scale,
+                viewerWorldCenterX - cameraOffsetX_,
+                viewerWorldCenterY - cameraOffsetY_);
+            if (!view.has_value()) return false;
+            currentScroll = *view;
         }
 
-        nativeDoubleTapZoomFocus_ = *focus;
-        nativeDoubleTapZoomScreenX_ = screenX;
-        nativeDoubleTapZoomScreenY_ = screenY;
+        if (!nativeMapViewZoom_.start(mapIndex, scale, currentScroll, *focus)) {
+            return false;
+        }
+        runtime_->state().mapViewPositionA648 = currentScroll.x;
+        runtime_->state().mapViewPositionA64C = currentScroll.y;
         return true;
     }
 
     void advanceNativeDoubleTapZoom() {
-        if (runtime_ == nullptr || !nativeDoubleTapZoom_.isActive() ||
-            !nativeDoubleTapZoomFocus_.has_value()) {
-            return;
-        }
+        if (runtime_ == nullptr || !nativeMapViewZoom_.isActive()) return;
 
         int width = 0;
         int height = 0;
@@ -3604,38 +3624,34 @@ private:
             width <= 0 || height <= 0) {
             return;
         }
-
-        const auto currentScale = runtime_->state().cameraScaleA644;
-        if (!currentScale.has_value()) {
-            nativeDoubleTapZoom_.cancel();
-            nativeDoubleTapZoomFocus_.reset();
+        const auto mapIndex = runtime_->state().mapIndexA7E0;
+        if (!mapIndex.has_value()) {
+            nativeMapViewZoom_.cancel();
             return;
         }
-        const auto nextScale =
-            nativeDoubleTapZoom_.updateOneNativeTick(*currentScale);
-        if (!nextScale.has_value()) return;
-        runtime_->state().cameraScaleA644 = *nextScale;
 
-        // The native zoom keeps the tapped world focus under the same point.
-        // Apply that anchor to the SDL graph projection on the same update.
-        const MapProjectionGeometry geometry =
-            mapProjectionGeometry(width, height);
-        if (geometry.zoomScale <= 0.0F) return;
+        const auto step = nativeMapViewZoom_.updateOneNativeTick();
+        if (!step.has_value()) return;
 
-        cameraOffsetX_ = geometry.worldCenterX -
-            nativeDoubleTapZoomFocus_->x +
-            (nativeDoubleTapZoomScreenX_ - geometry.screenCenterX) /
-                geometry.zoomScale;
-        cameraOffsetY_ = geometry.worldCenterY -
-            nativeDoubleTapZoomFocus_->y +
-            (nativeDoubleTapZoomScreenY_ - geometry.screenCenterY) /
-                geometry.zoomScale;
+        runtime_->state().cameraScaleA644 = step->scale;
+        runtime_->state().mapViewPositionA648 = step->scroll.x;
+        runtime_->state().mapViewPositionA64C = step->scroll.y;
+
+        // Native Game::zoom uses worldToViewPos(focus)+AB84/AB88, then
+        // writes A648/A64C. Invert that same transform to position the
+        // SDL world graph at the resulting native camera center.
+        const auto worldCenter = game::nativeMapViewToWorldPosition(
+            *mapIndex, step->scale, step->scroll.x, step->scroll.y);
+        if (!worldCenter.has_value()) {
+            nativeMapViewZoom_.cancel();
+            return;
+        }
+        constexpr float viewerWorldCenterX = (272.0F + 1712.0F) * 0.5F;
+        constexpr float viewerWorldCenterY = (192.0F + 1488.0F) * 0.5F;
+        cameraOffsetX_ = viewerWorldCenterX - worldCenter->x;
+        cameraOffsetY_ = viewerWorldCenterY - worldCenter->y;
         targetCameraOffsetX_ = cameraOffsetX_;
         targetCameraOffsetY_ = cameraOffsetY_;
-
-        if (!nativeDoubleTapZoom_.isActive()) {
-            nativeDoubleTapZoomFocus_.reset();
-        }
     }
 
     [[nodiscard]] ScreenPoint toScreen(
@@ -5641,10 +5657,7 @@ private:
     std::uint32_t randomSeed_{0};
     battle::NativeMt19937 scriptRandom_{0};
     float managerFpsA138_{1.0F};
-    game::NativeDoubleTapZoomCursor nativeDoubleTapZoom_{};
-    std::optional<game::NativeMapWorldPosition> nativeDoubleTapZoomFocus_{};
-    float nativeDoubleTapZoomScreenX_{0.0F};
-    float nativeDoubleTapZoomScreenY_{0.0F};
+    game::NativeMapViewZoomCursor nativeMapViewZoom_{};
     std::uint64_t managerFpsWindowStartCounter_{0u};
     std::uint64_t managerFpsFrameCount_{0u};
     bool managerFpsClockStarted_{false};
