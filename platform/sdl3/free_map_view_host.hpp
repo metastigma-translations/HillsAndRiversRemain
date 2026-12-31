@@ -3229,7 +3229,7 @@ private:
         if (!SDL_UpdateTexture(
                 texture, nullptr, assets::kEventTextWindowRgba.data(),
                 assets::kEventTextWindowWidth * 4) ||
-            !SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND)) {
+            !SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE)) {
             SDL_DestroyTexture(texture);
             return false;
         }
