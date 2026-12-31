@@ -8210,7 +8210,7 @@ bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
         "no-candidate ComputerUseItem pass exports StateData after cleanup")) {
         return false;
     }
-    return expect(static_cast<bool>(emptyResult)
+    if (!expect(static_cast<bool>(emptyResult)
                     && emptyResult.candidateCount == 0
                     && !emptyResult.randomDrawConsumed
                     && emptyResult.kind ==
@@ -8225,7 +8225,48 @@ bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
                     && emptyBefore->words == emptyAfter->words
                     && empty.state().itemUseTargetBaseA888 ==
                         std::optional<std::int32_t>{},
-                "empty candidate list still decrements cooldowns and clears +0x18 for all four rows without consuming RNG or changing Game +0xA888");
+                "empty candidate list still decrements cooldowns and clears +0x18 for all four rows without consuming RNG or changing Game +0xA888")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime partial(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    game::StateDataItemInventorySnapshot inventories{};
+    for (auto& row : inventories) row.fill(-1);
+    inventories[0][0] = 1; // Category-1 item; its native IsItemUse gate is unconditional.
+    if (!expect(partial.mapRuntime().stateDataRuntime()
+                    .setItemInventorySnapshot(inventories)
+                    && partial.mapRuntime().stateDataRuntime()
+                        .setNativeComputerItemSelectionSlotOverride(0, 0)
+                    && partial.mapRuntime().stateDataRuntime()
+                        .setNativeComputerItemCooldown(0, 0),
+                "typed-only Free Map fixture owns the generated inventory and initial AI selection words")) {
+        return false;
+    }
+    partial.state().difficultyIndexA7F0 = 1;
+    partial.state().stateLoopGateA850 = -1;
+    partial.seedGameLocalRandom(0u);
+    const auto partialResult = partial.runNativeComputerUseItemSelectionPass();
+    const auto partialCooldown =
+        partial.mapRuntime().stateDataRuntime().nativeComputerItemCooldown(0);
+    const auto partialSlot =
+        partial.mapRuntime().stateDataRuntime()
+            .nativeComputerItemSelectionSlotOverride(0);
+    game::NativeStateDataSnapshot noRawState{};
+    return expect(static_cast<bool>(partialResult)
+                      && partialResult.candidateCount == 1
+                      && partialResult.selectedStateIndex == 0
+                      && partialResult.selectedItemId == 1
+                      && partialResult.selectedItemCategory == 1
+                      && partialResult.selectedInventorySlot == 0
+                      && partialResult.selectedTargetBaseIndex == -1
+                      && partialResult.selectedCooldown == 12
+                      && partialResult.selectionOverridesCleared
+                      && partialCooldown == std::optional<std::int32_t>{12}
+                      && partialSlot == std::optional<std::int32_t>{-1}
+                      && !partial.mapRuntime().copyNativeStateDataSnapshot(noRawState)
+                      && !partial.mapRuntime().stateDataRuntime().hasNativeRecordSnapshot(),
+                  "ComputerUseItem selection now runs on typed inventory/+0x18/+0x1C/+0x24 owners without fabricating a full raw STATE_DATA image");
 }
 
 bool testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold() {
