@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <optional>
 
+#include "native_map_view_transform.hpp"
+
 namespace hills_and_rivers::game {
 
 struct NativeDeferredMapTapPoint {
@@ -111,6 +113,109 @@ private:
     std::optional<NativeDeferredMapTapPoint> point_{};
     unsigned int elapsedTicks_{0u};
     bool awaitingPoint_{false};
+};
+
+struct NativeMapViewZoomStep {
+    float scale{0.5F};
+    NativeMapViewPosition scroll{};
+    std::uint8_t endpointFlagA688{0u};
+    bool active{false};
+};
+
+// Native startZoom/updateZoom math over the exact worldToViewPos transform.
+// The owner still applies setScrollLimit()/limitScroll() after each step; those
+// four dynamic bound fields are supplied by the Game-specific map owner.
+class NativeMapViewZoomCursor {
+public:
+    [[nodiscard]] bool start(
+        std::int32_t mapIndex,
+        float currentScale,
+        NativeMapViewPosition currentScroll,
+        NativeMapWorldPosition focus) noexcept {
+        if (active_ || !std::isfinite(currentScale) ||
+            currentScale < 0.5F || currentScale > 1.0F ||
+            !std::isfinite(currentScroll.x) ||
+            !std::isfinite(currentScroll.y) ||
+            !std::isfinite(focus.x) || !std::isfinite(focus.y)) {
+            return false;
+        }
+        const auto focusView = nativeWorldToMapViewPosition(
+            mapIndex, currentScale, focus.x, focus.y);
+        if (!focusView.has_value()) return false;
+
+        mapIndex_ = mapIndex;
+        scale_ = currentScale;
+        direction_ = currentScale > 0.75F ? -1 : 1;
+        focus_ = focus;
+        anchor_ = {
+            currentScroll.x - focusView->x,
+            currentScroll.y - focusView->y
+        };
+        scroll_ = currentScroll;
+        endpointFlagA688_ = 0u;
+        active_ = true;
+        return true;
+    }
+
+    [[nodiscard]] std::optional<NativeMapViewZoomStep>
+    updateOneNativeTick() noexcept {
+        if (!active_) return std::nullopt;
+
+        const float candidate =
+            scale_ + static_cast<float>(direction_) * 0.1F;
+        const float nextScale = std::clamp(candidate, 0.5F, 1.0F);
+        const auto focusView = nativeWorldToMapViewPosition(
+            mapIndex_, nextScale, focus_.x, focus_.y);
+        if (!focusView.has_value()) {
+            cancel();
+            return std::nullopt;
+        }
+
+        scale_ = nextScale;
+        scroll_ = {
+            anchor_.x + focusView->x,
+            anchor_.y + focusView->y
+        };
+        if ((direction_ < 0 && scale_ <= 0.5F) ||
+            (direction_ > 0 && scale_ >= 1.0F)) {
+            endpointFlagA688_ = direction_ < 0 ? 1u : 0u;
+            active_ = false;
+            direction_ = 0;
+        }
+
+        return NativeMapViewZoomStep{
+            scale_, scroll_, endpointFlagA688_, active_
+        };
+    }
+
+    [[nodiscard]] bool isActive() const noexcept { return active_; }
+    [[nodiscard]] std::int32_t direction() const noexcept { return direction_; }
+    [[nodiscard]] float scale() const noexcept { return scale_; }
+    [[nodiscard]] NativeMapViewPosition scroll() const noexcept { return scroll_; }
+    [[nodiscard]] std::uint8_t endpointFlagA688() const noexcept {
+        return endpointFlagA688_;
+    }
+
+    void cancel() noexcept {
+        active_ = false;
+        direction_ = 0;
+        mapIndex_ = -1;
+        scale_ = 0.5F;
+        focus_ = {};
+        anchor_ = {};
+        scroll_ = {};
+        endpointFlagA688_ = 0u;
+    }
+
+private:
+    std::int32_t mapIndex_{-1};
+    std::int32_t direction_{0};
+    float scale_{0.5F};
+    NativeMapWorldPosition focus_{};
+    NativeMapViewPosition anchor_{};
+    NativeMapViewPosition scroll_{};
+    std::uint8_t endpointFlagA688_{0u};
+    bool active_{false};
 };
 
 // Native startZoom/updateZoom cursor. It advances once per eligible process
