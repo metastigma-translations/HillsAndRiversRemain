@@ -650,6 +650,29 @@ public:
         return record->computerItemTargetBaseIndex;
     }
 
+    // Scene::Game::ComputerUseItem() reads STATE_DATA +0x20 as the
+    // Teleporter destination BASE_DATA index after a category-6 candidate
+    // wins. This word remains opaque to the general STATE_DATA projection:
+    // expose it only when an imported raw/suspend record actually supplies it.
+    [[nodiscard]] std::optional<std::int32_t>
+    nativeComputerTeleporterDestinationBaseIndex(
+        std::int32_t stateIndex) const noexcept {
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return std::nullopt;
+        }
+        const std::size_t index = static_cast<std::size_t>(stateIndex);
+        if (nativeRecordsAvailable_) {
+            return state_data_native_snapshot_detail::readInt32LE(
+                nativeRecords_[index], 0x20u);
+        }
+        const auto& suspendRecord = suspendRecords_[index];
+        if (suspendRecord.has_value()) {
+            return suspendRecord->valueAtNativeOffset(0x20u);
+        }
+        return std::nullopt;
+    }
+
     [[nodiscard]] bool setNativeComputerItemCooldown(
         std::int32_t stateIndex, std::int32_t cooldown) noexcept {
         auto* record = mutableState(stateIndex);
