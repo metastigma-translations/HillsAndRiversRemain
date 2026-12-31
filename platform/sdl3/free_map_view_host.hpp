@@ -342,6 +342,19 @@ public:
             return false;
         }
         if (!runtime.registerProcessHandler(
+                15,
+                [this](engine::GameEngineRuntime&,
+                       engine::GameEngineHost&) {
+                    return teleporterPromptVisible_ &&
+                            teleporterPromptReturnsToMap_
+                        ? engine::ProcessHandlerStatus::completed
+                        : engine::ProcessHandlerStatus::failed;
+                })) {
+            lastRuntimeAttachError_ =
+                "Failed to register the native Teleporter process-15 prompt handler.";
+            return false;
+        }
+        if (!runtime.registerProcessHandler(
                 16,
                 [this](engine::GameEngineRuntime&,
                        engine::GameEngineHost&) {
@@ -1656,26 +1669,47 @@ public:
                 (event.type == PlatformEventType::mouse_button_down &&
                  event.code == SDL_BUTTON_LEFT) ||
                 event.type == PlatformEventType::touch_down) {
-                // Native modes 8/9 are a dismiss-only TextWindow. This first
-                // tap/acknowledgement does not also select the destination.
+                // Native modes 8/9 are dismiss-only TextWindows. The
+                // acknowledgement tap never doubles as a map/destination tap.
                 teleporterPromptVisible_ = false;
-                teleporterDestinationSelectionVisible_ = true;
-                statusText_ =
-                    "Teleporter prompt dismissed. Tap an eligible owned or neutral destination base.";
+                if (runtime_ != nullptr) {
+                    runtime_->state().dialogModeA87C = 0;
+                    if (teleporterPromptReturnsToMap_) {
+                        (void)runtime_->setProcessSelector(9);
+                    }
+                }
+                if (teleporterPromptReturnsToMap_) {
+                    teleporterPromptReturnsToMap_ = false;
+                    teleporterDestinationSelectionVisible_ = false;
+                    manualSendActive_ = false;
+                    selectedArmySlot_ = -1;
+                    selectedSoldierCount_ = 0;
+                    statusText_ =
+                        "Teleporter requires an active Sally send; the prompt is dismissed and the item remains in inventory.";
+                } else {
+                    teleporterDestinationSelectionVisible_ = true;
+                    statusText_ =
+                        "Teleporter prompt dismissed. Tap an eligible owned or neutral destination base.";
+                }
             } else if (event.type == PlatformEventType::key_down &&
                        (event.code == SDLK_ESCAPE ||
                         event.code == SDLK_BACKSPACE)) {
                 if (runtime_ != nullptr) {
-                    (void)runtime_->cancelPendingNativeItemUse();
-                    (void)runtime_->cancelManualArmySend();
+                    if (!teleporterPromptReturnsToMap_) {
+                        (void)runtime_->cancelPendingNativeItemUse();
+                        (void)runtime_->cancelManualArmySend();
+                    }
+                    runtime_->state().dialogModeA87C = 0;
+                    (void)runtime_->setProcessSelector(9);
                 }
                 teleporterPromptVisible_ = false;
                 teleporterDestinationSelectionVisible_ = false;
+                teleporterPromptReturnsToMap_ = false;
                 itemUseMenuVisible_ = false;
                 manualSendActive_ = false;
                 selectedArmySlot_ = -1;
                 selectedSoldierCount_ = 0;
-                statusText_ = "Teleporter selection cancelled; provisional Sally send rolled back.";
+                statusText_ = "Teleporter prompt dismissed; no destination was committed.";
             }
             return;
         }
@@ -1698,8 +1732,11 @@ public:
                 if (runtime_ != nullptr) {
                     (void)runtime_->cancelPendingNativeItemUse();
                     (void)runtime_->cancelManualArmySend();
+                    runtime_->state().dialogModeA87C = 0;
+                    (void)runtime_->setProcessSelector(9);
                 }
                 teleporterDestinationSelectionVisible_ = false;
+                teleporterPromptReturnsToMap_ = false;
                 itemUseMenuVisible_ = false;
                 manualSendActive_ = false;
                 selectedArmySlot_ = -1;
@@ -2058,13 +2095,21 @@ private:
         itemUsePresentationItemName_ = itemUseName(itemId);
         itemUseUpdatePassCount_ = 0;
         if (teleporter) {
-            // The native category-6 manual path enters process16 and shows a
-            // dismiss-only TextWindow (mode9) before any destination tap.
             teleporterPromptVisible_ = true;
             teleporterDestinationSelectionVisible_ = false;
             itemUsePresentationVisible_ = false;
-            statusText_ =
-                "Teleporter prepared from the active Sally send. Press Enter or tap to dismiss the prompt, then choose a destination.";
+            teleporterPromptReturnsToMap_ =
+                runtime_->state().processSelector == 15;
+            if (teleporterPromptReturnsToMap_) {
+                manualSendActive_ = false;
+                selectedArmySlot_ = -1;
+                selectedSoldierCount_ = 0;
+                statusText_ =
+                    "Teleporter is not usable outside Sally mode. Dismiss this native process-15 prompt; the item is not consumed.";
+            } else {
+                statusText_ =
+                    "Teleporter prepared from the active Sally send. Press Enter or tap to dismiss the process-16 prompt, then choose a destination.";
+            }
             return;
         }
 
@@ -4348,10 +4393,15 @@ private:
 
         if (teleporterPromptVisible_) {
             drawText(panel.x + 18.0F, panel.y + 16.0F,
-                "Teleporter prompt - active Sally army is ready");
+                teleporterPromptReturnsToMap_
+                    ? "Teleporter needs an active Sally send"
+                    : "Teleporter prompt - active Sally army is ready");
             drawWrappedText(
-                "Dismiss this prompt with Enter, Space or a tap. "
-                "The next tap selects the destination base.",
+                teleporterPromptReturnsToMap_
+                    ? "Dismiss this prompt with Enter, Space or a tap. "
+                      "The item stays in inventory; no destination is selected."
+                    : "Dismiss this prompt with Enter, Space or a tap. "
+                      "The next tap selects the destination base.",
                 panel.x + 18.0F, panel.y + 43.0F, panel.w - 36.0F, 2u);
         } else {
             drawText(panel.x + 18.0F, panel.y + 16.0F,
@@ -4920,6 +4970,7 @@ private:
     std::int32_t itemUseUpdatePassCount_{0};
     bool teleporterPromptVisible_{false};
     bool teleporterDestinationSelectionVisible_{false};
+    bool teleporterPromptReturnsToMap_{false};
     std::int32_t teleporterEffectSourceBase_{-1};
     std::int32_t teleporterEffectDestinationBase_{-1};
     std::int32_t teleporterEffectArmySlot_{-1};
