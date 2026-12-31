@@ -79,7 +79,8 @@ generateNativeFreeMapItemInventory(
     for (auto& row : result.randomRolls) row.fill(-1);
 
     if (itemCount < 0 ||
-        itemCount > kNativeFreeMapInventorySlotCount) {
+        itemCount > static_cast<std::int32_t>(
+            kNativeFreeMapInventorySlotCount)) {
         result.status = NativeFreeMapItemGenerationStatus::invalid_item_count;
         return result;
     }
