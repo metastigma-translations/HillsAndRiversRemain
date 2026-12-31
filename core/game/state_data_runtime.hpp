@@ -82,9 +82,11 @@ public:
         // construction plus Game::initState(int); suspend restore can override.
     }
 
-    // Game::getGeneral(stateIndex) returns the complete native STATE_DATA
-    // +0x14 word. MapState-only construction does not synthesize this value;
-    // it becomes readable only after a full four-row raw snapshot is restored.
+    // Game::getGeneral(stateIndex) returns STATE_DATA +0x14. Its value may
+    // be supplied by FreeModeData/SetRegulation before the complete 0xAC
+    // STATE_DATA image exists; retain that typed field separately instead of
+    // fabricating the other raw words. Full native/suspend records remain
+    // authoritative when present.
     [[nodiscard]] std::optional<std::int32_t> generalIndex(
         std::int32_t stateIndex) const noexcept {
         if (stateIndex < 0 ||
@@ -98,9 +100,10 @@ public:
                 state_data_native_snapshot_detail::kGeneralIndexOffset);
         }
         const auto& suspendRecord = suspendRecords_[index];
-        return suspendRecord.has_value()
-            ? suspendRecord->valueAtNativeOffset(0x14)
-            : std::nullopt;
+        if (suspendRecord.has_value()) {
+            return suspendRecord->valueAtNativeOffset(0x14);
+        }
+        return generalIndices_[index];
     }
 
     [[nodiscard]] std::optional<std::int32_t> teamIndex(
@@ -177,6 +180,8 @@ public:
                     0x3C + slot * sizeof(std::int32_t));
         }
         suspendRecords_[static_cast<std::size_t>(stateIndex)] = packedRecord;
+        generalIndices_[static_cast<std::size_t>(stateIndex)] =
+            packedRecord.valueAtNativeOffset(0x14);
         if (nativeRecordsAvailable_) {
             const auto general = packedRecord.valueAtNativeOffset(0x14);
             if (general.has_value()) {
@@ -325,8 +330,10 @@ public:
         return StateDataRuntimeStatus::success;
     }
 
-    // Script::expressionScript selector 4 writes STATE_DATA +0x14. Keep
-    // both exact native memory and the packed suspend-vector word in sync.
+    // Script::expressionScript selector 4 and FreeModeData initialization write
+    // STATE_DATA +0x14. Keep this proven field available even before a complete
+    // raw/suspend record exists; when either backing image is present, mirror
+    // the same value into it as well.
     [[nodiscard]] bool setGeneralIndex(
         std::int32_t stateIndex, std::int32_t value) noexcept {
         if (stateIndex < 0 ||
@@ -334,22 +341,26 @@ public:
             return false;
         }
         const std::size_t index = static_cast<std::size_t>(stateIndex);
-        bool updated = false;
+        auto& suspendRecord = suspendRecords_[index];
+        std::optional<StateDataSuspendRecord> stagedSuspend;
+        if (suspendRecord.has_value()) {
+            stagedSuspend = *suspendRecord;
+            if (!stagedSuspend->setValueAtNativeOffset(0x14, value)) {
+                return false;
+            }
+        }
+
         if (nativeRecordsAvailable_) {
             state_data_native_snapshot_detail::writeInt32LE(
                 nativeRecords_[index],
                 state_data_native_snapshot_detail::kGeneralIndexOffset,
                 value);
-            updated = true;
         }
-        auto& suspendRecord = suspendRecords_[index];
-        if (suspendRecord.has_value()) {
-            StateDataSuspendRecord staged = *suspendRecord;
-            if (!staged.setValueAtNativeOffset(0x14, value)) return false;
-            suspendRecord = staged;
-            updated = true;
+        generalIndices_[index] = value;
+        if (stagedSuspend.has_value()) {
+            suspendRecord = *stagedSuspend;
         }
-        return updated;
+        return true;
     }
 
     [[nodiscard]] bool setTeamIndex(
@@ -684,6 +695,8 @@ public:
         for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
             const NativeStateDataRecord& raw = snapshot[stateIndex];
             StateDataRuntimeRecord& record = staged.records_[stateIndex];
+            staged.generalIndices_[stateIndex] =
+                readInt32LE(raw, kGeneralIndexOffset);
             record.teamIndex = readInt32LE(raw, kTeamIndexOffset);
             record.mainHeadBaseIndex = readInt32LE(raw, kMainHeadBaseIndexOffset);
             record.bombTargetBaseIndex = readInt32LE(raw, kBombTargetBaseIndexOffset);
@@ -776,6 +789,7 @@ private:
     }
 
     Storage records_{};
+    std::array<std::optional<std::int32_t>, kStateCount> generalIndices_{};
     std::array<std::optional<StateDataSuspendRecord>,kStateCount> suspendRecords_{};
     NativeStateDataSnapshot nativeRecords_{};
     bool nativeRecordsAvailable_{false};
