@@ -728,6 +728,9 @@ public:
                 if (begin) {
                     itemUsePresentationVisible_ = true;
                     itemUsePresentationFailed_ = false;
+                    computer.itemUseDeferred = false;
+                    itemUseStateIndex_ = begin.stateIndex;
+                    itemUseSelectedSlot_ = begin.inventorySlot;
                     itemUsePresentationItemId_ = begin.itemId;
                     itemUsePresentationItemName_ =
                         "AI State " + std::to_string(begin.stateIndex + 1) +
@@ -738,6 +741,7 @@ public:
                         " is using " + itemUseName(begin.itemId) +
                         " through native ItemUsed/process13.";
                 } else {
+                    computer.itemUseDeferred = true;
                     statusText_ =
                         "AI selected " + std::to_string(selection.selectedItemId) +
                         " for State " +
