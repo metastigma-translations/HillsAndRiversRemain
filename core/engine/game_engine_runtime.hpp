@@ -4481,33 +4481,27 @@ public:
                                 ComputerUseItemTargetSelectionStatus::base_data_unavailable;
                             return result;
                         }
-                        std::optional<std::int32_t> neighborPower;
-                        if (neighborBase->ownerStateIndex == -1) {
-                            neighborPower = mapRuntime_.baseRuntime().soldierSlot(
-                                *neighbor, 4);
-                        } else {
-                            const auto ownerTeam = stateData.teamIndex(
-                                neighborBase->ownerStateIndex);
-                            if (!ownerTeam.has_value()) {
-                                result.status =
-                                    ComputerUseItemTargetSelectionStatus::team_data_unavailable;
-                                return result;
-                            }
-                            if (*ownerTeam != *requesterTeam) {
-                                neighborPower = basePower(
-                                    *neighbor, neighborBase->ownerStateIndex);
-                            }
+                        // Native category-9/8 scoring ignores neutral and
+                        // allied neighbors; only a non-neutral hostile owner
+                        // contributes GetBaseSolPow(neighbor,owner).
+                        if (neighborBase->ownerStateIndex == -1) continue;
+                        const auto ownerTeam = stateData.teamIndex(
+                            neighborBase->ownerStateIndex);
+                        if (!ownerTeam.has_value()) {
+                            result.status =
+                                ComputerUseItemTargetSelectionStatus::team_data_unavailable;
+                            return result;
                         }
-                        if (neighborBase->ownerStateIndex == -1 ||
-                            neighborPower.has_value()) {
-                            if (!neighborPower.has_value()) {
-                                result.status =
-                                    ComputerUseItemTargetSelectionStatus::battle_power_unavailable;
-                                return result;
-                            }
-                            adjacentThreatPower =
-                                wrapAdd(adjacentThreatPower, *neighborPower);
+                        if (*ownerTeam == *requesterTeam) continue;
+                        const auto neighborPower = basePower(
+                            *neighbor, neighborBase->ownerStateIndex);
+                        if (!neighborPower.has_value()) {
+                            result.status =
+                                ComputerUseItemTargetSelectionStatus::battle_power_unavailable;
+                            return result;
                         }
+                        adjacentThreatPower =
+                            wrapAdd(adjacentThreatPower, *neighborPower);
                     }
 
                     const auto garrison = mapRuntime_.baseRuntime().soldierSlot(
@@ -4759,6 +4753,13 @@ public:
                     ComputerUseItemTargetBranchDecision::no_owned_bases;
             } else {
                 bomb.candidateBaseCount = ownedBaseCount;
+                if (!state_.difficultyIndexA7F0.has_value() ||
+                    *state_.difficultyIndexA7F0 < 0 ||
+                    *state_.difficultyIndexA7F0 > 4) {
+                    result.status =
+                        ComputerUseItemTargetSelectionStatus::state_data_unavailable;
+                    return result;
+                }
                 std::int32_t bestNeighborPower = 0;
                 std::int32_t bestDirection = -1;
                 std::int32_t bestScore = 0;
