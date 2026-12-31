@@ -149,6 +149,99 @@ bool testProcess15RejectsInvalidPointsAndCanRearm() {
                   "Escape/focus-loss cancellation clears waiting, queued point and elapsed counter");
 }
 
+bool testNativeMapViewZoomUsesFocusAnchorAndNativeScrollTransform() {
+    constexpr std::int32_t mapIndex = 31;
+    constexpr float startScale = 0.5F;
+    const NativeMapWorldPosition focus{720.0F, 840.0F};
+    const auto currentScroll = nativeWorldToMapViewPosition(
+        mapIndex, startScale, 1024.0F, 880.0F);
+    const auto initialFocusView = nativeWorldToMapViewPosition(
+        mapIndex, startScale, focus.x, focus.y);
+    if (!expect(currentScroll.has_value() && initialFocusView.has_value(),
+                "native stage transform produces scroll and focus inputs")) {
+        return false;
+    }
+
+    NativeMapViewZoomCursor zoom{};
+    if (!expect(zoom.start(mapIndex, startScale, *currentScroll, focus)
+                && zoom.isActive() && zoom.direction() == 1,
+                "startZoom sets direction +1 at the lower native scale")) {
+        return false;
+    }
+
+    const float initialAnchorX =
+        currentScroll->x - initialFocusView->x;
+    const float initialAnchorY =
+        currentScroll->y - initialFocusView->y;
+    std::optional<NativeMapViewZoomStep> last{};
+    for (int tick = 0; tick < 5; ++tick) {
+        last = zoom.updateOneNativeTick();
+        if (!expect(last.has_value(),
+                    "each active native zoom update returns a new scroll state")) {
+            return false;
+        }
+        const auto focusView = nativeWorldToMapViewPosition(
+            mapIndex, last->scale, focus.x, focus.y);
+        if (!expect(focusView.has_value()
+                    && std::fabs(last->scroll.x -
+                        (initialAnchorX + focusView->x)) < 0.0001F
+                    && std::fabs(last->scroll.y -
+                        (initialAnchorY + focusView->y)) < 0.0001F,
+                    "each zoom step preserves the native Game +0xAB84/+0xAB88 focus anchor")) {
+            return false;
+        }
+    }
+
+    const auto inverse = nativeMapViewToWorldPosition(
+        mapIndex, last->scale, last->scroll.x, last->scroll.y);
+    return expect(last->scale == 1.0F
+                  && !last->active
+                  && last->endpointFlagA688 == 0u
+                  && !zoom.isActive()
+                  && inverse.has_value(),
+                  "zoom-in ends at 1.0 and clears the native +0xA682 activity flag")
+        && expect(!zoom.updateOneNativeTick().has_value(),
+                  "completed native zoom no longer consumes update ticks");
+}
+
+bool testNativeMapViewZoomDownSetsNativeEndpointFlag() {
+    constexpr std::int32_t mapIndex = 31;
+    constexpr float startScale = 0.8F;
+    const NativeMapWorldPosition focus{850.0F, 690.0F};
+    const auto scroll = nativeWorldToMapViewPosition(
+        mapIndex, startScale, 1000.0F, 820.0F);
+    if (!expect(scroll.has_value(),
+                "map31 has a native scroll coordinate at scale 0.8")) {
+        return false;
+    }
+
+    NativeMapViewZoomCursor zoom{};
+    if (!expect(zoom.start(mapIndex, startScale, *scroll, focus)
+                && zoom.direction() == -1,
+                "startZoom chooses direction -1 when scale is above 0.75")) {
+        return false;
+    }
+    auto step = zoom.updateOneNativeTick();
+    if (!expect(step.has_value() && step->scale > 0.5F && step->active,
+                "zoom-down keeps running before the lower endpoint")) {
+        return false;
+    }
+    step = zoom.updateOneNativeTick();
+    if (!expect(step.has_value() && step->scale == 0.6F && step->active,
+                "the second native update reaches scale 0.6")) {
+        return false;
+    }
+    step = zoom.updateOneNativeTick();
+    if (!expect(step.has_value() && step->scale == 0.5F
+                && !step->active && step->endpointFlagA688 == 1u,
+                "zoom-down clamps at 0.5 and sets the native endpoint flag")) {
+        return false;
+    }
+    return expect(!zoom.isActive()
+                  && zoom.endpointFlagA688() == 1u,
+                  "lower-endpoint zoom remains closed after completion");
+}
+
 bool testNativeDoubleTapZoomUsesDirectionAndTenPercentTicks() {
     NativeDoubleTapZoomCursor zoomIn{};
     if (!expect(zoomIn.start(0.5F)
@@ -202,7 +295,9 @@ int main() {
         && testProcess15SecondTapWithinThresholdUsesDoubleTapRoute()
         && testProcess15ThresholdBoundaryDoesNotCountAsDoubleTap()
         && testProcess15RejectsInvalidPointsAndCanRearm()
-        && testNativeDoubleTapZoomUsesDirectionAndTenPercentTicks();
+        && testNativeDoubleTapZoomUsesDirectionAndTenPercentTicks()
+        && testNativeMapViewZoomUsesFocusAnchorAndNativeScrollTransform()
+        && testNativeMapViewZoomDownSetsNativeEndpointFlag();
     if (!passed) return 1;
-    std::cout << "[PASS] 6 native process15 deferred-tap/zoom test groups\n";
+    std::cout << "[PASS] 8 native process15 deferred-tap/zoom test groups\n";
 }
