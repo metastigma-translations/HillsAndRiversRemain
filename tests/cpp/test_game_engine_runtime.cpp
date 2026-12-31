@@ -6895,6 +6895,32 @@ bool testNativeIsItemUseAvailabilityPredicates() {
         "active Teleporter does not mistake default dispatch-pool zeros for a complete native BASE_DATA scan");
 }
 
+bool testNativeFreeMapItemWeightTableIs12By30AndBoundsChecked() {
+    using namespace game::native_free_map_item_detail;
+
+    if (!expect(kNativeItemWeights.size() == 12
+                    && kNativeItemWeights[0].size() == 30,
+                "SetFreeItem owns twelve General rows with thirty item candidates each")) {
+        return false;
+    }
+
+    return expect(itemWeight(0, 0) == std::optional<std::int32_t>{10}
+                      && itemWeight(0, 4) == std::optional<std::int32_t>{0}
+                      && itemWeight(1, 0) == std::optional<std::int32_t>{20}
+                      && itemWeight(3, 19) == std::optional<std::int32_t>{10}
+                      && itemWeight(11, 11) == std::optional<std::int32_t>{5},
+                  "native ARMv6/ARMv7 SetFreeItem weight rows expose their exact item weights")
+        && expect(totalWeight(0) == std::optional<std::int32_t>{75}
+                      && totalWeight(1) == std::optional<std::int32_t>{76},
+                  "native Free Map row totals match the confirmed 12x30 weight table")
+        && expect(!itemWeight(-1, 0).has_value()
+                      && !itemWeight(12, 0).has_value()
+                      && !itemWeight(0, -1).has_value()
+                      && !itemWeight(0, 30).has_value()
+                      && !totalWeight(12).has_value(),
+                  "Free Map item weight access rejects General and item indices outside native table bounds");
+}
+
 bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
     using namespace game::base_data_native_snapshot_detail;
     using namespace game::state_data_native_snapshot_detail;
@@ -7903,6 +7929,7 @@ int main() {
         && testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator()
         && testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates()
         && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
+        && testNativeFreeMapItemWeightTableIs12By30AndBoundsChecked()
         && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
         && testNativeIsTeleportDestinationPredicates()
         && testNativeIsItemUseAvailabilityPredicates()
@@ -7912,5 +7939,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 118 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 119 GameEngineRuntime test groups\n";
 }
