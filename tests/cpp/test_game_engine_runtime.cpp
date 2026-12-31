@@ -9513,6 +9513,144 @@ bool testNativeComputerInroadScoresAndDispatchesOneArmy() {
                   "ComputerInroad invokes the shared EventCheck(2,2,mainHead,state) after route setup");
 }
 
+bool testNativeCannonTargetMaskAndTurnEndPass() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot();
+    // Clear the two helper bases. The fixture then contains only explicit
+    // positions from the recovered native Cannon mask.
+    for (const std::size_t index : {0u, 1u}) {
+        writeSignedByte(bases[index], kTypeIndexOffset, -1);
+        writeSignedByte(bases[index], kOwnerStateIndexOffset, -1);
+    }
+
+    // A row-4 Cannon has these eight mask positions in native scan order:
+    // 24, 34, 42, 43, 45, 46, 54, 64.
+    writeSignedByte(bases[44], kTypeIndexOffset, 4);
+    writeSignedByte(bases[44], kOwnerStateIndexOffset, 0);
+    writeInt32LE(bases[44], kTurnEndCounterOffset, 0);
+    writeInt32LE(bases[44], kCannonTargetOffset, 77);
+
+    // Enemy, same-owner, allied, neutral, enemy, empty, enemy, neutral.
+    writeSignedByte(bases[24], kTypeIndexOffset, 1);
+    writeSignedByte(bases[24], kOwnerStateIndexOffset, 1);
+
+    writeSignedByte(bases[34], kTypeIndexOffset, 1);
+    writeSignedByte(bases[34], kOwnerStateIndexOffset, 0);
+
+    writeSignedByte(bases[42], kTypeIndexOffset, 1);
+    writeSignedByte(bases[42], kOwnerStateIndexOffset, 2);
+
+    writeSignedByte(bases[43], kTypeIndexOffset, 1);
+    writeSignedByte(bases[43], kOwnerStateIndexOffset, -1);
+
+    writeSignedByte(bases[45], kTypeIndexOffset, 1);
+    writeSignedByte(bases[45], kOwnerStateIndexOffset, 3);
+
+    // Base46 remains empty.
+    writeSignedByte(bases[54], kTypeIndexOffset, 1);
+    writeSignedByte(bases[54], kOwnerStateIndexOffset, 1);
+
+    writeSignedByte(bases[64], kTypeIndexOffset, 1);
+    writeSignedByte(bases[64], kOwnerStateIndexOffset, -1);
+
+    // This hostile base is outside the Cannon's 7x7 mask.
+    writeSignedByte(bases[33], kTypeIndexOffset, 1);
+    writeSignedByte(bases[33], kOwnerStateIndexOffset, 1);
+
+    // A second top-edge Cannon demonstrates signed +0x24 gating: -2 -> -1
+    // is retained and its previously stored +0x28 value must not be changed.
+    writeSignedByte(bases[1], kTypeIndexOffset, 4);
+    writeSignedByte(bases[1], kOwnerStateIndexOffset, 0);
+    writeInt32LE(bases[1], kTurnEndCounterOffset, -2);
+    writeInt32LE(bases[1], kCannonTargetOffset, 55);
+
+    auto states = makeComputerInroadStateDataSnapshot();
+    writeInt32LE(states[2], kTeamIndexOffset, 0);
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success,
+                "Cannon fixture imports the native team and BASE_DATA records")) {
+        return false;
+    }
+
+    std::int32_t callbackCount = 0;
+    std::int32_t callbackBound = 0;
+    const auto selected = game::nativeGetBombardTarget(
+        runtime.mapRuntime(), 44,
+        [&callbackCount, &callbackBound](
+            std::int32_t bound) -> std::optional<std::int32_t> {
+            ++callbackCount;
+            callbackBound = bound;
+            return 2;
+        });
+    const std::array<std::int32_t, 5> expectedCandidates{{
+        24, 43, 45, 54, 64
+    }};
+    if (!expect(static_cast<bool>(selected)
+                    && selected.candidateCount == expectedCandidates.size()
+                    && std::equal(
+                        expectedCandidates.begin(), expectedCandidates.end(),
+                        selected.candidateBaseIndices.begin())
+                    && selected.randomBound == 5
+                    && selected.randomRoll == 2
+                    && selected.selectedTargetBaseIndex == 45
+                    && selected.randomDrawConsumed
+                    && callbackCount == 1
+                    && callbackBound == 5,
+                "GetBombardTarget scans the exact eight cells, keeps neutral bases, rejects same-owner/allied/empty/outside-mask rows, then draws once")) {
+        return false;
+    }
+
+    const auto pass = runtime.runNativeCannonTurnEndTargetPass();
+    const auto* topEdge = runtime.mapRuntime().baseRuntime().base(1);
+    const auto* cannon = runtime.mapRuntime().baseRuntime().base(44);
+    if (!expect(static_cast<bool>(pass)
+                    && pass.cannonSourceCount == 2u
+                    && pass.targetSelectionCount == 1u
+                    && pass.selectedTargetCount == 1u
+                    && pass.sources[0].sourceBaseIndex == 1
+                    && pass.sources[0].counterBefore == -2
+                    && pass.sources[0].counterAfter == -1
+                    && !pass.sources[0].targetSelectionTriggered
+                    && pass.sources[1].sourceBaseIndex == 44
+                    && pass.sources[1].counterBefore == 0
+                    && pass.sources[1].counterAfter == 0
+                    && pass.sources[1].targetSelectionTriggered,
+                "turnEndBombard scans Cannon rows in ascending BASE_DATA order and applies the signed +0x24 gate")) {
+        return false;
+    }
+
+    const auto randomState = runtime.copyGameLocalRandomSnapshot();
+    const auto cannonTarget = cannon == nullptr
+        ? std::optional<std::int32_t>{}
+        : cannon->cannonTargetIndex28;
+    const auto topTarget = topEdge == nullptr
+        ? std::optional<std::int32_t>{}
+        : topEdge->cannonTargetIndex28;
+    return expect(topEdge != nullptr
+                  && topEdge->turnEndCounter24 ==
+                      std::optional<std::int32_t>{-1}
+                  && topTarget == std::optional<std::int32_t>{55},
+                  "nonpositive increment leaves Cannon target +0x28 untouched")
+        && expect(cannon != nullptr
+                  && cannon->turnEndCounter24 ==
+                      std::optional<std::int32_t>{0}
+                  && cannonTarget.has_value()
+                  && *cannonTarget == pass.sources[1].target.selectedTargetBaseIndex
+                  && cannonTarget != std::optional<std::int32_t>{77},
+                  "positive counter resets to zero and commits the selected target to BASE_DATA +0x28")
+        && expect(randomState.has_value()
+                  && pass.sources[1].target.randomDrawConsumed
+                  && pass.sources[1].target.randomBound == 5,
+                  "engine-owned Cannon target selection consumes the native Game RNG once for the candidate vector");
+}
+
 bool testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator() {
     auto configure = [](
         engine::GameEngineRuntime& runtime,
@@ -9837,6 +9975,7 @@ int main() {
         && testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder()
         && testNativeComputerInroadScoresAndDispatchesOneArmy()
         && testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator()
+        && testNativeCannonTargetMaskAndTurnEndPass()
         && testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates()
         && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
         && testNativeFreeMapItemWeightTableIs12By30AndBoundsChecked()
@@ -9867,5 +10006,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 139 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 140 GameEngineRuntime test groups\n";
 }
