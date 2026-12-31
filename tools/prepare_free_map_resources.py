@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Expand repository-packed game assets into a loose Windows runtime folder.
+"""Prepare a loose Windows runtime folder from the game's expanded app filesystem.
 
-ZIP containers and split ZIP parts exist only in the companion GitHub repository
-to work around per-file storage limits. They are not part of the original game
-bundle and are never read by the game executable. This tool expands the
-repository representation into the extracted app filesystem described by the
-root file_catalog.csv, then places loose resources beside the Windows viewer.
+The preferred input is the expanded loose-file tree described by root-level
+file_catalog.csv. The helper also accepts the companion GitHub repository's
+storage representation, where ZIP containers exist only to work around
+per-file storage limits. Those containers are not part of the original game
+bundle and are never read by the game executable.
 """
 
 from __future__ import annotations
