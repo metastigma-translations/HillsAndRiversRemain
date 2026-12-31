@@ -333,8 +333,21 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         application->gameRuntime().mapRuntime().map().rawPrefix;
     if (rawPrefix[0] == 0x31u && (rawPrefix[11] & 0x02u) != 0u) {
         for (std::size_t stateIndex = 0; stateIndex < 4u; ++stateIndex) {
-            application->gameRuntime().state().stateGeneralIdsA14[stateIndex] =
+            const std::int32_t generalId =
                 static_cast<std::int32_t>(rawPrefix[3u + stateIndex]);
+            application->gameRuntime().state().stateGeneralIdsA14[stateIndex] =
+                generalId;
+            // SetRegulation is later than startFreeGame/FreeModeData and
+            // therefore owns the final STATE_DATA +0x14 values. Store that
+            // exact field in StateDataRuntime even when no complete 0xAC
+            // raw image has been supplied by this SDL host.
+            if (!application->gameRuntime().mapRuntime()
+                     .stateDataRuntime().setGeneralIndex(
+                         static_cast<std::int32_t>(stateIndex), generalId)) {
+                result.error =
+                    GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+                return result;
+            }
         }
     }
 
