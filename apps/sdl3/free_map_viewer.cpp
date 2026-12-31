@@ -124,7 +124,7 @@ int main(int argc, char** argv) {
 
     GameApplication& application = *created.application;
     if (!gameHost.attachRuntime(application.gameRuntime())) {
-        std::fprintf(stderr, "Free Map runtime startup failed: %s\\n",
+        std::fprintf(stderr, "Free Map runtime startup failed: %s\n",
             gameHost.lastRuntimeAttachError().c_str());
         return 1;
     }
@@ -132,10 +132,10 @@ int main(int argc, char** argv) {
     const std::filesystem::path resourceDirectory =
         std::filesystem::path(argv[1]).parent_path();
     if (!gameHost.loadNativeTeleporterAnimationResources(resourceDirectory)) {
-        std::fprintf(stderr, "Teleporter YAS resources are unavailable: %s\\n",
+        std::fprintf(stderr, "Teleporter YAS resources are unavailable: %s\n",
             gameHost.nativeTeleporterAnimationResourceStatus().c_str());
     } else {
-        std::fprintf(stderr, "%s\\n",
+        std::fprintf(stderr, "%s\n",
             gameHost.nativeTeleporterAnimationResourceStatus().c_str());
     }
 
@@ -156,7 +156,7 @@ int main(int argc, char** argv) {
 
     if (!localization.charaLoaded()) {
         std::fprintf(stderr,
-            "English Chara.strings is not loaded from %s (speaker labels will be hidden; status=%d).\\n",
+            "English Chara.strings is not loaded from %s (speaker labels will be hidden; status=%d).\n",
             englishLprojDirectory.string().c_str(),
             static_cast<int>(localization.chara));
     }
@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
     if (!itemLocalization.ready()) {
         std::fprintf(stderr,
             "English Item.strings / ItemText.strings are not both loaded from %s "
-            "(names=%d, descriptions=%d).\\n",
+            "(names=%d, descriptions=%d).\n",
             englishLprojDirectory.string().c_str(),
             static_cast<int>(itemLocalization.names),
             static_cast<int>(itemLocalization.descriptions));
