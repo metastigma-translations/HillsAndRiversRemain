@@ -258,11 +258,11 @@ public:
                                             *teleporterInboundYas_,
                                             *teleporterMoveYas_,
                                             *teleporterOutboundYas_,
-                                            game::NativeTeleporterPoint{
+                                            hills_and_rivers::game::NativeTeleporterPoint{
                                                 source->worldX84,
                                                 source->worldY88
                                             },
-                                            game::NativeTeleporterPoint{
+                                            hills_and_rivers::game::NativeTeleporterPoint{
                                                 destination->worldX84,
                                                 destination->worldY88
                                             });
@@ -365,7 +365,7 @@ public:
                     if (teleporterNativeSequenceActive_) {
                         const auto update =
                             teleporterAnimationSequence_.updateOneNativeTick();
-                        if (update == game::NativeTeleporterTick::inactive) {
+                        if (update == hills_and_rivers::game::NativeTeleporterTick::inactive) {
                             statusText_ =
                                 "Native Teleporter YAS sequence became inactive before arrival.";
                             return engine::ProcessHandlerStatus::failed;
