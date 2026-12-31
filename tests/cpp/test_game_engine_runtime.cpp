@@ -8233,40 +8233,93 @@ bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
         game::MapState{}, game::kNativeArmyDataRecordCount);
     game::StateDataItemInventorySnapshot inventories{};
     for (auto& row : inventories) row.fill(-1);
-    inventories[0][0] = 1; // Category-1 item; its native IsItemUse gate is unconditional.
-    if (!expect(partial.mapRuntime().stateDataRuntime()
-                    .setItemInventorySnapshot(inventories)
-                    && partial.mapRuntime().stateDataRuntime()
-                        .setNativeComputerItemSelectionSlotOverride(0, 0)
-                    && partial.mapRuntime().stateDataRuntime()
-                        .setNativeComputerItemCooldown(0, 0),
-                "typed-only Free Map fixture owns the generated inventory and initial AI selection words")) {
+    inventories[1][0] = 1; // AI State2, category-1 item (IsItemUse is unconditional).
+    auto& partialStateData = partial.mapRuntime().stateDataRuntime();
+    if (!expect(partialStateData.setItemInventorySnapshot(inventories)
+                    && partialStateData.setNativeComputerItemSelectionSlotOverride(1, 0)
+                    && partialStateData.setNativeComputerItemCooldown(1, 0)
+                    && partialStateData.setGeneralIndex(1, 1),
+                "typed-only Free Map fixture owns AI inventory, General and initial selection words")) {
         return false;
     }
+    partial.state().activeStateIndexA7E8 = 0;
     partial.state().difficultyIndexA7F0 = 1;
     partial.state().stateLoopGateA850 = -1;
     partial.seedGameLocalRandom(0u);
+    script::ScriptEventRuntimeSnapshot scriptSnapshot{};
+    partial.restoreNativeScriptEventSnapshot(scriptSnapshot);
+
     const auto partialResult = partial.runNativeComputerUseItemSelectionPass();
     const auto partialCooldown =
-        partial.mapRuntime().stateDataRuntime().nativeComputerItemCooldown(0);
+        partialStateData.nativeComputerItemCooldown(1);
     const auto partialSlot =
-        partial.mapRuntime().stateDataRuntime()
-            .nativeComputerItemSelectionSlotOverride(0);
+        partialStateData.nativeComputerItemSelectionSlotOverride(1);
+    const auto begin = partial.beginNativeComputerItemUse(partialResult);
+    if (!expect(static_cast<bool>(partialResult)
+                    && partialResult.candidateCount == 1
+                    && partialResult.selectedStateIndex == 1
+                    && partialResult.selectedItemId == 1
+                    && partialResult.selectedItemCategory == 1
+                    && partialResult.selectedInventorySlot == 0
+                    && partialResult.selectedTargetBaseIndex == -1
+                    && partialResult.selectedCooldown == 12
+                    && partialResult.selectionOverridesCleared
+                    && partialCooldown == std::optional<std::int32_t>{12}
+                    && partialSlot == std::optional<std::int32_t>{-1}
+                    && static_cast<bool>(begin)
+                    && begin.stateIndex == 1
+                    && begin.generalId == 1
+                    && partial.state().processSelector == 13,
+                "the AI selection result for a non-active state enters the same ItemUsed/process13 path")) {
+        return false;
+    }
+
+    class EmptyAIItemEventHost final : public script::ScriptEventPredicateHost {
+    public:
+        std::optional<bool> isEventAppearing(
+            std::size_t,
+            const script::ScriptEventDescriptorState&) const override {
+            return std::nullopt;
+        }
+        std::optional<bool> checkOtherEventPredicate(
+            std::size_t,
+            const script::ScriptEventDescriptorState&,
+            const script::ScriptEventCheckRequest&) const override {
+            return std::nullopt;
+        }
+    } noEventHost;
+    engine::NativeItemUsedPassResult aiUse{};
+    for (int pass = 0; pass < 30; ++pass) {
+        aiUse = partial.advanceNativeItemUsedPass(noEventHost);
+        if (!expect(aiUse.status == engine::NativeItemUsedPassStatus::presenting
+                        && aiUse.stateIndex == 1
+                        && aiUse.updatePassCount == pass + 1,
+                    "AI ItemUsed presentation advances through update pass30")) {
+            return false;
+        }
+    }
+    aiUse = partial.advanceNativeItemUsedPass(noEventHost);
+    const auto afterAIUse =
+        partialStateData.copyItemInventorySnapshot();
     game::NativeStateDataSnapshot noRawState{};
-    return expect(static_cast<bool>(partialResult)
-                      && partialResult.candidateCount == 1
-                      && partialResult.selectedStateIndex == 0
-                      && partialResult.selectedItemId == 1
-                      && partialResult.selectedItemCategory == 1
-                      && partialResult.selectedInventorySlot == 0
-                      && partialResult.selectedTargetBaseIndex == -1
-                      && partialResult.selectedCooldown == 12
-                      && partialResult.selectionOverridesCleared
-                      && partialCooldown == std::optional<std::int32_t>{12}
-                      && partialSlot == std::optional<std::int32_t>{-1}
+    return expect(aiUse.status == engine::NativeItemUsedPassStatus::completed
+                      && aiUse.updatePassCount == 31
+                      && aiUse.eventCheck.has_value()
+                      && aiUse.eventCheck->status ==
+                          script::ScriptEventCheckStatus::not_found
+                      && aiUse.ordinaryEffect.has_value()
+                      && static_cast<bool>(*aiUse.ordinaryEffect)
+                      && afterAIUse.has_value()
+                      && (*afterAIUse)[1][0] == -1
+                      && partialStateData.itemUseCounter(1, 1) ==
+                          std::optional<std::int32_t>{14}
+                      && partialStateData.processPassEffectCounter(1, 1) ==
+                          std::optional<std::int32_t>{600}
+                      && partial.state().processSelector == 9
+                      && !partial.pendingNativeItemUse().has_value()
                       && !partial.mapRuntime().copyNativeStateDataSnapshot(noRawState)
-                      && !partial.mapRuntime().stateDataRuntime().hasNativeRecordSnapshot(),
-                  "ComputerUseItem selection now runs on typed inventory/+0x18/+0x1C/+0x24 owners without fabricating a full raw STATE_DATA image");
+                      && !partialStateData.hasNativeRecordSnapshot(),
+                  "the 31st AI ItemUsed pass consumes only its original typed slot, applies Battle for600 and returns to process9 without a fabricated raw STATE_DATA image");
 }
 
 bool testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold() {
