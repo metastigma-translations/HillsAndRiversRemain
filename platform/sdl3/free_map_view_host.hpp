@@ -3851,9 +3851,15 @@ private:
             ? static_cast<std::int32_t>(*direction.direction)
             : -1;
         if (routePreviewDirection_ >= 0) {
-            statusText_ = manualSendActive_
-                ? "Road selected. Use Up/Down to choose soldiers and Enter to send."
-                : "Road selected, but no native Sally send is active for this source.";
+            if (manualSendActive_) {
+                // Native singleTapEnd routes an accepted destination tap
+                // directly through troop(direction). Keep Enter as a
+                // keyboard-only playtest fallback, not an extra touch step.
+                commitSelectedRoute();
+            } else {
+                statusText_ =
+                    "Road selected, but no native Sally send is active for this source.";
+            }
         } else {
             statusText_ = "The selected bases are not directly connected.";
         }
