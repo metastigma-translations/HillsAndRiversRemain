@@ -608,6 +608,14 @@ jobs:
             throw "Original map32 PVR decoding failed for Windows ${{ matrix.architecture }}"
           }
 
+      - name: Upload Windows viewer executable (loose game resources required)
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hnr-sdl3-free-map-viewer-exe-windows-${{ matrix.architecture }}
+          path: build-${{ matrix.architecture }}/Release/hnr_sdl3_free_map_viewer.exe
+          if-no-files-found: error
+
       - name: Explain why the loose-resource playtest bundle was skipped
         if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN == '' }}
         shell: pwsh
