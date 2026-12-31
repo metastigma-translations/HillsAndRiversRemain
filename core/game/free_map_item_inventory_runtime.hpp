@@ -13,6 +13,11 @@ namespace hills_and_rivers::game {
 
 inline constexpr std::int32_t kNativeFreeMapInventorySlotCount = 5;
 
+// FreeModeData and StageConfig both construct the level/difficulty selector
+// at index 1 (Normal). The SDL viewer currently skips that selector and uses
+// the same native new-game default.
+inline constexpr std::int32_t kNativeFreeMapDefaultDifficultyIndex = 1;
+
 // The SDL Free Map viewer currently starts directly at a selected map and does
 // not expose the original StageConfig item-count control. These are the
 // unmodified new-game defaults after TeamConfig::gameStart's FixCondition
