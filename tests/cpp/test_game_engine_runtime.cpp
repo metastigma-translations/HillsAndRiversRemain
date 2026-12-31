@@ -7111,10 +7111,14 @@ bool testNativeOrdinaryItemUseCategoriesUpdateCountersAndDurations() {
 }
 
 bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
-    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    game::MapState map{};
+    map.bases[7].baseTypeIndex = 1;
+    map.bases[7].ownerStateIndex = 0;
+    engine::GameEngineRuntime runtime(std::move(map), 0);
     auto inventory = game::StateDataItemInventorySnapshot{};
     for (auto& row : inventory) row.fill(-1);
     inventory[0][2] = 11; // Battle, tier 1.
+    inventory[0][3] = 5;  // Shield, tier 0.
     inventory[0][4] = 14; // Hold, intentionally not connected in the UI yet.
     if (!runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0) ||
         !runtime.mapRuntime().stateDataRuntime().setItemInventorySnapshot(inventory)) {
@@ -7180,32 +7184,102 @@ bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
         runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
     if (!expect(beforeCompletion.has_value()
                     && (*beforeCompletion)[0][2] == 11
+                    && (*beforeCompletion)[0][3] == 5
                     && runtime.state().processSelector == 13,
                 "the raw item slot and process 13 remain unchanged before the strict >30 completion gate")) {
         return false;
     }
 
     const auto completed = runtime.advanceNativeItemUsedPass(noEventHost);
-    const auto after = runtime.mapRuntime().stateDataRuntime()
+    auto after = runtime.mapRuntime().stateDataRuntime()
         .copyItemInventorySnapshot();
-    return expect(completed.status ==
-                      engine::NativeItemUsedPassStatus::completed
-                      && completed.updatePassCount == 31
-                      && completed.eventCheck.has_value()
-                      && completed.eventCheck->status ==
-                          script::ScriptEventCheckStatus::not_found,
-                  "the 31st update pass runs EventCheck(4,0,itemID,0) and completes the ItemUsed stage")
-        && expect(after.has_value() && (*after)[0][2] == -1,
-                  "the native +0xABBC==-1 path consumes the original raw inventory slot")
-        && expect(runtime.mapRuntime().stateDataRuntime().itemUseCounter(0, 1) ==
-                      std::optional<std::int32_t>{14}
-                      && runtime.mapRuntime().stateDataRuntime()
-                             .processPassEffectCounter(0, 1) ==
-                      std::optional<std::int32_t>{900},
-                  "UseItem increments category1's constructor-seeded 13 counter and applies tier-1 Battle for 900")
-        && expect(runtime.state().processSelector == 9
-                      && !runtime.pendingNativeItemUse().has_value(),
-                  "successful UseItem returns the Game process selector to gameplay process 9");
+    if (!expect(completed.status ==
+                    engine::NativeItemUsedPassStatus::completed
+                    && completed.updatePassCount == 31
+                    && completed.eventCheck.has_value()
+                    && completed.eventCheck->status ==
+                        script::ScriptEventCheckStatus::not_found,
+                "the 31st update pass runs EventCheck(4,0,itemID,0) and completes the ItemUsed stage")
+        || !expect(after.has_value() && (*after)[0][2] == -1
+                       && (*after)[0][3] == 5,
+                   "Battle consumes only its original raw slot; Shield remains in its own slot")
+        || !expect(runtime.mapRuntime().stateDataRuntime().itemUseCounter(0, 1) ==
+                       std::optional<std::int32_t>{14}
+                       && runtime.mapRuntime().stateDataRuntime()
+                              .processPassEffectCounter(0, 1) ==
+                       std::optional<std::int32_t>{900},
+                   "UseItem increments category1's constructor-seeded 13 counter and applies tier-1 Battle for 900")
+        || !expect(runtime.state().processSelector == 9
+                       && !runtime.pendingNativeItemUse().has_value(),
+                   "successful UseItem returns the Game process selector to gameplay process 9")) {
+        return false;
+    }
+
+    const auto shieldBegin = runtime.beginNativeItemUse(0, 3, 7);
+    if (!expect(static_cast<bool>(shieldBegin)
+                    && shieldBegin.itemId == 5
+                    && shieldBegin.itemCategory == 5
+                    && runtime.state().processSelector == 13,
+                "an owned occupied base passes IsItemUse and starts Shield through process13")) {
+        return false;
+    }
+    for (int passIndex = 0; passIndex < 30; ++passIndex) {
+        const auto pass = runtime.advanceNativeItemUsedPass(noEventHost);
+        if (!expect(pass.status == engine::NativeItemUsedPassStatus::presenting
+                        && pass.updatePassCount == passIndex + 1,
+                    "Shield uses the shared native ItemUsed presentation threshold")) {
+            return false;
+        }
+    }
+    const auto shieldCompleted = runtime.advanceNativeItemUsedPass(noEventHost);
+    after = runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto* shieldBase = runtime.mapRuntime().baseRuntime().base(7);
+    if (!expect(shieldCompleted.status ==
+                    engine::NativeItemUsedPassStatus::completed
+                    && shieldCompleted.shieldEffect.has_value()
+                    && static_cast<bool>(*shieldCompleted.shieldEffect)
+                    && shieldCompleted.shieldEffect->shieldDurationAfter == 900
+                    && shieldCompleted.eventCheck.has_value()
+                    && shieldCompleted.eventCheck->status ==
+                        script::ScriptEventCheckStatus::not_found,
+                "Shield ItemUsed completion reserves EventCheck first and applies its per-base 900 update-count barrier")
+        || !expect(shieldBase != nullptr
+                       && shieldBase->shieldDuration30 ==
+                           std::optional<std::int32_t>{900},
+                   "raw item ID5 writes BASE_DATA +0x30 rather than a STATE_DATA process timer")
+        || !expect(after.has_value() && (*after)[0][3] == -1
+                       && runtime.mapRuntime().stateDataRuntime().itemUseCounter(
+                           0, 5) == std::optional<std::int32_t>{14},
+                   "Shield consumes its original inventory slot and increments STATE_DATA category5 counter")
+        || !expect(runtime.state().processSelector == 9
+                       && !runtime.pendingNativeItemUse().has_value(),
+                   "successful Shield application returns to gameplay process9")) {
+        return false;
+    }
+
+    game::MapState stackedMap{};
+    stackedMap.bases[7].baseTypeIndex = 1;
+    stackedMap.bases[7].ownerStateIndex = 0;
+    game::MapRouteRuntime stacked(std::move(stackedMap), 0);
+    const auto shieldTier1 =
+        game::applyNativeShieldItemUse(stacked, 0, 7, 15);
+    const auto shieldTier2 =
+        game::applyNativeShieldItemUse(stacked, 0, 7, 25);
+    const auto* stackedBase = stacked.baseRuntime().base(7);
+    return expect(static_cast<bool>(shieldTier1)
+                      && shieldTier1.durationAdded == 1200
+                      && shieldTier1.shieldDurationAfter == 1200
+                      && static_cast<bool>(shieldTier2)
+                      && shieldTier2.durationAdded == 1500
+                      && shieldTier2.shieldDurationBefore == 1200
+                      && shieldTier2.shieldDurationAfter == 1800,
+                  "Shield IDs15/25 add 1200/1500 to the target base and cap the stacked barrier at 1800")
+        && expect(stackedBase != nullptr
+                      && stackedBase->shieldDuration30 ==
+                          std::optional<std::int32_t>{1800}
+                      && stacked.stateDataRuntime().itemUseCounter(0, 5) ==
+                          std::optional<std::int32_t>{15},
+                  "stacked Shield keeps the per-base duration capped and increments category5 use count");
 }
 
 bool testGameEngineItemUsedRetainsActiveInventoryForTeleporterArmy() {
