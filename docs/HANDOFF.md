@@ -21,7 +21,7 @@
 >
 > **macOS IS NOT A PROJECT TARGET. DO NOT ADD macOS PORT OR CI WORK.**
 
-## Verified source archive layout and Windows EXE resource root — 2026-12-31
+## Companion-repository storage vs expanded game filesystem — Windows EXE resource root (2026-12-31)
 
 **The original game app filesystem contains loose resource files, not ZIP archives.** The root-level `file_catalog.csv` in HillsAndRiversRemainFiles is the map of that expanded filesystem: it records actual relative paths, names, extensions and sizes under `Payload/国破れて山河.app/`. This catalog is authoritative for the game's resource tree.
 
