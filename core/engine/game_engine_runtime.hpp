@@ -6616,7 +6616,8 @@ public:
 
         const auto teleporterArmy =
             sallyModeRuntimeState_.rawFields().teleporterArmyIndex;
-        if (!teleporterArmy.has_value()) {
+        if (!teleporterArmy.has_value() ||
+            !state_.activeStateIndexA7E8.has_value()) {
             result.status =
                 NativeItemUsedPassStatus::teleporter_state_unavailable;
             return result;
@@ -6625,28 +6626,19 @@ public:
             *teleporterArmy == -1 ||
             pending.stateIndex != *state_.activeStateIndexA7E8;
 
-        game::MapRouteRuntime stagedMap = mapRuntime_;
+        const game::MapRouteRuntime previousMap = mapRuntime_;
+        const auto previousScriptSnapshot = scriptEventSnapshot_;
+        const auto previousBombFields = bombItemRuntimeState_.rawFields();
         if (clearInventorySlot &&
-            !stagedMap.stateDataRuntime().setItemInventorySlot(
+            !mapRuntime_.stateDataRuntime().setItemInventorySlot(
                 pending.stateIndex,
                 static_cast<std::size_t>(pending.inventorySlot), -1)) {
             result.status = NativeItemUsedPassStatus::inventory_unavailable;
             return result;
         }
 
-        // Prepare the category effect on the staged map before reserving its
-        // EventCheck. A failed predicate then leaves the live item and effect
-        // untouched instead of consuming an item with no connected effect.
-        const auto ordinaryEffect = game::applyNativeOrdinaryItemUse(
-            stagedMap, pending.stateIndex, pending.itemId);
-        result.ordinaryEffect = ordinaryEffect;
-        if (!ordinaryEffect) {
-            result.status = NativeItemUsedPassStatus::ordinary_effect_failed;
-            return result;
-        }
-
-        const auto previousScriptSnapshot = scriptEventSnapshot_;
-        const auto previousBombFields = bombItemRuntimeState_.rawFields();
+        // updateItemUsed consumes the original raw slot before UseItem enters
+        // EventCheck(4,0,itemID,0). Expose that write to EventCheck predicates.
         const script::ScriptEventCheckRequest request{
             4, 0, pending.itemId, 0
         };
@@ -6658,6 +6650,7 @@ public:
             eventStatus == script::ScriptEventCheckStatus::not_found ||
             eventStatus == script::ScriptEventCheckStatus::winner_present;
         if (!eventCheckCompleted) {
+            mapRuntime_ = previousMap;
             if (previousScriptSnapshot.has_value()) {
                 restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
             }
@@ -6666,7 +6659,19 @@ public:
             return result;
         }
 
-        mapRuntime_ = std::move(stagedMap);
+        const auto ordinaryEffect = game::applyNativeOrdinaryItemUse(
+            mapRuntime_, pending.stateIndex, pending.itemId);
+        result.ordinaryEffect = ordinaryEffect;
+        if (!ordinaryEffect) {
+            mapRuntime_ = previousMap;
+            if (previousScriptSnapshot.has_value()) {
+                restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+            }
+            bombItemRuntimeState_.restoreRawFields(previousBombFields);
+            result.status = NativeItemUsedPassStatus::ordinary_effect_failed;
+            return result;
+        }
+
         pendingNativeItemUse_.reset();
         (void)setProcessSelector(9);
         result.status = NativeItemUsedPassStatus::completed;
