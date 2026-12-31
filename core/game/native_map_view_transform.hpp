@@ -32,6 +32,13 @@ struct NativeMapStageDimensions {
     int height{0};
 };
 
+struct NativeMapTileRegion {
+    int worldX{0};
+    int worldY{0};
+    int visibleWidth{0};
+    int visibleHeight{0};
+};
+
 namespace native_map_view_detail {
 
 inline constexpr std::array<NativeMapViewMatrixIndex, 40> kMatrix{{
@@ -144,6 +151,30 @@ nativeMapStageDimensions(int mapIndex) noexcept {
         native_map_view_detail::kStageHeights[static_cast<std::size_t>(matrix.y)];
     if (width <= 0 || height <= 0) return std::nullopt;
     return NativeMapStageDimensions{width, height};
+}
+
+[[nodiscard]] inline std::optional<NativeMapTileRegion>
+nativeMapTileRegion(int mapIndex, int tileX, int tileY) noexcept {
+    constexpr int tileSize = 512;
+    constexpr int tileGridSize = 4;
+    if (tileX < 0 || tileY < 0 ||
+        tileX >= tileGridSize || tileY >= tileGridSize) {
+        return std::nullopt;
+    }
+    const auto stage = nativeMapStageDimensions(mapIndex);
+    if (!stage.has_value()) return std::nullopt;
+
+    const int worldX = tileX * tileSize;
+    const int worldY = tileY * tileSize;
+    if (worldX >= stage->width || worldY >= stage->height) {
+        return std::nullopt;
+    }
+    return NativeMapTileRegion{
+        worldX,
+        worldY,
+        std::min(tileSize, stage->width - worldX),
+        std::min(tileSize, stage->height - worldY)
+    };
 }
 
 struct NativeMapScrollLimits {
