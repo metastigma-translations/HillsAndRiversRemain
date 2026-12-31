@@ -37,6 +37,11 @@ struct StateDataRuntimeRecord {
     std::array<std::optional<std::int32_t>, 5> processPassEffectCounters{{
         0, 0, 0, 0, 0
     }};
+    // STATE_DATA +0x84..+0xA8: ten per-category item-use counters. The
+    // native STATE_DATA constructor fills this complete word range with 13.
+    std::array<std::optional<std::int32_t>, 10> itemUseCounters{{
+        13, 13, 13, 13, 13, 13, 13, 13, 13, 13
+    }};
 };
 
 enum class StateDataRuntimeStatus {
@@ -454,6 +459,35 @@ public:
         return true;
     }
 
+    [[nodiscard]] std::optional<std::int32_t> itemUseCounter(
+        std::int32_t stateIndex,
+        std::size_t category) const noexcept {
+        const auto* record = state(stateIndex);
+        if (record == nullptr || category >= record->itemUseCounters.size()) {
+            return std::nullopt;
+        }
+        return record->itemUseCounters[category];
+    }
+
+    [[nodiscard]] bool setItemUseCounter(
+        std::int32_t stateIndex,
+        std::size_t category,
+        std::int32_t value) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr || category >= record->itemUseCounters.size()) {
+            return false;
+        }
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::kItemUseCountersOffset +
+                    category * sizeof(std::int32_t),
+                value);
+        }
+        record->itemUseCounters[category] = value;
+        return true;
+    }
+
     [[nodiscard]] bool setFieldHqTargetAndDuration(
         std::int32_t stateIndex,
         std::int32_t targetBaseIndex,
@@ -757,6 +791,12 @@ public:
                 raw, kEffectCountersOffset + 7 * sizeof(std::int32_t));
             record.fieldHqDurationSlot8 = readInt32LE(
                 raw, kEffectCountersOffset + 8 * sizeof(std::int32_t));
+            for (std::size_t category = 0;
+                 category < record.itemUseCounters.size(); ++category) {
+                record.itemUseCounters[category] = readInt32LE(
+                    raw, kItemUseCountersOffset +
+                        category * sizeof(std::int32_t));
+            }
         }
 
         staged.nativeRecords_ = snapshot;
@@ -790,6 +830,9 @@ public:
             for (const auto& counter : record.processPassEffectCounters) {
                 if (!counter.has_value()) return false;
             }
+            for (const auto& counter : record.itemUseCounters) {
+                if (!counter.has_value()) return false;
+            }
 
             NativeStateDataRecord& raw = staged[stateIndex];
             writeInt32LE(raw, kTeamIndexOffset, *record.teamIndex);
@@ -809,6 +852,13 @@ public:
             writeInt32LE(raw,
                 kEffectCountersOffset + 8 * sizeof(std::int32_t),
                 *record.fieldHqDurationSlot8);
+            for (std::size_t category = 0;
+                 category < record.itemUseCounters.size(); ++category) {
+                writeInt32LE(
+                    raw,
+                    kItemUseCountersOffset + category * sizeof(std::int32_t),
+                    *record.itemUseCounters[category]);
+            }
         }
 
         output = staged;
