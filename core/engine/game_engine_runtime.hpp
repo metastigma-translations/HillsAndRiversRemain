@@ -1187,6 +1187,84 @@ struct NativeItemUseBeginResult {
     }
 };
 
+enum class NativeTeleporterDestinationCommitStatus {
+    success,
+    no_pending_teleporter,
+    invalid_sally_state,
+    invalid_provisional_army,
+    pending_amount_unavailable,
+    no_pending_amount,
+    invalid_source_base,
+    invalid_destination_base,
+    destination_unavailable,
+    dispatch_pool_unavailable,
+    insufficient_dispatch_pool,
+    army_record_unavailable,
+    army_record_write_failed,
+    dispatch_debit_failed,
+    sally_transfer_failed,
+    process_selector_failed
+};
+
+struct NativeTeleporterDestinationCommitResult {
+    NativeTeleporterDestinationCommitStatus status{
+        NativeTeleporterDestinationCommitStatus::no_pending_teleporter};
+    std::int32_t itemId{-1};
+    std::int32_t inventorySlot{-1};
+    std::int32_t stateIndex{-1};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t destinationBaseIndex{-1};
+    std::int32_t armySlot{-1};
+    std::int32_t soldierAmount{0};
+    std::int32_t dispatchPoolBefore{0};
+    std::int32_t dispatchPoolAfter{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeTeleporterDestinationCommitStatus::success;
+    }
+};
+
+enum class NativeTeleporterArrivalStatus {
+    success_merged,
+    success_battle_started,
+    no_pending_teleporter,
+    army_record_unavailable,
+    invalid_army_owner,
+    invalid_destination,
+    destination_team_unavailable,
+    army_snapshot_unavailable,
+    add_soldier_failed,
+    battle_handoff_failed,
+    army_init_failed,
+    sally_cleanup_failed
+};
+
+struct NativeTeleporterArrivalResult {
+    NativeTeleporterArrivalStatus status{
+        NativeTeleporterArrivalStatus::no_pending_teleporter};
+    std::int32_t stateIndex{-1};
+    std::int32_t destinationBaseIndex{-1};
+    std::int32_t armySlot{-1};
+    std::int32_t soldierAmount{0};
+    std::optional<game::NativeAddSoldierResult> addSoldier{};
+    std::optional<game::ArmyBattleHandoffStatus> battleHandoff{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeTeleporterArrivalStatus::success_merged ||
+            status == NativeTeleporterArrivalStatus::success_battle_started;
+    }
+};
+
+struct NativeTeleporterEffectRequest {
+    std::int32_t itemId{-1};
+    std::int32_t inventorySlot{-1};
+    std::int32_t stateIndex{-1};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t destinationBaseIndex{-1};
+    std::int32_t armySlot{-1};
+    std::int32_t soldierAmount{0};
+};
+
 enum class NativeItemUsedPassStatus {
     presenting,
     completed,
@@ -1219,6 +1297,7 @@ struct NativeItemUsedPassResult {
     std::optional<game::NativeHoldItemUseResult> holdEffect{};
     std::optional<game::NativeFieldHqItemUseResult> fieldHqEffect{};
     std::optional<game::NativeBombItemUseResult> bombEffect{};
+    std::optional<NativeTeleporterEffectRequest> teleporterEffect{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == NativeItemUsedPassStatus::presenting ||
