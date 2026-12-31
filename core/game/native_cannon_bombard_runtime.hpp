@@ -196,7 +196,9 @@ struct BaseSoldierRead {
     const std::size_t armyIndex =
         static_cast<std::size_t>(*sally.provisionalArmyIndex);
     const auto army = mapRuntime.armyRecordRawWords(armyIndex);
-    if (!army.has_value() || (*army)[0] != owner || (*army)[2] < 0) {
+    if (!army.has_value() ||
+        (*army)[0] != activeStateIndex ||
+        (*army)[2] < 0) {
         return std::nullopt;
     }
 
