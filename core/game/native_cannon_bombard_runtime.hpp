@@ -461,12 +461,6 @@ runNativeCannonBombardResolvePass(
                     targetResult.sallyArmyInitialized = true;
                     ++result.armyInitCount;
 
-                    const auto matchArmy =
-                        stagedBomb.rawFields().matchArmyIndex;
-                    if (matchArmy.has_value() &&
-                        *matchArmy == static_cast<std::int32_t>(armyIndex)) {
-                        (void)stagedBomb.setMatchArmyIndex(-1);
-                    }
                 } else if (!stagedMap.restoreArmyRecordRawWords(armyIndex, *army)) {
                     result.status = NativeCannonBombardStatus::army_write_failed;
                     return result;
