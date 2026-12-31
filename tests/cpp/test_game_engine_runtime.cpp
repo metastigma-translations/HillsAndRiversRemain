@@ -8166,8 +8166,11 @@ bool testGameEngineManualTeleporterWithoutSallyUsesProcess15Prompt() {
         0, static_cast<std::uint8_t>(0), 0, -1, -1
     });
     const auto provisional = zeroPending.beginManualArmySend(0);
-    if (!expect(static_cast<bool>(provisional),
-                "zero-pending route creates the provisional Sally army slot")) {
+    const auto zeroAmount = zeroPending.selectManualArmySendAmount(0);
+    if (!expect(static_cast<bool>(provisional)
+                    && static_cast<bool>(zeroAmount)
+                    && zeroAmount.selection.selectedAmount == 0,
+                "zero-pending route creates its provisional Sally army and records a zero touch-gauge amount")) {
         return false;
     }
 
