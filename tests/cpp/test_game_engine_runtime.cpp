@@ -7283,6 +7283,155 @@ bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
 }
 
 
+
+bool testNativeHoldItemUseTargetsOnlyEnemyTeamsAndCapsDuration() {
+    game::MapState map{};
+    map.rawControlFlagsByte11 = 0x04u;
+    map.rawPrefix[7] = 0u;  // State 0 team 0.
+    map.rawPrefix[8] = 0u;  // State 1 is allied.
+    map.rawPrefix[9] = 1u;  // State 2 is hostile.
+    map.rawPrefix[10] = 2u; // State 3 is hostile.
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    constexpr std::array<std::int32_t, 3> itemIds{{4, 14, 24}};
+    constexpr std::array<std::int32_t, 3> additions{{450, 600, 750}};
+    for (std::size_t tier = 0; tier < itemIds.size(); ++tier) {
+        const auto result =
+            game::applyNativeHoldItemUse(runtime, 0, itemIds[tier]);
+        const auto state0 = runtime.stateDataRuntime()
+            .processPassEffectCounter(0, 4);
+        const auto state1 = runtime.stateDataRuntime()
+            .processPassEffectCounter(1, 4);
+        const auto state2 = runtime.stateDataRuntime()
+            .processPassEffectCounter(2, 4);
+        const auto state3 = runtime.stateDataRuntime()
+            .processPassEffectCounter(3, 4);
+        if (!expect(static_cast<bool>(result)
+                        && result.durationAdded == additions[tier]
+                        && result.affectedStateMask == 0x0Cu
+                        && result.affectedStateCount() == 2,
+                    "Hold IDs4/14/24 affect only the two non-union factions")
+            || !expect(state0 == std::optional<std::int32_t>{0}
+                           && state1 == std::optional<std::int32_t>{0},
+                       "Hold excludes the selected faction and its team ally")
+            || !expect(state2 == std::optional<std::int32_t>{
+                           tier == 0 ? 450 : 900}
+                           && state3 == std::optional<std::int32_t>{
+                           tier == 0 ? 450 : 900},
+                       "Hold adds 450/600/750 to hostile STATE_DATA slot4 and caps at900")
+            || !expect(runtime.stateDataRuntime().itemUseCounter(0, 4) ==
+                           std::optional<std::int32_t>{
+                               static_cast<std::int32_t>(14u + tier)},
+                       "Hold increments only the selected faction's category4 use counter")) {
+            return false;
+        }
+    }
+
+    game::MapRouteRuntime unknownTeams(game::MapState{}, 0);
+    const auto unavailable = game::applyNativeHoldItemUse(
+        unknownTeams, 0, 4);
+    return expect(unavailable.status ==
+                      game::NativeHoldItemUseStatus::team_data_unavailable
+                      && unknownTeams.stateDataRuntime()
+                             .processPassEffectCounter(2, 4) ==
+                          std::optional<std::int32_t>{0},
+                  "Hold fails closed rather than inventing union membership when team IDs are missing");
+}
+
+bool testGameEngineHoldItemUsedCompletesOnPass31() {
+    game::MapState map{};
+    map.rawControlFlagsByte11 = 0x04u;
+    map.rawPrefix[7] = 0u;
+    map.rawPrefix[8] = 0u;
+    map.rawPrefix[9] = 1u;
+    map.rawPrefix[10] = 2u;
+    engine::GameEngineRuntime runtime(std::move(map), 0);
+
+    auto inventory = game::StateDataItemInventorySnapshot{};
+    for (auto& row : inventory) row.fill(-1);
+    inventory[0][0] = 4;
+    if (!runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0) ||
+        !runtime.mapRuntime().stateDataRuntime().setItemInventorySnapshot(inventory)) {
+        return false;
+    }
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().dialogExceptionValue = 1;
+    if (runtime.setProcessSelector(9) !=
+        engine::ProcessSelectorStatus::success) {
+        return false;
+    }
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        0, static_cast<std::uint8_t>(0), 0, -1, -1
+    });
+    script::ScriptEventRuntimeSnapshot scriptSnapshot{};
+    runtime.restoreNativeScriptEventSnapshot(scriptSnapshot);
+
+    const auto begin = runtime.beginNativeItemUse(0, 0, -1);
+    if (!expect(static_cast<bool>(begin)
+                    && begin.itemId == 4
+                    && begin.itemCategory == 4
+                    && runtime.state().processSelector == 13,
+                "known native team IDs allow Hold to enter ItemUsed process13")) {
+        return false;
+    }
+
+    class EmptyHoldEventHost final : public script::ScriptEventPredicateHost {
+    public:
+        std::optional<bool> isEventAppearing(
+            std::size_t,
+            const script::ScriptEventDescriptorState&) const override {
+            return std::nullopt;
+        }
+        std::optional<bool> checkOtherEventPredicate(
+            std::size_t,
+            const script::ScriptEventDescriptorState&,
+            const script::ScriptEventCheckRequest&) const override {
+            return std::nullopt;
+        }
+    };
+    static const EmptyHoldEventHost noEventHost{};
+
+    for (int passIndex = 0; passIndex < 30; ++passIndex) {
+        const auto pass = runtime.advanceNativeItemUsedPass(noEventHost);
+        if (!expect(pass.status == engine::NativeItemUsedPassStatus::presenting
+                        && pass.updatePassCount == passIndex + 1,
+                    "Hold uses the shared native ItemUsed presentation threshold")) {
+            return false;
+        }
+    }
+    const auto completed = runtime.advanceNativeItemUsedPass(noEventHost);
+    const auto inventoryAfter =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    return expect(completed.status ==
+                      engine::NativeItemUsedPassStatus::completed
+                      && completed.updatePassCount == 31
+                      && completed.eventCheck.has_value()
+                      && completed.eventCheck->status ==
+                          script::ScriptEventCheckStatus::not_found
+                      && completed.holdEffect.has_value()
+                      && static_cast<bool>(*completed.holdEffect)
+                      && completed.holdEffect->affectedStateMask == 0x0Cu,
+                  "the 31st pass reserves EventCheck(4,0,4,0) and applies hostile-only Hold timers")
+        && expect(inventoryAfter.has_value() && (*inventoryAfter)[0][0] == -1,
+                  "Hold consumes its original raw inventory slot")
+        && expect(runtime.mapRuntime().stateDataRuntime()
+                      .processPassEffectCounter(2, 4) ==
+                      std::optional<std::int32_t>{450}
+                      && runtime.mapRuntime().stateDataRuntime()
+                      .processPassEffectCounter(3, 4) ==
+                      std::optional<std::int32_t>{450}
+                      && runtime.mapRuntime().stateDataRuntime()
+                      .processPassEffectCounter(1, 4) ==
+                      std::optional<std::int32_t>{0},
+                  "Hold changes only hostile states, not the selected faction or its ally")
+        && expect(runtime.mapRuntime().stateDataRuntime().itemUseCounter(0, 4) ==
+                      std::optional<std::int32_t>{14}
+                      && runtime.state().processSelector == 9
+                      && !runtime.pendingNativeItemUse().has_value(),
+                  "Hold increments category4 use count and returns to gameplay process9");
+}
+
+
 bool testNativeDraftItemUseAddsSoldiersForAllThreeTiers() {
     game::MapState map{};
     map.bases[7].baseTypeIndex = 1;
@@ -8501,6 +8650,8 @@ int main() {
         && testNativeFreeMapItemInventoryUsesWeightedSelectionWithoutReplacement()
         && testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory()
         && testNativeOrdinaryItemUseCategoriesUpdateCountersAndDurations()
+        && testNativeHoldItemUseTargetsOnlyEnemyTeamsAndCapsDuration()
+        && testGameEngineHoldItemUsedCompletesOnPass31()
         && testNativeDraftItemUseAddsSoldiersForAllThreeTiers()
         && testGameEngineDraftItemUsedCompletesOnPass31()
         && testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot()
@@ -8514,5 +8665,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 126 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 128 GameEngineRuntime test groups\n";
 }
