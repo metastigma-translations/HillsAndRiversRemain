@@ -1,0 +1,201 @@
+#include "../../core/resources/yas_animation_resource.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace hills_and_rivers::resources;
+
+namespace {
+
+bool expect(bool condition, const std::string& message) {
+    if (!condition) {
+        std::cerr << "[FAIL] " << message << '\n';
+        return false;
+    }
+    return true;
+}
+
+void appendU16(std::vector<std::uint8_t>& bytes, std::uint16_t value) {
+    bytes.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+    bytes.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xFFu));
+}
+
+void appendU32(std::vector<std::uint8_t>& bytes, std::uint32_t value) {
+    bytes.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+    bytes.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xFFu));
+    bytes.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xFFu));
+    bytes.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xFFu));
+}
+
+void writeU32(std::vector<std::uint8_t>& bytes,
+              std::size_t offset,
+              std::uint32_t value) {
+    for (std::size_t i = 0; i < 4u; ++i) {
+        bytes[offset + i] = static_cast<std::uint8_t>(
+            (value >> (8u * i)) & 0xFFu);
+    }
+}
+
+std::vector<std::uint8_t> makeValidYas() {
+    std::vector<std::uint8_t> bytes{
+        'Y', 'A', 'S', 0
+    };
+    appendU32(bytes, 1u);   // version
+    appendU32(bytes, 0u);   // unknown header word
+    appendU32(bytes, 2u);   // frame count
+    appendU32(bytes, 32u);  // sections offset
+    appendU32(bytes, 64u);  // two name slots
+    appendU32(bytes, 32u);  // one texture record
+    appendU32(bytes, 28u);  // frame data: 12 + 16 bytes
+
+    // Name slot zero is intentionally empty and retained.
+    bytes.insert(bytes.end(), 32u, 0u);
+    const std::string name = "teleporter.png";
+    bytes.insert(bytes.end(), name.begin(), name.end());
+    bytes.insert(bytes.end(), 32u - name.size(), 0u);
+
+    appendU32(bytes, 1u);       // name slot
+    appendU16(bytes, 2u);       // draw x
+    appendU16(bytes, 0xFFFDu);  // draw y = -3
+    appendU16(bytes, 7u);       // unknown +0x08
+    appendU16(bytes, 0u);       // unknown +0x0A
+    appendU16(bytes, 16u);      // draw width
+    appendU16(bytes, 20u);      // draw height
+    appendU16(bytes, 1u);       // source x
+    appendU16(bytes, 2u);       // source y
+    appendU16(bytes, 0xFFFBu);  // source width = -5 / horizontal flip
+    appendU16(bytes, 6u);       // source height
+    appendU16(bytes, 0u);       // unknown +0x18
+    appendU16(bytes, 0u);       // unknown +0x1A
+    bytes.insert(bytes.end(), {0xF8u, 0xF8u, 0xF8u, 0xA5u});
+
+    // Frame 0: duration 1, one texture-record reference.
+    bytes.insert(bytes.end(), {1u, 0x11u, 0x12u, 0x13u,
+                               1u, 0x21u, 0x22u, 0x23u});
+    appendU32(bytes, 0u);
+
+    // Frame 1: duration 3, two references to the same texture record.
+    bytes.insert(bytes.end(), {3u, 0x31u, 0x32u, 0x33u,
+                               2u, 0x41u, 0x42u, 0x43u});
+    appendU32(bytes, 0u);
+    appendU32(bytes, 0u);
+    return bytes;
+}
+
+bool testValidResourcePreservesNativeTextureAndFrameFields() {
+    const auto parsed = parseYasAnimation(makeValidYas());
+    if (!expect(static_cast<bool>(parsed),
+                "a valid two-frame YAS resource parses")) {
+        return false;
+    }
+
+    const auto& resource = *parsed.resource;
+    const auto& texture = resource.textureRecords[0];
+    const auto& first = resource.frames[0];
+    const auto& second = resource.frames[1];
+    return expect(resource.versionField == 1u
+                  && resource.unknownHeaderWord == 0u
+                  && resource.sectionsOffset == 32u
+                  && resource.fileSize == 156u,
+                  "header fields and exact file size are retained")
+        && expect(resource.textureNames.size() == 2u
+                  && resource.textureNames[0].empty()
+                  && resource.textureNames[1] == "teleporter.png",
+                  "the reserved empty slot zero and named slot one are retained")
+        && expect(texture.nameSlot == 1u
+                  && texture.drawX == 2
+                  && texture.drawY == -3
+                  && texture.drawWidth == 16
+                  && texture.drawHeight == 20
+                  && texture.sourceX == 1
+                  && texture.sourceY == 2
+                  && texture.sourceWidthSigned == -5
+                  && texture.sourceHeightSigned == 6
+                  && texture.modulation == 0xA5u,
+                  "signed destination/source values and RGBA modulation are decoded")
+        && expect(texture.unknown08 == 7u
+                  && texture.opaqueBytes1C1E ==
+                      std::array<std::uint8_t, 3>{{0xF8u, 0xF8u, 0xF8u}},
+                  "unknown texture fields remain available without interpretation")
+        && expect(resource.frames.size() == 2u
+                  && first.durationTicks == 1
+                  && first.textureRecordIndices ==
+                      std::vector<std::uint32_t>{0u}
+                  && second.durationTicks == 3
+                  && second.textureRecordIndices ==
+                      std::vector<std::uint32_t>{0u, 0u},
+                  "variable-length frames retain signed durations and texture indices")
+        && expect(first.unknownHeaderBytes ==
+                      std::array<std::uint8_t, 3>{{0x11u, 0x12u, 0x13u}}
+                  && second.unknownPaddingBytes ==
+                      std::array<std::uint8_t, 3>{{0x41u, 0x42u, 0x43u}},
+                  "opaque frame bytes are preserved");
+}
+
+bool testRejectsMalformedSectionAndReferenceBounds() {
+    auto badSignature = makeValidYas();
+    badSignature[0] = 'X';
+    const auto signatureResult = parseYasAnimation(badSignature);
+
+    auto badNameTable = makeValidYas();
+    writeU32(badNameTable, 0x14u, 63u);
+    const auto nameSizeResult = parseYasAnimation(badNameTable);
+
+    auto badTextureIndex = makeValidYas();
+    // First frame's reference begins after header + name slots + texture record.
+    writeU32(badTextureIndex, 32u + 64u + 32u + 8u, 1u);
+    const auto textureIndexResult = parseYasAnimation(badTextureIndex);
+
+    auto badNameTerminator = makeValidYas();
+    for (std::size_t i = 32u + 32u; i < 32u + 64u; ++i) {
+        badNameTerminator[i] = 'A';
+    }
+    const auto terminatorResult = parseYasAnimation(badNameTerminator);
+
+    return expect(signatureResult.error == YasParseError::invalid_signature,
+                  "invalid YAS signature is rejected")
+        && expect(nameSizeResult.error == YasParseError::invalid_name_table_size,
+                  "non-32-byte-aligned name table size is rejected")
+        && expect(textureIndexResult.error ==
+                      YasParseError::invalid_texture_record_reference,
+                  "frame references outside the texture table are rejected")
+        && expect(terminatorResult.error ==
+                      YasParseError::unterminated_name_slot,
+                  "unterminated fixed-width texture names are rejected");
+}
+
+bool testRejectsTruncationAndUnconsumedFrameBytes() {
+    auto truncatedHeader = makeValidYas();
+    truncatedHeader.resize(17u);
+    const auto headerResult = parseYasAnimation(truncatedHeader);
+
+    auto truncatedFrame = makeValidYas();
+    truncatedFrame.pop_back();
+    const auto frameResult = parseYasAnimation(truncatedFrame);
+
+    auto extraFrameByte = makeValidYas();
+    extraFrameByte.push_back(0xEEu);
+    const auto trailingResult = parseYasAnimation(extraFrameByte);
+
+    return expect(headerResult.error == YasParseError::truncated_header,
+                  "truncated 32-byte header is rejected")
+        && expect(frameResult.error == YasParseError::section_bounds_mismatch,
+                  "frame section length inconsistent with file size is rejected")
+        && expect(trailingResult.error == YasParseError::section_bounds_mismatch,
+                  "unaccounted trailing bytes are rejected");
+}
+
+} // namespace
+
+int main() {
+    const bool passed =
+        testValidResourcePreservesNativeTextureAndFrameFields()
+        && testRejectsMalformedSectionAndReferenceBounds()
+        && testRejectsTruncationAndUnconsumedFrameBytes();
+
+    if (!passed) return 1;
+    std::cout << "[PASS] 3 native YAS resource test groups\n";
+}
