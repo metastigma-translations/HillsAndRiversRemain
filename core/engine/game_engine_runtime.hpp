@@ -1153,6 +1153,7 @@ struct ComputerArmyUpdateResult {
 enum class NativeItemUseBeginStatus {
     started,
     item_use_already_pending,
+    script_event_running,
     invalid_state_index,
     active_state_unavailable,
     state_is_not_active,
@@ -1160,6 +1161,7 @@ enum class NativeItemUseBeginStatus {
     invalid_inventory_slot,
     empty_inventory_slot,
     item_category_not_connected,
+    army_data_unavailable,
     item_unavailable,
     general_id_unavailable,
     invalid_process_selector
@@ -6509,6 +6511,11 @@ public:
             result.status = NativeItemUseBeginStatus::item_use_already_pending;
             return result;
         }
+        if (scriptEventSnapshot_.has_value() &&
+            scriptEventSnapshot_->queue.activeEventIndex != -1) {
+            result.status = NativeItemUseBeginStatus::script_event_running;
+            return result;
+        }
         if (stateIndex < 0 ||
             stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
             result.status = NativeItemUseBeginStatus::invalid_state_index;
@@ -6547,6 +6554,11 @@ public:
         result.itemCategory = itemId % 10;
         if (result.itemCategory < 0 || result.itemCategory > 3) {
             result.status = NativeItemUseBeginStatus::item_category_not_connected;
+            return result;
+        }
+        if (result.itemCategory == 0 &&
+            !mapRuntime_.hasCompleteNativeArmyDataSnapshot()) {
+            result.status = NativeItemUseBeginStatus::army_data_unavailable;
             return result;
         }
 
