@@ -282,3 +282,9 @@ The native Cannon animation frame clock is therefore connected to the same proce
 **Confirmed:** ARMv6/ARMv7 target-pass and BombardFunc ownership; mode0 clip names, frame counts, one-tick durations and target→shot→hit order; final-hit damage gate; sampled casualties and failure-atomic Game RNG/state; Windows C++ target registration.
 
 **Open:** Cannon atlas cannon_001.png is absent from the supplied archive, so SDL still draws geometry markers rather than texture-record sprites. The separate BombAnimation path is not yet attached to its expiry/turn-end owner, although its hit child also opens c_hit_001.yas.
+
+## BombAnimation hit-child playback in the live Free Map updateBombItem owner — 2026-12-31
+
+The logical turn-end callback already supplies BombAnimation target positions and sets Game +0xA806. The Free Map host now loads the original `c_hit_001.yas` one-shot and advances it once per `updateBombItem()` process-9 pass. Its 19 one-tick frames complete before `bombAnimationHasPendingEffects()` becomes false and before `MapRouteRuntime::applyBombItemUpdateAfterAnimation()` resolves the pending Bomb target losses. Missing YAS retains the bounded marker fallback; the target-loss pass remains gated by the callback's completion result.
+
+The source YAS resource references `cannon_001.png`, absent from the supplied reduced archive. This step connects the native update cadence and gameplay handoff, not textured BombAnimation drawing. See `docs/YAS_FORMAT_NOTES.md` for the ARM child/owner offsets and clip record.
