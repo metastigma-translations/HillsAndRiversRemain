@@ -1,0 +1,207 @@
+#pragma once
+
+#include "map_route_runtime.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+
+namespace hills_and_rivers::game {
+
+inline constexpr std::size_t kNativeCannonTargetCandidateCapacity = 8u;
+
+// Recovered from the ARMv6 and ARMv7 GetBombardTarget rodata table. The
+// source base is the center cell; rows/columns are visited in ascending order.
+inline constexpr std::array<std::array<std::uint8_t, 7>, 7>
+    kNativeCannonTargetMask{{
+        {{0, 0, 0, 0, 0, 0, 0}},
+        {{0, 0, 0, 1, 0, 0, 0}},
+        {{0, 0, 0, 1, 0, 0, 0}},
+        {{0, 1, 1, 0, 1, 1, 0}},
+        {{0, 0, 0, 1, 0, 0, 0}},
+        {{0, 0, 0, 1, 0, 0, 0}},
+        {{0, 0, 0, 0, 0, 0, 0}}
+    }};
+
+enum class NativeCannonTargetStatus {
+    success,
+    invalid_source_base,
+    source_base_unavailable,
+    candidate_base_unavailable,
+    source_team_unavailable,
+    candidate_team_unavailable,
+    game_random_unavailable,
+    random_value_out_of_range
+};
+
+struct NativeCannonTargetResult {
+    NativeCannonTargetStatus status{NativeCannonTargetStatus::success};
+    std::int32_t sourceBaseIndex{-1};
+    std::array<std::int32_t, kNativeCannonTargetCandidateCapacity>
+        candidateBaseIndices{};
+    std::size_t candidateCount{0u};
+    std::int32_t selectedTargetBaseIndex{-1};
+    std::int32_t randomBound{0};
+    std::int32_t randomRoll{-1};
+    bool randomDrawConsumed{false};
+
+    NativeCannonTargetResult() noexcept {
+        candidateBaseIndices.fill(-1);
+    }
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeCannonTargetStatus::success;
+    }
+};
+
+using NativeCannonRandomCallback =
+    std::function<std::optional<std::int32_t>(std::int32_t)>;
+
+// Portable Scene::Game::GetBombardTarget(int). The 7x7 mask is identical in
+// ARMv6 and ARMv7; only the eight marked cells are visited. Native IsUnion
+// semantics are preserved: equal owners and equal teams are excluded, while
+// neutral owners (-1) and non-allied owners remain candidates.
+[[nodiscard]] inline NativeCannonTargetResult nativeGetBombardTarget(
+    const MapRouteRuntime& mapRuntime,
+    std::int32_t sourceBaseIndex,
+    const NativeCannonRandomCallback& random) {
+    NativeCannonTargetResult result{};
+    result.sourceBaseIndex = sourceBaseIndex;
+
+    if (sourceBaseIndex < 0 ||
+        sourceBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+        result.status = NativeCannonTargetStatus::invalid_source_base;
+        return result;
+    }
+
+    const BaseRuntimeRecord* source =
+        mapRuntime.baseRuntime().base(sourceBaseIndex);
+    if (source == nullptr) {
+        result.status = NativeCannonTargetStatus::source_base_unavailable;
+        return result;
+    }
+
+    const std::int32_t sourceRow = sourceBaseIndex / 10;
+    const std::int32_t sourceColumn = sourceBaseIndex % 10;
+
+    // GetBombardTarget compares (sourceRow - 3) as an unsigned value with
+    // board row 9 before entering the mask loop. A Cannon in rows 0..2
+    // therefore produces no candidates; this is not a clipped 7x7 search.
+    if (sourceRow < 3) return result;
+
+    for (std::size_t maskRow = 0;
+         maskRow < kNativeCannonTargetMask.size(); ++maskRow) {
+        const std::int32_t candidateRow =
+            sourceRow + static_cast<std::int32_t>(maskRow) - 3;
+        if (candidateRow < 0 ||
+            candidateRow >= static_cast<std::int32_t>(kMapSideLength)) {
+            continue;
+        }
+
+        for (std::size_t maskColumn = 0;
+             maskColumn < kNativeCannonTargetMask[maskRow].size();
+             ++maskColumn) {
+            if (kNativeCannonTargetMask[maskRow][maskColumn] == 0u) {
+                continue;
+            }
+
+            const std::int32_t candidateColumn =
+                sourceColumn + static_cast<std::int32_t>(maskColumn) - 3;
+            if (candidateColumn < 0 ||
+                candidateColumn >= static_cast<std::int32_t>(kMapSideLength)) {
+                continue;
+            }
+
+            const std::int32_t candidateIndex =
+                candidateRow * static_cast<std::int32_t>(kMapSideLength) +
+                candidateColumn;
+            const BaseRuntimeRecord* candidate =
+                mapRuntime.baseRuntime().base(candidateIndex);
+            if (candidate == nullptr) {
+                result.status =
+                    NativeCannonTargetStatus::candidate_base_unavailable;
+                return result;
+            }
+
+            // Native code requires a nonempty BASE_DATA type. Neutral records
+            // are appended directly; they are not passed to IsUnion.
+            if (candidate->baseTypeIndex == -1 ||
+                candidate->ownerStateIndex == -1) {
+                continue;
+            }
+
+            const std::int32_t sourceOwner = source->ownerStateIndex;
+            const std::int32_t candidateOwner = candidate->ownerStateIndex;
+            if (sourceOwner == candidateOwner) continue;
+
+            bool allied = false;
+            if (sourceOwner != -1 && candidateOwner != -1) {
+                if (sourceOwner < 0 ||
+                    sourceOwner >= static_cast<std::int32_t>(kStateCount)) {
+                    result.status =
+                        NativeCannonTargetStatus::source_team_unavailable;
+                    return result;
+                }
+                if (candidateOwner < 0 ||
+                    candidateOwner >= static_cast<std::int32_t>(kStateCount)) {
+                    result.status =
+                        NativeCannonTargetStatus::candidate_team_unavailable;
+                    return result;
+                }
+
+                const auto sourceTeam =
+                    mapRuntime.stateDataRuntime().teamIndex(sourceOwner);
+                if (!sourceTeam.has_value()) {
+                    result.status =
+                        NativeCannonTargetStatus::source_team_unavailable;
+                    return result;
+                }
+                const auto candidateTeam =
+                    mapRuntime.stateDataRuntime().teamIndex(candidateOwner);
+                if (!candidateTeam.has_value()) {
+                    result.status =
+                        NativeCannonTargetStatus::candidate_team_unavailable;
+                    return result;
+                }
+                allied = *sourceTeam == *candidateTeam;
+            }
+
+            if (allied) continue;
+            if (result.candidateCount >= result.candidateBaseIndices.size()) {
+                // The recovered 7x7 mask contains exactly eight marked cells.
+                result.status =
+                    NativeCannonTargetStatus::candidate_base_unavailable;
+                return result;
+            }
+            result.candidateBaseIndices[result.candidateCount++] =
+                candidateIndex;
+        }
+    }
+
+    if (result.candidateCount == 0u) return result;
+
+    result.randomBound = static_cast<std::int32_t>(result.candidateCount);
+    if (!random) {
+        result.status = NativeCannonTargetStatus::game_random_unavailable;
+        return result;
+    }
+    const auto roll = random(result.randomBound);
+    if (!roll.has_value()) {
+        result.status = NativeCannonTargetStatus::game_random_unavailable;
+        return result;
+    }
+    if (*roll < 0 || *roll >= result.randomBound) {
+        result.status = NativeCannonTargetStatus::random_value_out_of_range;
+        return result;
+    }
+
+    result.randomRoll = *roll;
+    result.randomDrawConsumed = true;
+    result.selectedTargetBaseIndex =
+        result.candidateBaseIndices[static_cast<std::size_t>(*roll)];
+    return result;
+}
+
+} // namespace hills_and_rivers::game
