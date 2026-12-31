@@ -3068,6 +3068,31 @@ The other 14 references per slice are outside `Scene::Game` (Boot, Result, Title
 
 **Open:** Menu/return scene transitions must still be traced by their requested scene IDs and entry paths to determine whether any can route back to Tutorial without a fresh scene-4 Game construction. The callsite census alone does not establish those indirect user flows.
 
+
+## Native Cannon mode-0 YAS clips and process-9 completion gate — 2026-12-31
+
+The first Game-owned CannonAnimation instance (Game +0x48D4) is started by the turn-end bombard producer in mode 0. Its exact three-child resource mapping was resolved from the ARMv7 PC-relative yas::Animation::open() callsites and the executable's __TEXT,__cstring bytes:
+
+| Child | ARM owner offset | Resource | Frames | Native role |
+|---|---:|---|---:|---|
+| Target | +0x04 | c_tar_001.yas | 15 | Target marker / warning |
+| Shot | +0xCC (+204) | c_sho_001.yas | 7 | Cannon shot |
+| Hit | +0x194 (+404) | c_hit_001.yas | 19 | Final hit |
+
+All three supplied clips have duration 1 on every frame. Mode 0 therefore consumes 41 calls to CannonAnimation::update(): 15 target updates, 7 shot updates and 19 final-hit updates. The transition from target to shot and shot to hit is performed by the native parent animation update; the next child begins advancing on the following BombardFunc call. Only completion of the final hit child sets CannonAnimation +0x28C to one. The owner-side Game +0xA804 presentation gate is distinct from this embedded completion byte.
+
+The same binary also contains c_hit_002.yas: CannonAnimation::playHitAnimation() selects it for mode 1, while mode 0 selects c_hit_001.yas. The latter is also the clip opened by the separate BombAnimation hit child. Do not substitute c_hit_002.yas into mode 0.
+
+core/game/native_cannon_animation.hpp models the mode-0 target→shot→hit chain by one native update tick per caller update. The SDL host loads the three mode-0 clips beside freemap.dat, advances the sequence from process-9 BombardFunc, and invokes the native sampled casualty pass only after the final hit clip reaches its end. If a clip is missing or malformed, the 450 ms test-build marker fallback remains; the pending target and casualty transaction are not silently discarded.
+
+### Renderer boundary
+
+The three YAS files reference cannon_001.png, which is not present in the supplied reduced resource archive. The current SDL view therefore keeps the source-to-target geometry markers while the native clip clock advances; it does not claim CannonAnimation sprite/atlas parity. The C++ sequence tests cover the child order, missing-resource handling, texture-independent timing and the original 15+7+19 = 41 update ticks.
+
+**Confirmed:** exact mode-0 resource names and ARMv7 open() callsite strings, 15/7/19 frame counts, one-tick frame duration, target→shot→hit order, final-hit completion gate, and process-9 damage-resolution handoff.
+
+**Open:** loading cannon_001.png, drawing each YAS texture record through the native signed source rectangles/destination geometry, and the separate BombAnimation presentation path.
+
 ## Teleporter YAS playback connected to process 14 — 2026-12-31
 
 The native getAnimationFileName(int) mapping for the three Teleporter children is now consumed by the Free Map SDL host:
