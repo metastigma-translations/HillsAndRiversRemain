@@ -6922,7 +6922,6 @@ bool testNativeFreeMapItemWeightTableIs12By30AndBoundsChecked() {
 }
 
 bool testNativeFreeMapItemInventoryUsesWeightedSelectionWithoutReplacement() {
-    using game::NativeFreeMapItemInventoryStatus;
     std::array<std::optional<std::int32_t>, game::kStateCount> generals{{
         0, 1, std::nullopt, std::nullopt
     }};
