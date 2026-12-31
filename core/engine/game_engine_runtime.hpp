@@ -4324,7 +4324,7 @@ public:
             return result;
         }
 
-        const auto& stateData = mapRuntime_.stateDataRuntime();
+        auto& stateData = mapRuntime_.stateDataRuntime();
         const auto requesterTeam = stateData.teamIndex(stateIndex);
         if (!requesterTeam.has_value()) {
             result.status =
