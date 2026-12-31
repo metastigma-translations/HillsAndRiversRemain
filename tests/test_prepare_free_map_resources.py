@@ -18,6 +18,20 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
         app = root / "Payload" / "国破れて山河.app"
         app.mkdir(parents=True)
 
+        # The catalog is at the companion repository root and describes the
+        # loose extracted app tree, not the ZIP-packed GitHub storage tree.
+        catalog_lines = [
+            "type,relative_path,name,extension,size_bytes,modified_utc,sha256,error"
+        ]
+        for tile_x, tile_y in MODULE.MAP32_TILE_COORDINATES:
+            name = f"map_fr32_{tile_x}_{tile_y}.pvr"
+            catalog_lines.append(
+                f"file,Payload/国破れて山河.app/{name},{name},.pvr,174900,,,,"
+            )
+        (root / "file_catalog.csv").write_text(
+            "\n".join(catalog_lines) + "\n", encoding="utf-8"
+        )
+
         with zipfile.ZipFile(
             app / "dat.zip", "w", compression=zipfile.ZIP_LZMA
         ) as archive:
@@ -59,12 +73,12 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
         with zipfile.ZipFile(
             temp_zip, "w", compression=zipfile.ZIP_LZMA
         ) as archive:
-            for name in MODULE.PVR_MAP_TILE_FILES:
-                archive.writestr(name, tile)
+            for tile_x, tile_y in MODULE.MAP32_TILE_COORDINATES:
+                archive.writestr(f"map_fr32_{tile_x}_{tile_y}.pvr", tile)
         joined = temp_zip.read_bytes()
         temp_zip.unlink()
         part_size = (len(joined) + 3) // 4
-        for index, name in enumerate(MODULE.PVR_ARCHIVE_PARTS):
+        for index, name in enumerate(MODULE.REPOSITORY_PVR_ZIP_PARTS):
             (app / name).write_bytes(
                 joined[index * part_size:(index + 1) * part_size]
             )
@@ -105,6 +119,13 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "resource_manifest.json").is_file())
             self.assertTrue((output / "RUN_VIEWER.txt").is_file())
             self.assertTrue((output / "RUN_VIEWER.bat").is_file())
+            self.assertIn("file_catalog.csv", manifest["source_layout"])
+            self.assertIn("game executable", manifest["source_layout"])
+            for name in MODULE.REPOSITORY_PVR_ZIP_PARTS:
+                self.assertFalse((output / name).exists())
+            instructions = (output / "RUN_VIEWER.txt").read_text(encoding="utf-8")
+            self.assertIn("not part of the original game filesystem", instructions)
+            self.assertIn("never reads a ZIP archive", instructions)
 
             batch = (output / "RUN_VIEWER.bat").read_text(encoding="utf-8")
             self.assertIn("DisableDelayedExpansion", batch)
@@ -144,6 +165,16 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             MODULE.prepare_free_map_resources(app, output, overwrite=True)
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
+
+    def test_catalog_is_required_and_must_list_all_sixteen_map32_tiles(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            app = self.make_source_app(root)
+            catalog = root / "file_catalog.csv"
+            rows = catalog.read_text(encoding="utf-8").splitlines()
+            catalog.write_text("\n".join(rows[:-1]) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "map32 tile inventory"):
+                MODULE.prepare_free_map_resources(app, root / "out")
 
     def test_missing_source_archive_is_reported(self):
         with tempfile.TemporaryDirectory() as temporary:
