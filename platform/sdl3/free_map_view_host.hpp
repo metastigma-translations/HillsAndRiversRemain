@@ -1381,6 +1381,10 @@ private:
             statusText_ = "Game runtime is unavailable.";
             return false;
         }
+        if (scriptIsRunning()) {
+            statusText_ = "Finish the active Script event before opening inventory.";
+            return false;
+        }
         if (runtime_->pendingNativeItemUse().has_value()) {
             statusText_ = "An item is already being used.";
             return false;
