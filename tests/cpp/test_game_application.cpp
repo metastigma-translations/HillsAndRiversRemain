@@ -1326,6 +1326,17 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
 
     return expect(engineRuntime.state().dialogExceptionValue == 1,
                   "Free Map factory seeds native Game selector +0xA7E4 to 1")
+        && expect(engineRuntime.state().difficultyIndexA7F0 ==
+                      std::optional<std::int32_t>{
+                          game::kNativeFreeMapDefaultDifficultyIndex},
+                  "FreeModeData/StageConfig default difficulty is Normal (index 1)")
+        && expect(stateData.nativeComputerItemSelectionSlotOverride(0) ==
+                      std::optional<std::int32_t>{-1}
+                      && stateData.nativeComputerItemTargetBaseIndex(0) ==
+                      std::optional<std::int32_t>{-1}
+                      && stateData.nativeComputerItemCooldown(0) ==
+                      std::optional<std::int32_t>{360},
+                  "fresh Free Map initializes AI item slot/target sentinels and 120*(4-1) cooldown")
         && expect(created.scenarioError == resources::FreeMapScenarioError::none
                   && created.mapStateError == game::MapStateCopyError::none,
                   "scenario loading and MapState copy errors are clear")
@@ -1963,7 +1974,7 @@ bool testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallbac
                   "Free Map bootstrap preserves missing ruin-state ownership as unknown");
 }
 
-bool testFactoryDoesNotInventTeamIndexWithoutRegulationOverride() {
+bool testFactorySeedsFreshFreeMapTeamIndicesFromInitState() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(false)),
                 "synthetic Free Map DAT without the SetRegulation override must be written")) {
@@ -1986,16 +1997,25 @@ bool testFactoryDoesNotInventTeamIndexWithoutRegulationOverride() {
     return expect(stateData.mainHeadBaseIndex(2) ==
                       std::optional<std::int32_t>{9},
                   "the unconditional +0x04 map seed remains available")
-        && expect(!stateData.teamIndex(0).has_value()
-                  && !stateData.teamIndex(1).has_value()
-                  && !stateData.teamIndex(2).has_value()
-                  && !stateData.teamIndex(3).has_value(),
-                  "STATE_DATA +0x00 remains unknown when SetRegulation bit 0x04 is clear")
+        && expect(stateData.teamIndex(0) == std::optional<std::int32_t>{0}
+                  && stateData.teamIndex(1) == std::optional<std::int32_t>{1}
+                  && stateData.teamIndex(2) == std::optional<std::int32_t>{2}
+                  && stateData.teamIndex(3) == std::optional<std::int32_t>{3},
+                  "fresh Free Map Game::initState writes each StateData row's team index")
+        && expect(created.application->gameRuntime().state().difficultyIndexA7F0 ==
+                      std::optional<std::int32_t>{1}
+                  && stateData.nativeComputerItemSelectionSlotOverride(0) ==
+                      std::optional<std::int32_t>{-1}
+                  && stateData.nativeComputerItemTargetBaseIndex(0) ==
+                      std::optional<std::int32_t>{-1}
+                  && stateData.nativeComputerItemCooldown(0) ==
+                      std::optional<std::int32_t>{360},
+                  "fresh Free Map initializes Normal difficulty and its AI item selection/cooldown words")
         && expect(stateData.bombTargetBaseIndex(2) == std::optional<std::int32_t>{-1}
                   && stateData.bombDurationSlot7(2) == std::optional<std::int32_t>{0}
                   && stateData.fieldHqBaseIndex(2) == std::optional<std::int32_t>{-1}
                   && stateData.fieldHqDurationSlot8(2) == std::optional<std::int32_t>{0},
-                  "Bomb/Field-HQ defaults come from StateData/initState, independently of SetRegulation");
+                  "Bomb/Field-HQ defaults remain independent of team regulation");
 }
 
 bool testFactorySeedsInitialSallyModeGlobals() {
@@ -2948,7 +2968,7 @@ int main() {
         && testFactoryCategoryZeroGetAliveStateCountFalseIsFinal()
         && testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallback()
         && testFactoryRejectsUnknownConditionalAppearance()
-        && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
+        && testFactorySeedsFreshFreeMapTeamIndicesFromInitState()
         && testFactorySeedsInitialSallyModeGlobals()
         && testFactorySeedsLoadedSaveDataSkipGroup2BeforeEventCtrl()
         && testFactoryRejectsMalformedSaveDataSkipBeforeEventDataInit()
