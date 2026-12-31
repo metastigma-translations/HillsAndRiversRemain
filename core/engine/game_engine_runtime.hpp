@@ -4545,46 +4545,39 @@ public:
                         fieldHqDraft.decision =
                             ComputerUseItemTargetBranchDecision::probability_rejected;
                     } else {
-                        // The native category-9/8 writer uses BASE_DATA
-                        // neighbor slot zero after scoring the selected row.
-                        const auto target = mapRuntime_.lookupNeighbor(bestBase, 0);
-                        if (!target || !target.neighborBaseIndex.has_value()) {
+                        // Native category-9/8 writes the selected owned
+                        // MakeBaseList row itself to STATE_DATA +0x1C.
+                        const std::int32_t targetBase = bestBase;
+                        const auto availability = game::nativeIsItemUse(
+                            mapRuntime_, fieldHqDraft.itemId, stateIndex,
+                            targetBase, state_.activeStateIndexA7E8);
+                        if (availability.status ==
+                            game::NativeIsItemUseStatus::unavailable) {
                             fieldHqDraft.decision =
-                                ComputerUseItemTargetBranchDecision::no_target;
+                                ComputerUseItemTargetBranchDecision::item_not_usable;
+                        } else if (!availability) {
+                            result.status =
+                                ComputerUseItemTargetSelectionStatus::state_data_unavailable;
+                            return result;
                         } else {
-                            const std::int32_t targetBase =
-                                static_cast<std::int32_t>(*target.neighborBaseIndex);
-                            const auto availability = game::nativeIsItemUse(
-                                mapRuntime_, fieldHqDraft.itemId, stateIndex,
-                                targetBase, state_.activeStateIndexA7E8);
-                            if (availability.status ==
-                                game::NativeIsItemUseStatus::unavailable) {
-                                fieldHqDraft.decision =
-                                    ComputerUseItemTargetBranchDecision::item_not_usable;
-                            } else if (!availability) {
+                            const auto finalItem = game::getNativeItemIndex(
+                                mapRuntime_, stateIndex, fieldHqDraft.itemId);
+                            const std::int32_t selectedSlot = finalItem
+                                ? finalItem.inventorySlot : -1;
+                            if (!stateData.setNativeComputerItemSelectionSlotOverride(
+                                    stateIndex, selectedSlot) ||
+                                !stateData.setNativeComputerItemTargetBaseIndex(
+                                    stateIndex, targetBase)) {
                                 result.status =
-                                    ComputerUseItemTargetSelectionStatus::state_data_unavailable;
+                                    ComputerUseItemTargetSelectionStatus::state_update_failed;
                                 return result;
-                            } else {
-                                const auto finalItem = game::getNativeItemIndex(
-                                    mapRuntime_, stateIndex, fieldHqDraft.itemId);
-                                const std::int32_t selectedSlot = finalItem
-                                    ? finalItem.inventorySlot : -1;
-                                if (!stateData.setNativeComputerItemSelectionSlotOverride(
-                                        stateIndex, selectedSlot) ||
-                                    !stateData.setNativeComputerItemTargetBaseIndex(
-                                        stateIndex, targetBase)) {
-                                    result.status =
-                                        ComputerUseItemTargetSelectionStatus::state_update_failed;
-                                    return result;
-                                }
-                                fieldHqDraft.candidateBaseIndex = bestBase;
-                                fieldHqDraft.targetBaseIndex = targetBase;
-                                fieldHqDraft.selectedSlotWritten = true;
-                                fieldHqDraft.targetWritten = true;
-                                fieldHqDraft.decision =
-                                    ComputerUseItemTargetBranchDecision::selected;
                             }
+                            fieldHqDraft.candidateBaseIndex = bestBase;
+                            fieldHqDraft.targetBaseIndex = targetBase;
+                            fieldHqDraft.selectedSlotWritten = true;
+                            fieldHqDraft.targetWritten = true;
+                            fieldHqDraft.decision =
+                                ComputerUseItemTargetBranchDecision::selected;
                         }
                     }
                 }
@@ -4731,10 +4724,10 @@ public:
             shield.decision = ComputerUseItemTargetBranchDecision::no_item;
         }
 
-        // Branch 2: Bomb. Keep the native maximum-neighbor accumulator across
-        // MakeBaseList rows; the selected direction belongs to the globally
-        // strongest hostile adjacent base, while the target row is the best
-        // own base by (global strongest neighbor power - own power).
+        // Branch 2: Bomb. The native +0x2C accumulator is shared across
+        // every MakeBaseList row. A stronger hostile/neutral neighbor records
+        // its source row + direction; a still-stronger own GetSolPow value
+        // replaces that candidate and uses direction 3 as the native fallback.
         ComputerUseItemTargetBranchResult& bomb = result.branches[2];
         bomb.category = 7;
         const auto bombItem = game::getNativeItemIndex(
@@ -4762,10 +4755,9 @@ public:
                         ComputerUseItemTargetSelectionStatus::state_data_unavailable;
                     return result;
                 }
-                std::int32_t bestNeighborPower = 0;
-                std::int32_t bestDirection = -1;
-                std::int32_t bestScore = 0;
-                std::int32_t bestBase = -1;
+                std::int32_t strongestPower = 0;
+                std::int32_t selectedDirection = -1;
+                std::int32_t selectedBase = -1;
                 for (std::size_t position = 0;
                      position < ownedBaseCount; ++position) {
                     const std::int32_t candidateBase = ownedBases[position];
@@ -4790,6 +4782,7 @@ public:
                                 ComputerUseItemTargetSelectionStatus::base_data_unavailable;
                             return result;
                         }
+
                         std::optional<std::int32_t> neighborPower;
                         if (neighborBase->ownerStateIndex == -1) {
                             neighborPower = mapRuntime_.baseRuntime().soldierSlot(
@@ -4814,9 +4807,10 @@ public:
                                     ComputerUseItemTargetSelectionStatus::battle_power_unavailable;
                                 return result;
                             }
-                            if (*neighborPower > bestNeighborPower) {
-                                bestNeighborPower = *neighborPower;
-                                bestDirection = direction;
+                            if (*neighborPower > strongestPower) {
+                                strongestPower = *neighborPower;
+                                selectedDirection = direction;
+                                selectedBase = candidateBase;
                             }
                         }
                     }
@@ -4828,29 +4822,33 @@ public:
                             ComputerUseItemTargetSelectionStatus::soldier_data_unavailable;
                         return result;
                     }
+                    // Native compares the candidate's raw selected-state
+                    // GetSolPow against the same global max accumulator; it
+                    // does not subtract own power from neighbor power.
                     const auto ownPower = solPower(*garrison, stateIndex);
                     if (!ownPower.has_value()) {
                         result.status =
                             ComputerUseItemTargetSelectionStatus::battle_power_unavailable;
                         return result;
                     }
-                    const std::int32_t score =
-                        wrapSubtract(bestNeighborPower, *ownPower);
-                    if (score > bestScore) {
-                        bestScore = score;
-                        bestBase = candidateBase;
-                        bomb.defendingPower = *ownPower;
+                    if (*ownPower > strongestPower) {
+                        strongestPower = *ownPower;
+                        selectedBase = candidateBase;
+                        selectedDirection = 3;
                     }
                 }
-                bomb.score = bestScore;
-                bomb.supportingPower = bestNeighborPower;
-                bomb.direction = bestDirection;
-                if (bestBase < 0 || bestDirection < 0) {
+
+                bomb.score = strongestPower;
+                bomb.supportingPower = strongestPower;
+                bomb.direction = selectedDirection;
+                bomb.candidateBaseIndex = selectedBase;
+                if (selectedBase < 0 || selectedDirection < 0) {
                     bomb.decision =
                         ComputerUseItemTargetBranchDecision::no_target;
                 } else {
-                    const std::int32_t randomLimit = wrapSubtract(
-                        bestScore, 3 * *state_.difficultyIndexA7F0);
+                    const std::int32_t randomLimit =
+                        wrapSubtract(strongestPower,
+                            wrapMultiply(3, *state_.difficultyIndexA7F0));
                     bomb.randomLimit = randomLimit;
                     const auto roll = gameLocalRandomValue(30);
                     if (!roll.has_value()) {
@@ -4865,7 +4863,7 @@ public:
                             ComputerUseItemTargetBranchDecision::probability_rejected;
                     } else {
                         const auto target = mapRuntime_.lookupNeighbor(
-                            bestBase, bestDirection);
+                            selectedBase, selectedDirection);
                         if (!target || !target.neighborBaseIndex.has_value()) {
                             bomb.decision =
                                 ComputerUseItemTargetBranchDecision::no_target;
@@ -4896,7 +4894,6 @@ public:
                                         ComputerUseItemTargetSelectionStatus::state_update_failed;
                                     return result;
                                 }
-                                bomb.candidateBaseIndex = bestBase;
                                 bomb.targetBaseIndex = targetBase;
                                 bomb.selectedSlotWritten = true;
                                 bomb.targetWritten = true;
