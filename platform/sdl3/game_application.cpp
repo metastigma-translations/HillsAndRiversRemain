@@ -329,6 +329,21 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // MapData::SetRegulation bit 0x02 overrides the four runtime general IDs
     // from section bytes +3..+6. Without this exact native gate, leave all
     // user-selected TeamConfig general IDs unknown rather than inventing them.
+    // A native STATE_DATA snapshot (for example one supplied by a
+    // TeamConfig/SaveData owner) already contains the authoritative General
+    // words. Mirror known +0x14 values into the Game-side Script/router
+    // projection; leave missing rows unknown.
+    for (std::size_t stateIndex = 0;
+         stateIndex < game::kStateCount; ++stateIndex) {
+        const auto generalId =
+            application->gameRuntime().mapRuntime().stateDataRuntime()
+                .generalIndex(static_cast<std::int32_t>(stateIndex));
+        if (generalId.has_value()) {
+            application->gameRuntime().state().stateGeneralIdsA14[stateIndex] =
+                *generalId;
+        }
+    }
+
     const auto& rawPrefix =
         application->gameRuntime().mapRuntime().map().rawPrefix;
     if (rawPrefix[0] == 0x31u && (rawPrefix[11] & 0x02u) != 0u) {
