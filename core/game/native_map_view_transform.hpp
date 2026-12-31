@@ -4,6 +4,7 @@
 // Scene::Matrix table, six stage geometry tables and worldToViewPos VFP path.
 // This is the native coordinate transform, not the SDL renderer's pixel scale.
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
