@@ -139,8 +139,8 @@ public:
     }
 
 private:
-    const YasAnimationResource* shot_{nullptr};
-    const YasAnimationResource* hit_{nullptr};
+    const resources::YasAnimationResource* shot_{nullptr};
+    const resources::YasAnimationResource* hit_{nullptr};
     resources::YasAnimationCursor cursor_{};
     NativeLavaCannonPoint shotPosition_{};
     NativeLavaCannonPoint hitPosition_{};
