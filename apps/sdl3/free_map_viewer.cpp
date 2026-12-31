@@ -309,6 +309,7 @@ int main(int argc, char** argv) {
 
     const std::filesystem::path resourceDirectory =
         options.freeMapPath.parent_path();
+    gameHost.setMapResourceDirectory(resourceDirectory);
     std::fprintf(stdout, "EXE directory: %s\n",
         executableDir.u8string().c_str());
     std::fprintf(stdout, "Resource root: %s\n",
@@ -399,6 +400,13 @@ int main(int argc, char** argv) {
             gameHost.lastRendererError().c_str());
         application.shutdown();
         return 1;
+    }
+
+    if (!gameHost.loadNativeMapTextures()) {
+        std::fprintf(stderr, "Native map PVR textures are incomplete: %s\n",
+            gameHost.mapTextureStatus().c_str());
+    } else {
+        std::fprintf(stdout, "%s\n", gameHost.mapTextureStatus().c_str());
     }
 
     std::printf(
