@@ -132,6 +132,56 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertIn('"%VIEWER%" --section "%SECTION%"', batch)
             self.assertNotIn("--resources", batch)
 
+    def test_expanded_loose_game_filesystem_needs_no_repository_storage_zips(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            app = self.make_source_app(root)
+
+            # Convert the fixture's repository-storage representation to the
+            # original app layout: ordinary files under Payload/<app>, with
+            # the root catalog remaining authoritative for paths.
+            for archive_name in MODULE.ARCHIVE_NAMES:
+                MODULE.extract_archive(
+                    app / archive_name, app, overwrite=False
+                )
+            MODULE.stage_pvr_map_tiles(
+                app,
+                app,
+                tuple(
+                    f"map_fr32_{x}_{y}.pvr"
+                    for x, y in MODULE.MAP32_TILE_COORDINATES
+                ),
+                overwrite=True,
+            )
+            for storage_name in (
+                *MODULE.ARCHIVE_NAMES,
+                *MODULE.REPOSITORY_PVR_ZIP_PARTS,
+            ):
+                (app / storage_name).unlink()
+
+            output = root / "loose-runtime"
+            manifest = MODULE.prepare_free_map_resources(app, output)
+
+            self.assertEqual(manifest["source_mode"], "expanded_game_filesystem")
+            self.assertEqual(manifest["repository_storage_containers_expanded"], [])
+            self.assertEqual(len(manifest["loose_game_files_copied"]), 19)
+            self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
+            self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
+            self.assertEqual(
+                (output / "map_fr32_0_0.pvr").stat().st_size, 174900
+            )
+            self.assertTrue((output / "English.lproj" / "Game.strings").is_file())
+            self.assertFalse(any(
+                path.name.endswith(".zip") or ".zip." in path.name
+                for path in output.rglob("*")
+                if path.is_file()
+            ))
+            instructions = (output / "RUN_VIEWER.txt").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("already-expanded game filesystem", instructions)
+            self.assertIn("no repository storage ZIPs were needed", instructions)
+
     def test_rejects_zip_path_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
@@ -176,12 +226,14 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "map32 tile inventory"):
                 MODULE.prepare_free_map_resources(app, root / "out")
 
-    def test_missing_source_archive_is_reported(self):
+    def test_incomplete_loose_tree_and_missing_repository_containers_are_reported(self):
         with tempfile.TemporaryDirectory() as temporary:
-            app = pathlib.Path(temporary) / "Payload" / "Original.app"
-            app.mkdir(parents=True)
-            with self.assertRaisesRegex(ValueError, "missing repository storage containers"):
-                MODULE.prepare_free_map_resources(app, pathlib.Path(temporary) / "out")
+            root = pathlib.Path(temporary)
+            app = self.make_source_app(root)
+            for name in (*MODULE.ARCHIVE_NAMES, *MODULE.REPOSITORY_PVR_ZIP_PARTS):
+                (app / name).unlink()
+            with self.assertRaisesRegex(ValueError, "neither a complete expanded game filesystem"):
+                MODULE.prepare_free_map_resources(app, root / "out")
 
     def test_source_and_output_cannot_be_nested(self):
         with tempfile.TemporaryDirectory() as temporary:
