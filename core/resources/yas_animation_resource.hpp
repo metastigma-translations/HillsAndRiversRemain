@@ -290,4 +290,97 @@ inline YasParseResult fail(YasParseError error, std::size_t offset) {
     return result;
 }
 
+
+enum class YasPlaybackMode {
+    once,
+    loop
+};
+
+enum class YasPlaybackUpdate {
+    not_started,
+    same_frame,
+    advanced_frame,
+    completed
+};
+
+// Advances one native animation update tick at a time. The owner chooses
+// one-shot or looping playback; the cursor does not infer a mode from a
+// resource file or silently convert ticks to wall-clock time.
+class YasAnimationCursor {
+public:
+    [[nodiscard]] bool start(
+        const YasAnimationResource& resource,
+        YasPlaybackMode mode) noexcept {
+        resource_ = resource.frames.empty() ? nullptr : &resource;
+        mode_ = mode;
+        frameIndex_ = 0u;
+        elapsedTicks_ = 0;
+        completed_ = false;
+        return resource_ != nullptr;
+    }
+
+    void stop() noexcept {
+        resource_ = nullptr;
+        frameIndex_ = 0u;
+        elapsedTicks_ = 0;
+        completed_ = false;
+    }
+
+    [[nodiscard]] YasPlaybackUpdate updateOneNativeTick() noexcept {
+        if (resource_ == nullptr) return YasPlaybackUpdate::not_started;
+        if (completed_) return YasPlaybackUpdate::completed;
+
+        ++elapsedTicks_;
+        const auto duration = static_cast<std::int32_t>(
+            resource_->frames[frameIndex_].durationTicks);
+        if (elapsedTicks_ < duration) {
+            return YasPlaybackUpdate::same_frame;
+        }
+
+        elapsedTicks_ = 0;
+        if (frameIndex_ + 1u < resource_->frames.size()) {
+            ++frameIndex_;
+            return YasPlaybackUpdate::advanced_frame;
+        }
+        if (mode_ == YasPlaybackMode::loop) {
+            frameIndex_ = 0u;
+            return YasPlaybackUpdate::advanced_frame;
+        }
+
+        completed_ = true;
+        return YasPlaybackUpdate::completed;
+    }
+
+    [[nodiscard]] const YasFrame* currentFrame() const noexcept {
+        if (resource_ == nullptr || frameIndex_ >= resource_->frames.size()) {
+            return nullptr;
+        }
+        return &resource_->frames[frameIndex_];
+    }
+
+    [[nodiscard]] std::size_t frameIndex() const noexcept {
+        return frameIndex_;
+    }
+
+    [[nodiscard]] std::int32_t elapsedTicksInFrame() const noexcept {
+        return elapsedTicks_;
+    }
+
+    [[nodiscard]] bool isPlaying() const noexcept {
+        return resource_ != nullptr && !completed_;
+    }
+
+    [[nodiscard]] bool isPlayEnd() const noexcept {
+        return resource_ != nullptr && completed_;
+    }
+
+private:
+    const YasAnimationResource* resource_{nullptr};
+    YasPlaybackMode mode_{YasPlaybackMode::once};
+    std::size_t frameIndex_{0u};
+    std::int32_t elapsedTicks_{0};
+    bool completed_{false};
+};
+
+
 } // namespace hills_and_rivers::resources
