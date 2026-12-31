@@ -127,39 +127,6 @@ struct NativeMapScrollLimits {
     float upperY{0.0F};
 };
 
-struct NativeMapScrollResult {
-    NativeMapViewPosition scroll{};
-    bool changed{false};
-};
-
-// Game::scroll(current,previous): add screen-point delta / 200 to A648/A64C,
-// then execute limitScroll(). The host supplies coordinates in native view
-// points, not SDL output pixels.
-[[nodiscard]] inline std::optional<NativeMapScrollResult>
-nativeApplyMapScrollDelta(
-    int mapIndex,
-    float scale,
-    NativeMapViewPosition currentScroll,
-    float deltaScreenX,
-    float deltaScreenY) noexcept {
-    if (!std::isfinite(currentScroll.x) ||
-        !std::isfinite(currentScroll.y) ||
-        !std::isfinite(deltaScreenX) ||
-        !std::isfinite(deltaScreenY)) {
-        return std::nullopt;
-    }
-    const NativeMapViewPosition requested{
-        currentScroll.x + deltaScreenX / 200.0F,
-        currentScroll.y + deltaScreenY / 200.0F
-    };
-    const auto clamped = nativeClampMapViewScroll(
-        mapIndex, scale, requested);
-    if (!clamped.has_value()) return std::nullopt;
-    return NativeMapScrollResult{
-        *clamped,
-        clamped->x != currentScroll.x || clamped->y != currentScroll.y
-    };
-}
 
 // Exact Scene::Game::setScrollLimit(scale) writes to A668/A66C/A670/A674.
 // A670 is getStageScrollMaxX() + getStageScrollOffsetMaxX()*(1-scale);
@@ -213,6 +180,40 @@ nativeClampMapViewScroll(
     return NativeMapViewPosition{
         std::clamp(scroll.x, limits->lowerX, limits->upperX),
         std::clamp(scroll.y, limits->lowerY, limits->upperY)
+    };
+}
+
+struct NativeMapScrollResult {
+    NativeMapViewPosition scroll{};
+    bool changed{false};
+};
+
+// Game::scroll(current,previous): add screen-point delta / 200 to A648/A64C,
+// then execute limitScroll(). The host supplies coordinates in native view
+// points, not SDL output pixels.
+[[nodiscard]] inline std::optional<NativeMapScrollResult>
+nativeApplyMapScrollDelta(
+    int mapIndex,
+    float scale,
+    NativeMapViewPosition currentScroll,
+    float deltaScreenX,
+    float deltaScreenY) noexcept {
+    if (!std::isfinite(currentScroll.x) ||
+        !std::isfinite(currentScroll.y) ||
+        !std::isfinite(deltaScreenX) ||
+        !std::isfinite(deltaScreenY)) {
+        return std::nullopt;
+    }
+    const NativeMapViewPosition requested{
+        currentScroll.x + deltaScreenX / 200.0F,
+        currentScroll.y + deltaScreenY / 200.0F
+    };
+    const auto clamped = nativeClampMapViewScroll(
+        mapIndex, scale, requested);
+    if (!clamped.has_value()) return std::nullopt;
+    return NativeMapScrollResult{
+        *clamped,
+        clamped->x != currentScroll.x || clamped->y != currentScroll.y
     };
 }
 
