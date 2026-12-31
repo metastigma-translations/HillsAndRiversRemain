@@ -2,6 +2,7 @@
 
 #include "../../core/engine/game_engine_runtime.hpp"
 #include "../../core/resources/item_localization.hpp"
+#include "../../core/resources/yas_frame_draw_plan.hpp"
 #include "../../core/engine/manager_runtime.hpp"
 #include "../../core/battle/native_mt19937.hpp"
 #include "../../core/game/map_navigation.hpp"
@@ -5209,23 +5210,74 @@ private:
             (void)SDL_RenderFillRect(renderer_, &marker);
         }
 
-        // The original BombAnimation sprite atlas is unavailable, but the
-        // marker remains visible for the full native c_hit_001 YAS update
-        // sequence (or the bounded fallback when the clip cannot be loaded).
+        // The original Bomb atlas is not present in the supplied archive.
+        // Until it is available, project the current c_hit_001 YAS frame's
+        // actual texture-record destination rectangles as outlines. This
+        // keeps frame topology, local offsets and per-frame geometry visible
+        // without inventing substitute sprite pixels.
         if (bombAnimationActive_) {
-            (void)SDL_SetRenderDrawColor(renderer_, 255, 168, 72, 255);
-            for (std::size_t targetIndex = 0;
-                 targetIndex < bombAnimationTargetCount_; ++targetIndex) {
-                const auto& request = bombAnimationTargets_[targetIndex];
-                const auto position =
-                    map->baseNativePosition(request.targetBaseIndex);
-                if (!position.has_value()) continue;
-                const ScreenPoint point =
-                    toScreen(*position, width, height);
-                const SDL_FRect marker{
-                    point.x - 16.0F, point.y - 16.0F, 32.0F, 32.0F
-                };
-                (void)SDL_RenderRect(renderer_, &marker);
+            bool drewFrameGeometry = false;
+            if (bombAnimationNativeSequenceActive_ && bombHitYas_.has_value()) {
+                std::vector<resources::YasAnimationDrawOrigin> origins;
+                origins.reserve(bombAnimationTargetCount_);
+                for (std::size_t targetIndex = 0;
+                     targetIndex < bombAnimationTargetCount_; ++targetIndex) {
+                    const auto& request = bombAnimationTargets_[targetIndex];
+                    origins.push_back({
+                        request.position.worldX84,
+                        request.position.worldY88
+                    });
+                }
+
+                const auto animationState = bombAnimationSequence_.snapshot();
+                const auto drawPlan = resources::buildYasFrameDrawPlan(
+                    *bombHitYas_, animationState.frameIndex, origins);
+                if (drawPlan && !drawPlan.commands.empty()) {
+                    (void)SDL_SetRenderDrawColor(
+                        renderer_, 255, 168, 72, 255);
+                    for (const auto& command : drawPlan.commands) {
+                        const ScreenPoint topLeft = toScreen(
+                            command.destinationX, command.destinationY,
+                            width, height);
+                        const ScreenPoint bottomRight = toScreen(
+                            command.destinationX +
+                                static_cast<float>(command.destinationWidth),
+                            command.destinationY +
+                                static_cast<float>(command.destinationHeight),
+                            width, height);
+                        const float left = std::min(topLeft.x, bottomRight.x);
+                        const float top = std::min(topLeft.y, bottomRight.y);
+                        const SDL_FRect marker{
+                            left, top,
+                            std::abs(bottomRight.x - topLeft.x),
+                            std::abs(bottomRight.y - topLeft.y)
+                        };
+                        if (marker.w > 0.0F && marker.h > 0.0F) {
+                            (void)SDL_RenderRect(renderer_, &marker);
+                        }
+                    }
+                    drewFrameGeometry = true;
+                }
+            }
+
+            // Retain a visible fallback for unavailable YAS clips, invalid
+            // frames, or valid empty frames; never clear the Bomb owner early.
+            if (!drewFrameGeometry) {
+                (void)SDL_SetRenderDrawColor(
+                    renderer_, 255, 168, 72, 255);
+                for (std::size_t targetIndex = 0;
+                     targetIndex < bombAnimationTargetCount_; ++targetIndex) {
+                    const auto& request = bombAnimationTargets_[targetIndex];
+                    const auto position =
+                        map->baseNativePosition(request.targetBaseIndex);
+                    if (!position.has_value()) continue;
+                    const ScreenPoint point =
+                        toScreen(*position, width, height);
+                    const SDL_FRect marker{
+                        point.x - 16.0F, point.y - 16.0F, 32.0F, 32.0F
+                    };
+                    (void)SDL_RenderRect(renderer_, &marker);
+                }
             }
         }
 

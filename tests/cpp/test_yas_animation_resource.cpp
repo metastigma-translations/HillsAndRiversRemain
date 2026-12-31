@@ -1,4 +1,5 @@
 #include "../../core/resources/yas_animation_resource.hpp"
+#include "../../core/resources/yas_frame_draw_plan.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -307,6 +308,85 @@ bool testRejectsTruncationAndUnconsumedFrameBytes() {
                   "unaccounted trailing bytes are rejected");
 }
 
+
+bool testYasFrameDrawPlanExpandsFrameRecordsAcrossAnimationOrigins() {
+    const auto parsed = parseYasAnimation(makeValidYas());
+    if (!expect(static_cast<bool>(parsed),
+                "YAS draw-plan fixture parses")) {
+        return false;
+    }
+
+    const std::vector<YasAnimationDrawOrigin> origins{
+        {100.0F, 200.0F}, {300.0F, 400.0F}
+    };
+    const auto plan = buildYasFrameDrawPlan(*parsed.resource, 1u, origins);
+    if (!expect(static_cast<bool>(plan) && plan.commands.size() == 4u,
+                "every frame texture reference expands across each native animation origin")) {
+        return false;
+    }
+
+    const auto& first = plan.commands[0];
+    const auto& second = plan.commands[1];
+    const auto& third = plan.commands[2];
+    return expect(first.textureRecordIndex == 0u
+                  && first.textureName == "teleporter.png"
+                  && first.destinationX == 102.0F
+                  && first.destinationY == 197.0F
+                  && first.destinationWidth == 16
+                  && first.destinationHeight == 20,
+                  "first command preserves the record's destination rectangle and texture name")
+        && expect(second.destinationX == 302.0F
+                  && second.destinationY == 397.0F
+                  && third.destinationX == first.destinationX
+                  && third.destinationY == first.destinationY,
+                  "record order and per-origin order are retained without merging duplicate references")
+        && expect(first.sourceX == 1 && first.sourceY == 2
+                  && first.sourceWidth == 5 && first.sourceHeight == 6
+                  && first.flipHorizontal && !first.flipVertical
+                  && first.modulation == 0xA5u,
+                  "source crop, signed horizontal flip and RGBA modulation are preserved");
+}
+
+bool testYasFrameDrawPlanRejectsInvalidReferencesAndKeepsFlipFallback() {
+    const auto parsed = parseYasAnimation(makeValidYas());
+    if (!expect(static_cast<bool>(parsed),
+                "YAS error-path fixture parses")) {
+        return false;
+    }
+    const std::vector<YasAnimationDrawOrigin> origin{{10.0F, 20.0F}};
+
+    const auto badFrame = buildYasFrameDrawPlan(*parsed.resource, 2u, origin);
+    auto badRecordResource = *parsed.resource;
+    badRecordResource.frames[1].textureRecordIndices[0] = 9u;
+    const auto badRecord =
+        buildYasFrameDrawPlan(badRecordResource, 1u, origin);
+    auto badNameResource = *parsed.resource;
+    badNameResource.textureRecords[0].nameSlot = 9u;
+    const auto badName = buildYasFrameDrawPlan(badNameResource, 0u, origin);
+
+    auto flippedResource = *parsed.resource;
+    flippedResource.textureRecords[0].sourceWidthSigned = 5;
+    flippedResource.textureRecords[0].sourceHeightSigned = -6;
+    const auto flipped = buildYasFrameDrawPlan(
+        flippedResource, 0u, origin, true);
+
+    return expect(badFrame.error ==
+                      YasFrameDrawPlanError::frame_index_out_of_range,
+                  "a frame outside the resource is rejected")
+        && expect(badRecord.error ==
+                      YasFrameDrawPlanError::texture_record_index_out_of_range
+                  && badRecord.commands.empty(),
+                  "an invalid frame texture reference fails without a partial draw plan")
+        && expect(badName.error ==
+                      YasFrameDrawPlanError::texture_name_slot_out_of_range
+                  && badName.commands.empty(),
+                  "an invalid texture-name slot fails without a partial draw plan")
+        && expect(static_cast<bool>(flipped) && flipped.commands.size() == 1u
+                  && flipped.commands[0].flipHorizontal
+                  && flipped.commands[0].flipVertical,
+                  "nonnegative source width uses the native animation flip fallback and height flips independently");
+}
+
 } // namespace
 
 int main() {
@@ -315,8 +395,10 @@ int main() {
         && testRejectsMalformedSectionAndReferenceBounds()
         && testYasAnimationCursorMatchesNativePlaybackModes()
         && testDiskLoaderChecksOpenSizeAndParsesResource()
-        && testRejectsTruncationAndUnconsumedFrameBytes();
+        && testRejectsTruncationAndUnconsumedFrameBytes()
+        && testYasFrameDrawPlanExpandsFrameRecordsAcrossAnimationOrigins()
+        && testYasFrameDrawPlanRejectsInvalidReferencesAndKeepsFlipFallback();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 5 native YAS resource test groups\n";
+    std::cout << "[PASS] 7 native YAS resource test groups\n";
 }
