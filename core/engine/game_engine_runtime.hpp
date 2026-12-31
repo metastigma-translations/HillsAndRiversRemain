@@ -11,6 +11,7 @@
 #include "../game/shield_item_use_runtime.hpp"
 #include "../game/draft_item_use_runtime.hpp"
 #include "../game/hold_item_use_runtime.hpp"
+#include "../game/field_hq_item_use_runtime.hpp"
 #include "../game/battle_func_movement_pass.hpp"
 #include "../game/army_arrival_runtime.hpp"
 #include "../battle/native_mt19937.hpp"
@@ -1196,7 +1197,8 @@ enum class NativeItemUsedPassStatus {
     ordinary_effect_failed,
     shield_effect_failed,
     draft_effect_failed,
-    hold_effect_failed
+    hold_effect_failed,
+    field_hq_effect_failed
 };
 
 struct NativeItemUsedPassResult {
@@ -1213,6 +1215,7 @@ struct NativeItemUsedPassResult {
     std::optional<game::NativeShieldItemUseResult> shieldEffect{};
     std::optional<game::NativeDraftItemUseResult> draftEffect{};
     std::optional<game::NativeHoldItemUseResult> holdEffect{};
+    std::optional<game::NativeFieldHqItemUseResult> fieldHqEffect{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == NativeItemUsedPassStatus::presenting ||
@@ -6506,8 +6509,8 @@ public:
     }
 
     // Begin the regular ItemSelect -> ItemUsed path for the active faction.
-    // Timed categories 0..4, per-base Shield 5 and immediate Draft 9 are
-    // connected when Hold's native four-state team identities are available.
+    // Timed categories0..4, per-base Shield5, Field HQ8 and Draft9 are
+    // connected; Hold requires native team IDs for all four factions.
     [[nodiscard]] NativeItemUseBeginResult beginNativeItemUse(
         std::int32_t stateIndex,
         std::int32_t inventorySlot,
@@ -6563,7 +6566,7 @@ public:
         result.itemId = itemId;
         result.itemCategory = itemId % 10;
         if (result.itemCategory < 0 ||
-            (result.itemCategory > 4 && result.itemCategory != 5 &&
+            (result.itemCategory > 5 && result.itemCategory != 8 &&
              result.itemCategory != 9)) {
             result.status = NativeItemUseBeginStatus::item_category_not_connected;
             return result;
@@ -6720,6 +6723,20 @@ public:
                 }
                 bombItemRuntimeState_.restoreRawFields(previousBombFields);
                 result.status = NativeItemUsedPassStatus::shield_effect_failed;
+                return result;
+            }
+        } else if (result.itemCategory == 8) {
+            const auto fieldHqEffect = game::applyNativeFieldHqItemUse(
+                mapRuntime_, pending.stateIndex, pending.baseIndex,
+                pending.itemId);
+            result.fieldHqEffect = fieldHqEffect;
+            if (!fieldHqEffect) {
+                mapRuntime_ = previousMap;
+                if (previousScriptSnapshot.has_value()) {
+                    restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+                }
+                bombItemRuntimeState_.restoreRawFields(previousBombFields);
+                result.status = NativeItemUsedPassStatus::field_hq_effect_failed;
                 return result;
             }
         } else if (result.itemCategory == 9) {
