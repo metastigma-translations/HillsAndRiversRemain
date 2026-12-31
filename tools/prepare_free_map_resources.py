@@ -55,7 +55,6 @@ REQUIRED_FILES = (
     *YAS_FILES,
     *PNG_FILES,
     *(f"English.lproj/{name}" for name in ENGLISH_FILES),
-    *PVR_MAP_TILE_FILES,
 )
 GENERATED_NAMES = ("resource_manifest.json", "RUN_VIEWER.txt", "RUN_VIEWER.bat")
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
@@ -513,10 +512,15 @@ def prepare_free_map_resources(
         overwrite=overwrite
     )
     validate_prepared_resources(output_directory)
+    for relative in map32_tile_files:
+        staged_path = output_directory / relative
+        if not staged_path.is_file():
+            raise ValueError(f"loose runtime PVR tile was not staged: {relative}")
 
+    required_files = (*REQUIRED_FILES, *map32_tile_files)
     required_hashes = {
         relative: sha256_file(output_directory / relative)
-        for relative in REQUIRED_FILES
+        for relative in required_files
     }
     manifest = {
         "repository_storage_directory": str(app_directory),
@@ -528,9 +532,10 @@ def prepare_free_map_resources(
             "expands the required members into loose runtime files; no ZIP is copied "
             "to the runtime folder or opened by the game executable."
         ),
-        "extraction_rule": (
-            "Root-level ZIP members become files beside the ZIP; entries with "
-            "a folder prefix create that folder below the ZIP's parent."
+        "repository_expansion_rule": (
+            "During local preparation only, root-level repository-container "
+            "members become loose files in the output root; prefixed entries "
+            "preserve their subdirectories."
         ),
         "output_resource_root": str(output_directory),
         "runtime_path_rule": (
@@ -542,7 +547,7 @@ def prepare_free_map_resources(
         "extracted_file_count": len(extracted_files),
         "extracted_files": extracted_files,
         "pvr_map_tiles": pvr_map_tiles,
-        "required_files": list(REQUIRED_FILES),
+        "required_files": list(required_files),
         "required_file_sha256": required_hashes,
         "repository_containers_not_expanded_for_this_viewer": {
             "m4a.zip and wav.zip": (
@@ -625,8 +630,9 @@ def main() -> int:
         parser.error(str(exc))
 
     print(
-        f"Extracted {manifest['extracted_file_count']} files "
-        f"from {len(manifest['archives_extracted'])} ZIP archives into "
+        f"Expanded {manifest['extracted_file_count']} loose files from "
+        f"{len(manifest['archives_extracted'])} repository storage containers "
+        f"and staged {len(manifest['pvr_map_tiles'])} loose PVR files into "
         f"{args.output_dir.resolve()}"
     )
     print("Copy hnr_sdl3_free_map_viewer.exe into that folder, then run RUN_VIEWER.bat.")
