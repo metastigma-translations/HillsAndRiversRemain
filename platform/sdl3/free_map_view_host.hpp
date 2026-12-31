@@ -2243,10 +2243,13 @@ public:
                 }
                 if (captured.status ==
                     game::NativeDeferredMapTapCaptureStatus::double_tap) {
-                    beginNativeDoubleTapZoom(x, y);
-                    statusText_ = nativeDoubleTapZoom_.isActive()
+                    const bool zoomStarted =
+                        beginNativeDoubleTapZoom(x, y);
+                    statusText_ = zoomStarted
                         ? "Process-15 double tap started the native 0.1-step zoom."
-                        : "Process-15 double tap matched the native zoom path; an active zoom was left unchanged.";
+                        : nativeDoubleTapZoom_.isActive()
+                            ? "Process-15 double tap was ignored while the current zoom is active."
+                            : "Process-15 double tap could not resolve a supported map focus.";
                 } else {
                     statusText_ =
                         "Process-15 single tap queued; awaiting the Manager-FPS adaptive expiry.";
@@ -3557,29 +3560,25 @@ private:
         };
     }
 
-    void beginNativeDoubleTapZoom(float screenX, float screenY) {
-        if (runtime_ == nullptr) return;
-        if (!runtime_->state().cameraScaleA644.has_value()) {
-            statusText_ =
-                "Double-tap zoom requires the native Game +0xA644 scale.";
-            return;
+    [[nodiscard]] bool beginNativeDoubleTapZoom(
+        float screenX, float screenY) {
+        if (runtime_ == nullptr ||
+            !runtime_->state().cameraScaleA644.has_value() ||
+            nativeDoubleTapZoom_.isActive()) {
+            return false;
         }
-        if (nativeDoubleTapZoom_.isActive()) return;
 
         const auto focus = mapWorldPointAtScreen(screenX, screenY);
-        if (!focus.has_value()) {
-            statusText_ =
-                "Double-tap zoom could not resolve the SDL map focus point.";
-            return;
-        }
-        if (!nativeDoubleTapZoom_.start(
+        if (!focus.has_value() ||
+            !nativeDoubleTapZoom_.start(
                 *runtime_->state().cameraScaleA644)) {
-            return;
+            return false;
         }
 
         nativeDoubleTapZoomFocus_ = *focus;
         nativeDoubleTapZoomScreenX_ = screenX;
         nativeDoubleTapZoomScreenY_ = screenY;
+        return true;
     }
 
     void advanceNativeDoubleTapZoom() {
@@ -3587,17 +3586,6 @@ private:
             !nativeDoubleTapZoomFocus_.has_value()) {
             return;
         }
-        const auto currentScale = runtime_->state().cameraScaleA644;
-        if (!currentScale.has_value()) {
-            nativeDoubleTapZoom_.cancel();
-            nativeDoubleTapZoomFocus_.reset();
-            return;
-        }
-
-        const auto nextScale =
-            nativeDoubleTapZoom_.updateOneNativeTick(*currentScale);
-        if (!nextScale.has_value()) return;
-        runtime_->state().cameraScaleA644 = *nextScale;
 
         int width = 0;
         int height = 0;
@@ -3606,6 +3594,20 @@ private:
             width <= 0 || height <= 0) {
             return;
         }
+
+        const auto currentScale = runtime_->state().cameraScaleA644;
+        if (!currentScale.has_value()) {
+            nativeDoubleTapZoom_.cancel();
+            nativeDoubleTapZoomFocus_.reset();
+            return;
+        }
+        const auto nextScale =
+            nativeDoubleTapZoom_.updateOneNativeTick(*currentScale);
+        if (!nextScale.has_value()) return;
+        runtime_->state().cameraScaleA644 = *nextScale;
+
+        // The native zoom keeps the tapped world focus under the same point.
+        // Apply that anchor to the SDL graph projection on the same update.
         const MapProjectionGeometry geometry =
             mapProjectionGeometry(width, height);
         if (geometry.zoomScale <= 0.0F) return;
