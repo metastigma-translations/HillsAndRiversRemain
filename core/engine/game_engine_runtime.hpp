@@ -8,6 +8,7 @@
 #include "../game/computer_ai_runtime.hpp"
 #include "../game/free_map_item_inventory_runtime.hpp"
 #include "../game/ordinary_item_use_runtime.hpp"
+#include "../game/shield_item_use_runtime.hpp"
 #include "../game/battle_func_movement_pass.hpp"
 #include "../game/army_arrival_runtime.hpp"
 #include "../battle/native_mt19937.hpp"
@@ -1189,7 +1190,8 @@ enum class NativeItemUsedPassStatus {
     selected_item_changed,
     teleporter_state_unavailable,
     script_event_failed,
-    ordinary_effect_failed
+    ordinary_effect_failed,
+    shield_effect_failed
 };
 
 struct NativeItemUsedPassResult {
@@ -1203,6 +1205,7 @@ struct NativeItemUsedPassResult {
     std::int32_t updatePassCount{0};
     std::optional<script::ScriptEventCheckResult> eventCheck{};
     std::optional<game::NativeOrdinaryItemUseResult> ordinaryEffect{};
+    std::optional<game::NativeShieldItemUseResult> shieldEffect{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == NativeItemUsedPassStatus::presenting ||
@@ -6496,8 +6499,8 @@ public:
     }
 
     // Begin the regular ItemSelect -> ItemUsed path for the active faction.
-    // The viewer currently exposes only timed item categories 0..3; the other
-    // categories remain blocked until their distinct native effects are owned.
+    // Ordinary timed categories 0..3 and the per-base Shield category 5 are
+    // connected; categories 4 and 6..9 retain their distinct native branches.
     [[nodiscard]] NativeItemUseBeginResult beginNativeItemUse(
         std::int32_t stateIndex,
         std::int32_t inventorySlot,
@@ -6552,7 +6555,8 @@ public:
         }
         result.itemId = itemId;
         result.itemCategory = itemId % 10;
-        if (result.itemCategory < 0 || result.itemCategory > 3) {
+        if (result.itemCategory < 0 ||
+            (result.itemCategory > 3 && result.itemCategory != 5)) {
             result.status = NativeItemUseBeginStatus::item_category_not_connected;
             return result;
         }
@@ -6678,17 +6682,33 @@ public:
             return result;
         }
 
-        const auto ordinaryEffect = game::applyNativeOrdinaryItemUse(
-            mapRuntime_, pending.stateIndex, pending.itemId);
-        result.ordinaryEffect = ordinaryEffect;
-        if (!ordinaryEffect) {
-            mapRuntime_ = previousMap;
-            if (previousScriptSnapshot.has_value()) {
-                restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+        if (result.itemCategory == 5) {
+            const auto shieldEffect = game::applyNativeShieldItemUse(
+                mapRuntime_, pending.stateIndex,
+                pending.baseIndex, pending.itemId);
+            result.shieldEffect = shieldEffect;
+            if (!shieldEffect) {
+                mapRuntime_ = previousMap;
+                if (previousScriptSnapshot.has_value()) {
+                    restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+                }
+                bombItemRuntimeState_.restoreRawFields(previousBombFields);
+                result.status = NativeItemUsedPassStatus::shield_effect_failed;
+                return result;
             }
-            bombItemRuntimeState_.restoreRawFields(previousBombFields);
-            result.status = NativeItemUsedPassStatus::ordinary_effect_failed;
-            return result;
+        } else {
+            const auto ordinaryEffect = game::applyNativeOrdinaryItemUse(
+                mapRuntime_, pending.stateIndex, pending.itemId);
+            result.ordinaryEffect = ordinaryEffect;
+            if (!ordinaryEffect) {
+                mapRuntime_ = previousMap;
+                if (previousScriptSnapshot.has_value()) {
+                    restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+                }
+                bombItemRuntimeState_.restoreRawFields(previousBombFields);
+                result.status = NativeItemUsedPassStatus::ordinary_effect_failed;
+                return result;
+            }
         }
 
         pendingNativeItemUse_.reset();
