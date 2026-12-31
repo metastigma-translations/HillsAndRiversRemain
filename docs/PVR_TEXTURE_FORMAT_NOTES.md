@@ -1,6 +1,6 @@
 # Native PVR texture format and loader
 
-## Archive inventory
+## Repository storage representation and expanded game-resource inventory
 
 The retained universal Mach-O contains the PVR loader and concrete resource-name templates. The original game app stores its resources as ordinary loose files beneath `Payload/国破れて山河.app/`; it does not contain ZIP containers. The companion GitHub repository cannot store all of those individual resources directly, so it keeps selected resource families in split/ordinary ZIP containers as a repository-only storage workaround.
 
