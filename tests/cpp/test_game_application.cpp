@@ -2211,7 +2211,8 @@ bool testFactoryPreservesResourceAndMapIdErrors() {
 }
 
 bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
-    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
     script::ScriptEventRuntimeSnapshot scriptEvents{};
     scriptEvents.queue.activeEventIndex = 0;
     scriptEvents.queue.commandCursor = 0;
@@ -2276,11 +2277,11 @@ bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
     const game::StateDataItemInventorySlots emptyInventory{{
         -1, -1, -1, -1, -1
     }};
-    return expect(!host.participantSetupVisible()
+    if (!expect(!host.participantSetupVisible()
                       && runtime.state().enteredStateMaskA7EC ==
                           std::optional<std::uint32_t>{0x03u},
                   "Enter commits active State 1 and the selected AI participant bit into the owned Game state")
-        && expect(runtime.state().stateGeneralIdsA14[0] ==
+        || !expect(runtime.state().stateGeneralIdsA14[0] ==
                       std::optional<std::int32_t>{0}
                       && runtime.state().stateGeneralIdsA14[1] ==
                       std::optional<std::int32_t>{6}
@@ -2289,24 +2290,79 @@ bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
                       && runtime.mapRuntime().stateDataRuntime().generalIndex(1) ==
                       std::optional<std::int32_t>{6},
                   "participant setup publishes each chosen General ID through Game and the typed STATE_DATA +0x14 owner")
-        && expect(!runtime.mapRuntime().copyNativeStateDataSnapshot(noRawStateData)
+        || !expect(!runtime.mapRuntime().copyNativeStateDataSnapshot(noRawStateData)
                       && inventory.has_value(),
                   "SetFreeItem populates the five-slot inventory without fabricating the other raw STATE_DATA bytes")
-        && expect(firstTwoAreDistinctItems((*inventory)[0])
+        || !expect(firstTwoAreDistinctItems((*inventory)[0])
                       && firstTwoAreDistinctItems((*inventory)[1])
                       && (*inventory)[2] == emptyInventory
                       && (*inventory)[3] == emptyInventory
                       && runtime.state().freeMapInitialItemCountA82C ==
                           std::optional<std::int32_t>{2},
                   "the two entered states receive two unique weighted IDs; unentered rows stay empty and Game +0xA82C is two")
-        && expect(after.has_value()
+        || !expect(after.has_value()
                       && after->queue.activeEventIndex == 0
                       && after->queue.pendingEventIndices[0] == 1
                       && after->queue.deferredStartIndex == -1
                       && after->queue.scriptFuncContinuationGateB48 == 1,
                   "only after participant/General selection and item generation does RunStartScript queue deferred type-1 and enable +0xB48")
-        && expect(runtime.state().processSelector == 9,
-                  "the process-9 handler remains registered while participant setup gates gameplay");
+        || !expect(runtime.state().processSelector == 9,
+                  "the process-9 handler remains registered while participant setup gates gameplay")) {
+        return false;
+    }
+
+    // Exercise the same native process-9 composition used by the SDL update
+    // handler. Remove the startup Script gate, provide the full empty
+    // ARMY_DATA owner, and place the A744 countdown one pass before turnEnd.
+    script::ScriptEventRuntimeSnapshot idleScript{};
+    idleScript.queue.activeEventIndex = -1;
+    idleScript.queue.operationState = -1;
+    idleScript.queue.deferredStartIndex = -1;
+    idleScript.queue.pendingEventIndices.fill(-1);
+    idleScript.queue.scriptFuncContinuationGateB48 = 1;
+    runtime.restoreNativeScriptEventSnapshot(idleScript);
+    const auto emptyArmies = host.scriptInitialArmyDataSnapshot();
+    if (!expect(emptyArmies.has_value()
+                    && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                           *emptyArmies),
+                "the Free Map process-9 pass receives the concrete thirty-row empty ARMY_DATA owner")) {
+        return false;
+    }
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().difficultyIndexA7F0 = 0;
+    runtime.state().turnCountA7F8 = 0;
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        game::SallyModeRawFields{0, 0u, 0, -1, -1});
+    runtime.turnEndCountdownRuntime().restoreSuspendValue(1);
+
+    const auto gameplay = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv7, false, host);
+    const auto& bombFields = runtime.bombItemRuntimeState().rawFields();
+    return expect(static_cast<bool>(gameplay),
+                  "the SDL Free Map GamePlayProcess9 host completes the native process-9 sequence")
+        && expect(gameplay.turnEnd.status ==
+                      game::TurnEndFuncPassStatus::success
+                      && gameplay.turnEnd.logicalTurnEndExecuted
+                      && gameplay.logicalTurnEndCalled,
+                  "the process-9 composition crosses A744 zero and invokes logical turnEnd")
+        && expect(runtime.state().turnCountA7F8 ==
+                      std::optional<std::int32_t>{1}
+                      && runtime.turnEndCountdownRuntime().value() == 0,
+                  "logical turnEnd increments Game +0xA7F8 while TurnEndFunc completes its countdown pass")
+        && expect(runtime.state().scriptTimerFlagsA710 ==
+                      std::optional<std::uint8_t>{0}
+                      && runtime.state().scriptTimerValueA714 ==
+                      std::optional<std::int32_t>{0},
+                  "fresh Free Map Script timer flags/value are owned as zero for TurnEndFunc")
+        && expect(bombFields.animationFlag == std::optional<std::uint8_t>{0}
+                      && bombFields.lossCounters ==
+                          std::optional<std::array<std::int32_t, 2>>{
+                              std::array<std::int32_t, 2>{{0, 0}}},
+                  "the unconditional post-lava Bomb stage runs with a known idle BombItem state");
 }
 
 bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
