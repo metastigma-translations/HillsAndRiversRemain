@@ -1189,7 +1189,7 @@ public:
         char fileName[64]{};
         std::snprintf(fileName, sizeof(fileName),
             "map_fr%02d_%d_%d.pvr", *mapIndex + 1, tileX, tileY);
-        const auto loaded = resources::loadPvrTextureImage(
+        auto loaded = resources::loadPvrTextureImage(
             mapResourceDirectory_ / fileName);
         if (!loaded) {
             mapTextureStatus_ = "failed to decode " +
@@ -1202,7 +1202,7 @@ public:
                 " has unexpected dimensions; expected 512x512";
             return;
         }
-        mapTileImages_[tileIndex] = loaded.image;
+        mapTileImages_[tileIndex] = std::move(loaded.image);
         ++nextMapTileIndex_;
         mapTextureStatus_ = "decoded " + std::to_string(nextMapTileIndex_) +
             "/16 PVR map tiles";
