@@ -512,6 +512,7 @@ jobs:
           test_sdl3_platform_events test_game_application_host test_game_application
           test_sdl3_save_data_skip_file_store test_script_event_text_runtime
           test_event_face_coordinates test_windows_event_text_rasterizer
+          test_yas_animation_resource
           --parallel 2
       - name: Run Windows SDL3 and EventText tests
         run: ctest --test-dir build-${{ matrix.architecture }} -C Release --output-on-failure
