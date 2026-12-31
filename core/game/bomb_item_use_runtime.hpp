@@ -129,7 +129,7 @@ struct NativeBombItemUseResult {
         static_cast<std::uint32_t>(*oldUseCounter) + std::uint32_t{1});
 
     MapRouteRuntime staged = runtime;
-    if (!staged.stateDataRuntime().setBombTargetAndDuration(
+    if (!staged.stateDataRuntime().setBombTargetVariantAndDuration(
             stateIndex, targetBaseIndex, result.itemTier,
             result.logicalTurnsAdded) ||
         !staged.stateDataRuntime().setItemUseCounter(
