@@ -1,0 +1,67 @@
+#include "../../core/resources/native_sound_effect_catalog.hpp"
+
+#include <array>
+#include <cstdint>
+#include <iostream>
+#include <string_view>
+
+namespace {
+
+bool expect(bool condition, std::string_view message) {
+    if (condition) return true;
+    std::cerr << message << '\n';
+    return false;
+}
+
+} // namespace
+
+int main() {
+    using namespace hills_and_rivers::resources;
+
+    constexpr std::array<std::string_view, 30> expectedFiles{{
+        "se_01.wav", "se_02.wav", "se_03.wav", "se_04.wav",
+        "se_05.wav", "se_06.wav", "se_07.wav", "se_08.wav",
+        "se_09.wav", "se_10.wav", "se_11.wav", "se_12.wav",
+        "se_13.wav", "se_14.wav", "se_15.wav", "se_16.wav",
+        "se_17.wav", "se_18.wav", "se_19.wav", "se_20.wav",
+        "se_21.wav", "se_22_1.wav", "se_22_2.wav", "se_23.wav",
+        "se_24.wav", "se_25.wav", "se_26.wav", "se_27.wav",
+        "se_28.wav", "se_picker.wav"
+    }};
+    for (std::size_t index = 0; index < expectedFiles.size(); ++index) {
+        if (!expect(nativeSoundEffectWavFilename(
+                static_cast<std::int32_t>(index)) == expectedFiles[index],
+                "Manager::loadSe filename ordering changed")) {
+            return 1;
+        }
+    }
+    if (!expect(nativeSoundEffectWavFilename(-1).empty(),
+                "negative manager index must be rejected") ||
+        !expect(nativeSoundEffectWavFilename(30).empty(),
+                "manager index 30 must be rejected")) {
+        return 1;
+    }
+
+    constexpr std::array<std::int32_t, 35> expectedScriptMap{{
+        0, 1, 2, 2, 3, 4, 5, 5, 6, 7,
+        8, 8, 9, 9, 10, 10, 11, 12, 13, 14,
+        14, 15, 16, 16, 17, 18, 18, 20, 20, 23,
+        24, 25, 19, 21, 22
+    }};
+    for (std::size_t selector = 0; selector < expectedScriptMap.size(); ++selector) {
+        if (!expect(nativeSoundEffectManagerIndexForScriptSelector(
+                static_cast<std::int32_t>(selector)) == expectedScriptMap[selector],
+                "Script::sePlayScript selector mapping changed")) {
+            return 1;
+        }
+    }
+    if (!expect(nativeSoundEffectManagerIndexForScriptSelector(-1) == -1,
+                "negative Script selector must be rejected") ||
+        !expect(nativeSoundEffectManagerIndexForScriptSelector(35) == -1,
+                "Script selector 35 must be rejected")) {
+        return 1;
+    }
+
+    std::cout << "Native SoundEffect file catalog and Script selector map passed.\n";
+    return 0;
+}

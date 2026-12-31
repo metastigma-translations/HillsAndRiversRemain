@@ -398,8 +398,15 @@ int main(int argc, char** argv) {
     if (!gameHost.attachWindow(application.window())) {
         std::fprintf(stderr, "SDL3 renderer startup failed: %s\n",
             gameHost.lastRendererError().c_str());
+        gameHost.shutdownAudio();
         application.shutdown();
         return 1;
+    }
+    if (!gameHost.audioReady()) {
+        std::fprintf(stderr, "Native WAV playback unavailable: %s\n",
+            gameHost.audioStatus().c_str());
+    } else {
+        std::fprintf(stdout, "%s\n", gameHost.audioStatus().c_str());
     }
 
     if (!gameHost.loadNativeMapTextures()) {
@@ -426,6 +433,7 @@ int main(int argc, char** argv) {
     }
 
     gameHost.destroyRenderer();
+    gameHost.shutdownAudio();
     application.shutdown();
     return 0;
 }

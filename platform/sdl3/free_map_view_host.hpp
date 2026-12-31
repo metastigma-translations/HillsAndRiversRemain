@@ -3,6 +3,7 @@
 #include "../../core/engine/game_engine_runtime.hpp"
 #include "../../core/resources/item_localization.hpp"
 #include "../../core/resources/pvr_texture_image.hpp"
+#include "../../core/resources/native_sound_effect_catalog.hpp"
 #include "../../core/resources/yas_frame_draw_plan.hpp"
 #include "../../core/engine/manager_runtime.hpp"
 #include "../../core/battle/native_mt19937.hpp"
@@ -23,6 +24,7 @@
 #include "../../core/events/event_face_texture_rect.hpp"
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
+#include "sdl3_audio_host.hpp"
 #include "event_text_button_images.hpp"
 #include "event_text_window_image.hpp"
 #include "event_text_face_images.hpp"
@@ -48,16 +50,6 @@
 #include <utility>
 #include <vector>
 
-#if defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#endif
-
 namespace hills_and_rivers::platform::sdl3 {
 
 // Concrete SDL3 presentation/input owner for the native Free Map view.
@@ -80,6 +72,7 @@ public:
     FreeMapViewHost& operator=(const FreeMapViewHost&) = delete;
 
     ~FreeMapViewHost() override {
+        audio_.shutdown();
         destroyRenderer();
     }
 
@@ -533,6 +526,7 @@ public:
 
     void setMapResourceDirectory(const std::filesystem::path& directory) {
         if (mapResourceDirectory_ == directory) return;
+        audio_.shutdown();
         for (SDL_Texture*& texture : mapTileTextures_) {
             if (texture != nullptr) {
                 SDL_DestroyTexture(texture);
@@ -948,8 +942,11 @@ public:
         itemGetVisible_ = true;
         statusText_ = "ItemGet displayed: " + itemGetName_ + ".";
         if (itemGetSoundEffect_.has_value()) {
-            statusText_ += " SE" + std::to_string(*itemGetSoundEffect_) +
-                " requested; this viewer has no audio backend.";
+            playSoundEffect(*itemGetSoundEffect_);
+            if (!lastSoundEffectPlaybackError_.empty()) {
+                statusText_ += " SE playback unavailable: " +
+                    lastSoundEffectPlaybackError_;
+            }
         }
         if (itemGetSendStateDataRequested_) {
             statusText_ += " Native sendStateData request is not connected.";
@@ -997,6 +994,10 @@ public:
                 break;
             }
         }
+        // Audio is optional and must never prevent the playable renderer from
+        // starting. Its files are resolved directly from this loose resource
+        // root, after SDL video/events have been initialized by Application.
+        (void)audio_.initialize(mapResourceDirectory_);
         lastRendererError_.clear();
         return true;
     }
@@ -1043,6 +1044,18 @@ public:
 
     [[nodiscard]] const std::string& lastRendererError() const noexcept {
         return lastRendererError_;
+    }
+
+    [[nodiscard]] bool audioReady() const noexcept {
+        return audio_.ready();
+    }
+
+    [[nodiscard]] const std::string& audioStatus() const noexcept {
+        return audio_.status();
+    }
+
+    void shutdownAudio() noexcept {
+        audio_.shutdown();
     }
 
     [[nodiscard]] std::int32_t selectedBase() const noexcept {
@@ -1445,8 +1458,11 @@ public:
 
     void playSoundEffect(std::int32_t effectIndex) override {
         lastRequestedSoundEffect_ = effectIndex;
-        // The original Sound assets are not wired into the Windows SDL host.
-        // Keep the native request observable without substituting a fake cue.
+        if (!audio_.playSoundEffect(effectIndex)) {
+            lastSoundEffectPlaybackError_ = audio_.lastError();
+        } else {
+            lastSoundEffectPlaybackError_.clear();
+        }
     }
 
     void eventCheck(
@@ -1704,7 +1720,7 @@ public:
         std::uint8_t opcode,
         const std::vector<std::uint8_t>& nativeCommandBytes,
         script::ScriptEventRuntimeSnapshot& snapshot) override {
-        if (opcode == 31u || opcode == 30u ||
+        if (opcode == 32u || opcode == 31u || opcode == 30u ||
             opcode == 24u || opcode == 18u) {
             if (!snapshot.queue.commandCursor.has_value() ||
                 *snapshot.queue.commandCursor != commandIndex ||
@@ -1730,6 +1746,28 @@ public:
             statusText_ = "Native BGM request track " +
                 std::to_string(*lastRequestedBgmTrack_) +
                 "; audio backend is not connected.";
+            return 0;
+        }
+
+        if (opcode == 32u) {
+            // Script::sePlayScript maps its signed selector through the
+            // native 35-entry table before calling Manager::playSe(index).
+            if (nativeCommandBytes.size() < 2u ||
+                nativeCommandBytes[0] != 32u) {
+                statusText_ = "Malformed native sePlayScript command.";
+                return std::nullopt;
+            }
+            const std::int32_t selector =
+                signedCommandByte(nativeCommandBytes[1]);
+            const std::int32_t managerIndex =
+                resources::nativeSoundEffectManagerIndexForScriptSelector(
+                    selector);
+            if (managerIndex < 0) {
+                statusText_ = "Unsupported native SE selector " +
+                    std::to_string(selector) + ".";
+                return std::nullopt;
+            }
+            playSoundEffect(managerIndex);
             return 0;
         }
 
@@ -4402,17 +4440,6 @@ private:
         return true;
     }
 
-    [[nodiscard]] bool dispatchWindowsCaptureSoundFallback() const noexcept {
-#if defined(_WIN32)
-        // Temporary port cue, not the original game's Sound(4) asset.
-        // MessageBeep dispatches through the Windows system-sound mechanism.
-        (void)::MessageBeep(MB_OK);
-        return true;
-#else
-        return false;
-#endif
-    }
-
     void settleSelectedBattle() {
         if (runtime_ == nullptr || selectedBase_ < 0 ||
             pendingBattleSettlementBase_ != selectedBase_) {
@@ -4489,14 +4516,9 @@ private:
             }
         }
 
-        // The Windows port has no recovered Sound(4) asset. Dispatch a generic
-        // Windows system cue as a clearly-labelled temporary replacement.
-        const bool captureCueDispatched = dispatchWindowsCaptureSoundFallback();
-        if (!captureCueDispatched) {
-            statusText_ =
-                "Capture needs the Sound(4) presentation callback; this platform has no fallback cue.";
-            return;
-        }
+        // Native Sound(4) calls Manager::playSe(4), which resolves to
+        // se_05.wav in Manager::loadSe. Audio failure is non-fatal to capture.
+        playSoundEffect(4);
 
         // From here on ItemDrop/EventCheck may mutate owned state. Lock retries
         // even if a later callback fails; never apply the same reward twice.
@@ -6557,6 +6579,8 @@ private:
     resources::ItemLocalizationCatalog itemLocalization_{};
     SDL_Window* window_{nullptr};
     SDL_Renderer* renderer_{nullptr};
+    Sdl3AudioHost audio_{};
+    std::string lastSoundEffectPlaybackError_{};
     std::filesystem::path mapResourceDirectory_{};
     std::array<resources::PvrTextureImage, 16> mapTileImages_{};
     std::array<SDL_Texture*, 16> mapTileTextures_{};

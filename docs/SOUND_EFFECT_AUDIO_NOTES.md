@@ -1,0 +1,61 @@
+# Native SoundEffect WAV loading and playback
+
+## Confirmed native ordering
+
+The original ARMv7 Manager::loadSe function at 0xE07E4 constructs a
+30-entry boost::array<std::string, 30> from PC-relative string literals and
+appends one ipl::SoundEffect per entry to the manager collection. The
+constructor sequence and literal targets establish the zero-based array order:
+
+| Manager index | Loose file |
+|---:|---|
+| 0–20 | se_01.wav–se_21.wav |
+| 21 | se_22_1.wav |
+| 22 | se_22_2.wav |
+| 23–28 | se_23.wav–se_28.wav |
+| 29 | se_picker.wav |
+
+Manager::playSe(int) indexes that vector by index × 8, assigns the configured
+SE volume from CommonConfig, and calls SoundEffect::play(false). The native
+manager method does not perform an index-range check. Script opcode 32 has its
+own selector jump table; selector numbers are not file indexes. The exact
+35-entry selector-to-manager-index mapping is recorded in
+core/resources/native_sound_effect_catalog.hpp and tested independently.
+
+The Script mapping is:
+- selectors 0–1 → indexes 0–1;
+- selectors 2–3 → 2; 4 → 3; 5 → 4; 6–7 → 5;
+- selectors 8 → 6; 9 → 7; 10–11 → 8; 12–13 → 9;
+- selectors 14–15 → 10; 16 → 11; 17 → 12; 18 → 13;
+- selectors 19–20 → 14; 21 → 15; 22–23 → 16;
+- selector 24 → 17; 25–26 → 18; 27–28 → 20;
+- selector 29 → 23; 30 → 24; 31 → 25; 32 → 19;
+- selector 33 → 21; selector 34 → 22.
+
+## SDL3 runtime integration
+
+The SDL3 host resolves a manager index through the confirmed table, then
+loads the corresponding WAV directly from
+<game-resource-root>/<filename> using SDL_LoadWAV. It caches decoded PCM
+and creates a separate SDL audio stream for each active one-shot, allowing
+independent effects to mix. The active stream list is bounded to prevent an
+event burst from growing without limit.
+
+The resource root is the same directory used for freemap.dat and the
+neighbouring game resources (by default, the EXE directory). No subdirectory
+search or repository-storage archive access is performed. Audio initialization
+is optional: if the OS has no usable playback device, event execution and
+battle settlement continue without sound.
+
+The battle-capture Sound(4) request is Manager index 4, therefore se_05.wav;
+the previous temporary Windows MessageBeep has been removed. ItemDrop's
+returned SoundEffect index is also sent to the same playback host.
+
+## Not yet implemented
+
+- Background music files are .m4a and still require an audio decoder/streaming
+  path; opcode 30/31 requests remain recorded but do not claim playback.
+- The original CommonConfig SE-volume float is not yet applied to SDL stream
+  gain; new streams currently use SDL's default gain.
+- Actual sound quality and sample compatibility still need a Windows run with
+  the complete loose app directory.

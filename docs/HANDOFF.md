@@ -2889,3 +2889,31 @@ The companion `png.zip` also contains `sound_seekbar.png` (64×64), `effect_002.
 
 
 Lava Cannon mode 1 is now also routed through the shared SDL textured YAS renderer: `c_sho_001.yas` (7 frames) and `c_hit_002.yas` (29 frames) both reference the embedded original `cannon_001.png` atlas. Zero-area records are skipped like empty native draw entries rather than forcing an entire frame to geometry fallback. Next gameplay task: run the current Windows viewer with the original `freemap.dat` and sibling YAS files, verify native shot/hit/Bomb/Cannon/Teleporter placements and frame cadence, then correct only caller-specific coordinate transforms exposed by that playtest. `base_flash.png` and `sound_seekbar.png` are present in the companion repo but their native crop/placement mapping remains open. Keep `main` untouched.
+
+## Native WAV SoundEffect playback — 2027-01-01
+
+Connected Script opcode32 (sePlayScript) to the native selector jump table
+and Manager::playSe index. The index-to-file order is recovered from the
+original ARMv7 Manager::loadSe: 30 loose WAV entries, indexes0..20 =
+se_01.wav..se_21.wav, 21/22 = se_22_1.wav/se_22_2.wav,
+23..28 = se_23.wav..se_28.wav, index29 = se_picker.wav.
+The independent 35-selector mapping is tested, including aliases and
+unsupported negative/out-of-range selectors.
+
+The SDL3 Free Map host now opens an optional default playback device, loads
+and caches requested WAV PCM with SDL_LoadWAV, and binds independent
+one-shot streams for overlapping effects. Runtime lookup is exactly
+<freemap.dat directory>/<native filename>; this is the same game root as
+the EXE by default. It reads only loose files and has no ZIP/archive path.
+A missing device or WAV does not block Script progression or base capture.
+
+Capture's native Sound(4) request now plays Manager index4 (se_05.wav)
+instead of the temporary Windows MessageBeep. Native ItemDrop's returned
+SoundEffect request is also played.
+
+The native CommonConfig SE-volume float is not yet applied to SDL stream
+gain. BGM opcode30/31 still only record their requested track; original BGM
+assets are .m4a and need a separate decoder/streaming implementation.
+A real Windows playback run with the complete original loose game directory
+is still required to verify device format and subjective mix.
+
