@@ -10,6 +10,7 @@
 #include "../../core/game/map_route_runtime.hpp"
 #include "../../core/game/native_map_view_transform.hpp"
 #include "../../core/game/native_teleporter_animation.hpp"
+#include "../../core/game/native_cannon_animation.hpp"
 #include "../../core/events/event_text_message_lookup.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
 #include "../../core/events/native_event_text_animation.hpp"
