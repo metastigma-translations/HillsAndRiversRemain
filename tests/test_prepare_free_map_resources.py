@@ -68,8 +68,8 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                 )
 
         m4a_fixture = (
-            b"\\x00\\x00\\x00\\x18ftypM4A "
-            b"\\x00\\x00\\x02\\x00M4A isom"
+            b"\x00\x00\x00\x18ftypM4A "
+            b"\x00\x00\x02\x00M4A isom"
         )
         with zipfile.ZipFile(
             app / "m4a.zip", "w", compression=zipfile.ZIP_DEFLATED
@@ -82,7 +82,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             wav.setnchannels(1)
             wav.setsampwidth(2)
             wav.setframerate(8000)
-            wav.writeframes(b"\\x00\\x00" * 64)
+            wav.writeframes(b"\x00\x00" * 64)
         wav_fixture = wav_stream.getvalue()
         with zipfile.ZipFile(
             app / "wav.zip", "w", compression=zipfile.ZIP_DEFLATED
