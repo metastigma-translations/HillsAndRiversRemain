@@ -56,6 +56,7 @@ public:
         std::optional<float> volume;
         std::string line;
         while (std::getline(input, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
             if (line.empty() || line[0] == '#') continue;
             if (line == "version=1") {
                 if (versionSeen) return std::nullopt;

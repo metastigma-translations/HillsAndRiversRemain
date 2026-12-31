@@ -2974,7 +2974,7 @@ bool testNativeAudioVolumePreferenceStore() {
             root / platform::sdl3::Sdl3AudioVolumePreferenceStore::
                 kPreferenceFileName,
             std::ios::binary | std::ios::trunc);
-        malformed << "version=1\\nvolume=nan\\n";
+        malformed << "version=1\nvolume=nan\n";
     }
     if (!expect(!store.load().has_value(),
                 "non-finite preference data is ignored")) {
@@ -3110,5 +3110,5 @@ int main() {
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 44 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 45 GameApplication bootstrap and Free Map startup test groups\n";
 }
