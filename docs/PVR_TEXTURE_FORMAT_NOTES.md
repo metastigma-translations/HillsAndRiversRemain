@@ -98,6 +98,17 @@ Seven synthetic native groups cover both accepted formats, GL mapping, minimum P
 The parser deliberately adds memory-safety checks not shown in the original pointer-based loader: null/truncated input, zero dimensions, zero payload, physical payload truncation and a declared payload requiring more than 16 levels are rejected. These are portable safety boundaries, not claims that the original loader made the same checks. A PVR fixture from the full asset set is still needed for byte-for-byte production validation.
 
 
+## SDL3 PVRTC decode and Free Map terrain integration
+
+The portable renderer does not rely on SDL_image or DDS. The original PVR v2 parser validates the complete declared mip chain; `core/resources/pvr_texture_image.cpp` decodes the largest mip to RGBA8888 through the PVRTC 2bpp/4bpp decoder from PowerVR Native_SDK (pinned source revision `eadb2b7a7a5fc2432ead5ee64c6155e11764370c`, MIT license retained under `third_party/pvrtc/`). Decoding is bounded by the file and output-size limits, and allocation failures are returned as errors.
+
+For Free Map section index31 (game map32), `FreeMapViewHost::loadMapTexture()` loads the sixteen catalogued `map_fr32_{x}_{y}.pvr` files in native counter order (x = counter % 4, y = counter / 4). SDL3 uploads them as static RGBA32 textures and draws them beneath roads, bases and armies. Native `Scene::Matrix[31]=(10,10)` yields 2047x1759 world bounds; tile 3 in the final column is clipped to 511 pixels and tile 3 in the final row to 223 pixels. The PVR map textures use opaque SDL blending to follow the native map draw state.
+
+The resource staging script uses the top-level `file_catalog.csv` as the extracted-filesystem inventory. When the original split PVR ZIP parts are present it reassembles them temporarily and extracts only the sixteen `map_fr32` entries required by the default viewer (or copies those sixteen files when already extracted). It does not stage the other 667 PVR assets.
+
+The regression tests decode synthetic 2bpp and 4bpp buffers and a synthetic 512x512 ten-level PVR v2 fixture with the same 174848-byte payload length recorded for map32 tiles. They do **not** yet validate an original production tile byte-for-byte, nor do they establish the original quad's vertical UV orientation or pixel parity. Those visual checks require running the Windows viewer with the real staged map32 assets.
+
+
 ## Instruction-level cross-check and adjacent Texture methods
 
 The dedicated disassembly audit is now recorded in [RENDERER_NATIVE_PATH_AUDIT.md](RENDERER_NATIVE_PATH_AUDIT.md). The key paired addresses are:
