@@ -182,7 +182,9 @@ bool testNativeCannonModeZeroRejectsMissingChildResources() {
 }
 
 bool testNativeCannonTextureAvailabilityIsIndependentFromAnimationTiming() {
-    const auto target = makeClip({1});
+    // Three target ticks must leave the shot child just started; the shot
+    // and hit children each have one tick but have not yet been consumed.
+    const auto target = makeClip({1, 1, 1});
     const auto shot = makeClip({1});
     const auto hit = makeClip({1});
     NativeCannonAnimationSequence withoutTexture{};
