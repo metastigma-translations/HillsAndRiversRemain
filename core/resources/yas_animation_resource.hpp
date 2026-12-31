@@ -291,44 +291,64 @@ inline YasParseResult fail(YasParseError error, std::size_t offset) {
 }
 
 
-enum class YasPlaybackMode {
-    once,
-    loop
+enum class YasPlaybackMode : std::int32_t {
+    hold_last_frame = 0,
+    play_once_and_hide = 1,
+    loop = 2
 };
 
 enum class YasPlaybackUpdate {
     not_started,
+    paused,
     same_frame,
     advanced_frame,
     completed
 };
 
-// Advances one native animation update tick at a time. The owner chooses
-// one-shot or looping playback; the cursor does not infer a mode from a
-// resource file or silently convert ticks to wall-clock time.
+// Mirrors the observed native play(0/1/2) update behavior. A tick is one
+// Animation::update() call, not a millisecond or display-refresh interval.
 class YasAnimationCursor {
 public:
     [[nodiscard]] bool start(
         const YasAnimationResource& resource,
         YasPlaybackMode mode) noexcept {
-        resource_ = resource.frames.empty() ? nullptr : &resource;
+        if (resource.frames.empty() ||
+            (mode != YasPlaybackMode::hold_last_frame &&
+             mode != YasPlaybackMode::play_once_and_hide &&
+             mode != YasPlaybackMode::loop)) {
+            stop();
+            return false;
+        }
+        resource_ = &resource;
         mode_ = mode;
         frameIndex_ = 0u;
         elapsedTicks_ = 0;
-        completed_ = false;
-        return resource_ != nullptr;
+        playbackState_ = 3;
+        playing_ = true;
+        visible_ = true;
+        return true;
     }
 
+    // Native stop() only clears the playing flag; it is not terminal.
     void stop() noexcept {
+        if (playbackState_ != 0) playing_ = false;
         resource_ = nullptr;
         frameIndex_ = 0u;
         elapsedTicks_ = 0;
-        completed_ = false;
+        playbackState_ = 0;
+        visible_ = false;
+    }
+
+    void setVisible(bool visible) noexcept {
+        visible_ = visible;
     }
 
     [[nodiscard]] YasPlaybackUpdate updateOneNativeTick() noexcept {
-        if (resource_ == nullptr) return YasPlaybackUpdate::not_started;
-        if (completed_) return YasPlaybackUpdate::completed;
+        if (resource_ == nullptr || playbackState_ == 0) {
+            return YasPlaybackUpdate::not_started;
+        }
+        if (playbackState_ == 5) return YasPlaybackUpdate::completed;
+        if (!playing_ || !visible_) return YasPlaybackUpdate::paused;
 
         ++elapsedTicks_;
         const auto duration = static_cast<std::int32_t>(
@@ -337,18 +357,26 @@ public:
             return YasPlaybackUpdate::same_frame;
         }
 
+        ++frameIndex_;
         elapsedTicks_ = 0;
-        if (frameIndex_ + 1u < resource_->frames.size()) {
-            ++frameIndex_;
-            return YasPlaybackUpdate::advanced_frame;
-        }
-        if (mode_ == YasPlaybackMode::loop) {
-            frameIndex_ = 0u;
+        if (frameIndex_ < resource_->frames.size()) {
             return YasPlaybackUpdate::advanced_frame;
         }
 
-        completed_ = true;
-        return YasPlaybackUpdate::completed;
+        if (mode_ == YasPlaybackMode::hold_last_frame) {
+            frameIndex_ = resource_->frames.size() - 1u;
+            playbackState_ = 5;
+            return YasPlaybackUpdate::completed;
+        }
+        if (mode_ == YasPlaybackMode::play_once_and_hide) {
+            visible_ = false;
+            frameIndex_ = 0u;
+            playbackState_ = 5;
+            return YasPlaybackUpdate::completed;
+        }
+
+        frameIndex_ = 0u;
+        return YasPlaybackUpdate::advanced_frame;
     }
 
     [[nodiscard]] const YasFrame* currentFrame() const noexcept {
@@ -366,21 +394,30 @@ public:
         return elapsedTicks_;
     }
 
+    [[nodiscard]] std::int32_t playbackState() const noexcept {
+        return playbackState_;
+    }
+
     [[nodiscard]] bool isPlaying() const noexcept {
-        return resource_ != nullptr && !completed_;
+        return playing_;
+    }
+
+    [[nodiscard]] bool visible() const noexcept {
+        return visible_;
     }
 
     [[nodiscard]] bool isPlayEnd() const noexcept {
-        return resource_ != nullptr && completed_;
+        return playbackState_ == 5;
     }
 
 private:
     const YasAnimationResource* resource_{nullptr};
-    YasPlaybackMode mode_{YasPlaybackMode::once};
+    YasPlaybackMode mode_{YasPlaybackMode::play_once_and_hide};
     std::size_t frameIndex_{0u};
     std::int32_t elapsedTicks_{0};
-    bool completed_{false};
+    std::int32_t playbackState_{0};
+    bool playing_{false};
+    bool visible_{false};
 };
-
 
 } // namespace hills_and_rivers::resources
