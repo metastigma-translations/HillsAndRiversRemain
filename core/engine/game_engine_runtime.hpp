@@ -1162,6 +1162,7 @@ enum class NativeItemUseBeginStatus {
     invalid_state_index,
     active_state_unavailable,
     state_is_not_active,
+    state_is_active,
     inventory_unavailable,
     invalid_inventory_slot,
     empty_inventory_slot,
@@ -6698,6 +6699,117 @@ public:
         pendingNativeItemUse_ = PendingNativeItemUse{
             itemId, inventorySlot, stateIndex, *generalId,
             selectedBaseIndex, 0
+        };
+        result.status = NativeItemUseBeginStatus::started;
+        return result;
+    }
+
+    // The parameterless ComputerUseItem() selection pass chooses a
+    // non-active faction's stored slot and target. Native ComputerUseItem
+    // sends ordinary categories through process13/ItemUsed::show; category6
+    // has a separate GetFreeArmy/IsTeleport transaction and is deliberately
+    // not accepted here.
+    [[nodiscard]] NativeItemUseBeginResult
+    beginNativeComputerItemUse(
+        const ComputerUseItemSelectionResult& selection) {
+        NativeItemUseBeginResult result{};
+        result.stateIndex = selection.selectedStateIndex;
+        result.inventorySlot = selection.selectedInventorySlot;
+        result.itemId = selection.selectedItemId;
+        result.itemCategory = selection.selectedItemCategory;
+        result.baseIndex = selection.selectedTargetBaseIndex;
+
+        if (pendingNativeItemUse_.has_value()) {
+            result.status = NativeItemUseBeginStatus::item_use_already_pending;
+            return result;
+        }
+        if (!selection || !selection.itemApplicationPending ||
+            selection.kind != ComputerUseItemSelectionKind::ordinary_item_pending) {
+            result.status = NativeItemUseBeginStatus::item_category_not_connected;
+            return result;
+        }
+        if (scriptEventSnapshot_.has_value() &&
+            scriptEventSnapshot_->queue.activeEventIndex != -1) {
+            result.status = NativeItemUseBeginStatus::script_event_running;
+            return result;
+        }
+        if (result.stateIndex < 0 ||
+            result.stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = NativeItemUseBeginStatus::invalid_state_index;
+            return result;
+        }
+        if (!state_.activeStateIndexA7E8.has_value()) {
+            result.status = NativeItemUseBeginStatus::active_state_unavailable;
+            return result;
+        }
+        if (*state_.activeStateIndexA7E8 == result.stateIndex) {
+            result.status = NativeItemUseBeginStatus::state_is_active;
+            return result;
+        }
+        if (result.inventorySlot < 0 ||
+            result.inventorySlot >= static_cast<std::int32_t>(
+                game::kItemInventorySlotCount)) {
+            result.status = NativeItemUseBeginStatus::invalid_inventory_slot;
+            return result;
+        }
+
+        const auto inventory =
+            mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
+        if (!inventory.has_value()) {
+            result.status = NativeItemUseBeginStatus::inventory_unavailable;
+            return result;
+        }
+        const std::int32_t currentItem =
+            (*inventory)[static_cast<std::size_t>(result.stateIndex)]
+                       [static_cast<std::size_t>(result.inventorySlot)];
+        if (currentItem != result.itemId ||
+            currentItem < 0 ||
+            currentItem % 10 != result.itemCategory) {
+            result.status = currentItem < 0
+                ? NativeItemUseBeginStatus::empty_inventory_slot
+                : NativeItemUseBeginStatus::inventory_unavailable;
+            return result;
+        }
+        if (result.itemCategory < 0 ||
+            result.itemCategory > 9 ||
+            result.itemCategory == 6) {
+            result.status = NativeItemUseBeginStatus::item_category_not_connected;
+            return result;
+        }
+        if ((result.itemCategory == 0 || result.itemCategory == 9) &&
+            !mapRuntime_.hasCompleteNativeArmyDataSnapshot()) {
+            result.status = NativeItemUseBeginStatus::army_data_unavailable;
+            return result;
+        }
+        if (result.itemCategory == 4 &&
+            !game::nativeHoldItemUseTeamDataAvailable(mapRuntime_)) {
+            result.status = NativeItemUseBeginStatus::team_data_unavailable;
+            return result;
+        }
+
+        const auto availability = game::nativeIsItemUse(
+            mapRuntime_, result.itemId, result.stateIndex,
+            result.baseIndex, state_.activeStateIndexA7E8);
+        if (!availability) {
+            result.status = NativeItemUseBeginStatus::item_unavailable;
+            return result;
+        }
+        const auto generalId =
+            mapRuntime_.stateDataRuntime().generalIndex(result.stateIndex);
+        if (!generalId.has_value() || *generalId < 0 || *generalId >= 12) {
+            result.status = NativeItemUseBeginStatus::general_id_unavailable;
+            return result;
+        }
+        result.generalId = *generalId;
+
+        if (setProcessSelector(13) != ProcessSelectorStatus::success) {
+            result.status = NativeItemUseBeginStatus::invalid_process_selector;
+            return result;
+        }
+        state_.itemUseTargetBaseA888 = result.baseIndex;
+        pendingNativeItemUse_ = PendingNativeItemUse{
+            result.itemId, result.inventorySlot, result.stateIndex,
+            *generalId, result.baseIndex, 0
         };
         result.status = NativeItemUseBeginStatus::started;
         return result;
