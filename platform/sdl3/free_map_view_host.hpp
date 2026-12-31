@@ -269,6 +269,17 @@ public:
                                 ": " +
                                 std::to_string(pass.shieldEffect->shieldDurationAfter) +
                                 " native update counts.";
+                        } else if (pass.draftEffect.has_value() &&
+                                   pass.draftEffect->addSoldier.has_value()) {
+                            statusText_ =
+                                "Draft added " +
+                                std::to_string(pass.draftEffect->soldiersAdded()) +
+                                " soldiers to Base " +
+                                std::to_string(pass.draftEffect->targetBaseIndex) +
+                                " (garrison " +
+                                std::to_string(
+                                    pass.draftEffect->addSoldier->finalSoldierCount) +
+                                ").";
                         } else {
                             statusText_ =
                                 "Item " + std::to_string(pass.itemId) +
@@ -1538,7 +1549,7 @@ private:
         drawText(panel.x + 20.0F, panel.y + panel.h - 42.0F,
             "Up/Down: select raw slot   Enter: use   Escape: close");
         drawText(panel.x + 20.0F, panel.y + panel.h - 24.0F,
-            "Connected: Speed-up, Battle, Offense, Defense, Shield.");
+            "Connected: Speed-up, Battle, Offense, Defense, Shield, Draft.");
     }
 
     void drawItemUsedPresentation(int width, int height) {
