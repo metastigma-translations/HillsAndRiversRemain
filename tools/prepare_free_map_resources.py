@@ -457,8 +457,11 @@ def prepare_free_map_resources(
     manifest = {
         "source_app_directory": str(app_directory),
         "source_layout": (
-            "ZIP files are stored inside Payload/<name>.app. Every archive entry "
-            "is extracted into this output root with its internal relative path intact."
+            "file_catalog.csv is the inventory of the fully extracted app filesystem; "
+            "it is distinct from the physical GitHub blob tree. Standard ZIP members "
+            "are extracted with their relative paths intact. The four pvr.zip parts "
+            "are concatenated temporarily and only the sixteen catalogued map32 "
+            "tiles are staged."
         ),
         "extraction_rule": (
             "Root-level ZIP members become files beside the ZIP; entries with "
