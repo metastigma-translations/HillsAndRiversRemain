@@ -8556,6 +8556,183 @@ bool testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14() {
                   "unknown STATE_DATA +0x20 destination leaves the AI Teleporter unapplied without inventing target0 or debiting its source");
 }
 
+bool testNativeComputerUseItemEarlierTargetBranchesAndPriority() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    const auto prepare = [](
+        engine::GameEngineRuntime& runtime,
+        game::CompleteNativeBaseDataSnapshot bases,
+        game::NativeStateDataSnapshot states,
+        game::NativeArmyDataSnapshot armies) {
+        runtime.state().activeStateIndexA7E8 = 0;
+        runtime.state().enteredStateMaskA7EC = 0x07u;
+        runtime.state().difficultyIndexA7F0 = 0;
+        runtime.state().ruinStateFlagsA810 =
+            std::array<bool, game::kStateCount>{{false, false, false, false}};
+        runtime.seedGameLocalRandom(0u);
+        runtime.sallyModeRuntimeState().restoreRawFields(
+            game::SallyModeRawFields{0, 0u, 0, -1, -1});
+        return runtime.mapRuntime().restoreNativeStateDataSnapshot(states)
+            && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                game::NativeBaseDataSnapshotStatus::success
+            && runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies);
+    };
+    const auto prepareStateData = [] {
+        auto states = makeComputerInroadStateDataSnapshot();
+        for (std::size_t state = 0; state < game::kStateCount; ++state) {
+            writeInt32LE(states[state],
+                kComputerItemSelectionSlotOverrideOffset, -1);
+            writeInt32LE(states[state], kComputerItemTargetBaseIndexOffset, -1);
+            writeInt32LE(states[state],
+                kComputerTeleporterDestinationBaseIndexOffset, -1);
+            writeInt32LE(states[state], kComputerItemCooldownOffset, 0);
+            writeInt32LE(states[state], kBombTargetBaseIndexOffset, -1);
+            writeInt32LE(states[state], kFieldHqBaseIndexOffset, -1);
+            for (std::size_t slot = 0; slot < game::kItemInventorySlotCount; ++slot) {
+                writeInt32LE(states[state],
+                    kItemInventorySlotsOffset + slot * sizeof(std::int32_t), -1);
+            }
+        }
+        return states;
+    };
+    const auto prepareThreeBases = [] {
+        auto bases = makeComputerInroadBaseDataSnapshot(0u, 10, 1, 100);
+        writeSignedByte(bases[0], kTypeIndexOffset, 1);
+        writeSignedByte(bases[0], kOwnerStateIndexOffset, 1);
+        writeInt32LE(bases[0], kSoldierCountsOffset, 0);
+        writeInt32LE(bases[0], kSoldierCountsOffset + 4u, 10);
+        writeInt32LE(bases[0], kNeighborLinksOffset, 1);
+        writeInt32LE(bases[0], kNeighborLinksOffset + 4u, 2);
+        writeInt32LE(bases[0], kPassabilityRulesOffset, 0);
+        writeInt32LE(bases[0], kPassabilityRulesOffset + 4u, 0);
+
+        writeSignedByte(bases[1], kTypeIndexOffset, 1);
+        writeSignedByte(bases[1], kOwnerStateIndexOffset, 1);
+        writeInt32LE(bases[1], kSoldierCountsOffset + 4u, 1);
+        writeInt32LE(bases[1], kBattleAttackerStateOffset, -1);
+
+        writeSignedByte(bases[2], kTypeIndexOffset, 1);
+        writeSignedByte(bases[2], kOwnerStateIndexOffset, 2);
+        writeInt32LE(bases[2], kSoldierCountsOffset + 2u * 4u, 100000);
+        writeInt32LE(bases[2], kBattleAttackerStateOffset, -1);
+        return bases;
+    };
+
+    // Category 9 is checked before category 8; category 8 overwrites the
+    // earlier candidate, and both are ahead of Shield, Bomb and Teleporter.
+    engine::GameEngineRuntime draftRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    auto draftStates = prepareStateData();
+    writeInt32LE(draftStates[1], kItemInventorySlotsOffset, 19);
+    writeInt32LE(draftStates[1], kItemInventorySlotsOffset + 4u, 18);
+    writeInt32LE(draftStates[1], kItemInventorySlotsOffset + 8u, 5);
+    writeInt32LE(draftStates[1], kItemInventorySlotsOffset + 12u, 17);
+    writeInt32LE(draftStates[1], kItemInventorySlotsOffset + 16u, 16);
+    if (!expect(prepare(draftRuntime, prepareThreeBases(), draftStates,
+                        emptyNativeArmySnapshot()),
+                "AI item target fixture restores Draft, Field-HQ, Shield, Bomb and Teleporter inventory")) {
+        return false;
+    }
+    const auto draft = draftRuntime.runNativeComputerUseItemTargetPreselection(
+        1, battle::NativeBattleSlice::armv7);
+    const auto selectedSlot = draftRuntime.mapRuntime().stateDataRuntime()
+        .nativeComputerItemSelectionSlotOverride(1);
+    const auto selectedTarget = draftRuntime.mapRuntime().stateDataRuntime()
+        .nativeComputerItemTargetBaseIndex(1);
+    const auto blockedTeleporter =
+        draftRuntime.runNativeComputerUseItemTeleporterPreselection(
+            1, battle::NativeBattleSlice::armv7);
+    if (!expect(static_cast<bool>(draft)
+                    && draft.branches[0].decision ==
+                        engine::ComputerUseItemTargetBranchDecision::selected
+                    && draft.branches[0].category == 8
+                    && draft.branches[0].itemId == 18
+                    && draft.branches[0].inventorySlot == 1
+                    && draft.branches[0].candidateBaseIndex == 0
+                    && draft.branches[0].targetBaseIndex == 1
+                    && draft.branches[0].randomDrawConsumed
+                    && draft.branches[1].decision ==
+                        engine::ComputerUseItemTargetBranchDecision::blocked_by_prior_selection
+                    && draft.branches[2].decision ==
+                        engine::ComputerUseItemTargetBranchDecision::blocked_by_prior_selection
+                    && selectedSlot == std::optional<std::int32_t>{1}
+                    && selectedTarget == std::optional<std::int32_t>{1}
+                    && blockedTeleporter.decision ==
+                        engine::ComputerUseItemTeleporterDecision::selection_override_active,
+                "AI category 8 replaces category 9, writes neighbor-slot-0 target and blocks later Shield/Bomb/Teleporter lookups")) {
+        return false;
+    }
+
+    // Shield wins over Bomb when both are available, based on hostile moving
+    // armies targeting each owned base minus that base's GetSolPow.
+    engine::GameEngineRuntime shieldRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    auto shieldStates = prepareStateData();
+    writeInt32LE(shieldStates[1], kItemInventorySlotsOffset, 5);
+    writeInt32LE(shieldStates[1], kItemInventorySlotsOffset + 4u, 17);
+    auto shieldArmies = emptyNativeArmySnapshot();
+    shieldArmies[0] = game::ArmyRouteState::RawWords{{
+        2, 0, 100000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    }};
+    if (!expect(prepare(shieldRuntime, prepareThreeBases(), shieldStates,
+                        shieldArmies),
+                "AI Shield fixture restores one hostile army aimed at the owned base")) {
+        return false;
+    }
+    const auto shield =
+        shieldRuntime.runNativeComputerUseItemTargetPreselection(
+            1, battle::NativeBattleSlice::armv7);
+    const auto shieldSlot = shieldRuntime.mapRuntime().stateDataRuntime()
+        .nativeComputerItemSelectionSlotOverride(1);
+    const auto shieldTarget = shieldRuntime.mapRuntime().stateDataRuntime()
+        .nativeComputerItemTargetBaseIndex(1);
+    if (!expect(static_cast<bool>(shield)
+                    && shield.branches[1].decision ==
+                        engine::ComputerUseItemTargetBranchDecision::selected
+                    && shield.branches[1].candidateBaseIndex == 0
+                    && shield.branches[1].targetBaseIndex == 0
+                    && shield.branches[1].randomDrawConsumed
+                    && shield.branches[2].decision ==
+                        engine::ComputerUseItemTargetBranchDecision::blocked_by_prior_selection
+                    && shieldSlot == std::optional<std::int32_t>{0}
+                    && shieldTarget == std::optional<std::int32_t>{0},
+                "AI Shield selects the owned base threatened by a hostile moving army and prevents the later Bomb lookup")) {
+        return false;
+    }
+
+    // Bomb chooses the owned base with the greatest hostile adjacent-base
+    // GetSolPow margin, retaining the globally strongest direction.
+    engine::GameEngineRuntime bombRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    auto bombStates = prepareStateData();
+    writeInt32LE(bombStates[1], kItemInventorySlotsOffset, 17);
+    auto bombBases = prepareThreeBases();
+    writeInt32LE(bombBases[0], kNeighborLinksOffset, 2);
+    writeInt32LE(bombBases[0], kNeighborLinksOffset + 4u, -1);
+    if (!expect(prepare(bombRuntime, bombBases, bombStates,
+                        emptyNativeArmySnapshot()),
+                "AI Bomb fixture restores a single hostile adjacent target")) {
+        return false;
+    }
+    const auto bomb = bombRuntime.runNativeComputerUseItemTargetPreselection(
+        1, battle::NativeBattleSlice::armv7);
+    const auto bombSlot = bombRuntime.mapRuntime().stateDataRuntime()
+        .nativeComputerItemSelectionSlotOverride(1);
+    const auto bombTarget = bombRuntime.mapRuntime().stateDataRuntime()
+        .nativeComputerItemTargetBaseIndex(1);
+    return expect(static_cast<bool>(bomb)
+                      && bomb.branches[2].decision ==
+                          engine::ComputerUseItemTargetBranchDecision::selected
+                      && bomb.branches[2].candidateBaseIndex == 0
+                      && bomb.branches[2].targetBaseIndex == 2
+                      && bomb.branches[2].direction == 0
+                      && bomb.branches[2].randomDrawConsumed
+                      && bombSlot == std::optional<std::int32_t>{0}
+                      && bombTarget == std::optional<std::int32_t>{2},
+                  "AI Bomb selects the strongest hostile adjacent base after its Random(30) gate and writes the directional target");
+}
+
 bool testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold() {
     using namespace game::state_data_native_snapshot_detail;
 
@@ -9447,6 +9624,7 @@ int main() {
         && testGameEngineManualTeleporterSelectionUseAndArrival()
         && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
         && testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14()
+        && testNativeComputerUseItemEarlierTargetBranchesAndPriority()
         && testNativeIsTeleportDestinationPredicates()
         && testNativeIsItemUseAvailabilityPredicates()
         && testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold()
