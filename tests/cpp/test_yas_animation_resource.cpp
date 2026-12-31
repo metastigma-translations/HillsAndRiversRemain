@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -247,6 +249,46 @@ bool testYasAnimationCursorMatchesNativePlaybackModes() {
                   "native stop clears only the playing flag and retains animation state");
 }
 
+bool testDiskLoaderChecksOpenSizeAndParsesResource() {
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path() /
+        "hrr_yas_animation_resource_test.yas";
+    std::error_code removeError;
+    std::filesystem::remove(path, removeError);
+
+    const auto missing = loadYasAnimationFile(path);
+    const auto oversized = loadYasAnimationFile(path, 8u);
+
+    const auto bytes = makeValidYas();
+    {
+        std::ofstream output(path, std::ios::binary);
+        if (!output.is_open()) {
+            return expect(false, "temporary YAS file can be created");
+        }
+        output.write(
+            reinterpret_cast<const char*>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+        if (!output) {
+            std::filesystem::remove(path, removeError);
+            return expect(false, "temporary YAS fixture is written completely");
+        }
+    }
+
+    const auto loaded = loadYasAnimationFile(path);
+    const auto tooLarge = loadYasAnimationFile(path, 64u);
+    std::filesystem::remove(path, removeError);
+
+    return expect(missing.error == YasParseError::file_size_unavailable,
+                  "missing YAS path fails before opening")
+        && expect(oversized.error == YasParseError::file_size_unavailable,
+                  "missing path is distinguished from a size limit")
+        && expect(static_cast<bool>(loaded)
+                  && loaded.resource->frames.size() == 2u,
+                  "disk-backed loader parses a complete YAS file")
+        && expect(tooLarge.error == YasParseError::file_too_large,
+                  "disk-backed loader enforces its file size limit");
+}
+
 bool testRejectsTruncationAndUnconsumedFrameBytes() {
     auto truncatedHeader = makeValidYas();
     truncatedHeader.resize(17u);
@@ -275,8 +317,9 @@ int main() {
         testValidResourcePreservesNativeTextureAndFrameFields()
         && testRejectsMalformedSectionAndReferenceBounds()
         && testYasAnimationCursorMatchesNativePlaybackModes()
+        && testDiskLoaderChecksOpenSizeAndParsesResource()
         && testRejectsTruncationAndUnconsumedFrameBytes();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 4 native YAS resource test groups\n";
+    std::cout << "[PASS] 5 native YAS resource test groups\n";
 }
