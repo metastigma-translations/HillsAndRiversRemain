@@ -4,10 +4,58 @@
 #endif
 #include "../../core/game/state_data_runtime.hpp"
 #include "../../core/game/base_runtime_state.hpp"
+#include "../../core/game/free_map_item_inventory_runtime.hpp"
 
 #include <utility>
 
 namespace hills_and_rivers::platform::sdl3 {
+namespace {
+
+[[nodiscard]] bool seedFreshFreeMapStateData(
+    game::StateDataRuntime& stateData,
+    const game::MapState& map,
+    bool hasCompleteRawSnapshot,
+    std::int32_t difficultyIndex) noexcept {
+    if (difficultyIndex < 0 || difficultyIndex > 4) return false;
+
+    // Free Map's Game::initState(int) selector-1 branch sets +0x00 to the
+    // state row and initializes +0x18/+0x24. +0x1C remains the STATE_DATA
+    // constructor's -1 target sentinel. Preserve a supplied full raw image;
+    // these projections are only the substitute for its missing 0xAC bytes.
+    if (!hasCompleteRawSnapshot) {
+        const std::int32_t initialComputerItemCooldown =
+            120 * (4 - difficultyIndex);
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount; ++stateIndex) {
+            const auto row = static_cast<std::int32_t>(stateIndex);
+            if (!stateData.setTeamIndex(row, row) ||
+                !stateData.setNativeComputerItemSelectionSlotOverride(row, -1) ||
+                !stateData.setNativeComputerItemTargetBaseIndex(row, -1) ||
+                !stateData.setNativeComputerItemCooldown(
+                    row, initialComputerItemCooldown)) {
+                return false;
+            }
+        }
+    }
+
+    // MapData::SetRegulation is later than initState and takes precedence for
+    // +0x00 when section[0]=='1' and section[0x0B] bit 0x04 is set.
+    const auto& prefix = map.rawPrefix;
+    if (prefix[0] == 0x31u && (prefix[0x0B] & 0x04u) != 0u) {
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount; ++stateIndex) {
+            if (!stateData.setTeamIndex(
+                    static_cast<std::int32_t>(stateIndex),
+                    static_cast<std::int32_t>(prefix[7u + stateIndex]))) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace
+
 
 GameApplication::GameApplication(
     std::int32_t gameSceneId,
@@ -170,6 +218,14 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
             return result;
         }
     }
+    if (!seedFreshFreeMapStateData(
+            initialMapRoute.stateDataRuntime(), copied.state,
+            initialStateDataSnapshot.has_value(),
+            game::kNativeFreeMapDefaultDifficultyIndex)) {
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
     const game::StateDataRuntime& initialStateData =
         initialMapRoute.stateDataRuntime();
     const auto initialItemInventories =
@@ -295,6 +351,15 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
             GameApplicationCreateError::native_army_data_snapshot_restore_failed;
         return result;
     }
+    if (!seedFreshFreeMapStateData(
+            application->gameRuntime().mapRuntime().stateDataRuntime(),
+            application->gameRuntime().mapRuntime().map(),
+            initialStateDataSnapshot.has_value(),
+            game::kNativeFreeMapDefaultDifficultyIndex)) {
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
     // This factory represents a successful fresh GameStart(false) in Free
     // Map mode: native reset values are A7F8=0 (turn count) and A850=-1
     // (no winner). Resume/start paths that use GameStart(true) restore these
@@ -306,6 +371,10 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // selector is exactly 1; the generic GameEngineRuntime default remains
     // separate for Story/other launch paths.
     application->gameRuntime().state().dialogExceptionValue = 1;
+    // FreeModeData/StageConfig construct the selected level as index1
+    // (Normal). The original level picker is not part of this SDL startup yet.
+    application->gameRuntime().state().difficultyIndexA7F0 =
+        game::kNativeFreeMapDefaultDifficultyIndex;
     // The viewer enters Free Map without the original StageConfig screen. Use
     // the native unmodified item-count default after TeamConfig's per-map
     // FixCondition override; a future StageConfig host may replace this value.
