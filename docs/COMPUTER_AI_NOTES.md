@@ -432,7 +432,8 @@ Regression now covers the A690 modulo gate (including no lookup/RNG mutation off
 The SDL Free Map participant setup now also collects one General ID for every participating state before RunStartScript:
 
 - State 1 remains the human-controlled active faction; keys 2–4 toggle the other participant bits.
-- Tab selects which state's General is being edited; Up/Down cycles the confirmed FreeMode selection list `[0,1,2,9,3,10,4,5,6]`.
+- Tab selects which state's General is being edited; Up/Down cycles the base FreeMode candidate order `[0,1,2,9,3,10,4,5,6]`, with fixed Piece IDs added for Map29 (11) and Maps30/31/34 (7). Other fixed IDs already present in the base list remain available on their maps. Regression exercises Map29→11, Map30/31/34→7 and ordinary Map32→0 after the same ten Up presses.
+- `TeamConfig::createGenerals()` gates ordinary non-0/1 entries through `SaveData::Stage::isUsableCharacter(id)`. The SDL FreeMap host does not yet import that StorySave availability state; the current picker exposes the confirmed candidate universe without reproducing the native progression lock. Do not claim exact availability parity until that SaveData Stage owner is connected.
 - Enter is blocked until each participating state has a valid General selection. MapData SetRegulation bit `0x02` remains authoritative and bypasses manual selection by using its four fixed prefix IDs.
 - The selected values are written to `GameEngineState::stateGeneralIdsA14` and `StateDataRuntime::setGeneralIndex()`. The latter now owns a typed +0x14 projection even without a complete native 0xAC record; it mirrors to raw and suspend records whenever those backing images exist.
 - When GameApplication receives a full raw STATE_DATA snapshot, it hydrates the Game-side General projection from those authoritative +0x14 words. The later SetRegulation override still takes precedence.
