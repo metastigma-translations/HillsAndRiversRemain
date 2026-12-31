@@ -500,6 +500,11 @@ jobs:
             architecture: x64
     steps:
       - uses: actions/checkout@v4
+      - name: Checkout companion repository storage and extracted-filesystem catalog
+        uses: actions/checkout@v4
+        with:
+          repository: metastigma-translations/HillsAndRiversRemainFiles
+          path: companion-game-files
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -539,9 +544,46 @@ jobs:
             throw ("Expected {0} PE machine {1}, got 0x{2:X4}" -f "${{ matrix.architecture }}", $expectedMachine, $machine)
           }
           Write-Host ("Verified {0} PE machine 0x{1:X4}" -f "${{ matrix.architecture }}", $machine)
-      - name: Upload Windows viewer
+      - name: Prepare loose Windows Free Map runtime directory
+        shell: pwsh
+        run: |
+          $runtime = "dist-free-map-${{ matrix.architecture }}"
+          New-Item -ItemType Directory -Force -Path $runtime | Out-Null
+          Copy-Item "build-${{ matrix.architecture }}/Release/hnr_sdl3_free_map_viewer.exe" "$runtime/hnr_sdl3_free_map_viewer.exe"
+          python tools/prepare_free_map_resources.py `
+            --repository-payload-dir "companion-game-files/Payload/国破れて山河.app" `
+            --output-dir $runtime
+
+          $required = @(
+            "freemap.dat",
+            "map_fr32_0_0.pvr",
+            "map_fr32_3_3.pvr",
+            "c_hit_001.yas",
+            "cannon_001.png",
+            "English.lproj/Game.strings",
+            "resource_manifest.json",
+            "RUN_VIEWER.bat"
+          )
+          foreach ($relative in $required) {
+            $path = Join-Path $runtime $relative
+            if (!(Test-Path $path -PathType Leaf)) {
+              throw "Loose runtime file missing: $relative"
+            }
+          }
+          $repositoryContainers = Get-ChildItem -LiteralPath $runtime -Recurse -File |
+            Where-Object { $_.Name -match '\\.zip(\\.\\d+)? -or $_.Extension -in @(".7z", ".rar") }
+          if ($repositoryContainers) {
+            throw "Repository-only ZIP/7z storage containers leaked into the runtime folder."
+          }
+          $tileCount = (Get-ChildItem -LiteralPath $runtime -Filter "map_fr32_*.pvr" -File).Count
+          if ($tileCount -ne 16) {
+            throw "Expected 16 loose map32 PVR tiles, found $tileCount"
+          }
+          Write-Host "Prepared a loose runtime directory with $tileCount PVR tile files."
+
+      - name: Upload Windows Free Map playtest bundle
         uses: actions/upload-artifact@v4
         with:
-          name: hnr-sdl3-free-map-viewer-windows-${{ matrix.architecture }}
-          path: build-${{ matrix.architecture }}/Release/hnr_sdl3_free_map_viewer.exe
+          name: hnr-free-map-playtest-windows-${{ matrix.architecture }}
+          path: dist-free-map-${{ matrix.architecture }}/
           if-no-files-found: error
