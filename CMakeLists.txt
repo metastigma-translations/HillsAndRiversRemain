@@ -54,7 +54,9 @@ if(HNR_BUILD_SDL3_PLATFORM)
 
     add_library(hnr_sdl3_platform STATIC
         platform/sdl3/sdl3_application.cpp
-        platform/sdl3/game_application.cpp)
+        platform/sdl3/game_application.cpp
+        core/resources/pvr_texture_image.cpp
+        third_party/pvrtc/PVRTDecompress.cpp)
     target_include_directories(hnr_sdl3_platform
         PUBLIC \${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3)
     target_link_libraries(hnr_sdl3_platform PUBLIC SDL3::SDL3)
@@ -263,6 +265,15 @@ if(HNR_BUILD_SDL3_PLATFORM)
             -Wall -Wextra -Werror -pedantic)
     endif()
 
+    add_executable(test_pvr_texture_image
+        tests/cpp/test_pvr_texture_image.cpp)
+    target_link_libraries(test_pvr_texture_image PRIVATE hnr_sdl3_platform)
+    target_compile_features(test_pvr_texture_image PRIVATE cxx_std_17)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_pvr_texture_image PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     add_executable(test_event_face_coordinates
         tests/cpp/test_event_face_coordinates.cpp)
     target_compile_features(test_event_face_coordinates PRIVATE cxx_std_17)
@@ -302,6 +313,7 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_test(NAME script-event-text-runtime COMMAND test_script_event_text_runtime)
     add_test(NAME event-text-face-coordinates COMMAND test_event_face_coordinates)
     add_test(NAME yas-animation-resource COMMAND test_yas_animation_resource)
+    add_test(NAME pvr-texture-image COMMAND test_pvr_texture_image)
     add_test(NAME native-teleporter-animation COMMAND test_native_teleporter_animation)
     add_test(NAME native-cannon-animation COMMAND test_native_cannon_animation)
     add_test(NAME native-bomb-animation COMMAND test_native_bomb_animation)
