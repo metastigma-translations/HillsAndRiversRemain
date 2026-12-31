@@ -45,8 +45,8 @@ public:
     }
 
     [[nodiscard]] NativeBombAnimationTick updateOneNativeTick() noexcept {
-        if (!active_) return NativeBombAnimationTick::inactive;
         if (complete_) return NativeBombAnimationTick::completed;
+        if (!active_) return NativeBombAnimationTick::inactive;
 
         ++nativeUpdateTicks_;
         (void)cursor_.updateOneNativeTick();
