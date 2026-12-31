@@ -7285,6 +7285,161 @@ bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
 
 
 
+
+bool testNativeBombItemUseInstallsTargetTierAndThreeTurnCountdown() {
+    game::MapState map{};
+    map.rawControlFlagsByte11 = 0x04u;
+    map.rawPrefix[7] = 0u;
+    map.rawPrefix[8] = 1u;
+    map.rawPrefix[9] = 2u;
+    map.rawPrefix[10] = 3u;
+    map.bases[7].baseTypeIndex = 1;
+    map.bases[7].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    constexpr std::array<std::int32_t, 3> itemIds{{7, 17, 27}};
+    for (std::size_t tier = 0; tier < itemIds.size(); ++tier) {
+        if (tier != 0u &&
+            !runtime.stateDataRuntime().setBombTargetVariantAndDuration(
+                0, -1, 0, 0)) {
+            return false;
+        }
+        const auto result =
+            game::applyNativeBombItemUse(runtime, 0, 7, itemIds[tier]);
+        if (!expect(static_cast<bool>(result)
+                        && result.itemTier == static_cast<std::int32_t>(tier)
+                        && result.logicalTurnsAdded == 3
+                        && result.targetOwnerStateIndex == 1
+                        && result.usingTeamIndex == 0
+                        && result.targetTeamIndex == 1,
+                    "Bomb IDs7/17/27 install an occupied hostile target after native union filtering")
+            || !expect(runtime.stateDataRuntime().bombTargetBaseIndex(0) ==
+                           std::optional<std::int32_t>{7}
+                           && runtime.stateDataRuntime().bombVariantIndex(0) ==
+                           std::optional<std::int32_t>{static_cast<std::int32_t>(tier)}
+                           && runtime.stateDataRuntime().bombDurationSlot7(0) ==
+                           std::optional<std::int32_t>{3},
+                       "Bomb writes STATE_DATA +0x08 target, +0x0C tier and three-turn slot7 countdown")
+            || !expect(runtime.stateDataRuntime().itemUseCounter(0, 7) ==
+                           std::optional<std::int32_t>{
+                               static_cast<std::int32_t>(14u + tier)},
+                       "Bomb increments its category7 use counter")) {
+            return false;
+        }
+    }
+
+    game::MapState alliedMap{};
+    alliedMap.rawControlFlagsByte11 = 0x04u;
+    alliedMap.rawPrefix[7] = 2u;
+    alliedMap.rawPrefix[8] = 2u;
+    alliedMap.rawPrefix[9] = 1u;
+    alliedMap.rawPrefix[10] = 0u;
+    alliedMap.bases[7].baseTypeIndex = 1;
+    alliedMap.bases[7].ownerStateIndex = 1;
+    game::MapRouteRuntime allied(std::move(alliedMap), 0);
+    const auto unionTarget = game::applyNativeBombItemUse(allied, 0, 7, 7);
+    return expect(unionTarget.status ==
+                      game::NativeBombItemUseStatus::target_is_union
+                      && allied.stateDataRuntime().bombTargetBaseIndex(0) ==
+                          std::optional<std::int32_t>{-1},
+                  "Bomb refuses an allied target without mutating its pending target")
+        && expect(!game::applyNativeBombItemUse(runtime, 0, 7, 7),
+                  "a second Bomb is rejected while a countdown target is already pending");
+}
+
+bool testGameEngineBombItemUsedCompletesOnPass31() {
+    game::MapState map{};
+    map.rawControlFlagsByte11 = 0x04u;
+    map.rawPrefix[7] = 0u;
+    map.rawPrefix[8] = 1u;
+    map.rawPrefix[9] = 2u;
+    map.rawPrefix[10] = 3u;
+    map.bases[7].baseTypeIndex = 1;
+    map.bases[7].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(std::move(map), 0);
+
+    auto inventory = game::StateDataItemInventorySnapshot{};
+    for (auto& row : inventory) row.fill(-1);
+    inventory[0][0] = 7;
+    if (!runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 1) ||
+        !runtime.mapRuntime().stateDataRuntime().setItemInventorySnapshot(inventory)) {
+        return false;
+    }
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().dialogExceptionValue = 1;
+    if (runtime.setProcessSelector(9) !=
+        engine::ProcessSelectorStatus::success) {
+        return false;
+    }
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        -1, static_cast<std::uint8_t>(0), 0, -1, -1
+    });
+    script::ScriptEventRuntimeSnapshot scriptSnapshot{};
+    runtime.restoreNativeScriptEventSnapshot(scriptSnapshot);
+
+    const auto begin = runtime.beginNativeItemUse(0, 0, 7);
+    if (!expect(static_cast<bool>(begin)
+                    && begin.itemId == 7
+                    && begin.itemCategory == 7
+                    && runtime.state().processSelector == 13,
+                "a valid non-union occupied base starts Bomb through process13")) {
+        return false;
+    }
+
+    class EmptyBombEventHost final : public script::ScriptEventPredicateHost {
+    public:
+        std::optional<bool> isEventAppearing(
+            std::size_t,
+            const script::ScriptEventDescriptorState&) const override {
+            return std::nullopt;
+        }
+        std::optional<bool> checkOtherEventPredicate(
+            std::size_t,
+            const script::ScriptEventDescriptorState&,
+            const script::ScriptEventCheckRequest&) const override {
+            return std::nullopt;
+        }
+    };
+    static const EmptyBombEventHost noEventHost{};
+
+    for (int passIndex = 0; passIndex < 30; ++passIndex) {
+        const auto pass = runtime.advanceNativeItemUsedPass(noEventHost);
+        if (!expect(pass.status == engine::NativeItemUsedPassStatus::presenting
+                        && pass.updatePassCount == passIndex + 1,
+                    "Bomb uses the common ItemUsed presentation through pass30")) {
+            return false;
+        }
+    }
+    const auto completed = runtime.advanceNativeItemUsedPass(noEventHost);
+    const auto inventoryAfter =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    return expect(completed.status ==
+                      engine::NativeItemUsedPassStatus::completed
+                      && completed.updatePassCount == 31
+                      && completed.eventCheck.has_value()
+                      && completed.eventCheck->status ==
+                          script::ScriptEventCheckStatus::not_found
+                      && completed.bombEffect.has_value()
+                      && static_cast<bool>(*completed.bombEffect)
+                      && completed.bombEffect->logicalTurnsAdded == 3,
+                  "the 31st pass reserves EventCheck(4,0,7,0) and arms the Bomb countdown")
+        && expect(inventoryAfter.has_value() && (*inventoryAfter)[0][0] == -1,
+                  "Bomb consumes its original inventory slot")
+        && expect(runtime.mapRuntime().stateDataRuntime().bombTargetBaseIndex(0) ==
+                      std::optional<std::int32_t>{7}
+                      && runtime.mapRuntime().stateDataRuntime().bombVariantIndex(0) ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.mapRuntime().stateDataRuntime().bombDurationSlot7(0) ==
+                      std::optional<std::int32_t>{3},
+                  "Bomb leaves the delayed target, tier and three-turn countdown in STATE_DATA")
+        && expect(runtime.mapRuntime().stateDataRuntime().itemUseCounter(0, 7) ==
+                      std::optional<std::int32_t>{14}
+                      && runtime.state().processSelector == 9
+                      && !runtime.pendingNativeItemUse().has_value(),
+                  "Bomb increments category7 usage and returns to gameplay process9");
+}
+
+
 bool testNativeFieldHqItemUseSetsSecondaryTargetAndLogicalTurnDuration() {
     game::MapState map{};
     map.bases[0].baseTypeIndex = 1;
@@ -8800,6 +8955,8 @@ int main() {
         && testNativeFreeMapItemInventoryUsesWeightedSelectionWithoutReplacement()
         && testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory()
         && testNativeOrdinaryItemUseCategoriesUpdateCountersAndDurations()
+        && testNativeBombItemUseInstallsTargetTierAndThreeTurnCountdown()
+        && testGameEngineBombItemUsedCompletesOnPass31()
         && testNativeFieldHqItemUseSetsSecondaryTargetAndLogicalTurnDuration()
         && testGameEngineFieldHqItemUsedCompletesOnPass31()
         && testNativeHoldItemUseTargetsOnlyEnemyTeamsAndCapsDuration()
@@ -8817,5 +8974,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 132 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 134 GameEngineRuntime test groups\n";
 }
