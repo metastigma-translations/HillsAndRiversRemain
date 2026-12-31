@@ -3067,3 +3067,31 @@ The other 14 references per slice are outside `Scene::Game` (Boot, Result, Title
 **Confirmed:** the direct Game callsite census is complete for both retained slices; the four callsites above agree in control-flow role across ARMv6/ARMv7. The selector-2 fade-out exit is gated by equality of the two Game fields at +0xA850 and +0xA7E8; their source-level semantic names are not assigned here.
 
 **Open:** Menu/return scene transitions must still be traced by their requested scene IDs and entry paths to determine whether any can route back to Tutorial without a fresh scene-4 Game construction. The callsite census alone does not establish those indirect user flows.
+
+## Teleporter YAS playback connected to process 14 — 2026-12-31
+
+The native getAnimationFileName(int) mapping for the three Teleporter children is now consumed by the Free Map SDL host:
+
+| ItemEffect child key | Resource | Native play mode | Frames in supplied asset | Native phase |
+|---:|---|---:|---:|---|
+| 6 | e_sodo_001.yas | 1 | 29 | inbound |
+| 12 | e_jiwa_001.yas | 2 | 22 | movement |
+| 13 | e_jien_001.yas | 1 | 15 | outbound |
+
+All 66 frame records in these three supplied files have duration 1. This is one yas::Animation::update() call per frame, not one millisecond or one rendered SDL frame. The cursor in core/resources/yas_animation_resource.hpp models native playback values 0 (hold last frame and terminal state), 1 (hide and terminal state), and 2 (loop without terminal state); it also preserves the native distinction between stop() and isPlayEnd().
+
+### ItemEffect phase and movement owner
+
+ARMv7 ItemEffect::playTeleportIn/Move/Out entries are 0x9B50C, 0x9B4A0, and 0x9B434; their paired ARMv6 implementations were checked. They select (key,mode) pairs (6,1), (12,2), (13,1) and set the matching phase at ItemEffect +0x6C. Each child is initially positioned at boost::array<Vector2,2>[0].
+
+setTeleportPosition stores the two raw BASE_DATA +0x84/+0x88 Vector2 values at ItemEffect +0x74 and calculates velocity (destination-source)/10.0f into +0x84/+0x88. updateTeleportMove at ARMv7 0x9B818 performs this order on every process-14 update: add velocity to point 0; set the looping key-12 animation position to point 1; update that animation; compare the remaining Euclidean distance to 1.2. When distance is no longer greater than 1.2, it stops key 12, starts key 13 in mode 1, and closes key 12. The outbound update sets ItemEffect +0x70 only when key 13 reaches isPlayEnd(); the process-14 owner then invokes teleportArmyArrival().
+
+core/game/native_teleporter_animation.hpp models these phase boundaries and per-process-update movement order. For the supplied nonzero-distance examples, the nominal movement vector is consumed over ten updates; the native 1.2 threshold remains authoritative, so shorter/nearby routes can transition earlier. The Free Map host now loads the three sibling YAS files next to freemap.dat, drives this sequence from its process-14 handler, and resolves the temporary army only after outbound completion. If the YAS files cannot be loaded or positions are invalid, the existing 600 ms marker path remains as a fail-safe rather than blocking the game.
+
+### Renderer boundary
+
+The YAS parser and phase clock are connected, and the SDL marker follows the native interpolated BASE_DATA point while movement is active. The supplied archive does not contain the referenced effect_001.png and effect_003.png atlases. Therefore this checkpoint does not claim textured Teleporter sprites or complete visual parity; the host reports missing atlas names and retains the path marker. The missing atlas assets / PNG-to-SDL texture path are the remaining visual integration gap.
+
+**Confirmed:** file mapping, all three frame counts/durations, play-mode semantics, source/destination vector order, /10.0f movement, 1.2 arrival threshold, inbound→move→outbound lifecycle, and process-14 arrival gate are represented in code and have focused native tests.
+
+**Open:** loading the original effect atlases and drawing each frame's YAS texture records with the native signed source rectangles/UVs and destination geometry. Do not replace missing atlases with invented artwork.
