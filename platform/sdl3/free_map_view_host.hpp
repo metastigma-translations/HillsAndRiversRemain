@@ -11,6 +11,7 @@
 #include "../../core/game/native_map_view_transform.hpp"
 #include "../../core/game/native_teleporter_animation.hpp"
 #include "../../core/game/native_cannon_animation.hpp"
+#include "../../core/game/native_bomb_animation.hpp"
 #include "../../core/events/event_text_message_lookup.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
 #include "../../core/events/native_event_text_animation.hpp"
@@ -106,8 +107,11 @@ public:
         runtime.state().scriptTimerFlagsA710 = std::uint8_t{0};
         runtime.state().scriptTimerValueA714 = 0;
         gamePlayCallbackFailed_ = false;
+        bombAnimationSequence_.reset();
+        bombAnimationNativeSequenceActive_ = false;
         bombAnimationActive_ = false;
         bombAnimationTargetCount_ = 0;
+        bombAnimationUntilMs_ = 0u;
         cannonBombardTargets_.clear();
         cannonBombardPresentationActive_ = false;
         cannonBombardPresentationUntilMs_ = 0u;
@@ -664,6 +668,67 @@ public:
         return cannonAnimationResourceStatus_;
     }
 
+    // BombAnimation owns a single one-shot hit child. It shares the
+    // c_hit_001.yas resource with Cannon mode 0, but its clock is independent
+    // and advances from Game::updateBombItem().
+    [[nodiscard]] bool loadNativeBombAnimationResources(
+        const std::filesystem::path& resourceDirectory) {
+        bombAnimationSequence_.reset();
+        bombAnimationNativeSequenceActive_ = false;
+        bombHitYas_.reset();
+        bombAnimationMissingAtlases_.clear();
+        bombAnimationResourceStatus_.clear();
+
+        const auto hit = resources::loadYasAnimationFile(
+            resourceDirectory / "c_hit_001.yas");
+        if (!hit) {
+            bombAnimationResourceStatus_ =
+                "c_hit_001.yas failed to load (YAS status " +
+                std::to_string(static_cast<int>(hit.error)) + ").";
+            return false;
+        }
+
+        bombHitYas_ = std::move(*hit.resource);
+        for (const std::string& textureName : bombHitYas_->textureNames) {
+            if (textureName.empty()) continue;
+            std::error_code existsError;
+            if (!std::filesystem::exists(
+                    resourceDirectory / textureName, existsError) ||
+                existsError) {
+                if (std::find(
+                        bombAnimationMissingAtlases_.begin(),
+                        bombAnimationMissingAtlases_.end(),
+                        textureName) == bombAnimationMissingAtlases_.end()) {
+                    bombAnimationMissingAtlases_.push_back(textureName);
+                }
+            }
+        }
+
+        bombAnimationResourceStatus_ =
+            "Native BombAnimation YAS loaded: c_hit_001, " +
+            std::to_string(bombHitYas_->frames.size()) +
+            " frames (one-shot mode 1).";
+        if (!bombAnimationMissingAtlases_.empty()) {
+            bombAnimationResourceStatus_ += " Missing atlas: ";
+            for (std::size_t i = 0;
+                 i < bombAnimationMissingAtlases_.size(); ++i) {
+                if (i != 0u) bombAnimationResourceStatus_ += ", ";
+                bombAnimationResourceStatus_ += bombAnimationMissingAtlases_[i];
+            }
+            bombAnimationResourceStatus_ +=
+                "; SDL retains native target-position markers.";
+        } else {
+            bombAnimationResourceStatus_ +=
+                " Atlas present; PNG-to-SDL frame rendering remains open.";
+        }
+        return true;
+    }
+
+    [[nodiscard]] const std::string&
+    nativeBombAnimationResourceStatus() const noexcept {
+        return bombAnimationResourceStatus_;
+    }
+
     [[nodiscard]] const std::string&
     nativeTeleporterAnimationResourceStatus() const noexcept {
         return teleporterAnimationResourceStatus_;
@@ -1160,8 +1225,13 @@ public:
     }
 
     void ensureBombAnimationTextureLoaded() override {
-        // The original BombAnimation texture is not available in this host;
-        // drawMap renders the requested target markers as a geometry fallback.
+        // The original c_hit_001 child is loaded during viewer startup.
+        // Its cannon_001.png atlas is not in the supplied archive, so drawMap
+        // keeps the native target-position markers while the YAS clock runs.
+        if (!bombHitYas_.has_value()) {
+            bombAnimationResourceStatus_ =
+                "BombAnimation c_hit_001.yas is unavailable; using the bounded marker fallback.";
+        }
     }
 
     void setBombAnimationPositions(
@@ -1175,8 +1245,19 @@ public:
     }
 
     void playBombAnimation() override {
+        bombAnimationSequence_.reset();
+        bombAnimationNativeSequenceActive_ = false;
         bombAnimationActive_ = bombAnimationTargetCount_ != 0u;
-        bombAnimationUntilMs_ = SDL_GetTicks() + 450u;
+        bombAnimationUntilMs_ = 0u;
+        if (!bombAnimationActive_) return;
+
+        if (bombHitYas_.has_value()) {
+            bombAnimationNativeSequenceActive_ =
+                bombAnimationSequence_.start(*bombHitYas_, false);
+        }
+        if (!bombAnimationNativeSequenceActive_) {
+            bombAnimationUntilMs_ = SDL_GetTicks() + 450u;
+        }
     }
 
     void turnEndBombard(game::MapRouteRuntime& mapRuntime) override {
@@ -1254,10 +1335,28 @@ public:
     void updateLavaAnimation() override {}
 
     void updateBombAnimation() override {
-        if (bombAnimationActive_ &&
-            SDL_GetTicks() >= bombAnimationUntilMs_) {
+        if (!bombAnimationActive_) return;
+
+        if (bombAnimationNativeSequenceActive_) {
+            const auto update = bombAnimationSequence_.updateOneNativeTick();
+            if (update == game::NativeBombAnimationTick::inactive) {
+                // A stopped child is not a successful play-end. Keep the
+                // pending effect so gameplay resolution remains fail-closed.
+                return;
+            }
+            if (bombAnimationSequence_.isComplete()) {
+                bombAnimationActive_ = false;
+                bombAnimationNativeSequenceActive_ = false;
+                bombAnimationUntilMs_ = 0u;
+                bombAnimationTargetCount_ = 0u;
+            }
+            return;
+        }
+
+        if (SDL_GetTicks() >= bombAnimationUntilMs_) {
             bombAnimationActive_ = false;
-            bombAnimationTargetCount_ = 0;
+            bombAnimationUntilMs_ = 0u;
+            bombAnimationTargetCount_ = 0u;
         }
     }
 
@@ -4380,9 +4479,9 @@ private:
             (void)SDL_RenderFillRect(renderer_, &marker);
         }
 
-        // BombAnimation's original sprite/atlas is not connected yet. Keep
-        // the native target-base requests visible as a temporary SDL marker
-        // for the short test-build animation window.
+        // The original BombAnimation sprite atlas is unavailable, but the
+        // marker remains visible for the full native c_hit_001 YAS update
+        // sequence (or the bounded fallback when the clip cannot be loaded).
         if (bombAnimationActive_) {
             (void)SDL_SetRenderDrawColor(renderer_, 255, 168, 72, 255);
             for (std::size_t targetIndex = 0;
@@ -5170,6 +5269,11 @@ private:
     std::size_t bombAnimationTargetCount_{0u};
     bool bombAnimationActive_{false};
     Uint64 bombAnimationUntilMs_{0u};
+    std::optional<resources::YasAnimationResource> bombHitYas_{};
+    game::NativeBombAnimationSequence bombAnimationSequence_{};
+    std::vector<std::string> bombAnimationMissingAtlases_{};
+    std::string bombAnimationResourceStatus_{};
+    bool bombAnimationNativeSequenceActive_{false};
     struct CannonTargetPair {
         std::int32_t sourceBaseIndex{-1};
         std::int32_t targetBaseIndex{-1};
