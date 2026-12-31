@@ -32,6 +32,8 @@ inline constexpr std::size_t kFieldHqBaseIndexOffset = 0x10;
 // Five exact-value item IDs in STATE_DATA +0x28..+0x38.
 inline constexpr std::size_t kComputerItemSelectionSlotOverrideOffset = 0x18;
 inline constexpr std::size_t kComputerItemTargetBaseIndexOffset = 0x1C;
+// Native ComputerUseItem(state,int) writes the independently selected Teleporter destination.
+inline constexpr std::size_t kComputerTeleporterDestinationBaseIndexOffset = 0x20;
 // Native GetItemIndex rejects a positive ComputerUseItem cooldown at this word.
 inline constexpr std::size_t kComputerItemCooldownOffset = 0x24;
 inline constexpr std::size_t kItemInventorySlotsOffset = 0x28;
