@@ -27,7 +27,16 @@
 
 The ZIP containers (`dat.zip`, `yas.zip`, `png.zip`, `English.lproj.zip`, locale/audio ZIPs and `pvr.zip.001..004`) exist **only in the companion GitHub repository** as a workaround for GitHub's file-storage limits. They are repository transport/storage packaging, not files that exist in the original app bundle and not a format the game understands. The staging tool accepts either input form. Prefer an already-expanded app directory: when its loose required files and all sixteen catalogued map32 PVR files are present, it copies them directly and does not look for ZIPs. When the input is the companion GitHub checkout representation, it expands only the required repository containers into those same loose paths. In neither mode are ZIP containers copied beside the EXE. Other PVR resources remain unstaged until needed.
 
-At runtime the Windows viewer opens `freemap.dat`, YAS resources, localized files and individual `map_fr32_{x}_{y}.pvr` files directly from the EXE resource directory. It does not read or require any ZIP file. The two `map_fr24_special_bases01/02.pvr` assets in the catalogue belong to the separate native map-index-23 override-map branch; they are not the base textures for this viewer's section-31/map32 scene and are intentionally not substituted into its map32 tile set.
+At runtime the Windows viewer opens `freemap.dat`, YAS resources, localized files and individual `map_fr32_{x}_{y}.pvr` files directly from the EXE resource directory. It does not read or require any ZIP file.
+
+For a machine that already has the expanded game filesystem, the resource helper can be run directly without the companion repository's ZIP storage:
+
+```powershell
+python tools/prepare_free_map_resources.py --source-app-dir "C:\path\to\Payload\国破れて山河.app" --output-dir "C:\HRR-FreeMapResources"
+```
+
+The `file_catalog.csv` must be at the repository root beside `Payload`. Copy the matching Win32/x86 or x64 `hnr_sdl3_free_map_viewer.exe` into `HRR-FreeMapResources`, then launch `RUN_VIEWER.bat`.
+ The two `map_fr24_special_bases01/02.pvr` assets in the catalogue belong to the separate native map-index-23 override-map branch; they are not the base textures for this viewer's section-31/map32 scene and are intentionally not substituted into its map32 tile set.
 
 The Windows executable is hnr_sdl3_free_map_viewer.exe, not the original extensionless iOS Mach-O Payload/国破れて山河.app/国破れて山河. Put the Windows EXE beside freemap.dat and shared YAS files; put localized strings below English.lproj. The EXE resolves this root from SDL_GetBasePath(), not current working directory. RUN_VIEWER.bat launches the EXE from its own directory using %~dp0 and DisableDelayedExpansion, so Explorer/shortcut/PowerShell launch location and paths containing spaces, Cyrillic or exclamation marks do not alter the resource root.
 
