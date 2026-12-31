@@ -490,6 +490,8 @@ jobs:
 
   windows-sdl3-build:
     runs-on: windows-latest
+    env:
+      COMPANION_GAME_FILES_READ_TOKEN: ${{ secrets.COMPANION_GAME_FILES_READ_TOKEN }}
     strategy:
       fail-fast: false
       matrix:
@@ -500,10 +502,12 @@ jobs:
             architecture: x64
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout companion repository storage and extracted-filesystem catalog
+      - name: Checkout private companion repository storage and filesystem catalog
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN != '' }}
         uses: actions/checkout@v4
         with:
           repository: metastigma-translations/HillsAndRiversRemainFiles
+          token: ${{ env.COMPANION_GAME_FILES_READ_TOKEN }}
           path: companion-game-files
       - uses: actions/setup-python@v5
         with:
@@ -545,6 +549,7 @@ jobs:
           }
           Write-Host ("Verified {0} PE machine 0x{1:X4}" -f "${{ matrix.architecture }}", $machine)
       - name: Prepare loose Windows Free Map runtime directory
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN != '' }}
         shell: pwsh
         run: |
           $runtime = "dist-free-map-${{ matrix.architecture }}"
@@ -590,7 +595,15 @@ jobs:
             throw "Original map32 PVR decoding failed for Windows ${{ matrix.architecture }}"
           }
 
+      - name: Explain why the loose-resource playtest bundle was skipped
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN == '' }}
+        shell: pwsh
+        run: |
+          Write-Warning "The companion game-files repository is private, so this workflow cannot expand its repository-only storage containers without a read token."
+          Write-Host "Add the repository secret COMPANION_GAME_FILES_READ_TOKEN with read-only Contents access to metastigma-translations/HillsAndRiversRemainFiles to enable the loose-resource playtest bundle and original-PVR smoke test."
+
       - name: Upload Windows Free Map playtest bundle
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: hnr-free-map-playtest-windows-${{ matrix.architecture }}
