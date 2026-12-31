@@ -59,3 +59,18 @@ returned SoundEffect index is also sent to the same playback host.
   gain; new streams currently use SDL's default gain.
 - Actual sound quality and sample compatibility still need a Windows run with
   the complete loose app directory.
+
+
+## Native BGM track order
+
+Original ARMv7 Manager::playBgm (0xE0434) initializes a ten-entry array of
+basenames and passes the selected basename plus the ".m4a" suffix to
+ipl::BackGroundMusic. The native index order is:
+0 title.m4a, 1 menu.m4a, 2 scenario.m4a, 3 game.m4a, 4 chance.m4a,
+5 pinch.m4a, 6 sorrow.m4a, 7 boss.m4a, 8 new_game.m4a,
+9 add_scenario.m4a. Index values outside 0..9 are rejected by the port.
+
+The ten-name table is recorded in
+core/resources/native_background_music_catalog.hpp and covered by the
+native sound catalog test. Windows .m4a decoding/looping remains the next
+implementation stage.

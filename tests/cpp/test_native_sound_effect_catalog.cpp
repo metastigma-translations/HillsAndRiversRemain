@@ -1,4 +1,5 @@
 #include "../../core/resources/native_sound_effect_catalog.hpp"
+#include "../../core/resources/native_background_music_catalog.hpp"
 
 #include <array>
 #include <cstdint>
@@ -62,6 +63,24 @@ int main() {
         return 1;
     }
 
-    std::cout << "Native SoundEffect file catalog and Script selector map passed.\n";
+    constexpr std::array<std::string_view, 10> expectedBgm{{
+        "title", "menu", "scenario", "game", "chance",
+        "pinch", "sorrow", "boss", "new_game", "add_scenario"
+    }};
+    for (std::size_t track = 0; track < expectedBgm.size(); ++track) {
+        if (!expect(nativeBackgroundMusicFilename(
+                static_cast<std::int32_t>(track)) == expectedBgm[track],
+                "Manager::playBgm filename order changed")) {
+            return 1;
+        }
+    }
+    if (!expect(nativeBackgroundMusicFilename(-1).empty(),
+                "negative BGM track must be rejected") ||
+        !expect(nativeBackgroundMusicFilename(10).empty(),
+                "BGM track 10 must be rejected")) {
+        return 1;
+    }
+
+    std::cout << "Native SoundEffect and BGM file catalogs passed.\n";
     return 0;
 }

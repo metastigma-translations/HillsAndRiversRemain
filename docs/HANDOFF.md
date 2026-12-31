@@ -2917,3 +2917,12 @@ assets are .m4a and need a separate decoder/streaming implementation.
 A real Windows playback run with the complete original loose game directory
 is still required to verify device format and subjective mix.
 
+## Native background music index table — 2027-01-01
+
+Recovered the ten-track array in original ARMv7 Manager::playBgm (0xE0434):
+0 title.m4a, 1 menu.m4a, 2 scenario.m4a, 3 game.m4a, 4 chance.m4a,
+5 pinch.m4a, 6 sorrow.m4a, 7 boss.m4a, 8 new_game.m4a, 9 add_scenario.m4a.
+The native code passes the selected basename and ".m4a" suffix to
+ipl::BackGroundMusic. The ordered basename table is available in
+core/resources/native_background_music_catalog.hpp, with bounds checked and
+tested. Streaming/decoding remains open.
