@@ -7943,6 +7943,147 @@ bool testGameEngineItemUsedRetainsActiveInventoryForTeleporterArmy() {
                   "when +0xABBC is nonnegative and the item state is active, native updateItemUsed leaves the raw inventory slot intact");
 }
 
+bool testGameEngineManualTeleporterSelectionUseAndArrival() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    auto bases = makeComputerInroadBaseDataSnapshot(0u, 20, 1, 100);
+    auto states = makeComputerInroadStateDataSnapshot();
+    auto armies = emptyNativeArmySnapshot();
+    for (auto& row : states) {
+        for (std::size_t slot = 0; slot < game::kItemInventorySlotCount; ++slot) {
+            writeInt32LE(
+                row, kItemInventorySlotsOffset + slot * sizeof(std::int32_t), -1);
+        }
+    }
+    writeInt32LE(states[0], kItemInventorySlotsOffset, 6); // Teleporter.
+    if (!expect(runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                    && runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                    && runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies),
+                "manual Teleporter fixture imports complete BASE/STATE/ARMY owners")) {
+        return false;
+    }
+
+    runtime.state().activeStateIndexA7E8 = 0;
+    script::ScriptEventRuntimeSnapshot scriptSnapshot{};
+    runtime.restoreNativeScriptEventSnapshot(scriptSnapshot);
+
+    const auto manualBegin = runtime.beginManualArmySend(0);
+    const auto amount = runtime.selectManualArmySendAmount(5);
+    if (!expect(static_cast<bool>(manualBegin) && manualBegin.armySlot == 0
+                    && static_cast<bool>(amount)
+                    && amount.selection.selectedAmount == 5,
+                "active state prepares a five-soldier provisional Sally army at source base0")) {
+        return false;
+    }
+
+    const auto begin = runtime.beginNativeTeleporterDestinationSelection(0, 0);
+    if (!expect(static_cast<bool>(begin)
+                    && begin.itemId == 6
+                    && begin.itemCategory == 6
+                    && begin.baseIndex == 0
+                    && runtime.state().processSelector == 16,
+                "category6 item routes the active positive-pending Sally send to process16")) {
+        return false;
+    }
+
+    const auto committed = runtime.commitNativeTeleporterDestination(1);
+    const auto pendingAfterCommit =
+        runtime.mapRuntime().pendingBaseSendAmount(0, 0);
+    const auto sourcePoolAfterCommit =
+        runtime.mapRuntime().baseDispatchPool(0, 0);
+    const auto& sallyAfterCommit = runtime.sallyModeRuntimeState().rawFields();
+    if (!expect(static_cast<bool>(committed)
+                    && committed.sourceBaseIndex == 0
+                    && committed.destinationBaseIndex == 1
+                    && committed.armySlot == 0
+                    && committed.soldierAmount == 5
+                    && committed.dispatchPoolBefore == 100
+                    && committed.dispatchPoolAfter == 95
+                    && pendingAfterCommit == std::optional<std::int32_t>{0}
+                    && sourcePoolAfterCommit == std::optional<std::int32_t>{95}
+                    && sallyAfterCommit.provisionalArmyIndex ==
+                        std::optional<std::int32_t>{-1}
+                    && sallyAfterCommit.teleporterArmyIndex ==
+                        std::optional<std::int32_t>{0}
+                    && runtime.state().processSelector == 13,
+                "destination commit writes ARMY_DATA +0x14, debits source pool and transfers +0xABB8 to +0xABBC")) {
+        return false;
+    }
+
+    class EmptyTeleporterEventHost final
+        : public script::ScriptEventPredicateHost {
+    public:
+        std::optional<bool> isEventAppearing(
+            std::size_t,
+            const script::ScriptEventDescriptorState&) const override {
+            return std::nullopt;
+        }
+        std::optional<bool> checkOtherEventPredicate(
+            std::size_t,
+            const script::ScriptEventDescriptorState&,
+            const script::ScriptEventCheckRequest&) const override {
+            return std::nullopt;
+        }
+    } eventHost;
+
+    engine::NativeItemUsedPassResult used{};
+    for (int pass = 0; pass < 30; ++pass) {
+        used = runtime.advanceNativeItemUsedPass(eventHost);
+        if (!expect(used.status ==
+                        engine::NativeItemUsedPassStatus::presenting
+                        && used.updatePassCount == pass + 1,
+                    "manual Teleporter uses the shared ItemUsed presentation through pass30")) {
+            return false;
+        }
+    }
+    used = runtime.advanceNativeItemUsedPass(eventHost);
+    const auto inventoryAfterUse =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto effectArmy = runtime.mapRuntime().armyRoute(0);
+    if (!expect(used.status == engine::NativeItemUsedPassStatus::completed
+                    && used.updatePassCount == 31
+                    && used.eventCheck.has_value()
+                    && used.eventCheck->status ==
+                        script::ScriptEventCheckStatus::not_found
+                    && used.teleporterEffect.has_value()
+                    && used.teleporterEffect->sourceBaseIndex == 0
+                    && used.teleporterEffect->destinationBaseIndex == 1
+                    && used.teleporterEffect->armySlot == 0
+                    && used.teleporterEffect->soldierAmount == 5
+                    && runtime.state().processSelector == 14
+                    && !runtime.pendingNativeItemUse().has_value()
+                    && inventoryAfterUse.has_value()
+                    && (*inventoryAfterUse)[0][0] == 6
+                    && effectArmy != nullptr
+                    && effectArmy->nextBaseIndex == 1,
+                "the 31st ItemUsed pass preserves the active Teleporter slot and enters process14 with its temporary army")) {
+        return false;
+    }
+
+    const auto arrival = runtime.resolveNativeTeleporterArrival();
+    const auto* destination =
+        runtime.mapRuntime().baseRuntime().base(1);
+    const auto& sallyAfterArrival =
+        runtime.sallyModeRuntimeState().rawFields();
+    return expect(static_cast<bool>(arrival)
+                      && arrival.status ==
+                          engine::NativeTeleporterArrivalStatus::success_battle_started
+                      && arrival.destinationBaseIndex == 1
+                      && arrival.soldierAmount == 5
+                      && destination != nullptr
+                      && destination->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{0}
+                      && sallyAfterArrival.teleporterArmyIndex ==
+                          std::optional<std::int32_t>{-1}
+                      && runtime.state().processSelector == 9,
+                  "process14 arrival starts the neutral-base battle, ArmyInit-cleans the temporary row and returns to process9");
+}
+
 bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
     using namespace game::base_data_native_snapshot_detail;
     using namespace game::state_data_native_snapshot_detail;
@@ -8965,6 +9106,7 @@ int main() {
         && testGameEngineDraftItemUsedCompletesOnPass31()
         && testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot()
         && testGameEngineItemUsedRetainsActiveInventoryForTeleporterArmy()
+        && testGameEngineManualTeleporterSelectionUseAndArrival()
         && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
         && testNativeIsTeleportDestinationPredicates()
         && testNativeIsItemUseAvailabilityPredicates()
@@ -8974,5 +9116,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 134 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 135 GameEngineRuntime test groups\n";
 }
