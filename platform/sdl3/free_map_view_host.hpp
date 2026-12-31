@@ -110,6 +110,8 @@ public:
         cannonBombardTargets_.clear();
         cannonBombardPresentationActive_ = false;
         cannonBombardPresentationUntilMs_ = 0u;
+        cannonAnimationSequence_.reset();
+        cannonNativeSequenceActive_ = false;
         teleporterAnimationSequence_.reset();
         teleporterNativeSequenceActive_ = false;
         teleporterEffectVisible_ = false;
@@ -569,6 +571,98 @@ public:
         return true;
     }
 
+
+    // The mode-0 Game-owned CannonAnimation uses target -> shot -> hit.
+    // These YAS files are siblings of freemap.dat. The referenced cannon_001
+    // atlas is checked independently; it is absent from the trimmed bundle.
+    [[nodiscard]] bool loadNativeCannonAnimationResources(
+        const std::filesystem::path& resourceDirectory) {
+        cannonAnimationSequence_.reset();
+        cannonNativeSequenceActive_ = false;
+        cannonYasAssetsLoaded_ = false;
+        cannonTargetYas_.reset();
+        cannonShotYas_.reset();
+        cannonHitYas_.reset();
+        cannonAnimationMissingAtlases_.clear();
+        cannonAnimationResourceStatus_.clear();
+
+        const auto target = resources::loadYasAnimationFile(
+            resourceDirectory / "c_tar_001.yas");
+        if (!target) {
+            cannonAnimationResourceStatus_ =
+                "c_tar_001.yas failed to load (YAS status " +
+                std::to_string(static_cast<int>(target.error)) + ").";
+            return false;
+        }
+        const auto shot = resources::loadYasAnimationFile(
+            resourceDirectory / "c_sho_001.yas");
+        if (!shot) {
+            cannonAnimationResourceStatus_ =
+                "c_sho_001.yas failed to load (YAS status " +
+                std::to_string(static_cast<int>(shot.error)) + ").";
+            return false;
+        }
+        const auto hit = resources::loadYasAnimationFile(
+            resourceDirectory / "c_hit_001.yas");
+        if (!hit) {
+            cannonAnimationResourceStatus_ =
+                "c_hit_001.yas failed to load (YAS status " +
+                std::to_string(static_cast<int>(hit.error)) + ").";
+            return false;
+        }
+
+        cannonTargetYas_ = std::move(*target.resource);
+        cannonShotYas_ = std::move(*shot.resource);
+        cannonHitYas_ = std::move(*hit.resource);
+        cannonYasAssetsLoaded_ = true;
+
+        for (const auto* animation : {
+                 &*cannonTargetYas_, &*cannonShotYas_, &*cannonHitYas_}) {
+            for (const std::string& textureName : animation->textureNames) {
+                if (textureName.empty()) continue;
+                std::error_code existsError;
+                if (!std::filesystem::exists(
+                        resourceDirectory / textureName, existsError) ||
+                    existsError) {
+                    if (std::find(
+                            cannonAnimationMissingAtlases_.begin(),
+                            cannonAnimationMissingAtlases_.end(),
+                            textureName) ==
+                        cannonAnimationMissingAtlases_.end()) {
+                        cannonAnimationMissingAtlases_.push_back(textureName);
+                    }
+                }
+            }
+        }
+
+        cannonAnimationResourceStatus_ =
+            "Native Cannon YAS loaded: target " +
+            std::to_string(cannonTargetYas_->frames.size()) +
+            ", shot " + std::to_string(cannonShotYas_->frames.size()) +
+            ", hit " + std::to_string(cannonHitYas_->frames.size()) +
+            " frames (mode 0 target -> shot -> hit).";
+        if (!cannonAnimationMissingAtlases_.empty()) {
+            cannonAnimationResourceStatus_ += " Missing atlas: ";
+            for (std::size_t i = 0;
+                 i < cannonAnimationMissingAtlases_.size(); ++i) {
+                if (i != 0u) cannonAnimationResourceStatus_ += ", ";
+                cannonAnimationResourceStatus_ +=
+                    cannonAnimationMissingAtlases_[i];
+            }
+            cannonAnimationResourceStatus_ +=
+                "; SDL retains native-position path markers.";
+        } else {
+            cannonAnimationResourceStatus_ +=
+                " Atlas present; PNG-to-SDL frame rendering remains open.";
+        }
+        return true;
+    }
+
+    [[nodiscard]] const std::string&
+    nativeCannonAnimationResourceStatus() const noexcept {
+        return cannonAnimationResourceStatus_;
+    }
+
     [[nodiscard]] const std::string&
     nativeTeleporterAnimationResourceStatus() const noexcept {
         return teleporterAnimationResourceStatus_;
@@ -993,11 +1087,21 @@ public:
 
     void bombardFunc() override {
         if (!cannonBombardPendingResolution_ || runtime_ == nullptr) return;
-        if (SDL_GetTicks() < cannonBombardPresentationUntilMs_) return;
 
-        // Test-build presentation uses a short source→target marker window.
-        // Once it ends, the Game-owned runtime executes BombardFunc's native
-        // sampled-loss pass and consumes the pending BASE_DATA +0x28 targets.
+        if (cannonNativeSequenceActive_) {
+            const auto update = cannonAnimationSequence_.updateOneNativeTick();
+            if (update == game::NativeCannonAnimationTick::inactive) {
+                statusText_ =
+                    "Native Cannon YAS sequence stopped before its final hit frame; pending target state was preserved.";
+                return;
+            }
+            if (!cannonAnimationSequence_.isComplete()) return;
+        } else if (SDL_GetTicks() < cannonBombardPresentationUntilMs_) {
+            return;
+        }
+
+        // Native mode 0 completes target, shot, then final hit before the
+        // BombardFunc casualty pass consumes BASE_DATA +0x28.
         const auto resolved = runtime_->runNativeCannonBombardResolvePass(
             battle::NativeBattleSlice::armv7);
         if (!resolved) {
@@ -1011,6 +1115,8 @@ public:
         cannonBombardPendingResolution_ = false;
         cannonBombardPresentationActive_ = false;
         cannonBombardPresentationUntilMs_ = 0u;
+        cannonNativeSequenceActive_ = false;
+        cannonAnimationSequence_.reset();
         cannonBombardTargets_.clear();
         statusText_ =
             "Cannon bombard resolved " +
@@ -1112,14 +1218,27 @@ public:
             ? targetPass->selectedTargetCount : selectedCount;
         cannonBombardPendingResolution_ = nativeSelectedCount != 0u;
         cannonBombardPresentationActive_ = selectedCount != 0u;
-        cannonBombardPresentationUntilMs_ =
-            cannonBombardPendingResolution_ ? SDL_GetTicks() + 450u : 0u;
+        cannonBombardPresentationUntilMs_ = 0u;
+        cannonNativeSequenceActive_ = false;
+        cannonAnimationSequence_.reset();
+        if (cannonBombardPendingResolution_ && cannonYasAssetsLoaded_) {
+            cannonNativeSequenceActive_ = cannonAnimationSequence_.start(
+                *cannonTargetYas_, *cannonShotYas_, *cannonHitYas_, false);
+        }
+        if (cannonBombardPendingResolution_ && !cannonNativeSequenceActive_) {
+            // Keep a bounded playtest fallback if any of the original YAS
+            // resources is missing or malformed.
+            cannonBombardPresentationUntilMs_ = SDL_GetTicks() + 450u;
+        }
         if (cannonCount == 0u) return;
 
         statusText_ =
             "Cannon turn-end pass: " + std::to_string(cannonCount) +
             " Cannon(s), " + std::to_string(nativeSelectedCount) +
-            " pending bombardment(s). SDL shows a short path preview before native casualty resolution.";
+            " pending bombardment(s)." +
+            (cannonNativeSequenceActive_
+                ? " Native YAS target -> shot -> hit is playing."
+                : " Native Cannon YAS unavailable; using the 450 ms marker fallback.");
     }
 
     void popupSetIn(
@@ -5058,6 +5177,14 @@ private:
     bool cannonBombardPresentationActive_{false};
     Uint64 cannonBombardPresentationUntilMs_{0u};
     bool cannonBombardPendingResolution_{false};
+    std::optional<resources::YasAnimationResource> cannonTargetYas_{};
+    std::optional<resources::YasAnimationResource> cannonShotYas_{};
+    std::optional<resources::YasAnimationResource> cannonHitYas_{};
+    game::NativeCannonAnimationSequence cannonAnimationSequence_{};
+    std::vector<std::string> cannonAnimationMissingAtlases_{};
+    std::string cannonAnimationResourceStatus_{};
+    bool cannonYasAssetsLoaded_{false};
+    bool cannonNativeSequenceActive_{false};
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
     std::vector<std::int32_t> queuedBgmRequests_{};
     std::int32_t itemGetId_{-1};
