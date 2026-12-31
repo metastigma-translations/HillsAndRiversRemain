@@ -317,6 +317,13 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         initialRuinStateFlagsA810;
     application->gameRuntime().state().scriptTimerValueA714 =
         initialScriptTimerValueA714;
+    // A newly constructed Game has no outstanding BombAnimation pass. Seed
+    // the Game-wide +0xA806 gate and its two updateBombItem accumulator words
+    // to their empty starting state; later logical turnEnd owns setting the
+    // gate and updateBombItem owns the counter mutations/clear.
+    (void)application->gameRuntime().bombItemRuntimeState().setAnimationFlag(0);
+    (void)application->gameRuntime().bombItemRuntimeState().setLossCounters(
+        std::array<std::int32_t, 2>{{0, 0}});
     if (initialEventArmyIndexA800.has_value()) {
         (void)application->gameRuntime().bombItemRuntimeState()
             .setMatchArmyIndex(*initialEventArmyIndexA800);
