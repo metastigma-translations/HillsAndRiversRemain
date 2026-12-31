@@ -116,7 +116,7 @@ struct NativeShieldItemUseResult {
         static_cast<std::uint32_t>(*oldUseCounter) + std::uint32_t{1});
 
     MapRouteRuntime staged = runtime;
-    if (!staged.baseRuntime().setShieldDuration30(
+    if (!staged.setBaseShieldDuration30(
             targetBaseIndex, result.shieldDurationAfter) ||
         !staged.stateDataRuntime().setItemUseCounter(
             stateIndex, 5u, result.itemUseCounterAfter)) {
