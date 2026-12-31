@@ -4338,8 +4338,9 @@ public:
             return result;
         }
         result.sourcePower = *sourcePower;
-        result.sourcePowerHalf =
-            battle::battle_math_detail::wrapAdd(result.sourcePower, 1) / 2;
+        // Native ADD {r4,r2,r2,LSR #31}; ASR #1 implements signed
+        // division by two with truncation toward zero, not rounding up.
+        result.sourcePowerHalf = result.sourcePower / 2;
 
         const auto enteredMask = state_.enteredStateMaskA7EC;
         const auto ruinedStates = state_.ruinStateFlagsA810;
