@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <optional>
 
@@ -201,6 +202,114 @@ using NativeCannonRandomCallback =
     result.randomDrawConsumed = true;
     result.selectedTargetBaseIndex =
         result.candidateBaseIndices[static_cast<std::size_t>(*roll)];
+    return result;
+}
+
+
+enum class NativeCannonTurnEndStatus {
+    success,
+    base_record_unavailable,
+    counter_unavailable,
+    counter_write_failed,
+    target_selection_failed,
+    target_write_failed
+};
+
+struct NativeCannonTurnEndSourceResult {
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t counterBefore{0};
+    std::int32_t counterAfter{0};
+    bool targetSelectionTriggered{false};
+    NativeCannonTargetResult target{};
+};
+
+struct NativeCannonTurnEndResult {
+    NativeCannonTurnEndStatus status{NativeCannonTurnEndStatus::success};
+    std::array<NativeCannonTurnEndSourceResult, kBaseCount> sources{};
+    std::size_t cannonSourceCount{0u};
+    std::size_t targetSelectionCount{0u};
+    std::size_t selectedTargetCount{0u};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeCannonTurnEndStatus::success;
+    }
+};
+
+// BASE_DATA +0x24 is incremented with 32-bit ARM wrap semantics. A positive
+// result immediately resets to zero and runs GetBombardTarget; a nonpositive
+// result retains the incremented value and leaves +0x28 untouched.
+[[nodiscard]] inline NativeCannonTurnEndResult
+runNativeCannonTurnEndTargetPass(
+    MapRouteRuntime& mapRuntime,
+    const NativeCannonRandomCallback& random) {
+    NativeCannonTurnEndResult result{};
+
+    for (std::size_t index = 0; index < kBaseCount; ++index) {
+        const auto* base = mapRuntime.baseRuntime().base(
+            static_cast<std::int32_t>(index));
+        if (base == nullptr) {
+            result.status =
+                NativeCannonTurnEndStatus::base_record_unavailable;
+            return result;
+        }
+        if (base->baseTypeIndex != 4) continue;
+
+        NativeCannonTurnEndSourceResult& source =
+            result.sources[result.cannonSourceCount++];
+        source.sourceBaseIndex = static_cast<std::int32_t>(index);
+        if (!base->turnEndCounter24.has_value()) {
+            result.status = NativeCannonTurnEndStatus::counter_unavailable;
+            return result;
+        }
+
+        source.counterBefore = *base->turnEndCounter24;
+        std::uint32_t counterBits = 0u;
+        static_assert(sizeof(counterBits) == sizeof(source.counterBefore),
+                      "unexpected native int32 width");
+        std::memcpy(&counterBits, &source.counterBefore, sizeof(counterBits));
+        ++counterBits;
+        std::memcpy(&source.counterAfter, &counterBits,
+                    sizeof(source.counterAfter));
+
+        if (!mapRuntime.setBaseTurnEndCounter24(
+                static_cast<std::int32_t>(index), source.counterAfter)) {
+            result.status =
+                NativeCannonTurnEndStatus::counter_write_failed;
+            return result;
+        }
+        if (source.counterAfter <= 0) continue;
+
+        source.counterAfter = 0;
+        if (!mapRuntime.setBaseTurnEndCounter24(
+                static_cast<std::int32_t>(index), 0)) {
+            result.status =
+                NativeCannonTurnEndStatus::counter_write_failed;
+            return result;
+        }
+
+        source.targetSelectionTriggered = true;
+        ++result.targetSelectionCount;
+        source.target = nativeGetBombardTarget(
+            mapRuntime,
+            static_cast<std::int32_t>(index),
+            random);
+        if (!source.target) {
+            result.status =
+                NativeCannonTurnEndStatus::target_selection_failed;
+            return result;
+        }
+        if (!mapRuntime.setBaseCannonTargetIndex28(
+                static_cast<std::int32_t>(index),
+                source.target.selectedTargetBaseIndex)) {
+            result.status =
+                NativeCannonTurnEndStatus::target_write_failed;
+            return result;
+        }
+        if (source.target.selectedTargetBaseIndex >= 0) {
+            ++result.selectedTargetCount;
+        }
+    }
+
     return result;
 }
 
