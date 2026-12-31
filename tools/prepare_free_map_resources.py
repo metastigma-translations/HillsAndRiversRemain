@@ -13,11 +13,18 @@ import hashlib
 import json
 import shutil
 import stat
+import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 ARCHIVE_NAMES = ("dat.zip", "yas.zip", "png.zip", "English.lproj.zip")
+PVR_ARCHIVE_PARTS = ("pvr.zip.001", "pvr.zip.002", "pvr.zip.003", "pvr.zip.004")
+# file_catalog.csv describes the extracted app filesystem; the viewer's
+# default section 31 is actual map32 and needs this exact 4x4 tile set.
+PVR_MAP_TILE_FILES = tuple(
+    f"map_fr32_{x}_{y}.pvr" for y in range(4) for x in range(4)
+)
 YAS_FILES = (
     "c_tar_001.yas",
     "c_sho_001.yas",
@@ -43,6 +50,7 @@ REQUIRED_FILES = (
     *YAS_FILES,
     *PNG_FILES,
     *(f"English.lproj/{name}" for name in ENGLISH_FILES),
+    *PVR_MAP_TILE_FILES,
 )
 GENERATED_NAMES = ("resource_manifest.json", "RUN_VIEWER.txt", "RUN_VIEWER.bat")
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
@@ -206,6 +214,108 @@ def validate_prepared_resources(output_root: Path) -> None:
             raise ValueError(f"{relative} has an invalid PNG signature")
 
 
+
+def validate_pvr_tile_bytes(relative: str, data: bytes) -> None:
+    if len(data) < 52 or data[0x2C:0x30] != b"PVR!":
+        raise ValueError(f"{relative} has an invalid legacy PVR header")
+    height = int.from_bytes(data[0x04:0x08], "little")
+    width = int.from_bytes(data[0x08:0x0C], "little")
+    pixel_format = data[0x10]
+    payload_size = int.from_bytes(data[0x14:0x18], "little")
+    if width != 512 or height != 512 or pixel_format not in (24, 25):
+        raise ValueError(
+            f"{relative} has unsupported PVR dimensions or format "
+            f"({width}x{height}, format={pixel_format})"
+        )
+    if payload_size == 0 or payload_size > len(data) - 52:
+        raise ValueError(f"{relative} has a truncated PVR payload")
+
+
+def stage_pvr_map_tiles(
+    app_directory: Path,
+    output_directory: Path,
+    *,
+    overwrite: bool,
+) -> list[dict[str, Any]]:
+    staged: list[dict[str, Any]] = []
+    raw_sources = [
+        app_directory / relative for relative in PVR_MAP_TILE_FILES
+    ]
+    if all(path.is_file() for path in raw_sources):
+        for relative, source in zip(PVR_MAP_TILE_FILES, raw_sources):
+            data = source.read_bytes()
+            validate_pvr_tile_bytes(relative, data)
+            target = output_directory / relative
+            if target.exists() and not overwrite:
+                raise FileExistsError(
+                    f"{target} already exists; use --overwrite to replace it"
+                )
+            target.write_bytes(data)
+            staged.append({
+                "path": relative,
+                "source": "extracted-app-filesystem",
+                "size_bytes": len(data),
+                "sha256": sha256_file(target),
+            })
+        return staged
+
+    part_paths = [app_directory / name for name in PVR_ARCHIVE_PARTS]
+    missing_parts = [
+        path.name for path in part_paths if not path.is_file()
+    ]
+    if missing_parts:
+        raise ValueError(
+            "map32 PVR tiles are not present as extracted files and split "
+            "PVR archive parts are missing: " + ", ".join(missing_parts)
+        )
+
+    for relative in PVR_MAP_TILE_FILES:
+        target = output_directory / relative
+        if target.exists() and not overwrite:
+            raise FileExistsError(
+                f"{target} already exists; use --overwrite to replace it"
+            )
+
+    # The four GitHub blobs are consecutive byte ranges of one ZIP container.
+    # Reassemble only in a temporary file, then extract just the sixteen map32
+    # paths named by file_catalog.csv; no unrelated PVR assets are staged.
+    try:
+        with tempfile.TemporaryFile(mode="w+b") as combined:
+            for part_path in part_paths:
+                with part_path.open("rb") as part:
+                    shutil.copyfileobj(part, combined, length=1024 * 1024)
+            combined.seek(0)
+            with zipfile.ZipFile(combined, "r") as archive:
+                for relative in PVR_MAP_TILE_FILES:
+                    try:
+                        info = archive.getinfo(relative)
+                    except KeyError as exc:
+                        raise ValueError(
+                            f"split PVR archive is missing {relative}"
+                        ) from exc
+                    if info.is_dir() or info.file_size > MAX_MEMBER_BYTES:
+                        raise ValueError(
+                            f"{relative} is not a supported PVR file entry"
+                        )
+                    with archive.open(info, "r") as member:
+                        data = member.read(MAX_MEMBER_BYTES + 1)
+                    if len(data) != info.file_size:
+                        raise ValueError(
+                            f"size mismatch while extracting PVR member {relative}"
+                        )
+                    validate_pvr_tile_bytes(relative, data)
+                    target = output_directory / relative
+                    target.write_bytes(data)
+                    staged.append({
+                        "path": relative,
+                        "source": "pvr.zip.001..004",
+                        "size_bytes": len(data),
+                        "sha256": sha256_file(target),
+                    })
+    except (OSError, RuntimeError, zipfile.BadZipFile, NotImplementedError) as exc:
+        raise ValueError(f"failed to read the split PVR tile archive: {exc}") from exc
+    return staged
+
 def write_viewer_batch(output_directory: Path) -> None:
     # No resource path is passed on the command line: the viewer gets its
     # resource root from SDL_GetBasePath(), i.e. the directory containing EXE.
@@ -270,6 +380,18 @@ def prepare_free_map_resources(
             + ", ".join(missing_archives)
         )
 
+    has_extracted_tiles = all(
+        (app_directory / relative).is_file() for relative in PVR_MAP_TILE_FILES
+    )
+    has_split_pvr_archive = all(
+        (app_directory / name).is_file() for name in PVR_ARCHIVE_PARTS
+    )
+    if not has_extracted_tiles and not has_split_pvr_archive:
+        raise ValueError(
+            "map32 PVR tiles require either all sixteen extracted map_fr32 files "
+            "or pvr.zip.001..004"
+        )
+
     output_directory.mkdir(parents=True, exist_ok=True)
 
     # Read every ZIP directory first. Refuse conflicts before extracting
@@ -313,6 +435,9 @@ def prepare_free_map_resources(
             archive_path, output_directory, overwrite=overwrite
         ))
 
+    pvr_map_tiles = stage_pvr_map_tiles(
+        app_directory, output_directory, overwrite=overwrite
+    )
     validate_prepared_resources(output_directory)
 
     required_hashes = {
@@ -338,13 +463,10 @@ def prepare_free_map_resources(
         "archives_extracted": archive_manifest,
         "extracted_file_count": len(extracted_files),
         "extracted_files": extracted_files,
+        "pvr_map_tiles": pvr_map_tiles,
         "required_files": list(REQUIRED_FILES),
         "required_file_sha256": required_hashes,
         "archives_not_yet_used_by_this_viewer": {
-            "pvr.zip.001..004": (
-                "Contains the original PVR map textures; PVR map-tile loading "
-                "and rendering are not yet connected to this SDL viewer."
-            ),
             "m4a.zip and wav.zip": (
                 "Original audio is present but playback is not yet connected."
             ),
