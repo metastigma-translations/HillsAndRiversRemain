@@ -4854,6 +4854,29 @@ private:
             }
         }
 
+        if (lavaCannonEffectVisible_) {
+            const ScreenPoint shot = toScreen(
+                lavaCannonShotPosition_.x,
+                lavaCannonShotPosition_.y,
+                width, height);
+            const ScreenPoint hit = toScreen(
+                lavaCannonHitPosition_.x,
+                lavaCannonHitPosition_.y,
+                width, height);
+            (void)SDL_SetRenderDrawColor(renderer_, 246, 184, 96, 255);
+            (void)SDL_RenderLine(
+                renderer_, shot.x, shot.y, hit.x, hit.y);
+            const SDL_FRect shotMarker{
+                shot.x - 12.0F, shot.y - 12.0F, 24.0F, 24.0F
+            };
+            const SDL_FRect hitMarker{
+                hit.x - 16.0F, hit.y - 16.0F, 32.0F, 32.0F
+            };
+            (void)SDL_RenderRect(renderer_, &shotMarker);
+            (void)SDL_RenderRect(renderer_, &hitMarker);
+            drawText(hit.x + 18.0F, hit.y - 8.0F, "Lava Cannon");
+        }
+
         if (teleporterEffectVisible_ &&
             teleporterEffectSourceBase_ >= 0 &&
             teleporterEffectDestinationBase_ >= 0) {
