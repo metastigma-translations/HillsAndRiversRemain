@@ -1510,10 +1510,11 @@ private:
                 const std::int32_t itemId = slots[slot];
                 const bool selected =
                     static_cast<std::int32_t>(slot) == itemUseSelectedSlot_;
+                const std::string slotPrefix =
+                    selected ? std::string{"> "} : std::string{"  "};
                 const std::string label = itemId < 0
                     ? ("  Slot " + std::to_string(slot) + ": empty")
-                    : ((selected ? "> " : "  ") +
-                       "Slot " + std::to_string(slot) + ": " +
+                    : (slotPrefix + "Slot " + std::to_string(slot) + ": " +
                        itemUseName(itemId) + "  [ID " +
                        std::to_string(itemId) + "]");
                 (void)SDL_SetRenderDrawColor(
