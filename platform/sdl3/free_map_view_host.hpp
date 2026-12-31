@@ -2,6 +2,7 @@
 
 #include "../../core/engine/game_engine_runtime.hpp"
 #include "../../core/resources/item_localization.hpp"
+#include "../../core/resources/pvr_texture_image.hpp"
 #include "../../core/resources/yas_frame_draw_plan.hpp"
 #include "../../core/engine/manager_runtime.hpp"
 #include "../../core/battle/native_mt19937.hpp"
@@ -530,6 +531,47 @@ public:
         return itemLocalization_.loadEnglishDirectory(englishLprojDirectory);
     }
 
+    void setMapResourceDirectory(const std::filesystem::path& directory) {
+        if (mapResourceDirectory_ == directory) return;
+        for (SDL_Texture*& texture : mapTileTextures_) {
+            if (texture != nullptr) {
+                SDL_DestroyTexture(texture);
+                texture = nullptr;
+            }
+        }
+        for (auto& image : mapTileImages_) image = {};
+        mapResourceDirectory_ = directory;
+        nextMapTileIndex_ = 0u;
+        mapTextureStatus_.clear();
+    }
+
+    [[nodiscard]] bool loadNativeMapTextures() {
+        if (runtime_ == nullptr || mapResourceDirectory_.empty()) {
+            mapTextureStatus_ = "map texture loading has no runtime or resource root";
+            return false;
+        }
+        while (nextMapTileIndex_ < mapTileImages_.size()) {
+            const std::size_t before = nextMapTileIndex_;
+            loadMapTexture();
+            if (nextMapTileIndex_ == before) return false;
+        }
+        if (renderer_ == nullptr) return false;
+        for (std::size_t index = 0; index < mapTileImages_.size(); ++index) {
+            if (mapTileTextures_[index] == nullptr &&
+                !uploadMapTileTexture(index)) {
+                return false;
+            }
+        }
+        for (SDL_Texture* texture : mapTileTextures_) {
+            if (texture == nullptr) return false;
+        }
+        mapTextureStatus_ = "loaded and uploaded all 16 native PVR map tiles";
+        return true;
+    }
+
+    [[nodiscard]] const std::string& mapTextureStatus() const noexcept {
+        return mapTextureStatus_;
+    }
 
     // getAnimationFileName(6/12/13) resolves the native inbound/move/outbound
     // Teleporter resources. Their original effect_001/effect_003 atlases are
@@ -947,6 +989,14 @@ public:
         if (!createYasAtlasTextures()) {
             yasAtlasTextureError_ = SDL_GetError();
         }
+        for (std::size_t index = 0; index < mapTileImages_.size(); ++index) {
+            if (!mapTileImages_[index].rgba.empty() &&
+                !uploadMapTileTexture(index)) {
+                mapTextureStatus_ = "map tile texture upload failed: " +
+                    std::string(SDL_GetError());
+                break;
+            }
+        }
         lastRendererError_.clear();
         return true;
     }
@@ -973,6 +1023,12 @@ public:
             }
         }
         for (SDL_Texture*& texture : yasAtlasTextures_) {
+            if (texture != nullptr) {
+                SDL_DestroyTexture(texture);
+                texture = nullptr;
+            }
+        }
+        for (SDL_Texture*& texture : mapTileTextures_) {
             if (texture != nullptr) {
                 SDL_DestroyTexture(texture);
                 texture = nullptr;
@@ -1114,11 +1170,47 @@ public:
         return routePreviewDirection_ >= 0;
     }
 
-    // GameEngineHost: the map-view executable has no production
-    // map-texture/start-animation lifecycle or external EventCtrl driver.
-    // These callbacks remain inert; GamePlay process9 is now composed by the
-    // explicit GamePlayProcess9Host below.
-    void loadMapTexture() override {}
+    // Native Game::update requests one of sixteen map tiles before entering
+    // GameScene. Decode into an owned RGBA image first; SDL upload is deferred
+    // until a renderer exists.
+    void loadMapTexture() override {
+        if (runtime_ == nullptr || mapResourceDirectory_.empty() ||
+            nextMapTileIndex_ >= mapTileImages_.size()) {
+            return;
+        }
+        const auto mapIndex = runtime_->state().mapIndexA7E0;
+        if (!mapIndex.has_value() || *mapIndex < 0 || *mapIndex >= 40) {
+            mapTextureStatus_ = "native map selector is unavailable or invalid";
+            return;
+        }
+        const std::size_t tileIndex = nextMapTileIndex_;
+        const int tileX = static_cast<int>(tileIndex % 4u);
+        const int tileY = static_cast<int>(tileIndex / 4u);
+        char fileName[64]{};
+        std::snprintf(fileName, sizeof(fileName),
+            "map_fr%02d_%d_%d.pvr", *mapIndex + 1, tileX, tileY);
+        const auto loaded = resources::loadPvrTextureImage(
+            mapResourceDirectory_ / fileName);
+        if (!loaded) {
+            mapTextureStatus_ = "failed to decode " +
+                std::string(fileName) + " (PVR image error " +
+                std::to_string(static_cast<int>(loaded.error)) + ")";
+            return;
+        }
+        if (loaded.image.width != 512u || loaded.image.height != 512u) {
+            mapTextureStatus_ = std::string(fileName) +
+                " has unexpected dimensions; expected 512x512";
+            return;
+        }
+        mapTileImages_[tileIndex] = loaded.image;
+        ++nextMapTileIndex_;
+        mapTextureStatus_ = "decoded " + std::to_string(nextMapTileIndex_) +
+            "/16 PVR map tiles";
+        if (renderer_ != nullptr && !uploadMapTileTexture(tileIndex)) {
+            mapTextureStatus_ = "decoded tile but SDL texture upload failed: " +
+                std::string(SDL_GetError());
+        }
+    }
     void updateStartAnimation() override {}
     void eventCtrl() override {}
     void updateFlagAnimation() override {}
@@ -5266,6 +5358,87 @@ private:
             plan, fallbackRed, fallbackGreen, fallbackBlue, width, height);
     }
 
+    [[nodiscard]] bool uploadMapTileTexture(std::size_t index) {
+        if (renderer_ == nullptr || index >= mapTileImages_.size() ||
+            mapTileImages_[index].rgba.empty()) {
+            return false;
+        }
+        if (mapTileTextures_[index] != nullptr) return true;
+        constexpr int tileWidth = 512;
+        constexpr int tileHeight = 512;
+        SDL_Texture* texture = SDL_CreateTexture(
+            renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+            tileWidth, tileHeight);
+        if (texture == nullptr) return false;
+        if (!SDL_UpdateTexture(
+                texture, nullptr, mapTileImages_[index].rgba.data(),
+                tileWidth * 4)) {
+            SDL_DestroyTexture(texture);
+            return false;
+        }
+        if (!SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND)) {
+            SDL_DestroyTexture(texture);
+            return false;
+        }
+        mapTileTextures_[index] = texture;
+        return true;
+    }
+
+    void drawMapTerrainTextures(int width, int height) {
+        if (runtime_ == nullptr || renderer_ == nullptr) return;
+        const auto mapIndex = runtime_->state().mapIndexA7E0;
+        if (!mapIndex.has_value()) return;
+        const auto stage = game::nativeMapStageDimensions(*mapIndex);
+        if (!stage.has_value()) return;
+
+        static constexpr int tileSize = 512;
+        static constexpr int triangleIndices[6]{0, 1, 2, 0, 2, 3};
+        for (std::size_t index = 0; index < mapTileTextures_.size(); ++index) {
+            SDL_Texture* texture = mapTileTextures_[index];
+            if (texture == nullptr) continue;
+            const int tileX = static_cast<int>(index % 4u);
+            const int tileY = static_cast<int>(index / 4u);
+            const int worldX = tileX * tileSize;
+            const int worldY = tileY * tileSize;
+            if (worldX >= stage->width || worldY >= stage->height) continue;
+            const int visibleWidth = std::min(tileSize, stage->width - worldX);
+            const int visibleHeight = std::min(tileSize, stage->height - worldY);
+            if (visibleWidth <= 0 || visibleHeight <= 0) continue;
+
+            const ScreenPoint topLeft =
+                toScreen(static_cast<float>(worldX),
+                         static_cast<float>(worldY), width, height);
+            const ScreenPoint bottomRight =
+                toScreen(static_cast<float>(worldX + visibleWidth),
+                         static_cast<float>(worldY + visibleHeight), width, height);
+            const float uRight =
+                static_cast<float>(visibleWidth) / static_cast<float>(tileSize);
+            const float vBottom =
+                static_cast<float>(visibleHeight) / static_cast<float>(tileSize);
+            const SDL_FColor white{1.0F, 1.0F, 1.0F, 1.0F};
+            SDL_Vertex vertices[4]{};
+            vertices[0].position = {topLeft.x, topLeft.y};
+            vertices[0].color = white;
+            vertices[0].tex_coord = {0.0F, 0.0F};
+            vertices[1].position = {bottomRight.x, topLeft.y};
+            vertices[1].color = white;
+            vertices[1].tex_coord = {uRight, 0.0F};
+            vertices[2].position = {bottomRight.x, bottomRight.y};
+            vertices[2].color = white;
+            vertices[2].tex_coord = {uRight, vBottom};
+            vertices[3].position = {topLeft.x, bottomRight.y};
+            vertices[3].color = white;
+            vertices[3].tex_coord = {0.0F, vBottom};
+            if (!SDL_RenderGeometry(
+                    renderer_, texture, vertices, 4,
+                    triangleIndices, 6)) {
+                mapTextureStatus_ = "SDL map tile draw failed: " +
+                    std::string(SDL_GetError());
+                return;
+            }
+        }
+    }
+
     void drawMap() {
         const auto* map = mapRuntime();
         if (map == nullptr || renderer_ == nullptr) return;
@@ -5276,6 +5449,8 @@ private:
 
         (void)SDL_SetRenderDrawColor(renderer_, 13, 19, 30, 255);
         (void)SDL_RenderClear(renderer_);
+        // The original terrain tile layer is beneath the base/army overlays.
+        drawMapTerrainTextures(width, height);
 
         (void)SDL_SetRenderDrawColor(renderer_, 45, 59, 75, 255);
         for (std::size_t baseIndex = 0; baseIndex < game::kBaseCount; ++baseIndex) {
@@ -6362,6 +6537,11 @@ private:
     resources::ItemLocalizationCatalog itemLocalization_{};
     SDL_Window* window_{nullptr};
     SDL_Renderer* renderer_{nullptr};
+    std::filesystem::path mapResourceDirectory_{};
+    std::array<resources::PvrTextureImage, 16> mapTileImages_{};
+    std::array<SDL_Texture*, 16> mapTileTextures_{};
+    std::size_t nextMapTileIndex_{0u};
+    std::string mapTextureStatus_{};
     SDL_Texture* skipButtonTexture_{nullptr};
     SDL_Texture* logButtonTexture_{nullptr};
     SDL_Texture* eventTextWindowTexture_{nullptr};
