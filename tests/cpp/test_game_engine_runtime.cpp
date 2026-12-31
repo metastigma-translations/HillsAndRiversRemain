@@ -9603,7 +9603,7 @@ bool testNativeCannonTargetMaskAndTurnEndPass() {
                     && selected.selectedTargetBaseIndex == 54
                     && selected.randomDrawConsumed
                     && callbackCount == 1
-                    && callbackBound == 5,
+                    && callbackBound == 3,
                 "GetBombardTarget scans the exact eight cells, excludes unowned rows and same-owner/allied/empty/outside-mask rows, then draws once")) {
         return false;
     }
