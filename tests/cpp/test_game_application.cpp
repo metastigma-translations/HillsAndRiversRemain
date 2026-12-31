@@ -2480,11 +2480,18 @@ bool testFreeMapViewHostOffersOnlyMapSpecificGeneralPieces() {
     };
 
     const auto map29General = selectGeneral(29u, 10u);
+    const auto map30General = selectGeneral(30u, 10u);
+    const auto map31General = selectGeneral(31u, 10u);
+    const auto map34General = selectGeneral(34u, 10u);
     const auto ordinaryMapGeneral = selectGeneral(32u, 10u);
     return expect(map29General == std::optional<std::int32_t>{11},
                   "Map29 Free Map setup exposes its map-specific General Piece ID11")
+        && expect(map30General == std::optional<std::int32_t>{7}
+                      && map31General == std::optional<std::int32_t>{7}
+                      && map34General == std::optional<std::int32_t>{7},
+                  "Map30, Map31 and Map34 expose their map-specific General Piece ID7")
         && expect(ordinaryMapGeneral == std::optional<std::int32_t>{0},
-                  "ordinary Map32 setup does not expose Map29's extra Piece and cycles the nine common Generals");
+                  "ordinary Map32 setup does not expose map-specific Pieces and cycles the nine common Generals");
 }
 
 bool testGameEngineComputerAvoidBombMovesBombedBaseAway() {
