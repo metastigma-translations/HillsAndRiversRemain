@@ -46,6 +46,29 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                     ("localized:" + name).encode("ascii"),
                 )
 
+        # Match the original 512x512 PVR v2 map32 tile records. The test only
+        # needs valid headers and bounded payloads; the runtime decoder has
+        # separate compressed-image regression coverage.
+        tile = bytearray(174900)
+        tile[0x04:0x08] = (512).to_bytes(4, "little")
+        tile[0x08:0x0C] = (512).to_bytes(4, "little")
+        tile[0x10] = 25
+        tile[0x14:0x18] = (174848).to_bytes(4, "little")
+        tile[0x2C:0x30] = b"PVR!"
+        temp_zip = app / "pvr-fixture.zip"
+        with zipfile.ZipFile(
+            temp_zip, "w", compression=zipfile.ZIP_STORED
+        ) as archive:
+            for name in MODULE.PVR_MAP_TILE_FILES:
+                archive.writestr(name, tile)
+        joined = temp_zip.read_bytes()
+        temp_zip.unlink()
+        part_size = (len(joined) + 3) // 4
+        for index, name in enumerate(MODULE.PVR_ARCHIVE_PARTS):
+            (app / name).write_bytes(
+                joined[index * part_size:(index + 1) * part_size]
+            )
+
         return app
 
     def test_extracts_members_at_archive_parent_and_preserves_folder_prefixes(self):
@@ -59,6 +82,14 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             # dat.zip: 2 files; yas.zip: 7; png.zip: 3; English: 8.
             self.assertEqual(len(manifest["archives_extracted"]), 4)
             self.assertEqual(manifest["extracted_file_count"], 20)
+            self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
+            self.assertEqual(
+                (output / "map_fr32_0_0.pvr").stat().st_size, 174900
+            )
+            self.assertEqual(
+                (output / "map_fr32_3_3.pvr").read_bytes()[0x2C:0x30],
+                b"PVR!",
+            )
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
             self.assertEqual((output / "map.dat").read_bytes(), b"map-fixture")
             self.assertEqual((output / "cannon_001.png").read_bytes(), bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"fixture")
