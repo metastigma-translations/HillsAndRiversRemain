@@ -646,6 +646,56 @@ enum class ComputerUseItemHoldDecision {
     selected
 };
 
+enum class ComputerUseItemTeleporterStatus {
+    success,
+    invalid_state_index,
+    state_data_unavailable,
+    base_data_unavailable,
+    soldier_data_unavailable,
+    battle_power_unavailable,
+    game_random_unavailable,
+    state_update_failed
+};
+
+enum class ComputerUseItemTeleporterDecision {
+    none,
+    no_teleporter_item,
+    selection_override_active,
+    cooldown_active,
+    no_owned_source,
+    source_garrison_too_small,
+    no_valid_destination,
+    item_not_usable,
+    selected
+};
+
+struct ComputerUseItemTeleporterResult {
+    ComputerUseItemTeleporterStatus status{
+        ComputerUseItemTeleporterStatus::success};
+    ComputerUseItemTeleporterDecision decision{
+        ComputerUseItemTeleporterDecision::none};
+    std::int32_t stateIndex{-1};
+    std::int32_t itemId{-1};
+    std::int32_t inventorySlot{-1};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t destinationBaseIndex{-1};
+    std::int32_t sourceSoldierCount{0};
+    std::int32_t sourcePower{0};
+    std::int32_t sourcePowerHalf{0};
+    std::int32_t selectedTargetScore{0};
+    std::size_t validDestinationCount{0};
+    std::size_t neutralTieBreakCount{0};
+    std::int32_t lastNeutralTieRoll{-1};
+    game::NativeGetItemIndexStatus itemLookupStatus{
+        game::NativeGetItemIndexStatus::native_state_data_unavailable};
+    bool randomDrawConsumed{false};
+    bool selectedSlotWritten{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerUseItemTeleporterStatus::success;
+    }
+};
+
 struct ComputerUseItemHoldResult {
     ComputerUseItemHoldStatus status{ComputerUseItemHoldStatus::success};
     ComputerUseItemHoldDecision decision{ComputerUseItemHoldDecision::none};
@@ -1135,6 +1185,7 @@ struct ComputerArmyStateUpdateResult {
     std::optional<ComputerRetreatResult> retreat{};
     std::optional<ComputerUseItemHoldResult> holdPreselection{};
     std::optional<ComputerUseItemCombatBonusResult> combatBonus{};
+    std::optional<ComputerUseItemTeleporterResult> teleporterSelection{};
 };
 
 struct ComputerArmyUpdateResult {
@@ -3701,12 +3752,18 @@ public:
             stateResult.holdPreselection =
                 runNativeComputerUseItemHoldPreselection(
                     stateResult.stateIndex, managerFramesPerSecond);
-            if (stateResult.holdPreselection->invocationCadencePassed &&
-                static_cast<bool>(*stateResult.holdPreselection)) {
-                stateResult.combatBonus =
-                    runNativeComputerUseItemCombatBonus(
-                        stateResult.stateIndex,
-                        stateResult.inroad->accumulatedAttackGarrison);
+            if (stateResult.holdPreselection->invocationCadencePassed) {
+                if (static_cast<bool>(*stateResult.holdPreselection)) {
+                    stateResult.combatBonus =
+                        runNativeComputerUseItemCombatBonus(
+                            stateResult.stateIndex,
+                            stateResult.inroad->accumulatedAttackGarrison);
+                }
+                // The native category-6 writer runs after the other
+                // ComputerUseItem(state,accumulator) item branches.
+                stateResult.teleporterSelection =
+                    runNativeComputerUseItemTeleporterPreselection(
+                        stateResult.stateIndex, slice);
             }
 
             ++result.updatedStateCount;
@@ -4172,6 +4229,323 @@ public:
             return result;
         }
         result.slotOverrideWritten = true;
+        return result;
+    }
+
+    // Category-6 portion of ComputerUseItem(state,accumulator). Native
+    // MakeBaseList order is the ascending BASE_DATA row order for this state.
+    // The strongest owned source (>11 soldiers) is selected first, then all
+    // 100 rows are checked with IsTeleport and the original target score rules.
+    [[nodiscard]] ComputerUseItemTeleporterResult
+    runNativeComputerUseItemTeleporterPreselection(
+        std::int32_t stateIndex,
+        battle::NativeBattleSlice slice) {
+        using battle::battle_math_detail::wrapMultiply;
+        using battle::battle_math_detail::wrapSubtract;
+
+        ComputerUseItemTeleporterResult result{};
+        result.stateIndex = stateIndex;
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = ComputerUseItemTeleporterStatus::invalid_state_index;
+            return result;
+        }
+
+        const auto item = game::getNativeItemIndex(mapRuntime_, stateIndex, 6);
+        result.itemLookupStatus = item.status;
+        if (!item) {
+            if (item.status ==
+                game::NativeGetItemIndexStatus::item_not_found) {
+                result.decision =
+                    ComputerUseItemTeleporterDecision::no_teleporter_item;
+                return result;
+            }
+            if (item.status ==
+                game::NativeGetItemIndexStatus::selected_slot_override_active) {
+                result.decision =
+                    ComputerUseItemTeleporterDecision::selection_override_active;
+                return result;
+            }
+            if (item.status ==
+                game::NativeGetItemIndexStatus::cooldown_active) {
+                result.decision =
+                    ComputerUseItemTeleporterDecision::cooldown_active;
+                return result;
+            }
+            result.status =
+                ComputerUseItemTeleporterStatus::state_data_unavailable;
+            return result;
+        }
+        result.itemId = item.storedItemId;
+        result.inventorySlot = item.inventorySlot;
+
+        // ComputerMoveHead calls MakeBaseList before ComputerUseItem. Rebuild
+        // its owner-ordered sequence from the complete native base projection.
+        std::int32_t sourceBase = -1;
+        std::int32_t sourceSoldiers = std::numeric_limits<std::int32_t>::min();
+        for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+            const auto baseIndex = static_cast<std::int32_t>(index);
+            const game::BaseRuntimeRecord* base =
+                mapRuntime_.baseRuntime().base(baseIndex);
+            if (base == nullptr) {
+                result.status =
+                    ComputerUseItemTeleporterStatus::base_data_unavailable;
+                return result;
+            }
+            if (!base->occupied() || base->ownerStateIndex != stateIndex) {
+                continue;
+            }
+            const auto soldiers =
+                mapRuntime_.baseRuntime().soldierSlot(baseIndex, stateIndex);
+            if (!soldiers.has_value()) {
+                result.status =
+                    ComputerUseItemTeleporterStatus::soldier_data_unavailable;
+                return result;
+            }
+            // Strict greater-than preserves the first MakeBaseList row on ties.
+            if (*soldiers > sourceSoldiers) {
+                sourceSoldiers = *soldiers;
+                sourceBase = baseIndex;
+            }
+        }
+        if (sourceBase < 0) {
+            result.decision = ComputerUseItemTeleporterDecision::no_owned_source;
+            return result;
+        }
+        result.sourceBaseIndex = sourceBase;
+        result.sourceSoldierCount = sourceSoldiers;
+        if (sourceSoldiers <= 11) {
+            result.decision =
+                ComputerUseItemTeleporterDecision::source_garrison_too_small;
+            return result;
+        }
+
+        const auto baseTypes =
+            game::base_soldier_power_detail::copyBaseTypeOwnerRecords(
+                mapRuntime_);
+        if (!baseTypes.has_value()) {
+            result.status =
+                ComputerUseItemTeleporterStatus::base_data_unavailable;
+            return result;
+        }
+        const auto sourcePower = battle::getSolPowForState(
+            slice, sourceSoldiers, stateIndex, *baseTypes);
+        if (!sourcePower.has_value()) {
+            result.status =
+                ComputerUseItemTeleporterStatus::battle_power_unavailable;
+            return result;
+        }
+        result.sourcePower = *sourcePower;
+        result.sourcePowerHalf = (result.sourcePower + 1) / 2;
+
+        const auto enteredMask = state_.enteredStateMaskA7EC;
+        const auto ruinedStates = state_.ruinStateFlagsA810;
+        if (!enteredMask.has_value() || !ruinedStates.has_value()) {
+            result.status =
+                ComputerUseItemTeleporterStatus::battle_power_unavailable;
+            return result;
+        }
+
+        const auto getTotalSoldier = [this](
+            std::int32_t baseIndex,
+            bool useBattleAttacker) -> std::optional<std::int32_t> {
+            const game::BaseRuntimeRecord* base =
+                mapRuntime_.baseRuntime().base(baseIndex);
+            if (base == nullptr) return std::nullopt;
+            if (useBattleAttacker &&
+                !base->battleAttackerStateIndex.has_value()) {
+                return std::nullopt;
+            }
+            const std::int32_t anchorState = useBattleAttacker
+                ? *base->battleAttackerStateIndex
+                : static_cast<std::int32_t>(base->ownerStateIndex);
+            if (anchorState == -1) {
+                if (useBattleAttacker) return 0;
+                return mapRuntime_.baseRuntime().soldierSlot(baseIndex, 4);
+            }
+            if (anchorState < 0 ||
+                anchorState >= static_cast<std::int32_t>(game::kStateCount)) {
+                return std::nullopt;
+            }
+            auto total =
+                mapRuntime_.baseRuntime().soldierSlot(baseIndex, anchorState);
+            if (!total.has_value()) return std::nullopt;
+            const auto anchorTeam =
+                mapRuntime_.stateDataRuntime().teamIndex(anchorState);
+            if (!anchorTeam.has_value()) return std::nullopt;
+            for (std::int32_t partner = 0;
+                 partner < static_cast<std::int32_t>(game::kStateCount);
+                 ++partner) {
+                if (partner == anchorState) continue;
+                const auto partnerTeam =
+                    mapRuntime_.stateDataRuntime().teamIndex(partner);
+                if (!partnerTeam.has_value()) return std::nullopt;
+                if (*partnerTeam != *anchorTeam) continue;
+                const auto soldiers =
+                    mapRuntime_.baseRuntime().soldierSlot(baseIndex, partner);
+                if (!soldiers.has_value()) return std::nullopt;
+                *total = battle::battle_math_detail::wrapAdd(*total, *soldiers);
+            }
+            return total;
+        };
+
+        std::int32_t bestScore = 0;
+        std::int32_t selectedDestination = -1;
+        const std::int32_t sourcePowerHalf = result.sourcePowerHalf;
+        for (std::int32_t destination = 0;
+             destination < static_cast<std::int32_t>(game::kBaseCount);
+             ++destination) {
+            const auto teleport = game::nativeIsTeleport(
+                mapRuntime_, stateIndex, sourceBase, destination);
+            if (teleport.status ==
+                game::NativeIsTeleportStatus::base_data_unavailable) {
+                result.status =
+                    ComputerUseItemTeleporterStatus::base_data_unavailable;
+                return result;
+            }
+            if (!teleport) continue;
+            ++result.validDestinationCount;
+
+            const game::BaseRuntimeRecord* base =
+                mapRuntime_.baseRuntime().base(destination);
+            if (base == nullptr) {
+                result.status =
+                    ComputerUseItemTeleporterStatus::base_data_unavailable;
+                return result;
+            }
+
+            if (base->ownerStateIndex == -1) {
+                // Neutral destination score = GetSolPow(source) - population.
+                const auto population =
+                    mapRuntime_.baseRuntime().soldierSlot(destination, 4);
+                if (!population.has_value()) {
+                    result.status =
+                        ComputerUseItemTeleporterStatus::soldier_data_unavailable;
+                    return result;
+                }
+                const std::int32_t score =
+                    wrapSubtract(result.sourcePower, *population);
+                if (score > bestScore) {
+                    bestScore = score;
+                    selectedDestination = destination;
+                } else if (score == bestScore) {
+                    // The original Random(2) tie draw is consumed only for
+                    // equal neutral-destination scores, in BASE_DATA order.
+                    ++result.neutralTieBreakCount;
+                    const auto tieRoll = gameLocalRandomValue(2);
+                    if (!tieRoll.has_value()) {
+                        result.status =
+                            ComputerUseItemTeleporterStatus::game_random_unavailable;
+                        return result;
+                    }
+                    result.randomDrawConsumed = true;
+                    result.lastNeutralTieRoll = *tieRoll;
+                    if (*tieRoll == 0) {
+                        selectedDestination = destination;
+                    }
+                }
+                continue;
+            }
+
+            // IsTeleport only admits an owned destination when that same base
+            // has an active battle marker; compare battle and defender powers.
+            if (!base->battleAttackerStateIndex.has_value()) {
+                result.status =
+                    ComputerUseItemTeleporterStatus::battle_power_unavailable;
+                return result;
+            }
+            const std::int32_t attackerState =
+                *base->battleAttackerStateIndex;
+            if (attackerState == -1) continue;
+            if (attackerState < 0 ||
+                attackerState >= static_cast<std::int32_t>(game::kStateCount)) {
+                result.status =
+                    ComputerUseItemTeleporterStatus::battle_power_unavailable;
+                return result;
+            }
+
+            battle::UnionParamContext unionContext{};
+            unionContext.enteredStateMask = *enteredMask;
+            for (std::size_t state = 0; state < game::kStateCount; ++state) {
+                const auto team =
+                    mapRuntime_.stateDataRuntime().teamIndex(
+                        static_cast<std::int32_t>(state));
+                const auto soldiers =
+                    mapRuntime_.baseRuntime().soldierSlot(
+                        destination, static_cast<std::int32_t>(state));
+                if (!team.has_value() || !soldiers.has_value()) {
+                    result.status =
+                        ComputerUseItemTeleporterStatus::battle_power_unavailable;
+                    return result;
+                }
+                unionContext.states[state].teamIndex = *team;
+                unionContext.states[state].ruined = (*ruinedStates)[state];
+                unionContext.baseSoldiers[state] = *soldiers;
+            }
+
+            const auto attackerUnion = battle::getUnionParamForState(
+                slice, destination, attackerState, 1, *baseTypes, unionContext);
+            const auto attackerTotal =
+                getTotalSoldier(destination, true);
+            const auto defenderUnion = battle::getUnionParamForState(
+                slice, destination, stateIndex, 1, *baseTypes, unionContext);
+            const auto defenderTotal =
+                getTotalSoldier(destination, false);
+            if (!attackerUnion.has_value() || !attackerTotal.has_value() ||
+                !defenderUnion.has_value() || !defenderTotal.has_value()) {
+                result.status =
+                    ComputerUseItemTeleporterStatus::battle_power_unavailable;
+                return result;
+            }
+            const std::int32_t attackerProduct =
+                wrapMultiply(*attackerUnion, *attackerTotal);
+            const std::int32_t defenderProduct =
+                wrapMultiply(*defenderUnion, *defenderTotal);
+            const std::int32_t attackerPower = attackerProduct / 100;
+            const std::int32_t defenderPower = defenderProduct / 100;
+            const std::int32_t score =
+                wrapSubtract(attackerPower, defenderPower);
+            if (score > bestScore && score < sourcePowerHalf) {
+                bestScore = score;
+                selectedDestination = destination;
+            }
+        }
+
+        result.selectedTargetScore = bestScore;
+        if (selectedDestination < 0) {
+            result.decision =
+                ComputerUseItemTeleporterDecision::no_valid_destination;
+            return result;
+        }
+
+        const auto availability = game::nativeIsItemUse(
+            mapRuntime_, item.storedItemId, stateIndex, sourceBase,
+            state_.activeStateIndexA7E8);
+        if (availability.status == game::NativeIsItemUseStatus::unavailable) {
+            result.decision =
+                ComputerUseItemTeleporterDecision::item_not_usable;
+            return result;
+        }
+        if (!availability) {
+            result.status =
+                ComputerUseItemTeleporterStatus::state_data_unavailable;
+            return result;
+        }
+
+        auto& stateData = mapRuntime_.stateDataRuntime();
+        if (!stateData.setNativeComputerItemSelectionSlotOverride(
+                stateIndex, item.inventorySlot) ||
+            !stateData.setNativeComputerItemTargetBaseIndex(
+                stateIndex, sourceBase) ||
+            !stateData.setNativeComputerTeleporterDestinationBaseIndex(
+                stateIndex, selectedDestination)) {
+            result.status =
+                ComputerUseItemTeleporterStatus::state_update_failed;
+            return result;
+        }
+        result.destinationBaseIndex = selectedDestination;
+        result.selectedSlotWritten = true;
+        result.decision = ComputerUseItemTeleporterDecision::selected;
         return result;
     }
 
