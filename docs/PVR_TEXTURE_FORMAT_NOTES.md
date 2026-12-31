@@ -2,11 +2,11 @@
 
 ## Archive inventory
 
-The retained universal Mach-O contains the PVR loader and concrete resource-name templates. The full companion source repository metastigma-translations/HillsAndRiversRemainFiles stores the original iOS app resources under Payload/国破れて山河.app/. Its GitHub tree contains the split PVR archive pvr.zip.001 through pvr.zip.004 beside dat.zip, yas.zip and png.zip.
+The retained universal Mach-O contains the PVR loader and concrete resource-name templates. The original game app stores its resources as ordinary loose files beneath `Payload/国破れて山河.app/`; it does not contain ZIP containers. The companion GitHub repository cannot store all of those individual resources directly, so it keeps selected resource families in split/ordinary ZIP containers as a repository-only storage workaround.
 
-The user's file_catalog.csv is an inventory of the fully extracted local tree, not the physical GitHub tree. It records **683 .pvr files (119,456,700 bytes)** directly under Payload/国破れて山河.app/ after extraction. Therefore the full original resource corpus does contain PVR payloads. Earlier statements that the materialized ZIP had no PVR files refer only to a separate, deliberately reduced Library archive used during the initial parser investigation; they must not be generalized to the companion source repository.
+The root-level `file_catalog.csv` in HillsAndRiversRemainFiles describes the **expanded original game filesystem**, not the physical GitHub blob list. It records **683 loose `.pvr` files (119,456,700 bytes)** beneath `Payload/国破れて山河.app/`. Among them are the 16 files `map_fr32_{x}_{y}.pvr`. The PVR ZIP parts are only the repository representation of those files; after staging, the viewer receives the individual loose PVR files.
 
-The PVR file inventory is confirmed by the user's extracted catalogue. A production PVR byte fixture has not yet been fetched and parsed in this code branch, so do not claim byte-for-byte validation of the 683 original payloads until that test is performed.
+A production PVR byte fixture has not yet been fetched and parsed in this code branch, so do not claim byte-for-byte validation of the 683 original payloads until that test is performed.
 
 Retained resource-name templates include:
 - map_st%d_special_bases.pvr
@@ -104,7 +104,7 @@ The portable renderer does not rely on SDL_image or DDS. The original PVR v2 par
 
 For Free Map section index31 (game map32), `FreeMapViewHost::loadMapTexture()` loads the sixteen catalogued `map_fr32_{x}_{y}.pvr` files in native counter order (x = counter % 4, y = counter / 4). SDL3 uploads them as static RGBA32 textures and draws them beneath roads, bases and armies. Native `Scene::Matrix[31]=(10,10)` yields 2047x1759 world bounds; tile 3 in the final column is clipped to 511 pixels and tile 3 in the final row to 223 pixels. The PVR map textures use opaque SDL blending to follow the native map draw state.
 
-The resource staging script uses the top-level `file_catalog.csv` as the extracted-filesystem inventory. When the original split PVR ZIP parts are present it reassembles them temporarily and extracts only the sixteen `map_fr32` entries required by the default viewer (or copies those sixteen files when already extracted). It does not stage the other 667 PVR assets.
+The resource staging script reads the top-level `file_catalog.csv` as the extracted-game-filesystem inventory and gets the exact sixteen map32 filenames from it. When preparing a Windows playtest folder from the companion repository checkout, it temporarily joins the repository-only PVR storage parts and writes those sixteen entries as individual loose `.pvr` files (or copies them from an already expanded app tree). ZIP parts stay in the developer's repository input directory; none are copied into the runtime folder or opened by the game EXE. It does not stage the other 667 PVR assets.
 
 The regression tests decode synthetic 2bpp and 4bpp buffers and a synthetic 512x512 ten-level PVR v2 fixture. Its 174848-byte payload is derived from the catalogue's 174900-byte file size minus the known 52-byte PVR v2 header; this is a fixture expectation, not a byte-level reading of an original tile header. They do **not** yet validate an original production tile byte-for-byte, nor do they establish the original quad's vertical UV orientation or pixel parity. Those visual checks require running the Windows viewer with the real staged map32 assets.
 
