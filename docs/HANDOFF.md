@@ -2885,7 +2885,7 @@ Native BombAnimation loads c_hit_001.yas and advances its one-shot child for 19 
 Original `cannon_001.png`, `effect_001.png` and `effect_003.png` have been copied byte-for-byte from `HillsAndRiversRemainFiles` into `resources/sdl3/yas_atlases/`. The build-time generator embeds their premultiplied RGBA pixels; SDL uploads them with `SDL_BLENDMODE_BLEND_PREMULTIPLIED` and submits YAS source crops/UV flips/modulation through `SDL_RenderGeometry`. Bomb, Cannon and Teleporter use textured frames first and retain geometry fallback. Next gameplay task: run the Windows viewer against the actual map/resources, verify visual placement and frame timing for all three effects, then integrate additional YAS atlas families (including Lava Cannon) using their confirmed animation origins. Keep `main` untouched.
 
 
-The companion `png.zip` also contains `sound_seekbar.png` (64×64), `effect_002.png` and `effect_004.png`, plus `base_flash.png` as a ZIP-LZMA entry. These are not absent from the source repository: sound-seekbar native placement and base-flash tile/cadence mapping remain open, and the extra effect atlases have not yet been added to the SDL texture set. Keep their geometry fallbacks until their consumers are wired.
+The expanded app contains four additional loose root PNGs: `sound_seekbar.png` (64×64), `effect_002.png`, `effect_004.png` and `base_flash.png` (the three effect atlases are 512×256). Their GitHub companion-repo ZIP representation is storage-only; the Windows EXE reads none of those ZIPs. All four original CgBI byte streams are embedded by the SDL build-time generator. The sound seekbar is used by the volume panel, and the native base-cursor draw path now selects exact 128×128 cells from `base_flash.png`. The remaining two particle atlases are embedded but are not attached to effects without a verified caller/source rectangle.
 
 
 Lava Cannon mode 1 is now also routed through the shared SDL textured YAS renderer: `c_sho_001.yas` (7 frames) and `c_hit_002.yas` (29 frames) both reference the embedded original `cannon_001.png` atlas. Zero-area records are skipped like empty native draw entries rather than forcing an entire frame to geometry fallback. Next gameplay task: run the current Windows viewer with the original `freemap.dat` and sibling YAS files, verify native shot/hit/Bomb/Cannon/Teleporter placements and frame cadence, then correct only caller-specific coordinate transforms exposed by that playtest. `base_flash.png` and `sound_seekbar.png` are present in the companion repo but their native crop/placement mapping remains open. Keep `main` untouched.
@@ -3066,3 +3066,23 @@ and the effect_002/effect_004 particle atlases are embedded but are not yet
 connected to a guessed selector/crop: their native source/destination mapping
 remains tied to the relevant draw callers and must not be inferred solely
 from the artwork. main and the runtime loose-resource contract are unchanged.
+
+## Native base-cursor effect uses the original base_flash atlas — 2027-01-01
+
+Script::effectScript(mode0) resolves selectors18..23 to a BASE_DATA row by
+the command's matrix pair and appends the raw BASE_DATA +0x84/+0x88 cell
+origin to Script+0x76C. Script::drawBaseCursorEffect (ARMv7 0x719A0) uses
+subtype selector-17, chooses column=(subtype & 3), row=(subtype >> 2),
+and submits a 128x128 texture crop at that raw point. The exact mapping is:
+18→(128,0), 19→(256,0), 20→(384,0), 21→(0,128), 22→(128,128),
+23→(256,128). The code uses nearest filtering and draws only while
+Script+0x110==18, Script+0x75C==1 and Script+0x764==0.
+
+The SDL host now uses that source-cell table and the original embedded
+base_flash.png texture. Destination rectangles start at the raw BASE_DATA
+cell origin; no +32 base-center offset is added. A 128x128 geometry outline
+remains only if the texture is unavailable. The native blink toggles when
+Game+0xA690 is divisible by ten; because this SDL port does not yet expose the
+native absolute Game frame counter, the host preserves the ten-EventCtrl-
+update blink interval with a local phase. The 61-update wait/release condition
+remains the already implemented native threshold.

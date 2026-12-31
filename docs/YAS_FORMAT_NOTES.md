@@ -3148,3 +3148,33 @@ Every texture record in both clips references `cannon_001.png`. The same origina
 The SDL renderer now selects `c_sho_001` during the native shot phase and `c_hit_002` during hit, using the sequence snapshot's explicit shot/hit positions and current frame index. Both clips submit their original record crops, UV flips and modulation via the shared textured YAS draw path. If an atlas upload or crop validation fails, the existing shot-to-hit vector markers remain visible.
 
 **Open:** validate shot/hit positioning and frame cadence in the Windows viewer against the actual Free Map resources. The native coordinate-space/caller transform still must not be generalized beyond the confirmed selector-16 caller.
+
+
+## Script base-cursor atlas rendering — selector18..23
+
+Original ARMv7 Script::drawBaseCursorEffect entry 0x719A0 reads:
+- Script +0x110 and draws only for operation state18;
+- Script +0x75C and draws only when it is 1 (the mode0 generic cursor path);
+- Script +0x764 and draws only when its blink flag is 0;
+- Script +0x768 as subtype1..6.
+
+The source cell is selected exactly as column=(subtype & 3), row=(subtype >> 2).
+Texture::uv receives x=column*128, y=row*128, width=128, height=128; the
+same dimensions are passed to Texture::draw at each point in the vector
+Script+0x76C. Therefore selectors18..23 map to:
+18 (subtype1) → (128,0); 19 (2) → (256,0); 20 (3) → (384,0);
+21 (4) → (0,128); 22 (5) → (128,128); 23 (6) → (256,128).
+Cell0 and cell7 are not selected by this six-selector route.
+
+Script::effectScript mode0 resolves the supplied matrix pair and stores the
+matching BASE_DATA +0x84/+0x88 cell origin in the vector. The draw uses that
+raw point as the top-left; it does not add the +32 base-center offset used
+by separate base selection/army path helpers. Texture::filter(9728) is
+GL_NEAREST, so the SDL texture is configured for nearest-neighbor sampling.
+
+Script::updateBaseCursorEffect ARMv7 entry 0x73348 toggles Script+0x764
+whenever Game+0xA690 modulo10 is zero, increments Script+0x760 once per
+EventCtrl update and releases state18 after the counter exceeds60. The SDL
+host now draws the recovered atlas cell at the native 128x128 world-space
+rectangle and preserves the ten-update blink interval locally; exact absolute
+blink phase awaits a Game+0xA690 frame-counter projection.

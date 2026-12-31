@@ -2,6 +2,7 @@
 #include "../../platform/sdl3/free_map_view_host.hpp"
 #include "../../platform/sdl3/save_data_skip_file_store.hpp"
 #include "../../platform/sdl3/audio_volume_preference_store.hpp"
+#include "../../core/game/native_base_cursor_effect.hpp"
 
 #include <algorithm>
 #include <array>
@@ -2387,6 +2388,36 @@ bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
                   "the unconditional post-lava Bomb stage runs with a known idle BombItem state");
 }
 
+bool testNativeBaseCursorEffectAtlasSelectorMapping() {
+    struct ExpectedTile {
+        std::int32_t subtype;
+        std::int32_t sourceX;
+        std::int32_t sourceY;
+    };
+    constexpr std::array<ExpectedTile, 6> expected{{
+        {1, 128, 0},
+        {2, 256, 0},
+        {3, 384, 0},
+        {4, 0, 128},
+        {5, 128, 128},
+        {6, 256, 128}
+    }};
+    for (const ExpectedTile& item : expected) {
+        const auto tile =
+            game::nativeBaseCursorEffectTileForSubtype(item.subtype);
+        if (!expect(tile.has_value() &&
+                        tile->sourceX == item.sourceX &&
+                        tile->sourceY == item.sourceY &&
+                        tile->width == 128 && tile->height == 128,
+                    "native base-cursor subtype resolves to its exact 128x128 atlas cell")) {
+            return false;
+        }
+    }
+    return expect(!game::nativeBaseCursorEffectTileForSubtype(0).has_value() &&
+                      !game::nativeBaseCursorEffectTileForSubtype(7).has_value(),
+                  "base_flash atlas rejects subtypes outside the native 1..6 range");
+}
+
 bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
     game::MapState mapState{};
     mapState.actualMapId = 32;
@@ -2481,7 +2512,30 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
         return false;
     }
 
-    for (int pass = 0; pass < 60; ++pass) {
+    if (!expect(host.cursorEffectFrameVisible(),
+                "base-cursor atlas starts in ScriptInit's visible phase")) {
+        return false;
+    }
+    for (int pass = 0; pass < 9; ++pass) {
+        host.effectFunc(*snapshot);
+    }
+    if (!expect(host.cursorEffectFrameVisible(),
+                "base-cursor atlas remains visible until its ten-update blink boundary")) {
+        return false;
+    }
+    host.effectFunc(*snapshot);
+    if (!expect(!host.cursorEffectFrameVisible(),
+                "base-cursor atlas toggles off on the tenth EventCtrl update")) {
+        return false;
+    }
+    for (int pass = 0; pass < 10; ++pass) {
+        host.effectFunc(*snapshot);
+    }
+    if (!expect(host.cursorEffectFrameVisible(),
+                "base-cursor atlas toggles back on after the next ten updates")) {
+        return false;
+    }
+    for (int pass = 20; pass < 60; ++pass) {
         host.effectFunc(*snapshot);
     }
     if (!expect(snapshot->queue.operationState == 18
@@ -2491,7 +2545,8 @@ bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
     }
     host.effectFunc(*snapshot);
     if (!expect(snapshot->queue.operationState == -1
-                    && host.cursorEffectMarkerCount() == 0,
+                    && host.cursorEffectMarkerCount() == 0
+                    && !host.cursorEffectFrameVisible(),
                 "61st generic cursor-effect update clears both markers and releases Script state18")) {
         return false;
     }
@@ -3107,6 +3162,7 @@ int main() {
         && testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback()
         && testFreeMapAudioSettingsControl()
         && testNativeAudioVolumePreferenceStore()
+        && testNativeBaseCursorEffectAtlasSelectorMapping()
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;

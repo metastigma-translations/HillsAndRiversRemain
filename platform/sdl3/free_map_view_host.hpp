@@ -18,6 +18,7 @@
 #include "../../core/game/native_bomb_animation.hpp"
 #include "../../core/game/native_deferred_map_tap.hpp"
 #include "../../core/game/native_lava_cannon_animation.hpp"
+#include "../../core/game/native_base_cursor_effect.hpp"
 #include "../../core/events/event_text_message_lookup.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
 #include "../../core/events/native_event_text_animation.hpp"
@@ -82,6 +83,12 @@ public:
         runtime_ = &runtime;
         gameplayMapTap_.begin();
         mapPointerGesture_ = {};
+        cursorEffectMarkerBaseIndices_.clear();
+        cursorEffectSubtype_ = 0;
+        cursorEffectTicks_ = 0;
+        cursorEffectBlinkPhase_ = 0;
+        cursorEffectBlinkVisible_ = true;
+        cursorEffectWaitActive_ = false;
         lastAutomaticBattleUpdateMs_ = SDL_GetTicks();
         // Game::Common::Rand and Script::Common::Rand are separate native
         // translation-unit streams; each static initializer seeds from time(0).
@@ -2039,7 +2046,8 @@ public:
                 statusText_ =
                     "Native base-cursor effect subtype " +
                     std::to_string(cursorEffectSubtype_) +
-                    " (base_flash.png is present in the companion PNG archive; native tile mapping is pending).";
+                    " uses base_flash.png atlas cell " +
+                    std::to_string(cursorEffectSubtype_) + ".";
 
                 if (signedCommandByte(nativeCommandBytes[10]) != 0) {
                     cursorEffectWaitActive_ = true;
@@ -2099,6 +2107,10 @@ public:
 
     [[nodiscard]] std::int32_t cursorEffectSubtype() const noexcept {
         return cursorEffectSubtype_;
+    }
+
+    [[nodiscard]] bool cursorEffectFrameVisible() const noexcept {
+        return cursorEffectWaitActive_ && cursorEffectBlinkVisible_;
     }
 
     void endEventScene(script::ScriptEventRuntimeSnapshot&) override {
@@ -2235,6 +2247,15 @@ public:
             return;
         }
         ++cursorEffectTicks_;
+        // Native updateBaseCursorEffect toggles Script+0x764 whenever
+        // Game+0xA690 is divisible by ten. The port owns only the waiting
+        // EventCtrl cadence, so preserve the ten-update blink interval while
+        // keeping its first visible phase at ScriptInit's native zero.
+        ++cursorEffectBlinkPhase_;
+        if (cursorEffectBlinkPhase_ >= 10) {
+            cursorEffectBlinkPhase_ = 0;
+            cursorEffectBlinkVisible_ = !cursorEffectBlinkVisible_;
+        }
         if (cursorEffectTicks_ > 60) {
             cursorEffectMarkerBaseIndices_.clear();
             cursorEffectWaitActive_ = false;
@@ -3694,7 +3715,9 @@ private:
             if (!SDL_UpdateTexture(
                     texture, nullptr, image.rgba, image.width * 4) ||
                 !SDL_SetTextureBlendMode(
-                    texture, SDL_BLENDMODE_BLEND_PREMULTIPLIED)) {
+                    texture, SDL_BLENDMODE_BLEND_PREMULTIPLIED) ||
+                (std::string_view(image.name) == "base_flash.png" &&
+                 !SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST))) {
                 SDL_DestroyTexture(texture);
                 success = false;
                 continue;
@@ -6354,24 +6377,70 @@ private:
 
     void drawCursorEffectMarkers(int width, int height) {
         const auto* map = mapRuntime();
-        if (map == nullptr || cursorEffectMarkerBaseIndices_.empty()) return;
+        if (map == nullptr || !cursorEffectWaitActive_ ||
+            !cursorEffectBlinkVisible_ ||
+            cursorEffectMarkerBaseIndices_.empty()) {
+            return;
+        }
 
-        // base_flash.png is present as a ZIP-LZMA entry in the companion
-        // archive. Its six tile crops/cadence are not yet mapped to the native
-        // selectors, so keep geometry markers until those are confirmed.
+        const auto tile =
+            game::nativeBaseCursorEffectTileForSubtype(cursorEffectSubtype_);
+        const auto atlasIndex = yasAtlasImageIndex("base_flash.png");
+        if (tile.has_value() && atlasIndex.has_value() &&
+            yasAtlasTextures_[*atlasIndex] != nullptr) {
+            SDL_Texture* texture = yasAtlasTextures_[*atlasIndex];
+            const SDL_FRect source{
+                static_cast<float>(tile->sourceX),
+                static_cast<float>(tile->sourceY),
+                static_cast<float>(tile->width),
+                static_cast<float>(tile->height)
+            };
+            for (const std::int32_t baseIndex : cursorEffectMarkerBaseIndices_) {
+                const auto position = map->baseNativePosition(baseIndex);
+                if (!position.has_value()) continue;
+
+                // Native Script::effectScript pushes BASE_DATA +0x84/+0x88
+                // directly into Script+0x76C. drawBaseCursorEffect uses each
+                // point as the top-left of a 128x128 destination quad; unlike
+                // base-selection markers, it must not add the base-center
+                // (+32,+32) offset.
+                const ScreenPoint topLeft = toScreen(
+                    position->worldX84, position->worldY88, width, height);
+                const ScreenPoint bottomRight = toScreen(
+                    position->worldX84 + static_cast<float>(tile->width),
+                    position->worldY88 + static_cast<float>(tile->height),
+                    width, height);
+                const SDL_FRect destination{
+                    topLeft.x, topLeft.y,
+                    bottomRight.x - topLeft.x,
+                    bottomRight.y - topLeft.y
+                };
+                if (destination.w > 0.0F && destination.h > 0.0F) {
+                    (void)SDL_RenderTexture(
+                        renderer_, texture, &source, &destination);
+                }
+            }
+            return;
+        }
+
+        // If the exact CgBI atlas cannot be uploaded, keep a world-space
+        // 128x128 marker at the native BASE_DATA cell origin.
         (void)SDL_SetRenderDrawColor(renderer_, 250, 225, 125, 255);
         for (const std::int32_t baseIndex : cursorEffectMarkerBaseIndices_) {
             const auto position = map->baseNativePosition(baseIndex);
             if (!position.has_value()) continue;
-            const ScreenPoint point = toScreen(*position, width, height);
-            const SDL_FRect outer{
-                point.x - 16.0F, point.y - 16.0F, 32.0F, 32.0F
+            const ScreenPoint topLeft = toScreen(
+                position->worldX84, position->worldY88, width, height);
+            const ScreenPoint bottomRight = toScreen(
+                position->worldX84 + 128.0F,
+                position->worldY88 + 128.0F,
+                width, height);
+            const SDL_FRect fallback{
+                topLeft.x, topLeft.y,
+                bottomRight.x - topLeft.x,
+                bottomRight.y - topLeft.y
             };
-            const SDL_FRect inner{
-                point.x - 11.0F, point.y - 11.0F, 22.0F, 22.0F
-            };
-            (void)SDL_RenderRect(renderer_, &outer);
-            (void)SDL_RenderRect(renderer_, &inner);
+            (void)SDL_RenderRect(renderer_, &fallback);
         }
     }
 
@@ -7050,6 +7119,8 @@ private:
     std::vector<std::int32_t> cursorEffectMarkerBaseIndices_{};
     std::int32_t cursorEffectSubtype_{0};
     std::int32_t cursorEffectTicks_{0};
+    std::int32_t cursorEffectBlinkPhase_{0};
+    bool cursorEffectBlinkVisible_{true};
     bool cursorEffectWaitActive_{false};
     bool manualSendActive_{false};
     bool messageVisible_{false};
