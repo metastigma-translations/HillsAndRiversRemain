@@ -344,6 +344,12 @@ public:
                         return engine::ProcessHandlerStatus::failed;
                     }
                     teleporterEffectVisible_ = false;
+                    teleporterEffectSourceBase_ = -1;
+                    teleporterEffectDestinationBase_ = -1;
+                    teleporterEffectArmySlot_ = -1;
+                    teleporterEffectSoldierAmount_ = 0;
+                    teleporterEffectStartMs_ = 0;
+                    teleporterEffectEndMs_ = 0;
                     statusText_ = arrival.status ==
                             engine::NativeTeleporterArrivalStatus::success_merged
                         ? "Teleporter arrived and merged " +
@@ -1433,6 +1439,59 @@ public:
             handleParticipantSetupEvent(event);
             return;
         }
+        if (teleporterPromptVisible_) {
+            if ((event.type == PlatformEventType::key_down &&
+                 (event.code == SDLK_RETURN || event.code == SDLK_KP_ENTER ||
+                  event.code == SDLK_SPACE)) ||
+                (event.type == PlatformEventType::mouse_button_down &&
+                 event.code == SDL_BUTTON_LEFT) ||
+                event.type == PlatformEventType::touch_down) {
+                // Native modes 8/9 are a dismiss-only TextWindow. This first
+                // tap/acknowledgement does not also select the destination.
+                teleporterPromptVisible_ = false;
+                teleporterDestinationSelectionVisible_ = true;
+                statusText_ =
+                    "Teleporter prompt dismissed. Tap an eligible owned or neutral destination base.";
+            } else if (event.type == PlatformEventType::key_down &&
+                       (event.code == SDLK_ESCAPE ||
+                        event.code == SDLK_BACKSPACE)) {
+                if (runtime_ != nullptr) {
+                    (void)runtime_->cancelPendingNativeItemUse();
+                    (void)runtime_->cancelManualArmySend();
+                }
+                teleporterPromptVisible_ = false;
+                teleporterDestinationSelectionVisible_ = false;
+                itemUseMenuVisible_ = false;
+                statusText_ = "Teleporter selection cancelled; provisional Sally send rolled back.";
+            }
+            return;
+        }
+        if (teleporterDestinationSelectionVisible_) {
+            if (event.type == PlatformEventType::mouse_button_down &&
+                event.code == SDL_BUTTON_LEFT) {
+                selectTeleporterDestinationAt(event.x, event.y);
+            } else if (event.type == PlatformEventType::touch_down) {
+                int width = 0;
+                int height = 0;
+                if (renderer_ != nullptr &&
+                    SDL_GetRenderOutputSize(renderer_, &width, &height)) {
+                    selectTeleporterDestinationAt(
+                        event.x * static_cast<float>(width),
+                        event.y * static_cast<float>(height));
+                }
+            } else if (event.type == PlatformEventType::key_down &&
+                       (event.code == SDLK_ESCAPE ||
+                        event.code == SDLK_BACKSPACE)) {
+                if (runtime_ != nullptr) {
+                    (void)runtime_->cancelPendingNativeItemUse();
+                    (void)runtime_->cancelManualArmySend();
+                }
+                teleporterDestinationSelectionVisible_ = false;
+                itemUseMenuVisible_ = false;
+                statusText_ = "Teleporter destination selection cancelled; provisional Sally send rolled back.";
+            }
+            return;
+        }
         if (itemGetVisible_) {
             if (event.type == PlatformEventType::mouse_button_down ||
                 event.type == PlatformEventType::touch_down) {
@@ -1761,8 +1820,12 @@ private:
         const std::int32_t itemId =
             (*inventory)[static_cast<std::size_t>(itemUseStateIndex_)]
                        [static_cast<std::size_t>(itemUseSelectedSlot_)];
-        const auto begin = runtime_->beginNativeItemUse(
-            itemUseStateIndex_, itemUseSelectedSlot_, selectedBase_);
+        const bool teleporter = itemId % 10 == 6;
+        const auto begin = teleporter
+            ? runtime_->beginNativeTeleporterDestinationSelection(
+                  itemUseStateIndex_, itemUseSelectedSlot_)
+            : runtime_->beginNativeItemUse(
+                  itemUseStateIndex_, itemUseSelectedSlot_, selectedBase_);
         if (!begin) {
             statusText_ = begin.status ==
                     engine::NativeItemUseBeginStatus::team_data_unavailable
@@ -1774,11 +1837,22 @@ private:
         }
 
         itemUseMenuVisible_ = false;
-        itemUsePresentationVisible_ = true;
         itemUsePresentationFailed_ = false;
         itemUsePresentationItemId_ = itemId;
         itemUsePresentationItemName_ = itemUseName(itemId);
         itemUseUpdatePassCount_ = 0;
+        if (teleporter) {
+            // The native category-6 manual path enters process16 and shows a
+            // dismiss-only TextWindow (mode9) before any destination tap.
+            teleporterPromptVisible_ = true;
+            teleporterDestinationSelectionVisible_ = false;
+            itemUsePresentationVisible_ = false;
+            statusText_ =
+                "Teleporter prepared from the active Sally send. Press Enter or tap to dismiss the prompt, then choose a destination.";
+            return;
+        }
+
+        itemUsePresentationVisible_ = true;
         statusText_ =
             "Using " + itemUsePresentationItemName_ +
             ". Native ItemUsed completion is 31 update passes.";
@@ -1833,7 +1907,7 @@ private:
         drawText(panel.x + 20.0F, panel.y + panel.h - 42.0F,
             "Up/Down: select raw slot   Enter: use   Escape: close");
         drawText(panel.x + 20.0F, panel.y + panel.h - 24.0F,
-            "Connected: Speed/Battle/Offense/Defense/Hold/Shield/Draft. Bomb/HQ state only.");
+            "Connected: timed items, Hold, Shield, Teleporter (active Sally), Bomb, Field HQ and Draft.");
     }
 
     void drawItemUsedPresentation(int width, int height) {
@@ -2694,6 +2768,66 @@ private:
                 statusText_ = "This base cannot start a Sally send in the current Game state.";
             }
         }
+    }
+
+    void selectTeleporterDestinationAt(float x, float y) {
+        const auto* map = mapRuntime();
+        if (runtime_ == nullptr || map == nullptr || renderer_ == nullptr ||
+            !teleporterDestinationSelectionVisible_) {
+            return;
+        }
+
+        int width = 0;
+        int height = 0;
+        if (!SDL_GetRenderOutputSize(renderer_, &width, &height)) return;
+
+        std::int32_t nearestBase = -1;
+        float nearestDistanceSquared = 18.0F * 18.0F;
+        for (std::size_t baseIndex = 0;
+             baseIndex < game::kBaseCount; ++baseIndex) {
+            const auto* base = map->baseRuntime().base(
+                static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr || !base->occupied()) continue;
+            const auto position = map->baseNativePosition(
+                static_cast<std::int32_t>(baseIndex));
+            if (!position.has_value()) continue;
+
+            const ScreenPoint point = toScreen(*position, width, height);
+            const float dx = point.x - x;
+            const float dy = point.y - y;
+            const float distanceSquared = dx * dx + dy * dy;
+            if (distanceSquared < nearestDistanceSquared) {
+                nearestDistanceSquared = distanceSquared;
+                nearestBase = static_cast<std::int32_t>(baseIndex);
+            }
+        }
+
+        if (nearestBase < 0) {
+            statusText_ =
+                "No occupied base at that point. Select a highlighted base.";
+            return;
+        }
+
+        const auto committed =
+            runtime_->commitNativeTeleporterDestination(nearestBase);
+        if (!committed) {
+            statusText_ =
+                "Base " + std::to_string(nearestBase) +
+                " is not a valid Teleporter destination (runtime status " +
+                std::to_string(static_cast<int>(committed.status)) + ").";
+            return;
+        }
+
+        teleporterDestinationSelectionVisible_ = false;
+        itemUsePresentationVisible_ = true;
+        itemUsePresentationFailed_ = false;
+        itemUsePresentationItemId_ = committed.itemId;
+        itemUsePresentationItemName_ = itemUseName(committed.itemId);
+        itemUseUpdatePassCount_ = 0;
+        statusText_ =
+            "Teleporter destination Base " +
+            std::to_string(committed.destinationBaseIndex) +
+            " committed; ItemUsed presentation is running.";
     }
 
     void selectAt(float x, float y) {
@@ -3815,6 +3949,48 @@ private:
             }
         }
 
+        if (teleporterEffectVisible_ &&
+            teleporterEffectSourceBase_ >= 0 &&
+            teleporterEffectDestinationBase_ >= 0) {
+            const auto sourcePosition =
+                map->baseNativePosition(teleporterEffectSourceBase_);
+            const auto destinationPosition =
+                map->baseNativePosition(teleporterEffectDestinationBase_);
+            if (sourcePosition.has_value() &&
+                destinationPosition.has_value()) {
+                const ScreenPoint source =
+                    toScreen(*sourcePosition, width, height);
+                const ScreenPoint destination =
+                    toScreen(*destinationPosition, width, height);
+                const std::uint64_t now = SDL_GetTicks();
+                const std::uint64_t duration =
+                    teleporterEffectEndMs_ > teleporterEffectStartMs_
+                        ? teleporterEffectEndMs_ - teleporterEffectStartMs_
+                        : 1u;
+                const float progress = static_cast<float>(
+                    std::min(now > teleporterEffectStartMs_
+                            ? now - teleporterEffectStartMs_ : 0u,
+                        duration)) / static_cast<float>(duration);
+                const float markerX =
+                    source.x + (destination.x - source.x) * progress;
+                const float markerY =
+                    source.y + (destination.y - source.y) * progress;
+                (void)SDL_SetRenderDrawColor(renderer_, 112, 218, 241, 255);
+                (void)SDL_RenderLine(
+                    renderer_, source.x, source.y,
+                    destination.x, destination.y);
+                const SDL_FRect marker{
+                    markerX - 7.0F, markerY - 7.0F, 14.0F, 14.0F
+                };
+                (void)SDL_RenderRect(renderer_, &marker);
+                char teleporterLabel[24]{};
+                std::snprintf(
+                    teleporterLabel, sizeof(teleporterLabel), "T:%d",
+                    teleporterEffectSoldierAmount_);
+                drawText(markerX + 9.0F, markerY - 6.0F, teleporterLabel);
+            }
+        }
+
         drawCursorEffectMarkers(width, height);
 
         (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
@@ -3885,6 +4061,7 @@ private:
         drawItemGetPanel(width, height);
         drawItemUseMenu(width, height);
         drawItemUsedPresentation(width, height);
+        drawTeleporterSelectionPanel(width, height);
         if (participantSetupVisible_) {
             drawParticipantSetup(width, height);
         }
@@ -3911,6 +4088,44 @@ private:
             };
             (void)SDL_RenderRect(renderer_, &outer);
             (void)SDL_RenderRect(renderer_, &inner);
+        }
+    }
+
+    void drawTeleporterSelectionPanel(int width, int height) {
+        if (renderer_ == nullptr ||
+            (!teleporterPromptVisible_ &&
+             !teleporterDestinationSelectionVisible_)) {
+            return;
+        }
+
+        constexpr float panelWidth = 480.0F;
+        constexpr float panelHeight = 118.0F;
+        const SDL_FRect panel{
+            (static_cast<float>(width) - panelWidth) * 0.5F,
+            std::max(28.0F,
+                (static_cast<float>(height) - panelHeight) * 0.5F),
+            panelWidth, panelHeight
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 8, 13, 23, 248);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 112, 218, 241, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+
+        if (teleporterPromptVisible_) {
+            drawText(panel.x + 18.0F, panel.y + 16.0F,
+                "Teleporter prompt - active Sally army is ready");
+            drawWrappedText(
+                "Dismiss this prompt with Enter, Space or a tap. "
+                "The next tap selects the destination base.",
+                panel.x + 18.0F, panel.y + 43.0F, panel.w - 36.0F, 2u);
+        } else {
+            drawText(panel.x + 18.0F, panel.y + 16.0F,
+                "Choose Teleporter destination");
+            drawWrappedText(
+                "Tap an occupied friendly base or an eligible neutral base. "
+                "Other factions and bases already in a neutral battle are rejected.",
+                panel.x + 18.0F, panel.y + 43.0F, panel.w - 36.0F, 2u);
         }
     }
 
@@ -4469,6 +4684,15 @@ private:
     std::int32_t itemUsePresentationItemId_{-1};
     std::string itemUsePresentationItemName_{};
     std::int32_t itemUseUpdatePassCount_{0};
+    bool teleporterPromptVisible_{false};
+    bool teleporterDestinationSelectionVisible_{false};
+    std::int32_t teleporterEffectSourceBase_{-1};
+    std::int32_t teleporterEffectDestinationBase_{-1};
+    std::int32_t teleporterEffectArmySlot_{-1};
+    std::int32_t teleporterEffectSoldierAmount_{0};
+    std::uint64_t teleporterEffectStartMs_{0u};
+    std::uint64_t teleporterEffectEndMs_{0u};
+    bool teleporterEffectVisible_{false};
     float cameraOffsetX_{0.0F};
     float cameraOffsetY_{0.0F};
     float targetCameraOffsetX_{0.0F};
