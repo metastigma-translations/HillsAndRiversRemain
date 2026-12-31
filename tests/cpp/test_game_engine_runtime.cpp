@@ -8514,5 +8514,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 124 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 126 GameEngineRuntime test groups\n";
 }
