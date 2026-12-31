@@ -5287,11 +5287,58 @@ private:
             }
         }
 
-        // The original CannonAnimation atlas is not connected yet. Show
-        // native GetBombardTarget source/target pairs during the playtest
-        // cadence window; process-9 BombardFunc applies the real casualties
-        // after that visual handoff.
+        // The CannonAnimation's two native position lists remain paired:
+        // target/hit consume BASE_DATA target points (+0x268), while shot
+        // consumes source points (+0x25C). Preserve the turnEndBombard scan
+        // order when expanding each active YAS frame into SDL geometry.
         if (cannonBombardPresentationActive_) {
+            bool drewCannonFrameGeometry = false;
+            if (cannonNativeSequenceActive_ &&
+                cannonTargetYas_.has_value() &&
+                cannonShotYas_.has_value() &&
+                cannonHitYas_.has_value()) {
+                const auto animation = cannonAnimationSequence_.snapshot();
+                const resources::YasAnimationResource* currentYas = nullptr;
+                bool useTargetPositions = true;
+                switch (animation.phase) {
+                case game::NativeCannonAnimationPhase::target:
+                    currentYas = &*cannonTargetYas_;
+                    useTargetPositions = true;
+                    break;
+                case game::NativeCannonAnimationPhase::shot:
+                    currentYas = &*cannonShotYas_;
+                    useTargetPositions = false;
+                    break;
+                case game::NativeCannonAnimationPhase::hit:
+                    currentYas = &*cannonHitYas_;
+                    useTargetPositions = true;
+                    break;
+                case game::NativeCannonAnimationPhase::inactive:
+                case game::NativeCannonAnimationPhase::complete:
+                    break;
+                }
+
+                if (currentYas != nullptr) {
+                    std::vector<resources::YasAnimationDrawOrigin> origins;
+                    origins.reserve(cannonBombardTargets_.size());
+                    for (const auto& targetPair : cannonBombardTargets_) {
+                        const std::int32_t baseIndex = useTargetPositions
+                            ? targetPair.targetBaseIndex
+                            : targetPair.sourceBaseIndex;
+                        const auto position =
+                            map->baseNativePosition(baseIndex);
+                        if (!position.has_value()) continue;
+                        origins.push_back({
+                            position->worldX84, position->worldY88
+                        });
+                    }
+                    const auto drawPlan = resources::buildYasFrameDrawPlan(
+                        *currentYas, animation.frameIndex, origins);
+                    drewCannonFrameGeometry = drawYasFrameGeometry(
+                        drawPlan, 250, 116, 88, width, height);
+                }
+            }
+
             (void)SDL_SetRenderDrawColor(renderer_, 250, 116, 88, 255);
             for (const auto& targetPair : cannonBombardTargets_) {
                 const auto sourcePosition = map->baseNativePosition(
@@ -5308,10 +5355,12 @@ private:
                     *targetPosition, width, height);
                 (void)SDL_RenderLine(
                     renderer_, source.x, source.y, target.x, target.y);
-                const SDL_FRect ring{
-                    target.x - 15.0F, target.y - 15.0F, 30.0F, 30.0F
-                };
-                (void)SDL_RenderRect(renderer_, &ring);
+                if (!drewCannonFrameGeometry) {
+                    const SDL_FRect ring{
+                        target.x - 15.0F, target.y - 15.0F, 30.0F, 30.0F
+                    };
+                    (void)SDL_RenderRect(renderer_, &ring);
+                }
                 char cannonLabel[16]{};
                 std::snprintf(
                     cannonLabel, sizeof(cannonLabel), "C:%02d",
