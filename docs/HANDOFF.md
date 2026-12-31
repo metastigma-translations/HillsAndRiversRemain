@@ -3033,3 +3033,19 @@ This preference is user configuration, not a game resource: it is not placed
 beside the EXE, does not alter the original game directory, and does not
 introduce archive/resource-container access. The store is covered by the
 GameApplication tests for round-trip, clamping, malformed input and cleanup.
+
+## Original sound seekbar CgBI atlas — 2027-01-01
+
+Added the exact root-level sound_seekbar.png bytes (SHA-256
+ed7bd421d47451ea643d8ac44afef92390c40c83e75b94ddd6f4c580f5b87e64) to
+resources/sdl3/yas_atlases and the existing build-time CgBI atlas generator.
+The generator embeds premultiplied RGBA; SDL uploads it with the same
+premultiplied blend mode as the other original atlases.
+
+The V-panel slider now draws its inactive capsule, active fill and circular
+thumb from source rectangles (0,25,24,13), (0,37,24,12) and (0,0,26,26)
+respectively. The control still uses Config::createSlider's confirmed
+225,39,238x16 logical bounds and the same volume pointer/keyboard behavior.
+The old geometry remains as a safe fallback if the atlas cannot be embedded.
+This connects the image to the visible volume control without changing the
+runtime resource root: the game EXE does not read PNG ZIPs.

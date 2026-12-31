@@ -3235,9 +3235,8 @@ private:
         if (!nativeAudioSliderScreenRect(
                 outputWidth, outputHeight, slider, sliderScale)) return;
 
-        // The panel is an SDL primitive UI, while its slider geometry/value
-        // match the native Config::createSlider inputs. sound_seekbar.png is
-        // staged as a loose source asset but its atlas draw is a separate task.
+        // Panel placement remains the native Config::createSlider rectangle.
+        // Its slider chrome and thumb now use the original CgBI atlas.
         const SDL_FRect panel{
             originX + 205.0F * scale,
             originY + 9.0F * scale,
@@ -3259,32 +3258,70 @@ private:
             resources::kNativeAudioSliderKnobWidth * scale;
         const float knobHeight =
             resources::kNativeAudioSliderHeight * scale;
-        const float trackHeight = 6.0F * scale;
-        const float trackY = slider.y +
-            (slider.h - trackHeight) * 0.5F;
-        const SDL_FRect track{
-            slider.x, trackY, slider.w, trackHeight
-        };
-        (void)SDL_SetRenderDrawColor(renderer_, 72, 83, 101, 255);
-        (void)SDL_RenderFillRect(renderer_, &track);
         const float knobTravel = std::max(0.0F, slider.w - knobWidth);
         const float volume = resources::clampNativeCommonAudioVolume(
             audio_.nativeVolume());
         const float knobX = slider.x + knobTravel * volume;
-        const SDL_FRect filled{
-            slider.x, trackY, knobX + knobWidth * 0.5F - slider.x,
-            trackHeight
-        };
-        (void)SDL_SetRenderDrawColor(renderer_, 90, 165, 226, 255);
-        (void)SDL_RenderFillRect(renderer_, &filled);
         const SDL_FRect knob{
             knobX, slider.y + (slider.h - knobHeight) * 0.5F,
             knobWidth, knobHeight
         };
-        (void)SDL_SetRenderDrawColor(renderer_, 244, 246, 250, 255);
-        (void)SDL_RenderFillRect(renderer_, &knob);
-        (void)SDL_SetRenderDrawColor(renderer_, 31, 43, 61, 255);
-        (void)SDL_RenderRect(renderer_, &knob);
+
+        const auto seekbarAtlasIndex = yasAtlasImageIndex("sound_seekbar.png");
+        const bool hasNativeSeekbar = seekbarAtlasIndex.has_value() &&
+            yasAtlasTextures_[*seekbarAtlasIndex] != nullptr;
+        if (hasNativeSeekbar) {
+            SDL_Texture* seekbarTexture =
+                yasAtlasTextures_[*seekbarAtlasIndex];
+            // Original 64x64 atlas: circular thumb at (0,0,26,26),
+            // inactive capsule at (0,25,24,13), active capsule at
+            // (0,37,24,12). Keep the source artwork intact and scale only
+            // its destination rectangles to the native 480x320 slider.
+            const SDL_FRect thumbSource{0.0F, 0.0F, 26.0F, 26.0F};
+            const SDL_FRect trackSource{0.0F, 25.0F, 24.0F, 13.0F};
+            const SDL_FRect fillSource{0.0F, 37.0F, 24.0F, 12.0F};
+            const float trackHeight = 12.0F * scale;
+            const float trackY = slider.y + (slider.h - trackHeight) * 0.5F;
+            const SDL_FRect trackDestination{
+                slider.x, trackY, slider.w, trackHeight
+            };
+            (void)SDL_RenderTexture(
+                renderer_, seekbarTexture, &trackSource, &trackDestination);
+            const float filledWidth = std::clamp(
+                knobX + knobWidth * 0.5F - slider.x, 0.0F, slider.w);
+            if (filledWidth > 0.0F) {
+                const SDL_FRect fillDestination{
+                    slider.x, trackY, filledWidth, trackHeight
+                };
+                (void)SDL_RenderTexture(
+                    renderer_, seekbarTexture, &fillSource, &fillDestination);
+            }
+            const SDL_FRect thumbDestination{
+                knob.x - 5.0F * scale, knob.y - 5.0F * scale,
+                26.0F * scale, 26.0F * scale
+            };
+            (void)SDL_RenderTexture(
+                renderer_, seekbarTexture, &thumbSource, &thumbDestination);
+        } else {
+            const float trackHeight = 6.0F * scale;
+            const float trackY = slider.y +
+                (slider.h - trackHeight) * 0.5F;
+            const SDL_FRect track{
+                slider.x, trackY, slider.w, trackHeight
+            };
+            (void)SDL_SetRenderDrawColor(renderer_, 72, 83, 101, 255);
+            (void)SDL_RenderFillRect(renderer_, &track);
+            const SDL_FRect filled{
+                slider.x, trackY, knobX + knobWidth * 0.5F - slider.x,
+                trackHeight
+            };
+            (void)SDL_SetRenderDrawColor(renderer_, 90, 165, 226, 255);
+            (void)SDL_RenderFillRect(renderer_, &filled);
+            (void)SDL_SetRenderDrawColor(renderer_, 244, 246, 250, 255);
+            (void)SDL_RenderFillRect(renderer_, &knob);
+            (void)SDL_SetRenderDrawColor(renderer_, 31, 43, 61, 255);
+            (void)SDL_RenderRect(renderer_, &knob);
+        }
 
         (void)SDL_SetRenderDrawColor(renderer_, 195, 205, 218, 255);
         drawText(panel.x + 8.0F * scale, panel.y + 55.0F * scale,

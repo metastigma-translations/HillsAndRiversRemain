@@ -77,7 +77,7 @@ class YasAtlasImageGeneratorTests(unittest.TestCase):
             MODULE.generate_header(source, output)
             generated = output.read_text(encoding="utf-8")
 
-        for filename in ("cannon_001.png", "effect_001.png", "effect_003.png"):
+        for filename in ("cannon_001.png", "effect_001.png", "effect_003.png", "sound_seekbar.png"):
             self.assertIn(f'{{"{filename}", 0, 0, nullptr, 0u}}', generated)
         self.assertIn("kYasAtlasImages", generated)
 
@@ -122,10 +122,17 @@ class YasAtlasImageGeneratorTests(unittest.TestCase):
             "cannon_001.png": (256, 128),
             "effect_001.png": (512, 256),
             "effect_003.png": (512, 256),
+            "sound_seekbar.png": (64, 64),
         }
         for filename, dimensions in expected.items():
             path = resource_dir / filename
             self.assertTrue(path.is_file(), f"missing original atlas {filename}")
+            if filename == "sound_seekbar.png":
+                import hashlib
+                self.assertEqual(
+                    hashlib.sha256(path.read_bytes()).hexdigest(),
+                    "ed7bd421d47451ea643d8ac44afef92390c40c83e75b94ddd6f4c580f5b87e64",
+                )
             width, height, pixels = MODULE.decode_cgbi_rgba(
                 path,
                 allow_standard_png=True,
