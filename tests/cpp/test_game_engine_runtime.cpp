@@ -8322,6 +8322,210 @@ bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
                   "the 31st AI ItemUsed pass consumes only its original typed slot, applies Battle for600 and returns to process9 without a fabricated raw STATE_DATA image");
 }
 
+bool testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    class EmptyAIItemEventHost final : public script::ScriptEventPredicateHost {
+    public:
+        std::optional<bool> isEventAppearing(
+            std::size_t,
+            const script::ScriptEventDescriptorState&) const override {
+            return std::nullopt;
+        }
+        std::optional<bool> checkOtherEventPredicate(
+            std::size_t,
+            const script::ScriptEventDescriptorState&,
+            const script::ScriptEventCheckRequest&) const override {
+            return std::nullopt;
+        }
+    } noEventHost;
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    auto bases = makeComputerInroadBaseDataSnapshot(0u, 20, 4, 100);
+    // Computer State 2 owns source Base0 with twenty soldiers and dispatch100.
+    writeSignedByte(bases[0], kOwnerStateIndexOffset, 1);
+    writeInt32LE(bases[0], kSoldierCountsOffset, 0);
+    writeInt32LE(bases[0], kSoldierCountsOffset + 4u, 20);
+    writeInt32LE(bases[0], kDispatchPoolOffset + 4u, 100);
+    // Neutral destination Base1 has population4 and State2 garrison9.
+    writeInt32LE(bases[1], kSoldierCountsOffset + 4u, 9);
+    writeInt32LE(bases[1], kSoldierCountsOffset + 4u * 4u, 4);
+    writeInt32LE(bases[1], kBattleAttackerStateOffset, -1);
+
+    auto states = makeComputerInroadStateDataSnapshot();
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        writeInt32LE(states[state],
+            kComputerItemSelectionSlotOverrideOffset, -1);
+        writeInt32LE(states[state], kComputerItemCooldownOffset, 0);
+        writeInt32LE(states[state], kComputerItemTargetBaseIndexOffset, -1);
+        for (std::size_t slot = 0; slot < game::kItemInventorySlotCount; ++slot) {
+            writeInt32LE(states[state],
+                kItemInventorySlotsOffset + slot * sizeof(std::int32_t), -1);
+        }
+    }
+    writeInt32LE(states[1], kComputerItemSelectionSlotOverrideOffset, 0);
+    writeInt32LE(states[1], kComputerItemTargetBaseIndexOffset, 0); // source +0x1C
+    writeInt32LE(states[1], 0x20u, 1);                              // dest +0x20
+    writeInt32LE(states[1], kItemInventorySlotsOffset, 16);        // Teleporter tier 6
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                    && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                    && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                        emptyNativeArmySnapshot()),
+                "AI Teleporter fixture imports StateData, all BaseData rows and thirty empty Army rows")) {
+        return false;
+    }
+
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().difficultyIndexA7F0 = 0;
+    runtime.state().dialogExceptionValue = 1;
+    runtime.seedGameLocalRandom(0u);
+    runtime.restoreNativeScriptEventSnapshot(
+        script::ScriptEventRuntimeSnapshot{});
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        game::SallyModeRawFields{0, 0u, 0, -1, -1});
+
+    const auto selection = runtime.runNativeComputerUseItemSelectionPass();
+    const auto begin = runtime.beginNativeComputerTeleporterItemUse(selection);
+    const auto sourceGarrison =
+        runtime.mapRuntime().baseRuntime().soldierSlot(0, 1);
+    const auto sourceDispatch =
+        runtime.mapRuntime().baseDispatchPool(0, 1);
+    const auto* allocated = runtime.mapRuntime().armyRoute(0);
+    const auto rawArmy = runtime.mapRuntime().armyRecordRawWords(0);
+    if (!expect(static_cast<bool>(selection)
+                    && selection.candidateCount == 1
+                    && selection.selectedStateIndex == 1
+                    && selection.selectedItemId == 16
+                    && selection.selectedItemCategory == 6
+                    && selection.selectedTargetBaseIndex == 0
+                    && selection.kind ==
+                        engine::ComputerUseItemSelectionKind::teleporter_pending
+                    && static_cast<bool>(begin)
+                    && begin.stateIndex == 1
+                    && begin.sourceBaseIndex == 0
+                    && begin.baseIndex == 1
+                    && begin.armySlot == 0
+                    && begin.soldierAmount == 3
+                    && runtime.state().processSelector == 13
+                    && runtime.state().itemUseTargetBaseA888 ==
+                        std::optional<std::int32_t>{1}
+                    && runtime.sallyModeRuntimeState().rawFields()
+                           .teleporterArmyIndex ==
+                        std::optional<std::int32_t>{0}
+                    && allocated != nullptr
+                    && allocated->ownerStateIndex == 1
+                    && allocated->sourceBaseIndex == 0
+                    && allocated->nextBaseIndex == 1
+                    && allocated->soldierCount == 3
+                    && rawArmy.has_value()
+                    && (*rawArmy)[7] == -3
+                    && sourceGarrison == std::optional<std::int32_t>{17}
+                    && sourceDispatch == std::optional<std::int32_t>{97},
+                "AI Teleporter uses STATE_DATA +0x1C/+0x20, GetFreeArmy, native neutral amount min(3*population/2,garrison/3), and debits source garrison/dispatch")) {
+        return false;
+    }
+
+    engine::NativeItemUsedPassResult itemUsed{};
+    for (int pass = 0; pass < 30; ++pass) {
+        itemUsed = runtime.advanceNativeItemUsedPass(noEventHost);
+        if (!expect(itemUsed.status ==
+                        engine::NativeItemUsedPassStatus::presenting
+                        && itemUsed.updatePassCount == pass + 1,
+                    "AI Teleporter advances through all thirty ItemUsed presentation passes")) {
+            return false;
+        }
+    }
+    itemUsed = runtime.advanceNativeItemUsedPass(noEventHost);
+    const auto inventory =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    if (!expect(itemUsed.status == engine::NativeItemUsedPassStatus::completed
+                    && itemUsed.updatePassCount == 31
+                    && itemUsed.eventCheck.has_value()
+                    && itemUsed.eventCheck->status ==
+                        script::ScriptEventCheckStatus::not_found
+                    && itemUsed.teleporterEffect.has_value()
+                    && itemUsed.teleporterEffect->sourceBaseIndex == 0
+                    && itemUsed.teleporterEffect->destinationBaseIndex == 1
+                    && itemUsed.teleporterEffect->armySlot == 0
+                    && itemUsed.teleporterEffect->soldierAmount == 3
+                    && inventory.has_value()
+                    && (*inventory)[1][0] == -1
+                    && runtime.state().processSelector == 14
+                    && !runtime.pendingNativeItemUse().has_value(),
+                "AI ItemUsed consumes its non-active original slot on pass31 and enters the common Teleporter process14 effect")) {
+        return false;
+    }
+
+    const auto arrival = runtime.resolveNativeTeleporterArrival();
+    const auto* resetArmy = runtime.mapRuntime().armyRoute(0);
+    const auto destination =
+        runtime.mapRuntime().baseRuntime().base(1);
+    return expect(static_cast<bool>(arrival)
+                      && arrival.status ==
+                          engine::NativeTeleporterArrivalStatus::success_battle_started
+                      && arrival.stateIndex == 1
+                      && arrival.destinationBaseIndex == 1
+                      && arrival.soldierAmount == 3
+                      && destination != nullptr
+                      && destination->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{1}
+                      && resetArmy != nullptr
+                      && resetArmy->ownerStateIndex == -1
+                      && runtime.sallyModeRuntimeState().rawFields()
+                             .teleporterArmyIndex ==
+                          std::optional<std::int32_t>{-1}
+                      && !runtime.state().itemUseTargetBaseA888.has_value()
+                      && runtime.state().processSelector == 9,
+                  "shared process14 arrival hands the AI temporary army to SetBattle, ArmyInit-cleans the row and clears +0xABBC");
+
+    // A typed Free Map record without imported raw/suspend +0x20 must not
+    // manufacture a destination from zero-initialized memory.
+    engine::GameEngineRuntime missingDestination(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    game::StateDataItemInventorySnapshot typedInventory{};
+    for (auto& row : typedInventory) row.fill(-1);
+    typedInventory[1][0] = 16;
+    auto& typedState = missingDestination.mapRuntime().stateDataRuntime();
+    auto typedBases = makeComputerInroadBaseDataSnapshot(0u, 20, 4, 100);
+    writeSignedByte(typedBases[0], kOwnerStateIndexOffset, 1);
+    writeInt32LE(typedBases[0], kSoldierCountsOffset, 0);
+    writeInt32LE(typedBases[0], kSoldierCountsOffset + 4u, 20);
+    if (!expect(typedState.setItemInventorySnapshot(typedInventory)
+                    && typedState.setGeneralIndex(1, 1)
+                    && typedState.setNativeComputerItemSelectionSlotOverride(1, 0)
+                    && typedState.setNativeComputerItemCooldown(1, 0)
+                    && typedState.setNativeComputerItemTargetBaseIndex(1, 0)
+                    && missingDestination.mapRuntime().restoreNativeBaseDataSnapshot(
+                        typedBases) == game::NativeBaseDataSnapshotStatus::success
+                    && missingDestination.mapRuntime().restoreNativeArmyDataSnapshot(
+                        emptyNativeArmySnapshot()),
+                "missing-destination AI fixture owns inventory/source and complete map/army data without a raw STATE_DATA image")) {
+        return false;
+    }
+    missingDestination.state().activeStateIndexA7E8 = 0;
+    missingDestination.state().difficultyIndexA7F0 = 0;
+    missingDestination.seedGameLocalRandom(0u);
+    const auto missingSelection =
+        missingDestination.runNativeComputerUseItemSelectionPass();
+    const auto blocked =
+        missingDestination.beginNativeComputerTeleporterItemUse(missingSelection);
+    return expect(static_cast<bool>(missingSelection)
+                      && missingSelection.kind ==
+                          engine::ComputerUseItemSelectionKind::teleporter_pending
+                      && blocked.status ==
+                          engine::NativeItemUseBeginStatus::teleporter_destination_unavailable
+                      && missingDestination.state().processSelector == 0
+                      && missingDestination.mapRuntime().armyRoute(0)->ownerStateIndex == -1
+                      && missingDestination.mapRuntime().baseRuntime()
+                             .soldierSlot(0, 1) ==
+                          std::optional<std::int32_t>{20},
+                  "unknown STATE_DATA +0x20 destination leaves the AI Teleporter unapplied without inventing target0 or debiting its source");
+}
+
 bool testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold() {
     using namespace game::state_data_native_snapshot_detail;
 
@@ -9212,6 +9416,7 @@ int main() {
         && testGameEngineItemUsedRetainsActiveInventoryForTeleporterArmy()
         && testGameEngineManualTeleporterSelectionUseAndArrival()
         && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
+        && testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14()
         && testNativeIsTeleportDestinationPredicates()
         && testNativeIsItemUseAvailabilityPredicates()
         && testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold()
@@ -9220,5 +9425,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 135 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 136 GameEngineRuntime test groups\n";
 }
