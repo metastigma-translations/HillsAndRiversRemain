@@ -200,3 +200,18 @@ Do not turn item effect update counts into seconds without the separate native t
 For raw item ID 5, `Game::UseItem` calls `EventCheck(4,0,5,0)` before category dispatch (ARMv7 `0x21C54`, ARMv6 `0x22A48`). The category-5 Shield arm then configures the selected BASE_DATA effect and Shield ItemEffect positions (V7 `0x2221C–0x2233C`, V6 `0x23010–0x23130`). It does not read or write A698/ABB8 and does not call ArmyInit or cancelArmy. The separate category-6 Teleporter route owns the Sally-aware cancellation; do not generalize it to Shield. See GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 45.
 
 The timer event is reserved before Shield's own visual/effect branch. Whether active Sally remains intact through subsequent process-9 updateComputer/TurnEndFunc passes is still open.
+
+
+## 11. Current Windows SDL item-use integration — ordinary categories 0–3
+
+The active implementation branch now connects the practical manual item path from the generated Free Map inventory through process 13:
+
+- GameEngineRuntime::beginNativeItemUse(state, rawSlot, selectedBase) validates that no Script event is active, the requested state is the active faction, the original raw slot is populated, the item category is currently supported, and the existing nativeIsItemUse() availability predicate passes. Speed-up additionally requires a complete native ARMY_DATA image before entering process 13. Unsupported categories 4–9 fail closed.
+- The Free Map viewer opens the inventory with U. Up/Down walks the original five raw slots; Enter starts the selected item; Escape closes the list. Item names use the existing item-localization catalog with an Item ID fallback. This is a working SDL-side selection panel, not the original UIKit/ItemSelect art.
+- Process 13 advances advanceNativeItemUsedPass() once per Game update. It retains the item ID, original raw slot, state and General ID. Native ItemUsed completion uses the strict newCounter > 30 test, so the 31st update pass is the completion point; the UI progress is explicitly update passes, not seconds.
+- At completion, the engine applies the exact raw-slot clear condition (Game +0xABBC == -1) || (itemState != Game +0xA7E8), then calls the native type-4 EventCheck(4,0,itemID,0), increments the per-category counter at STATE_DATA +0x84 + 4*(itemID % 10), and runs the connected effect branch.
+- Ordinary categories 0–3 apply 600 + 300*tier, capped at 1800, to the matching process-pass timer at STATE_DATA +0x3C[category]. Category 0 (Speed-up) additionally requires the full native ARMY_DATA owner and recalculates moving same-owner armies through SetArmySpeed(index,false); it does not reset route progress. Battle/Offense/Defense counters are consumed by the existing DamageCalculate logic.
+- The ten native category-use counters at STATE_DATA +0x84..+0xA8 are initialized to 13 by STATE_DATA::STATE_DATAC2Ev in both ARM slices; StateDataRuntime now owns that typed block and hydrates/exports it with a complete raw record.
+- If a required input is unavailable, the viewer reports the failure and offers Escape to cancel the diagnostic attempt; it does not claim the native effect completed.
+
+This closes a practical manual-use path for ordinary categories 0–3 only. Hold (4), Shield (5), Teleporter (6), Bomb (7), Field HQ (8), and Draft (9) remain separate effect branches; in particular, the category-6 temporary ARMY_DATA/dispatch-debit/arrival transaction is not implemented. The SDL ItemUsed overlay approximates the native timed stage and does not yet reproduce its portrait/item texture/sound presentation. The full raw STATE_DATA image is still absent in Free Map, so AI selected-slot/cooldown words +0x18/+0x1C/+0x24 remain unavailable.
