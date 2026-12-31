@@ -178,6 +178,10 @@ public:
 
         record->teamIndex = packedRecord.teamIndex();
         record->mainHeadBaseIndex = packedRecord.mainHeadBaseIndex();
+        // These two words are omitted from the suspend record; a newly
+        // constructed STATE_DATA / initState row initializes them to -1.
+        record->computerItemSelectionSlotOverride = -1;
+        record->computerItemTargetBaseIndex = -1;
         record->bombTargetBaseIndex = packedRecord.valueAtNativeOffset(0x08);
         record->bombVariantIndex = packedRecord.valueAtNativeOffset(0x0C);
         // The serialized suspend record carries +0x24, but its in-memory
@@ -202,6 +206,12 @@ public:
                     nativeRecords_[static_cast<std::size_t>(stateIndex)],
                     state_data_native_snapshot_detail::kGeneralIndexOffset,
                     *general);
+            }
+            if (record->computerItemCooldown.has_value()) {
+                state_data_native_snapshot_detail::writeInt32LE(
+                    nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                    state_data_native_snapshot_detail::kComputerItemCooldownOffset,
+                    *record->computerItemCooldown);
             }
         }
         return StateDataRuntimeStatus::success;
