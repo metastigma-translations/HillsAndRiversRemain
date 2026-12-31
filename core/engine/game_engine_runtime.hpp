@@ -6,6 +6,7 @@
 #include "../game/map_route_runtime.hpp"
 #include "../game/base_soldier_power_runtime.hpp"
 #include "../game/computer_ai_runtime.hpp"
+#include "../game/free_map_item_inventory_runtime.hpp"
 #include "../game/battle_func_movement_pass.hpp"
 #include "../game/army_arrival_runtime.hpp"
 #include "../battle/native_mt19937.hpp"
@@ -140,6 +141,10 @@ struct GameEngineState {
     std::optional<std::int32_t> rawWordA890{};
     // Raw Game +0xA7E0 map/stage index, seeded from the owned MapState.
     std::optional<std::int32_t> mapIndexA7E0{};
+    // Game +0xA82C is the Free Map SetFreeItem pass count copied from
+    // FreeModeData +0x08 on a fresh start. Resume's pre-restore read is not
+    // modelled as a known value here.
+    std::optional<std::int32_t> freeMapInitialItemCountA82C{};
     // Free Map difficulty and the active STATE_DATA index are restored from
     // separate words in the outer suspend prefix, after GameStart(true).
     std::optional<std::int32_t> difficultyIndexA7F0{};
@@ -4743,6 +4748,71 @@ public:
     nextGameLocalRandomRawOutput() noexcept {
         if (!gameLocalRandomEngine_.has_value()) return std::nullopt;
         return (*gameLocalRandomEngine_)();
+    }
+
+    // Native Scene::Game::SetFreeItem(state) clears the five raw inventory
+    // slots, skips non-entered states, then performs Game +0xA82C weighted
+    // selections from the selected General's exact 30-entry row. Selected
+    // weights are zeroed between passes, preventing duplicate item IDs.
+    [[nodiscard]] game::NativeFreeMapItemGenerationResult
+    runNativeFreeMapSetFreeItemPass() {
+        game::NativeFreeMapItemGenerationResult result{};
+        if (!state_.freeMapInitialItemCountA82C.has_value()) {
+            result.status =
+                game::NativeFreeMapItemGenerationStatus::item_count_unavailable;
+            return result;
+        }
+        if (!state_.enteredStateMaskA7EC.has_value()) {
+            result.status =
+                game::NativeFreeMapItemGenerationStatus::entered_state_mask_unavailable;
+            return result;
+        }
+
+        std::array<std::optional<std::int32_t>, game::kStateCount> generalIds{};
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount; ++stateIndex) {
+            generalIds[stateIndex] =
+                mapRuntime_.stateDataRuntime().generalIndex(
+                    static_cast<std::int32_t>(stateIndex));
+        }
+
+        const auto randomBefore = copyGameLocalRandomSnapshot();
+        result = game::generateNativeFreeMapItemInventory(
+            generalIds,
+            *state_.enteredStateMaskA7EC,
+            *state_.freeMapInitialItemCountA82C,
+            [this](std::int32_t bound) {
+                return gameLocalRandomValue(bound);
+            });
+        if (!result) {
+            if (result.totalRandomDrawCount > 0) {
+                if (!randomBefore.has_value() ||
+                    !restoreGameLocalRandomSnapshot(*randomBefore)) {
+                    result.status =
+                        game::NativeFreeMapItemGenerationStatus::game_random_restore_failed;
+                    return result;
+                }
+                result.gameRandomRestoredAfterFailure = true;
+            }
+            return result;
+        }
+
+        if (!mapRuntime_.stateDataRuntime().setItemInventorySnapshot(
+                result.inventory)) {
+            if (result.totalRandomDrawCount > 0) {
+                if (!randomBefore.has_value() ||
+                    !restoreGameLocalRandomSnapshot(*randomBefore)) {
+                    result.status =
+                        game::NativeFreeMapItemGenerationStatus::game_random_restore_failed;
+                    return result;
+                }
+                result.gameRandomRestoredAfterFailure = true;
+            }
+            result.status =
+                game::NativeFreeMapItemGenerationStatus::inventory_commit_failed;
+            return result;
+        }
+        return result;
     }
 
     // Native Scene::Game::ItemDrop(int): the Game-local Common::Rand stream
