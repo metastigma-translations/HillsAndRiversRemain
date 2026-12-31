@@ -1286,8 +1286,30 @@ private:
         return true;
     }
 
-    static constexpr std::array<std::int32_t, 9>
-        kFreeMapGeneralCandidates{{0, 1, 2, 9, 3, 10, 4, 5, 6}};
+    [[nodiscard]] std::vector<std::int32_t>
+    freeMapGeneralCandidates() const {
+        std::vector<std::int32_t> candidates{
+            0, 1, 2, 9, 3, 10, 4, 5, 6
+        };
+        if (runtime_ == nullptr) return candidates;
+
+        // TeamConfig::createGenerals inserts map-specific fixed Piece entries
+        // in addition to the ordinary selectable list. Keep those entries
+        // scoped to the maps whose confirmed setup contains the Piece.
+        switch (runtime_->mapRuntime().map().actualMapId) {
+        case 29:
+            candidates.push_back(11);
+            break;
+        case 30:
+        case 31:
+        case 34:
+            candidates.push_back(7);
+            break;
+        default:
+            break;
+        }
+        return candidates;
+    }
 
     [[nodiscard]] bool hasFreeMapGeneralRegulationOverride() const noexcept {
         if (runtime_ == nullptr) return false;
@@ -1300,23 +1322,24 @@ private:
             statusText_ = "General IDs are fixed by this map's SetRegulation data.";
             return;
         }
+        const auto candidates = freeMapGeneralCandidates();
+        if (candidates.empty()) {
+            statusText_ = "No selectable Generals are available for this map.";
+            return;
+        }
         const auto current = participantSetupGeneralIds_[
             static_cast<std::size_t>(participantSetupGeneralState_)];
         const auto found = std::find(
-            kFreeMapGeneralCandidates.begin(),
-            kFreeMapGeneralCandidates.end(), current);
-        std::int32_t candidateIndex = found ==
-                kFreeMapGeneralCandidates.end()
+            candidates.begin(), candidates.end(), current);
+        std::int32_t candidateIndex = found == candidates.end()
             ? (direction >= 0 ? -1 : 0)
-            : static_cast<std::int32_t>(
-                  found - kFreeMapGeneralCandidates.begin());
+            : static_cast<std::int32_t>(found - candidates.begin());
         const std::int32_t count =
-            static_cast<std::int32_t>(kFreeMapGeneralCandidates.size());
+            static_cast<std::int32_t>(candidates.size());
         candidateIndex = (candidateIndex + direction + count) % count;
         participantSetupGeneralIds_[static_cast<std::size_t>(
             participantSetupGeneralState_)] =
-                kFreeMapGeneralCandidates[static_cast<std::size_t>(
-                    candidateIndex)];
+                candidates[static_cast<std::size_t>(candidateIndex)];
 
         statusText_ =
             "State " + std::to_string(participantSetupGeneralState_ + 1) +
