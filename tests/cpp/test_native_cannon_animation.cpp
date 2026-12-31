@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <initializer_list>
 #include <string>
 
 using namespace hills_and_rivers::game;
