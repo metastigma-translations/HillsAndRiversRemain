@@ -195,6 +195,14 @@ if(HNR_BUILD_SDL3_PLATFORM)
             -Wall -Wextra -Werror -pedantic)
     endif()
 
+    add_executable(test_native_teleporter_animation
+        tests/cpp/test_native_teleporter_animation.cpp)
+    target_compile_features(test_native_teleporter_animation PRIVATE cxx_std_17)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_native_teleporter_animation PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     add_executable(test_yas_animation_resource
         tests/cpp/test_yas_animation_resource.cpp)
     target_compile_features(test_yas_animation_resource PRIVATE cxx_std_17)
@@ -242,6 +250,7 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_test(NAME script-event-text-runtime COMMAND test_script_event_text_runtime)
     add_test(NAME event-text-face-coordinates COMMAND test_event_face_coordinates)
     add_test(NAME yas-animation-resource COMMAND test_yas_animation_resource)
+    add_test(NAME native-teleporter-animation COMMAND test_native_teleporter_animation)
     if(WIN32)
         add_test(NAME windows-event-text-rasterizer
             COMMAND test_windows_event_text_rasterizer)
