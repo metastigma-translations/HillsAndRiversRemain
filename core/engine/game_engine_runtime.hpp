@@ -8370,9 +8370,10 @@ public:
         return result;
     }
 
-    // Manual Teleporter is not the ordinary ItemUsed/process13 entry path.
-    // Native ItemSelect routes category6 through process16 only when the
-    // active Sally send already owns a positive provisional army.
+    // Manual Teleporter has two native routes. A positive prepared Sally
+    // army enters process16 and waits for a destination; without one, native
+    // Game::updateItemSelect shows the dismiss-only mode-8 TextWindow in
+    // process15 and does not consume the inventory item.
     [[nodiscard]] NativeItemUseBeginResult
     beginNativeTeleporterDestinationSelection(
         std::int32_t stateIndex,
@@ -8431,45 +8432,8 @@ public:
             return result;
         }
 
-        const auto& sally = sallyModeRuntimeState_.rawFields();
-        if (!sally.modeFlag.has_value() || *sally.modeFlag == 0 ||
-            !sally.activeStateIndex.has_value() ||
-            *sally.activeStateIndex != stateIndex ||
-            !sally.selectedBaseIndex.has_value() ||
-            !sally.provisionalArmyIndex.has_value() ||
-            *sally.provisionalArmyIndex < 0 ||
-            !sally.teleporterArmyIndex.has_value() ||
-            *sally.teleporterArmyIndex != -1) {
-            result.status = NativeItemUseBeginStatus::item_unavailable;
-            return result;
-        }
-
-        const std::int32_t sourceBase = *sally.selectedBaseIndex;
-        result.baseIndex = sourceBase;
-        const auto pendingAmount =
-            mapRuntime_.pendingBaseSendAmount(sourceBase, stateIndex);
-        if (!pendingAmount.has_value()) {
-            result.status = NativeItemUseBeginStatus::item_unavailable;
-            return result;
-        }
-        if (*pendingAmount <= 0) {
-            result.status = NativeItemUseBeginStatus::item_unavailable;
-            return result;
-        }
-
-        const auto* provisional = mapRuntime_.armyRoute(
-            static_cast<std::size_t>(*sally.provisionalArmyIndex));
-        if (provisional == nullptr ||
-            provisional->ownerStateIndex != stateIndex ||
-            provisional->soldierCount != *pendingAmount) {
-            result.status = NativeItemUseBeginStatus::item_unavailable;
-            return result;
-        }
-
-        // Active-state IsItemUse(category6) scans the complete BASE_DATA
-        // table for one owned dispatch pool >1. The Sally gauge precondition
-        // already guarantees a positive amount from an eligible active owned
-        // source; retain that native source as the later selection anchor.
+        // Match the active-state category-6 IsItemUse gate before either
+        // process-15 prompt or process-16 Sally destination selection.
         bool activeTeleporterGate = false;
         for (std::size_t baseIndex = 0;
              baseIndex < game::kBaseCount; ++baseIndex) {
@@ -8492,6 +8456,72 @@ public:
             return result;
         }
 
+        const auto& sally = sallyModeRuntimeState_.rawFields();
+        if (!sally.modeFlag.has_value()) {
+            result.status = NativeItemUseBeginStatus::manual_sally_send_unavailable;
+            return result;
+        }
+
+        const auto startProcess15Prompt = [&]() {
+            if (setProcessSelector(15) != ProcessSelectorStatus::success) {
+                result.status = NativeItemUseBeginStatus::invalid_process_selector;
+                return;
+            }
+            state_.itemUseTargetBaseA888 = -1;
+            state_.dialogModeA87C = 8;
+            result.baseIndex = -1;
+            result.status = NativeItemUseBeginStatus::started;
+        };
+
+        // No Sally mode: this is the native process-15 fallback. It only
+        // displays the TextWindow; no pending item-use transaction or army is
+        // created, and the original inventory slot remains untouched.
+        if (*sally.modeFlag == 0u) {
+            startProcess15Prompt();
+            return result;
+        }
+
+        if (!sally.activeStateIndex.has_value() ||
+            *sally.activeStateIndex != stateIndex ||
+            !sally.selectedBaseIndex.has_value() ||
+            !sally.provisionalArmyIndex.has_value() ||
+            *sally.provisionalArmyIndex < 0 ||
+            !sally.teleporterArmyIndex.has_value() ||
+            *sally.teleporterArmyIndex != -1) {
+            result.status = NativeItemUseBeginStatus::manual_sally_send_unavailable;
+            return result;
+        }
+
+        const std::int32_t sourceBase = *sally.selectedBaseIndex;
+        result.baseIndex = sourceBase;
+        const auto pendingAmount =
+            mapRuntime_.pendingBaseSendAmount(sourceBase, stateIndex);
+        if (!pendingAmount.has_value()) {
+            result.status =
+                NativeItemUseBeginStatus::teleporter_pending_amount_unavailable;
+            return result;
+        }
+        if (*pendingAmount <= 0) {
+            // Native updateItemSelect rolls back the prepared army before
+            // displaying mode 8 when the pending-send gauge is not positive.
+            const auto cancelled = cancelManualArmySend();
+            if (cancelled != game::ArmyPendingSendCancelStatus::success) {
+                result.status = NativeItemUseBeginStatus::manual_sally_send_unavailable;
+                return result;
+            }
+            startProcess15Prompt();
+            return result;
+        }
+
+        const auto* provisional = mapRuntime_.armyRoute(
+            static_cast<std::size_t>(*sally.provisionalArmyIndex));
+        if (provisional == nullptr ||
+            provisional->ownerStateIndex != stateIndex ||
+            provisional->soldierCount != *pendingAmount) {
+            result.status = NativeItemUseBeginStatus::manual_sally_send_unavailable;
+            return result;
+        }
+
         const auto generalId =
             mapRuntime_.stateDataRuntime().generalIndex(stateIndex);
         if (!generalId.has_value() || *generalId < 0 || *generalId >= 12) {
@@ -8504,6 +8534,7 @@ public:
         }
 
         state_.itemUseTargetBaseA888 = -1;
+        state_.dialogModeA87C = 9;
         pendingNativeItemUse_ = PendingNativeItemUse{
             itemId, inventorySlot, stateIndex, *generalId, sourceBase, 0
         };
