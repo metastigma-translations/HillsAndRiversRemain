@@ -1365,8 +1365,8 @@ public:
 
     void ensureBombAnimationTextureLoaded() override {
         // The original c_hit_001 child is loaded during viewer startup.
-        // drawMap projects its current YAS texture-record geometry when the
-        // cannon_001.png atlas is missing from the supplied archive.
+        // cannon_001.png is embedded by the SDL3 build and uploaded when the
+        // renderer attaches; the bounded marker remains for missing YAS data.
         if (!bombHitYas_.has_value()) {
             bombAnimationResourceStatus_ =
                 "BombAnimation c_hit_001.yas is unavailable; using the bounded marker fallback.";
@@ -1837,7 +1837,7 @@ public:
                 statusText_ =
                     "Native base-cursor effect subtype " +
                     std::to_string(cursorEffectSubtype_) +
-                    " (the original base_flash.png atlas is not present).";
+                    " (base_flash.png is present in the companion PNG archive; native tile mapping is pending).";
 
                 if (signedCommandByte(nativeCommandBytes[10]) != 0) {
                     cursorEffectWaitActive_ = true;
@@ -5414,11 +5414,9 @@ private:
             (void)SDL_RenderFillRect(renderer_, &marker);
         }
 
-        // The original Bomb atlas is not present in the supplied archive.
-        // Until it is available, project the current c_hit_001 YAS frame's
-        // actual texture-record destination rectangles as outlines. This
-        // keeps frame topology, local offsets and per-frame geometry visible
-        // without inventing substitute sprite pixels.
+        // c_hit_001 uses the original cannon_001.png atlas embedded by the
+        // SDL3 build. drawYasFrame submits its source crops, signed UV flips
+        // and modulation; geometry outlines remain only as a failure fallback.
         if (bombAnimationActive_) {
             bool drewFrameGeometry = false;
             if (bombAnimationNativeSequenceActive_ && bombHitYas_.has_value()) {
@@ -5464,7 +5462,7 @@ private:
         // The CannonAnimation's two native position lists remain paired:
         // target/hit consume BASE_DATA target points (+0x268), while shot
         // consumes source points (+0x25C). Preserve the turnEndBombard scan
-        // order when expanding each active YAS frame into SDL geometry.
+        // order when expanding each active YAS frame into textured SDL quads.
         if (cannonBombardPresentationActive_) {
             bool drewCannonFrameGeometry = false;
             if (cannonNativeSequenceActive_ &&
@@ -5741,9 +5739,9 @@ private:
         const auto* map = mapRuntime();
         if (map == nullptr || cursorEffectMarkerBaseIndices_.empty()) return;
 
-        // base_flash.png is absent from the source archive. Render neutral
-        // numeric marker outlines at the confirmed BASE_DATA positions rather
-        // than inventing the missing six atlas tile appearances.
+        // base_flash.png is present as a ZIP-LZMA entry in the companion
+        // archive. Its six tile crops/cadence are not yet mapped to the native
+        // selectors, so keep geometry markers until those are confirmed.
         (void)SDL_SetRenderDrawColor(renderer_, 250, 225, 125, 255);
         for (const std::int32_t baseIndex : cursorEffectMarkerBaseIndices_) {
             const auto position = map->baseNativePosition(baseIndex);
@@ -5924,9 +5922,9 @@ private:
         const SDL_FRect track = eventTextSeekBarTrackRect(width, height);
         const float alpha = std::clamp(eventTextSeekBar_.alpha(), 0.0F, 1.0F);
         const Uint8 opacity = static_cast<Uint8>(alpha * 230.0F);
-        // sound_seekbar.png is named in the original binary but is absent from
-        // the supplied archive. Use a neutral geometry-only fallback rather
-        // than substitute unrelated artwork.
+        // sound_seekbar.png exists in the companion archive. Its native crop
+        // and destination mapping are not yet resolved, so keep the neutral
+        // geometry until its exact placement is implemented.
         (void)SDL_SetRenderDrawColor(renderer_, 24, 31, 43, opacity);
         (void)SDL_RenderFillRect(renderer_, &track);
         (void)SDL_SetRenderDrawColor(renderer_, 154, 168, 188, opacity);

@@ -2855,3 +2855,6 @@ Native BombAnimation loads c_hit_001.yas and advances its one-shot child for 19 
 ## YAS atlas integration checkpoint
 
 Original `cannon_001.png`, `effect_001.png` and `effect_003.png` have been copied byte-for-byte from `HillsAndRiversRemainFiles` into `resources/sdl3/yas_atlases/`. The build-time generator embeds their premultiplied RGBA pixels; SDL uploads them with `SDL_BLENDMODE_BLEND_PREMULTIPLIED` and submits YAS source crops/UV flips/modulation through `SDL_RenderGeometry`. Bomb, Cannon and Teleporter use textured frames first and retain geometry fallback. Next gameplay task: run the Windows viewer against the actual map/resources, verify visual placement and frame timing for all three effects, then integrate additional YAS atlas families (including Lava Cannon) using their confirmed animation origins. Keep `main` untouched.
+
+
+The companion `png.zip` also contains `sound_seekbar.png` (64×64), `effect_002.png` and `effect_004.png`, plus `base_flash.png` as a ZIP-LZMA entry. These are not absent from the source repository: sound-seekbar native placement and base-flash tile/cadence mapping remain open, and the extra effect atlases have not yet been added to the SDL texture set. Keep their geometry fallbacks until their consumers are wired.
