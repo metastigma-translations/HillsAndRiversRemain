@@ -571,7 +571,7 @@ jobs:
             }
           }
           $repositoryContainers = Get-ChildItem -LiteralPath $runtime -Recurse -File |
-            Where-Object { $_.Name -match '\\.zip(\\.\\d+)? -or $_.Extension -in @(".7z", ".rar") }
+            Where-Object { $_.Name -like "*.zip" -or $_.Name -like "*.zip.*" -or $_.Extension -in @(".7z", ".rar") }
           if ($repositoryContainers) {
             throw "Repository-only ZIP/7z storage containers leaked into the runtime folder."
           }
