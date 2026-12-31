@@ -112,6 +112,79 @@ inline constexpr std::array<std::int32_t, 12> kGeneralDataPlus0C{{
 
 } // namespace native_important_base_detail
 
+namespace native_free_map_item_detail {
+
+// Game::SetFreeItem indexes this table by STATE_DATA +0x14 General ID and
+// scans 30 item candidates in each row. The original executable has 12 rows:
+// ARMv6 VA 0xFFDBC and ARMv7 VA 0xFDDBC, both __const +0x7D4. All 360
+// 32-bit weights (1440 bytes) match byte-for-byte across the two ARM slices.
+// Do not read beyond row 11: the following constants are unrelated data.
+inline constexpr std::size_t kGeneralIdCount = 12;
+inline constexpr std::size_t kItemCandidateCount = 30;
+using ItemWeightRow = std::array<std::int32_t, kItemCandidateCount>;
+using ItemWeightTable = std::array<ItemWeightRow, kGeneralIdCount>;
+
+inline constexpr ItemWeightTable kNativeItemWeights{{
+    {{10,10,10,10,0,0,0,0,0,10,5,5,5,5,0,0,0,0,0,5,0,0,0,0,0,0,0,0,0,0}},
+    {{20,5,10,10,0,0,0,0,0,5,10,3,5,5,0,0,0,0,0,3,0,0,0,0,0,0,0,0,0,0}},
+    {{5,15,20,5,0,0,0,0,0,5,3,7,10,3,0,0,0,0,0,3,0,0,0,0,0,0,0,0,0,0}},
+    {{5,0,5,10,0,0,0,0,10,20,3,0,3,5,0,0,0,0,5,10,0,0,0,0,0,0,0,0,0,0}},
+    {{0,20,15,5,0,0,0,10,0,0,0,10,7,3,0,0,0,5,0,0,0,0,0,0,0,0,0,0,0,0}},
+    {{10,5,0,0,10,20,0,0,0,5,5,3,0,0,5,10,0,0,0,3,0,0,0,0,0,0,0,0,0,0}},
+    {{5,5,5,0,5,5,0,5,5,0,10,10,10,0,10,10,0,10,10,0,0,0,0,0,0,0,0,0,0,0}},
+    {{10,10,10,0,0,0,0,0,0,0,5,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},
+    {{10,10,10,0,0,0,0,0,0,0,5,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},
+    {{0,10,10,10,0,0,0,0,0,0,0,5,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},
+    {{10,0,0,10,0,0,0,0,0,10,5,0,0,5,0,0,0,0,0,5,0,0,0,0,0,0,0,0,0,0}},
+    {{0,10,10,10,0,0,0,0,0,0,0,5,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}}
+}};
+
+[[nodiscard]] inline std::optional<std::int32_t> itemWeight(
+    std::int32_t generalId,
+    std::int32_t itemCandidateIndex) noexcept {
+    if (generalId < 0 ||
+        generalId >= static_cast<std::int32_t>(kGeneralIdCount) ||
+        itemCandidateIndex < 0 ||
+        itemCandidateIndex >=
+            static_cast<std::int32_t>(kItemCandidateCount)) {
+        return std::nullopt;
+    }
+    return kNativeItemWeights[static_cast<std::size_t>(generalId)]
+                             [static_cast<std::size_t>(itemCandidateIndex)];
+}
+
+[[nodiscard]] inline std::optional<std::int32_t> totalWeight(
+    std::int32_t generalId) noexcept {
+    if (generalId < 0 ||
+        generalId >= static_cast<std::int32_t>(kGeneralIdCount)) {
+        return std::nullopt;
+    }
+    std::int32_t total = 0;
+    for (const std::int32_t weight :
+         kNativeItemWeights[static_cast<std::size_t>(generalId)]) {
+        total += weight;
+    }
+    return total;
+}
+
+[[nodiscard]] constexpr bool hasOnlyNonnegativeWeights() noexcept {
+    for (const auto& row : kNativeItemWeights) {
+        for (const std::int32_t weight : row) {
+            if (weight < 0) return false;
+        }
+    }
+    return true;
+}
+
+static_assert(kNativeItemWeights.size() == native_important_base_detail::kGeneralDataPlus0C.size(),
+              "Free Map item weight rows must cover the native General ID table");
+static_assert(kNativeItemWeights[0].size() == 30,
+              "SetFreeItem scans thirty item candidates per General");
+static_assert(hasOnlyNonnegativeWeights(),
+              "the 12 native Free Map weight rows contain only nonnegative weights");
+
+} // namespace native_free_map_item_detail
+
 // Mirrors GetImportantBase(state) after MakeBaseList(state). MakeBaseList is
 // the owner-equality scan over BASE_DATA[0..99], in ascending index order;
 // no score or path sort is performed before the candidate pass.
