@@ -57,7 +57,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
         tile[0x2C:0x30] = b"PVR!"
         temp_zip = app / "pvr-fixture.zip"
         with zipfile.ZipFile(
-            temp_zip, "w", compression=zipfile.ZIP_STORED
+            temp_zip, "w", compression=zipfile.ZIP_LZMA
         ) as archive:
             for name in MODULE.PVR_MAP_TILE_FILES:
                 archive.writestr(name, tile)
