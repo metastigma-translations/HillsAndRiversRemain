@@ -538,7 +538,7 @@ def prepare_free_map_resources(
         ]
         if existing_files:
             raise FileExistsError(
-                "runtime files already exist; use --overwrite to replace them: "
+                "runtime file already exists; use --overwrite to replace it: "
                 + ", ".join(existing_files[:8])
             )
     for generated_name in GENERATED_NAMES:
