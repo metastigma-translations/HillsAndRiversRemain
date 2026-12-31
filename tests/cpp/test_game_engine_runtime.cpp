@@ -9982,6 +9982,77 @@ bool testNativeCannonBombardAppliesEnteredUnionPartnerLosses() {
                   "active union partner losses increment Game +0xA80C");
 }
 
+bool testNativeCannonBombardFailureRestoresRngAndLeavesPendingTargetsUntouched() {
+    using namespace game::base_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot();
+    writeSignedByte(bases[0], kTypeIndexOffset, 4);
+    writeSignedByte(bases[0], kOwnerStateIndexOffset, 0);
+    writeInt32LE(bases[0], kCannonTargetOffset, 1);
+    writeSignedByte(bases[1], kTypeIndexOffset, 1);
+    writeSignedByte(bases[1], kOwnerStateIndexOffset, 1);
+    writeInt32LE(bases[1], kSoldierCountsOffset + 1u * 4u, 20);
+    writeInt32LE(bases[1], kDispatchPoolOffset + 1u * 4u, 20);
+
+    // A second Cannon comes after source 0 in native BASE_DATA order but
+    // points at an unoccupied row. The first target therefore consumes RNG
+    // in the staged pass before the second target forces an atomic failure.
+    writeSignedByte(bases[2], kTypeIndexOffset, 4);
+    writeSignedByte(bases[2], kOwnerStateIndexOffset, 0);
+    writeInt32LE(bases[2], kCannonTargetOffset, 99);
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(
+                    makeComputerInroadStateDataSnapshot()) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "atomic Cannon fixture imports complete native snapshots")) {
+        return false;
+    }
+
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x0Fu;
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        -1, static_cast<std::uint8_t>(0), 0, -1, -1
+    });
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{0, 0}},
+        -1
+    });
+    runtime.seedGameLocalRandom(5489u);
+
+    const auto randomBefore = runtime.copyGameLocalRandomSnapshot();
+    const auto bombard = runtime.runNativeCannonBombardResolvePass(
+        battle::NativeBattleSlice::armv7);
+    const auto randomAfter = runtime.copyGameLocalRandomSnapshot();
+    const auto* source0 = runtime.mapRuntime().baseRuntime().base(0);
+    const auto* source2 = runtime.mapRuntime().baseRuntime().base(2);
+    const auto targetSoldiers = runtime.mapRuntime().baseSoldierSlot(1, 1);
+    const auto targetPool = runtime.mapRuntime().baseDispatchPool(1, 1);
+
+    return expect(bombard.status ==
+                      game::NativeCannonBombardStatus::target_base_unavailable
+                  && bombard.totalRandomDraws == 5u
+                  && bombard.gameRandomRestoredAfterFailure
+                  && randomBefore.has_value() && randomAfter.has_value()
+                  && randomBefore->index == randomAfter->index
+                  && randomBefore->words == randomAfter->words,
+                  "failure after the first Cannon's five draws restores the exact Game MT19937 snapshot")
+        && expect(source0 != nullptr && source2 != nullptr
+                  && source0->cannonTargetIndex28 ==
+                      std::optional<std::int32_t>{1}
+                  && source2->cannonTargetIndex28 ==
+                      std::optional<std::int32_t>{99}
+                  && targetSoldiers == std::optional<std::int32_t>{20}
+                  && targetPool == std::optional<std::int32_t>{20},
+                  "a later invalid Cannon target leaves earlier staged casualties and +0x28 markers uncommitted");
+}
+
 bool testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates() {
     using namespace game::base_data_native_snapshot_detail;
 
@@ -10229,6 +10300,7 @@ int main() {
         && testNativeCannonBombardResolvesCasualtiesAndConsumesPendingTarget()
         && testNativeCannonBombardSpillsCasualtiesIntoActiveSallyArmy()
         && testNativeCannonBombardAppliesEnteredUnionPartnerLosses()
+        && testNativeCannonBombardFailureRestoresRngAndLeavesPendingTargetsUntouched()
         && testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates()
         && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
         && testNativeFreeMapItemWeightTableIs12By30AndBoundsChecked()
@@ -10259,5 +10331,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 143 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 144 GameEngineRuntime test groups\n";
 }
