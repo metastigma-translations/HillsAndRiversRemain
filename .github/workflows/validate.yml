@@ -502,13 +502,26 @@ jobs:
             architecture: x64
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout private companion repository storage and filesystem catalog
+      - name: Checkout only catalogued repository storage inputs
         if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN != '' }}
         uses: actions/checkout@v4
         with:
           repository: metastigma-translations/HillsAndRiversRemainFiles
           token: ${{ env.COMPANION_GAME_FILES_READ_TOKEN }}
           path: companion-game-files
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /file_catalog.csv
+            /Payload/国破れて山河.app/dat.zip
+            /Payload/国破れて山河.app/yas.zip
+            /Payload/国破れて山河.app/png.zip
+            /Payload/国破れて山河.app/English.lproj.zip
+            /Payload/国破れて山河.app/pvr.zip.001
+            /Payload/国破れて山河.app/pvr.zip.002
+            /Payload/国破れて山河.app/pvr.zip.003
+            /Payload/国破れて山河.app/pvr.zip.004
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
