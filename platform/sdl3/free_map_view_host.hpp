@@ -262,7 +262,15 @@ public:
                         engine::NativeItemUsedPassStatus::completed) {
                         itemUsePresentationVisible_ = false;
                         itemUsePresentationFailed_ = false;
-                        if (pass.shieldEffect.has_value()) {
+                        if (pass.holdEffect.has_value()) {
+                            statusText_ =
+                                "Hold extended " +
+                                std::to_string(
+                                    pass.holdEffect->affectedStateCount()) +
+                                " opposing factions by " +
+                                std::to_string(pass.holdEffect->durationAdded) +
+                                " eligible update passes.";
+                        } else if (pass.shieldEffect.has_value()) {
                             statusText_ =
                                 "Shield applied to Base " +
                                 std::to_string(pass.shieldEffect->targetBaseIndex) +
@@ -1482,10 +1490,12 @@ private:
         const auto begin = runtime_->beginNativeItemUse(
             itemUseStateIndex_, itemUseSelectedSlot_, selectedBase_);
         if (!begin) {
-            statusText_ =
-                "Item " + std::to_string(itemId) +
-                " cannot be used (runtime status " +
-                std::to_string(static_cast<int>(begin.status)) + ").";
+            statusText_ = begin.status ==
+                    engine::NativeItemUseBeginStatus::team_data_unavailable
+                ? "Hold needs confirmed team assignments for all four factions; this map does not provide them."
+                : "Item " + std::to_string(itemId) +
+                    " cannot be used (runtime status " +
+                    std::to_string(static_cast<int>(begin.status)) + ").";
             return;
         }
 
@@ -1549,7 +1559,7 @@ private:
         drawText(panel.x + 20.0F, panel.y + panel.h - 42.0F,
             "Up/Down: select raw slot   Enter: use   Escape: close");
         drawText(panel.x + 20.0F, panel.y + panel.h - 24.0F,
-            "Connected: Speed-up, Battle, Offense, Defense, Shield, Draft.");
+            "Ready: Speed/Battle/Offense/Defense/Hold/Shield/Draft.");
     }
 
     void drawItemUsedPresentation(int width, int height) {
