@@ -6201,6 +6201,7 @@ public:
 
     [[nodiscard]] game::NativeCannonBombardPassResult
     runNativeCannonBombardResolvePass(battle::NativeBattleSlice slice) {
+        const auto randomBefore = copyGameLocalRandomSnapshot();
         lastNativeCannonBombardResult_ =
             game::runNativeCannonBombardResolvePass(
                 mapRuntime_,
@@ -6212,6 +6213,16 @@ public:
                 [this](std::int32_t bound) {
                     return gameLocalRandomValue(bound);
                 });
+        if (!*lastNativeCannonBombardResult_ &&
+            lastNativeCannonBombardResult_->totalRandomDraws > 0u) {
+            if (!randomBefore.has_value() ||
+                !restoreGameLocalRandomSnapshot(*randomBefore)) {
+                lastNativeCannonBombardResult_->status =
+                    game::NativeCannonBombardStatus::game_random_restore_failed;
+                return *lastNativeCannonBombardResult_;
+            }
+            lastNativeCannonBombardResult_->gameRandomRestoredAfterFailure = true;
+        }
         return *lastNativeCannonBombardResult_;
     }
 
