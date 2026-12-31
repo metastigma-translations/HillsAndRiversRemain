@@ -1462,6 +1462,9 @@ public:
                 teleporterPromptVisible_ = false;
                 teleporterDestinationSelectionVisible_ = false;
                 itemUseMenuVisible_ = false;
+                manualSendActive_ = false;
+                selectedArmySlot_ = -1;
+                selectedSoldierCount_ = 0;
                 statusText_ = "Teleporter selection cancelled; provisional Sally send rolled back.";
             }
             return;
@@ -1488,6 +1491,9 @@ public:
                 }
                 teleporterDestinationSelectionVisible_ = false;
                 itemUseMenuVisible_ = false;
+                manualSendActive_ = false;
+                selectedArmySlot_ = -1;
+                selectedSoldierCount_ = 0;
                 statusText_ = "Teleporter destination selection cancelled; provisional Sally send rolled back.";
             }
             return;
@@ -2804,7 +2810,7 @@ private:
 
         if (nearestBase < 0) {
             statusText_ =
-                "No occupied base at that point. Select a highlighted base.";
+                "No occupied base at that point. Select an occupied base.";
             return;
         }
 
@@ -2819,6 +2825,9 @@ private:
         }
 
         teleporterDestinationSelectionVisible_ = false;
+        manualSendActive_ = false;
+        selectedArmySlot_ = -1;
+        selectedSoldierCount_ = 0;
         itemUsePresentationVisible_ = true;
         itemUsePresentationFailed_ = false;
         itemUsePresentationItemId_ = committed.itemId;
