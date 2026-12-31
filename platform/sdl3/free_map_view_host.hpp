@@ -79,23 +79,61 @@ public:
         // translation-unit streams; each static initializer seeds from time(0).
         runtime.seedGameLocalRandom(randomSeed_);
 
-        // A supplied launch mask can enter the map immediately. Without it,
-        // keep the runtime gated behind a small participant setup screen; the
-        // player explicitly chooses the four Game +0xA7EC state bits before
-        // RunStartScript or process-9 gameplay is allowed to advance.
+        // This host starts a fresh Free Map session. When invoked directly
+        // by a test or diagnostic caller, seed the same unmodified native
+        // StageConfig/TeamConfig item-count default as GameApplication.
+        if (!runtime.state().freeMapInitialItemCountA82C.has_value()) {
+            runtime.state().freeMapInitialItemCountA82C =
+                game::nativeDefaultFreeMapInitialItemCount(
+                    runtime.mapRuntime().map().actualMapId);
+        }
+
+        // A supplied participant mask may start immediately only when every
+        // entered state's General is already owned. Otherwise retain the mask
+        // but show the General picker rather than invoking SetFreeItem with an
+        // invented or missing General ID.
+        participantSetupMask_ =
+            enteredStateMaskA7EC_.value_or(std::uint32_t{0x01u});
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount; ++stateIndex) {
+            if (runtime.state().stateGeneralIdsA14[stateIndex].has_value()) {
+                participantSetupGeneralIds_[stateIndex] =
+                    *runtime.state().stateGeneralIdsA14[stateIndex];
+            }
+        }
         if (enteredStateMaskA7EC_.has_value()) {
             runtime.state().enteredStateMaskA7EC = *enteredStateMaskA7EC_;
+        }
+
+        bool enteredGeneralsAvailable = enteredStateMaskA7EC_.has_value();
+        if (enteredStateMaskA7EC_.has_value()) {
+            for (std::size_t stateIndex = 0;
+                 stateIndex < game::kStateCount; ++stateIndex) {
+                const std::uint32_t bit =
+                    std::uint32_t{1} << static_cast<unsigned int>(stateIndex);
+                if ((*enteredStateMaskA7EC_ & bit) == 0u) continue;
+                const auto general =
+                    runtime.mapRuntime().stateDataRuntime().generalIndex(
+                        static_cast<std::int32_t>(stateIndex));
+                if (!general.has_value() || *general < 0 || *general >= 12) {
+                    enteredGeneralsAvailable = false;
+                    break;
+                }
+            }
+        }
+
+        if (enteredGeneralsAvailable) {
+            const auto inventory = runtime.runNativeFreeMapSetFreeItemPass();
+            if (!inventory) {
+                lastRuntimeAttachError_ =
+                    "Native Free Map SetFreeItem failed (status " +
+                    std::to_string(static_cast<int>(inventory.status)) + ").";
+                return false;
+            }
+            freeMapInventoryInitialized_ = true;
             if (!scheduleFreeMapStartScript()) return false;
         } else {
             participantSetupVisible_ = true;
-            participantSetupMask_ = 0x01u; // State slot 0 is the active player.
-            for (std::size_t stateIndex = 0;
-                 stateIndex < game::kStateCount; ++stateIndex) {
-                if (runtime.state().stateGeneralIdsA14[stateIndex].has_value()) {
-                    participantSetupGeneralIds_[stateIndex] =
-                        *runtime.state().stateGeneralIdsA14[stateIndex];
-                }
-            }
             statusText_ =
                 hasFreeMapGeneralRegulationOverride()
                     ? "Choose participants. General IDs are fixed by map regulation."
@@ -1362,7 +1400,9 @@ private:
                 ? runtime_->state().stateGeneralIdsA14[stateIndex]
                 : std::optional<std::int32_t>{
                       participantSetupGeneralIds_[stateIndex]};
-            if (!generalId.has_value() || *generalId < 0 || *generalId > 29) {
+            if (!generalId.has_value() || *generalId < 0 || *generalId >=
+                    static_cast<std::int32_t>(
+                        game::native_free_map_item_detail::kGeneralIdCount)) {
                 return false;
             }
             runtime_->state().stateGeneralIdsA14[stateIndex] = *generalId;
@@ -1426,6 +1466,19 @@ private:
 
             enteredStateMaskA7EC_ = participantSetupMask_;
             runtime_->state().enteredStateMaskA7EC = participantSetupMask_;
+            if (!freeMapInventoryInitialized_) {
+                const auto inventory =
+                    runtime_->runNativeFreeMapSetFreeItemPass();
+                if (!inventory) {
+                    enteredStateMaskA7EC_.reset();
+                    runtime_->state().enteredStateMaskA7EC.reset();
+                    statusText_ =
+                        "Native Free Map SetFreeItem failed (status " +
+                        std::to_string(static_cast<int>(inventory.status)) + ").";
+                    return;
+                }
+                freeMapInventoryInitialized_ = true;
+            }
             if (!scheduleFreeMapStartScript()) {
                 participantSetupVisible_ = true;
                 enteredStateMaskA7EC_.reset();
@@ -1434,10 +1487,17 @@ private:
                 return;
             }
             participantSetupVisible_ = false;
-            char maskText[96]{};
+            char maskText[128]{};
             std::snprintf(maskText, sizeof(maskText),
-                "Free Map started with participant mask 0x%02X.",
-                static_cast<unsigned int>(participantSetupMask_));
+                "Free Map started with participant mask 0x%02X; %d item(s) generated.",
+                static_cast<unsigned int>(participantSetupMask_),
+                static_cast<int>(
+                    runtime_->mapRuntime().stateDataRuntime()
+                        .copyItemInventorySnapshot().has_value()
+                        ? runtime_->state().freeMapInitialItemCountA82C.value_or(0) *
+                              static_cast<std::int32_t>(
+                                  std::popcount(participantSetupMask_))
+                        : 0));
             statusText_ = maskText;
         }
     }
@@ -3764,6 +3824,7 @@ private:
         participantSetupGeneralIds_{{-1, -1, -1, -1}};
     std::int32_t participantSetupGeneralState_{0};
     bool participantSetupVisible_{false};
+    bool freeMapInventoryInitialized_{false};
     engine::GameEngineRuntime* runtime_{nullptr};
     resources::EventTextLocalizationCatalog eventTextLocalization_{};
     resources::ItemLocalizationCatalog itemLocalization_{};
