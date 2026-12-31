@@ -110,7 +110,7 @@ The exact order around the call is identical in both slices:
 
 Inside `updateBombItem()`, the method first checks Game +0xA806. If nonzero, it calls `BombAnimation::update()` (ARMv7 `0x15F54`; ARMv6 `0x16A74`), then reads the animation collection/list gate (ARMv7 `0x15F58–0x15F64`; ARMv6 `0x16A78–0x16A84`). An empty collection returns before the STATE_DATA loop and leaves +0xA806 set.
 
-**Integration contract:** the process-9/GamePlay owner must invoke the portable animation-update + resolver operation after `updateLavaAnimation()` and before `WarInfo::update()`. Do not invoke it from the generic `GameEngineRuntime::update()` frame tail, and do not fold it into `TurnEndFunc()`; the native call is a distinct later operation in the same GamePlay pass. The portable engine currently has no registered process-9 body, so this call-site fact fixes placement but does not claim that the live callback is connected.
+**Live Free Map integration (2026-12-31):** the SDL host registers process 9 and calls `GameEngineRuntime::runGamePlayProcess9()`. That owner executes `TurnEndFunc`; its `TurnEndBridge` invokes `runLogicalTurnEnd()` at the native exact-zero boundary; after the TurnEndFunc tail it calls `SetGameEnd`, `BombardFunc`, then `runGamePlayPostLavaStage()`. The post-lava stage calls `updateLavaAnimation()`, updates BombAnimation, checks the animation-list gate, resolves the five STATE_DATA/B​ASE_DATA troop slots and then calls `updateWarInfo()`. `FreeMapViewHost` loads `c_hit_001.yas` and advances its one-shot child once per process-9 update; the 19th tick clears the pending animation gate and permits the casualty pass. This is a live Free Map composition, not a complete production `Scene::Game`: `updateLavaAnimation()` and `updateWarInfo()` are currently no-op SDL services, and the original `cannon_001.png` atlas is absent, so BombAnimation sprite rendering remains a marker. Do not move this operation into the generic `GameEngineRuntime::update()` frame tail or into `TurnEndFunc()`.
 
 ## GamePlay post-lava host stage — CI verified
 
@@ -126,7 +126,7 @@ The stage executes the native local order:
 
 Four additional `GameEngineRuntime` test groups cover inactive +0xA806, the empty-list early return, successful five-slot resolution before WarInfo, and unknown raw +0xA806. GitHub Actions run [48770765235](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48770765235) passed on source/test SHA `8fb4271aef247f5acc197e564bdf78b552fc74c7`: 356 native C++ test groups total (13 GameEngineRuntime groups; 105 MapRouteRuntime groups), Python 52/52, SDL3 CTest 3/3.
 
-**Remaining boundary:** this is the exact post-lava stage, not the complete process-9 handler. The production process-9 handler is still absent; a concrete `GamePlayPostLavaHost` implementation and live Game snapshot/commit adapter still need to be supplied by the actual game owner. Do not mark the native callback as live-connected.
+**Remaining boundary:** the Free Map process-9 handler and its owned `GamePlayProcess9Host` adapter are now registered and execute this stage in native order. This does not claim complete production parity: the Free Map host still supplies no-op `updateLavaAnimation()` and `WarInfo::update()`, uses marker geometry when the original atlas is absent, and the complete raw 0xAC STATE_DATA image remains unavailable.
 
 ## Regression coverage
 
