@@ -811,13 +811,6 @@ public:
             snapshot->queue.activeEventIndex != -1;
     }
 
-        if (participantSetupVisible_) return true;
-        if (runtime_ == nullptr) return false;
-        const auto snapshot = runtime_->copyNativeScriptEventSnapshot();
-        return snapshot.has_value() &&
-            snapshot->queue.activeEventIndex != -1;
-    }
-
     void drawCurrentScene() override {
         if (renderer_ == nullptr) return;
         drawMap();
@@ -3712,6 +3705,26 @@ private:
                 point.x - 4.0F, point.y - 4.0F, 8.0F, 8.0F
             };
             (void)SDL_RenderFillRect(renderer_, &marker);
+        }
+
+        // BombAnimation's original sprite/atlas is not connected yet. Keep
+        // the native target-base requests visible as a temporary SDL marker
+        // for the short test-build animation window.
+        if (bombAnimationActive_) {
+            (void)SDL_SetRenderDrawColor(renderer_, 255, 168, 72, 255);
+            for (std::size_t targetIndex = 0;
+                 targetIndex < bombAnimationTargetCount_; ++targetIndex) {
+                const auto& request = bombAnimationTargets_[targetIndex];
+                const auto position =
+                    map->baseNativePosition(request.targetBaseIndex);
+                if (!position.has_value()) continue;
+                const ScreenPoint point =
+                    toScreen(*position, width, height);
+                const SDL_FRect marker{
+                    point.x - 16.0F, point.y - 16.0F, 32.0F, 32.0F
+                };
+                (void)SDL_RenderRect(renderer_, &marker);
+            }
         }
 
         drawCursorEffectMarkers(width, height);
