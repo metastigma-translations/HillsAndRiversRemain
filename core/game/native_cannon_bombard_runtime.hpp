@@ -12,6 +12,7 @@
 #include <cstring>
 #include <functional>
 #include <optional>
+#include <utility>
 
 namespace hills_and_rivers::game {
 
@@ -238,8 +239,8 @@ struct BaseSoldierRead {
 // target uses max(5,(GetBaseSoldier(target)+10)/10) Game-RNG samples.
 //
 // The per-sample hit threshold is
-//   100*GetUpParam(cannonOwner,1) /
-//   (GetUpParam(cannonOwner,1)+GetUpParam(targetOwner,1))
+//   100 * (min(sampleCount,10) * GetUpParam(cannonOwner,1)) /
+//   (sourcePower + min(sampleCount,targetSoldiers) * GetUpParam(targetOwner,1))
 // with neutral owner -1 contributing 100. Native signed integer division
 // truncates toward zero. Every successful pass clears each consumed +0x28
 // marker; missing owned inputs fail atomically and leave the caller's runtime
@@ -341,8 +342,12 @@ runNativeCannonBombardResolvePass(
             wrapAdd(initialBaseSoldier->soldiers, 10);
         const std::int32_t calculatedTrials = trialNumerator / 10;
         const std::int32_t sampleCount = std::max(5, calculatedTrials);
-        const std::int32_t scaledCount =
-            std::min(sampleCount, initialBaseSoldier->soldiers);
+        // ARM uses different scale clamps for the attacker and defender:
+        // min(sampleCount, 10) for the Cannon owner, but
+        // min(sampleCount, GetBaseSoldier(target)) for the target owner.
+        const std::int32_t sourceScale = std::min(sampleCount, 10);
+        const std::int32_t targetScale = std::min(
+            sampleCount, initialBaseSoldier->soldiers);
         targetResult.sampleCount = sampleCount;
 
         const auto sourceUpParam = getUpParam(slice, sourceOwner, *baseTypes);
@@ -353,9 +358,9 @@ runNativeCannonBombardResolvePass(
         }
 
         const std::int32_t sourcePower =
-            wrapMultiply(scaledCount, *sourceUpParam);
+            wrapMultiply(sourceScale, *sourceUpParam);
         const std::int32_t targetPower =
-            wrapMultiply(scaledCount, *targetUpParam);
+            wrapMultiply(targetScale, *targetUpParam);
         const std::int32_t denominator =
             wrapAdd(sourcePower, targetPower);
         const std::int32_t numerator =
