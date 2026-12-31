@@ -50,9 +50,10 @@ public:
         device_ = SDL_OpenAudioDevice(
             SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr);
         if (device_ == 0u) {
-            lastError_ = SDL_GetError();
-            status_ = "SDL playback device could not be opened: " + lastError_;
+            const std::string openError = SDL_GetError();
             shutdown();
+            lastError_ = openError;
+            status_ = "SDL playback device could not be opened: " + lastError_;
             return false;
         }
 
