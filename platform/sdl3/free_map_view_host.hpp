@@ -262,10 +262,19 @@ public:
                         engine::NativeItemUsedPassStatus::completed) {
                         itemUsePresentationVisible_ = false;
                         itemUsePresentationFailed_ = false;
-                        statusText_ =
-                            "Item " + std::to_string(pass.itemId) +
-                            " applied to State " +
-                            std::to_string(pass.stateIndex + 1) + ".";
+                        if (pass.shieldEffect.has_value()) {
+                            statusText_ =
+                                "Shield applied to Base " +
+                                std::to_string(pass.shieldEffect->targetBaseIndex) +
+                                ": " +
+                                std::to_string(pass.shieldEffect->shieldDurationAfter) +
+                                " native update counts.";
+                        } else {
+                            statusText_ =
+                                "Item " + std::to_string(pass.itemId) +
+                                " applied to State " +
+                                std::to_string(pass.stateIndex + 1) + ".";
+                        }
                         return engine::ProcessHandlerStatus::completed;
                     }
                     itemUsePresentationFailed_ = true;
@@ -1529,7 +1538,7 @@ private:
         drawText(panel.x + 20.0F, panel.y + panel.h - 42.0F,
             "Up/Down: select raw slot   Enter: use   Escape: close");
         drawText(panel.x + 20.0F, panel.y + panel.h - 24.0F,
-            "Connected: Speed-up, Battle, Offense, Defense.");
+            "Connected: Speed-up, Battle, Offense, Defense, Shield.");
     }
 
     void drawItemUsedPresentation(int width, int height) {
