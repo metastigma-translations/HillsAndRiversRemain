@@ -1,4 +1,5 @@
 #include "../../core/game/native_cannon_animation.hpp"
+#include "../../core/game/native_lava_cannon_animation.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -120,6 +121,54 @@ bool testNativeCannonModeZeroUsesOriginalFrameCountsAndFortyOneUpdateTicks() {
                   "the original target/shot/hit frame counts complete after 41 BombardFunc updates");
 }
 
+bool testNativeLavaCannonModeOneUsesShotHitAndOriginalArguments() {
+    const auto shot = makeClip({1, 1, 1, 1, 1, 1, 1});
+    const auto hit = makeClip({
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1
+    });
+    const auto hitPoint11 = nativeLavaCannonHitPoint(1, 1);
+    const auto hitPoint33 = nativeLavaCannonHitPoint(3, 3);
+    const auto hitPoint54 = nativeLavaCannonHitPoint(5, 4);
+    const auto hitPoint75 = nativeLavaCannonHitPoint(7, 5);
+    const auto defaultHitPoint = nativeLavaCannonHitPoint(2, 1);
+    NativeLavaCannonAnimationSequence sequence{};
+
+    if (!expect(sequence.start(
+            shot, hit, {320.0F, 224.0F}, hitPoint11),
+            "selector16 mode1 starts with original c_sho_001/c_hit_002 clips")) {
+        return false;
+    }
+
+    NativeLavaCannonTick last = NativeLavaCannonTick::inactive;
+    for (std::size_t tick = 0; tick < 36u; ++tick) {
+        last = sequence.updateOneNativeTick();
+        if (tick + 1u == 7u) {
+            const auto state = sequence.snapshot();
+            if (!expect(state.phase == NativeLavaCannonPhase::hit
+                        && state.shotPosition.x == 320.0F
+                        && state.shotPosition.y == 224.0F
+                        && state.hitPosition.x == 344.0F
+                        && state.hitPosition.y == 264.0F,
+                        "the seventh update chains from shot to hit and retains both native vectors")) {
+                return false;
+            }
+        }
+    }
+
+    const auto final = sequence.snapshot();
+    return expect(last == NativeLavaCannonTick::completed
+                  && final.phase == NativeLavaCannonPhase::complete
+                  && final.nativeUpdateTicks == 36u,
+                  "mode1 completes after seven shot and twenty-nine hit update ticks")
+        && expect(hitPoint11.x == 344.0F && hitPoint11.y == 264.0F
+                  && hitPoint33.x == 664.0F && hitPoint33.y == 552.0F
+                  && hitPoint54.x == 984.0F && hitPoint54.y == 696.0F
+                  && hitPoint75.x == 1304.0F && hitPoint75.y == 840.0F
+                  && defaultHitPoint.x == 0.0F && defaultHitPoint.y == 0.0F,
+                  "the four confirmed opcode18 literal pairs and (0,0) fallback are preserved");
+}
+
 bool testNativeCannonModeZeroRejectsMissingChildResources() {
     const auto target = makeClip({1});
     const auto shot = makeClip({});
@@ -162,8 +211,9 @@ int main() {
     const bool passed =
         testNativeCannonModeZeroRunsTargetShotHitInOrder()
         && testNativeCannonModeZeroRejectsMissingChildResources()
+        && testNativeLavaCannonModeOneUsesShotHitAndOriginalArguments()
         && testNativeCannonModeZeroUsesOriginalFrameCountsAndFortyOneUpdateTicks()
         && testNativeCannonTextureAvailabilityIsIndependentFromAnimationTiming();
     if (!passed) return 1;
-    std::cout << "[PASS] 4 native Cannon animation test groups\n";
+    std::cout << "[PASS] 5 native Cannon animation test groups\n";
 }
