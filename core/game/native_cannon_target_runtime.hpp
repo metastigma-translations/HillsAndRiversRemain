@@ -12,6 +12,7 @@
 namespace hills_and_rivers::game {
 
 inline constexpr std::size_t kNativeCannonTargetCandidateCapacity = 8u;
+inline constexpr std::int32_t kNativeCannonMapSideLength = 10;
 
 // Recovered from the ARMv6 and ARMv7 GetBombardTarget rodata table. The
 // source base is the center cell; rows/columns are visited in ascending order.
@@ -97,7 +98,7 @@ using NativeCannonRandomCallback =
         const std::int32_t candidateRow =
             sourceRow + static_cast<std::int32_t>(maskRow) - 3;
         if (candidateRow < 0 ||
-            candidateRow >= static_cast<std::int32_t>(kMapSideLength)) {
+            candidateRow >= static_cast<std::int32_t>(kNativeCannonMapSideLength)) {
             continue;
         }
 
@@ -111,12 +112,12 @@ using NativeCannonRandomCallback =
             const std::int32_t candidateColumn =
                 sourceColumn + static_cast<std::int32_t>(maskColumn) - 3;
             if (candidateColumn < 0 ||
-                candidateColumn >= static_cast<std::int32_t>(kMapSideLength)) {
+                candidateColumn >= static_cast<std::int32_t>(kNativeCannonMapSideLength)) {
                 continue;
             }
 
             const std::int32_t candidateIndex =
-                candidateRow * static_cast<std::int32_t>(kMapSideLength) +
+                candidateRow * static_cast<std::int32_t>(kNativeCannonMapSideLength) +
                 candidateColumn;
             const BaseRuntimeRecord* candidate =
                 mapRuntime.baseRuntime().base(candidateIndex);
