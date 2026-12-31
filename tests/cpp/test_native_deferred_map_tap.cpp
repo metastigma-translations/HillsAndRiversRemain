@@ -227,7 +227,9 @@ bool testNativeMapViewZoomDownSetsNativeEndpointFlag() {
         return false;
     }
     step = zoom.updateOneNativeTick();
-    if (!expect(step.has_value() && step->scale == 0.6F && step->active,
+    if (!expect(step.has_value()
+                && std::fabs(step->scale - 0.6F) < 0.0001F
+                && step->active,
                 "the second native update reaches scale 0.6")) {
         return false;
     }
