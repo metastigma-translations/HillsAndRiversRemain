@@ -63,6 +63,26 @@ bool testDecodesPvrtc2And4BppToRgba8888() {
                   "4bpp output is a full RGBA8888 image");
 }
 
+bool testDecodesFullMap32MipChain() {
+    std::vector<std::uint8_t> bytes(174900u, 0u);
+    writeLe32(bytes, 0x04u, 512u);
+    writeLe32(bytes, 0x08u, 512u);
+    bytes[0x10u] = 25u;
+    writeLe32(bytes, 0x14u, 174848u);
+    writeLe32(bytes, 0x2Cu, kPvrV2Magic);
+    const auto parsed = parsePvrTexture(bytes.data(), bytes.size());
+    const auto decoded = decodePvrTextureImage(bytes.data(), bytes.size());
+    return expect(static_cast<bool>(parsed) &&
+                  parsed.texture.mipLevelCount == 10u &&
+                  parsed.texture.uploadedPayloadSize == 174848u,
+                  "map32 PVR file validates its complete ten-level mip chain")
+        && expect(static_cast<bool>(decoded) &&
+                  decoded.image.width == 512u &&
+                  decoded.image.height == 512u &&
+                  decoded.image.rgba.size() == 512u * 512u * 4u,
+                  "map32 PVR largest mip decodes to RGBA8888");
+}
+
 bool testRejectsTruncatedAndInvalidPvr() {
     auto truncated = makePvr(25u);
     truncated.resize(40u);
@@ -133,9 +153,10 @@ bool testNativeStageDimensionsDriveMapTileCrop() {
 int main() {
     const bool passed =
         testDecodesPvrtc2And4BppToRgba8888()
+        && testDecodesFullMap32MipChain()
         && testRejectsTruncatedAndInvalidPvr()
         && testLoadsPvrFromDisk()
         && testNativeStageDimensionsDriveMapTileCrop();
     if (!passed) return 1;
-    std::cout << "[PASS] 4 PVR image and map-dimension test groups\n";
+    std::cout << "[PASS] 5 PVR image and map-dimension test groups\n";
 }
