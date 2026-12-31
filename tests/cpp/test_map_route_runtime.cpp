@@ -5272,6 +5272,15 @@ bool testNativeExpressionBaseAndStateValuesUseTheirConfirmedOwners() {
                 "MapState-only StateDataRuntime does not fabricate STATE_DATA +0x14 general IDs")) {
         return false;
     }
+    if (!expect(runtime.stateDataRuntime().setGeneralIndex(1, 52)
+                    && runtime.stateDataRuntime().generalIndex(1) ==
+                        std::optional<std::int32_t>{52}
+                    && !runtime.stateDataRuntime().generalIndex(0).has_value()
+                    && !runtime.hasNativeStateDataSnapshot()
+                    && !runtime.stateDataRuntime().copyItemInventorySnapshot().has_value(),
+                "FreeModeData can seed only the proven +0x14 General ID without fabricating a full STATE_DATA or inventory image")) {
+        return false;
+    }
 
     auto nativeStates = makeNativeStateDataSnapshot();
     using namespace game::state_data_native_snapshot_detail;
