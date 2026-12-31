@@ -27,6 +27,8 @@ struct StateDataRuntimeRecord {
     // raw image, when imported, remains authoritative for all three words.
     std::optional<std::int32_t> computerItemSelectionSlotOverride{-1}; // +0x18
     std::optional<std::int32_t> computerItemTargetBaseIndex{-1};       // +0x1C
+    // AI Teleporter's independently selected destination; not serialized in the suspend gap.
+    std::optional<std::int32_t> computerTeleporterDestinationBaseIndex{}; // +0x20
     std::optional<std::int32_t> computerItemCooldown{0};                // +0x24
     // Game::initState(int) writes Bomb +0x08 and Field-HQ +0x10 to -1.
     // STATE_DATA construction zeros the +0x3C effect array; slots [7]/[8]
@@ -668,9 +670,10 @@ public:
         }
         const auto& suspendRecord = suspendRecords_[index];
         if (suspendRecord.has_value()) {
-            return suspendRecord->valueAtNativeOffset(0x20u);
+            const auto saved = suspendRecord->valueAtNativeOffset(0x20u);
+            if (saved.has_value()) return saved;
         }
-        return std::nullopt;
+        return state(stateIndex)->computerTeleporterDestinationBaseIndex;
     }
 
     [[nodiscard]] bool setNativeComputerItemCooldown(
@@ -733,6 +736,27 @@ public:
                 targetBaseIndex);
         }
         record->computerItemTargetBaseIndex = targetBaseIndex;
+        return true;
+    }
+
+    [[nodiscard]] bool setNativeComputerTeleporterDestinationBaseIndex(
+        std::int32_t stateIndex, std::int32_t destinationBaseIndex) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr ||
+            destinationBaseIndex < -1 ||
+            destinationBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return false;
+        }
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::
+                    kComputerTeleporterDestinationBaseIndexOffset,
+                destinationBaseIndex);
+        }
+        // The 40-word suspend format omits +0x18..+0x23. Do not fabricate a
+        // packed value; retain this runtime-owned word only for the live session.
+        record->computerTeleporterDestinationBaseIndex = destinationBaseIndex;
         return true;
     }
 
