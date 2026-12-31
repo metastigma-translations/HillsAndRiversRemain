@@ -38,6 +38,7 @@ def decode_cgbi_rgba(
     *,
     allow_standard_png: bool = False,
     expected_dimensions: tuple[int, int] | None = (128, 64),
+    premultiplied_output: bool = False,
 ) -> tuple[int, int, bytes]:
     data = path.read_bytes()
     if not data.startswith(PNG_SIGNATURE):

@@ -140,23 +140,51 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_custom_target(hnr_event_text_face_assets
         DEPENDS ${HNR_EVENT_TEXT_FACE_HEADER})
 
+    # Original YAS atlases are optional in the reduced source archive. When
+    # their exact PNGs are supplied, decode/embed premultiplied RGBA at build
+    # time; absent files become null views and keep the SDL geometry fallback.
+    set(HNR_YAS_ATLAS_SOURCE_DIR
+        ${CMAKE_CURRENT_SOURCE_DIR}/resources/sdl3/yas_atlases)
+    file(GLOB HNR_YAS_ATLAS_INPUTS CONFIGURE_DEPENDS
+        "${HNR_YAS_ATLAS_SOURCE_DIR}/*.png")
+    set(HNR_YAS_ATLAS_GENERATED_DIR
+        ${CMAKE_CURRENT_BINARY_DIR}/generated/yas_atlases)
+    set(HNR_YAS_ATLAS_HEADER
+        ${HNR_YAS_ATLAS_GENERATED_DIR}/yas_atlas_images.hpp)
+    add_custom_command(
+        OUTPUT ${HNR_YAS_ATLAS_HEADER}
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            ${HNR_YAS_ATLAS_GENERATED_DIR}
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/generate_cgbi_yas_atlas_images.py
+            ${HNR_YAS_ATLAS_SOURCE_DIR}
+            ${HNR_YAS_ATLAS_HEADER}
+        DEPENDS
+            tools/generate_cgbi_yas_atlas_images.py
+            tools/generate_cgbi_event_text_buttons.py
+            ${HNR_YAS_ATLAS_INPUTS}
+        VERBATIM)
+    add_custom_target(hnr_yas_atlas_assets
+        DEPENDS ${HNR_YAS_ATLAS_HEADER})
+
     # free_map_view_host.hpp is shared by the viewer and SDL application
     # regression tests. Publish generated headers and build dependencies
     # through the platform library so every consumer compiles identically.
     add_dependencies(hnr_sdl3_platform
         hnr_event_text_button_assets hnr_event_text_window_assets
-        hnr_event_text_face_assets)
+        hnr_event_text_face_assets hnr_yas_atlas_assets)
     target_include_directories(hnr_sdl3_platform
         PUBLIC
             ${HNR_EVENT_TEXT_BUTTON_GENERATED_DIR}
             ${HNR_EVENT_TEXT_WINDOW_GENERATED_DIR}
-            ${HNR_EVENT_TEXT_FACE_GENERATED_DIR})
+            ${HNR_EVENT_TEXT_FACE_GENERATED_DIR}
+            ${HNR_YAS_ATLAS_GENERATED_DIR})
 
     add_executable(hnr_sdl3_free_map_viewer
         apps/sdl3/free_map_viewer.cpp)
     add_dependencies(hnr_sdl3_free_map_viewer
         hnr_event_text_button_assets hnr_event_text_window_assets
-        hnr_event_text_face_assets)
+        hnr_event_text_face_assets hnr_yas_atlas_assets)
     target_include_directories(hnr_sdl3_free_map_viewer
         PRIVATE ${HNR_EVENT_TEXT_BUTTON_GENERATED_DIR})
     target_link_libraries(hnr_sdl3_free_map_viewer
