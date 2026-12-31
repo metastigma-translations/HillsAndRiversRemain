@@ -216,20 +216,20 @@ public:
                         itemUsePresentationFailed_ = false;
                         if (pass.bombEffect.has_value()) {
                             statusText_ =
-                                "Bomb state armed at Base " +
+                                "Bomb armed at Base " +
                                 std::to_string(pass.bombEffect->targetBaseIndex) +
                                 " for " +
                                 std::to_string(pass.bombEffect->logicalTurnsAdded) +
-                                " turns; SDL TurnEndFunc countdown is not connected yet.";
+                                " logical turns; the target resolves after the BombAnimation window.";
                         } else if (pass.fieldHqEffect.has_value()) {
                             statusText_ =
-                                "Field HQ state set at Base " +
+                                "Field HQ deployed at Base " +
                                 std::to_string(
                                     pass.fieldHqEffect->targetBaseIndex) +
                                 " for " +
                                 std::to_string(
                                     pass.fieldHqEffect->logicalTurnsAdded) +
-                                " turns; SDL turn-end reinforcement is not connected yet.";
+                                " logical turns; AddSoldier reinforcement runs at each turn end.";
                         } else if (pass.holdEffect.has_value()) {
                             statusText_ =
                                 "Hold extended " +
@@ -671,10 +671,9 @@ public:
     }
 
     void bombardFunc() override {
-        if (runtime_ != nullptr && hasCannonBase()) {
-            statusText_ =
-                "Cannon bases are present; native GetBombardTarget/AttackAnimation is not connected.";
-        }
+        // Native GetBombardTarget/AttackAnimation is still pending. The
+        // logical turn-end callback reports this limitation when it actually
+        // visits the Cannon phase; do not overwrite gameplay status every frame.
     }
 
     void writeScriptTimerValue(std::int32_t value) override {
@@ -714,7 +713,7 @@ public:
     }
 
     void setBombAnimationPositions(
-        const std::array<game::BombAnimationTargetRequest, game::kStateCount>& positions,
+        const std::array<game::BombAnimationPositionRequest, game::kStateCount>& positions,
         std::size_t count) override {
         bombAnimationTargets_.fill({});
         bombAnimationTargetCount_ = std::min(count, positions.size());
@@ -4358,7 +4357,7 @@ private:
     bool gamePlayCallbackFailed_{false};
     std::optional<std::int32_t> lastRequestedSoundEffect_{};
     std::optional<std::array<std::int32_t, 3>> lastLogicalTurnPopup_{};
-    std::array<game::BombAnimationTargetRequest, game::kStateCount>
+    std::array<game::BombAnimationPositionRequest, game::kStateCount>
         bombAnimationTargets_{};
     std::size_t bombAnimationTargetCount_{0u};
     bool bombAnimationActive_{false};
