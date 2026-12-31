@@ -153,7 +153,6 @@ bool testNativeDoubleTapZoomUsesDirectionAndTenPercentTicks() {
     const float up3 = *zoomIn.updateOneNativeTick(up2);
     const float up4 = *zoomIn.updateOneNativeTick(up3);
     const float up5 = *zoomIn.updateOneNativeTick(up4);
-    const float up6 = *zoomIn.updateOneNativeTick(up5);
 
     NativeDoubleTapZoomCursor zoomOut{};
     if (!expect(zoomOut.start(0.8F)
@@ -177,8 +176,8 @@ bool testNativeDoubleTapZoomUsesDirectionAndTenPercentTicks() {
                   && std::fabs(up3 - 0.8F) < 0.0001F
                   && std::fabs(up4 - 0.9F) < 0.0001F
                   && std::fabs(up5 - 1.0F) < 0.0001F
-                  && std::fabs(up6 - 1.0F) < 0.0001F
                   && !zoomIn.isActive()
+                  && !zoomIn.updateOneNativeTick(up5).has_value()
                   && std::fabs(down1 - 0.7F) < 0.0001F
                   && std::fabs(down2 - 0.6F) < 0.0001F
                   && std::fabs(down3 - 0.5F) < 0.0001F
