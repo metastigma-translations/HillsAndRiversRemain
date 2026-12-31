@@ -74,3 +74,25 @@ The ten-name table is recorded in
 core/resources/native_background_music_catalog.hpp and covered by the
 native sound catalog test. Windows .m4a decoding/looping remains the next
 implementation stage.
+
+
+## Native BGM playback — Windows
+
+Manager::playBgm's ten-entry filename order is implemented in
+core/resources/native_background_music_catalog.hpp. Windows playback uses
+the Media Foundation Source Reader to decode the requested loose .m4a file
+to interleaved 16-bit PCM. The PCM is streamed through a dedicated SDL3
+audio stream, with its queue replenished in the main game loop from the
+cached decoded track. This implements the native play(true) repeat behavior
+without blocking script progression on decoder/device errors.
+
+Script opcode31 starts the mapped BGM track; opcode30 retains the native
+signed byte +1 == 1 condition and starts the requested track without
+inventing a fade envelope; opcode33 stops playback. Files are read directly
+from the game resource root beside the EXE. This implementation has no
+ZIP/archive access and no subdirectory probing.
+
+The CommonConfig BGM volume float is not yet applied to SDL stream gain.
+The Windows AAC decoder, original file timing/loop boundary and real
+playback still require verification using the loose original .m4a assets.
+Non-Windows SDL builds retain a nonfatal unsupported M4A decoder status.

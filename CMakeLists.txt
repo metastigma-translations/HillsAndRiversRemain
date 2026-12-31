@@ -55,6 +55,7 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_library(hnr_sdl3_platform STATIC
         platform/sdl3/sdl3_application.cpp
         platform/sdl3/game_application.cpp
+        platform/sdl3/windows_m4a_decoder.cpp
         core/resources/pvr_texture_image.cpp
         third_party/pvrtc/PVRTDecompress.cpp)
     target_include_directories(hnr_sdl3_platform
@@ -70,7 +71,8 @@ if(HNR_BUILD_SDL3_PLATFORM)
         # shared engine headers and their SDL3 application consumers.
         target_compile_definitions(hnr_sdl3_platform
             PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
-        target_link_libraries(hnr_sdl3_platform PUBLIC gdi32)
+        target_link_libraries(hnr_sdl3_platform
+            PUBLIC gdi32 mfplat mfreadwrite mfuuid ole32)
     endif()
 
     # The original Skip/Log controls are Apple CgBI PNGs. Decode them at

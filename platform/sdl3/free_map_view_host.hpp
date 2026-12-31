@@ -4,6 +4,7 @@
 #include "../../core/resources/item_localization.hpp"
 #include "../../core/resources/pvr_texture_image.hpp"
 #include "../../core/resources/native_sound_effect_catalog.hpp"
+#include "../../core/resources/native_background_music_catalog.hpp"
 #include "../../core/resources/yas_frame_draw_plan.hpp"
 #include "../../core/engine/manager_runtime.hpp"
 #include "../../core/battle/native_mt19937.hpp"
@@ -1054,6 +1055,14 @@ public:
         return audio_.status();
     }
 
+    [[nodiscard]] const std::string& audioError() const noexcept {
+        return audio_.lastError();
+    }
+
+    void updateAudio() noexcept {
+        audio_.updateBackgroundMusic();
+    }
+
     void shutdownAudio() noexcept {
         audio_.shutdown();
     }
@@ -1720,8 +1729,8 @@ public:
         std::uint8_t opcode,
         const std::vector<std::uint8_t>& nativeCommandBytes,
         script::ScriptEventRuntimeSnapshot& snapshot) override {
-        if (opcode == 32u || opcode == 31u || opcode == 30u ||
-            opcode == 24u || opcode == 18u) {
+        if (opcode == 33u || opcode == 32u || opcode == 31u ||
+            opcode == 30u || opcode == 24u || opcode == 18u) {
             if (!snapshot.queue.commandCursor.has_value() ||
                 *snapshot.queue.commandCursor != commandIndex ||
                 commandIndex == std::numeric_limits<std::int32_t>::max()) {
@@ -1732,20 +1741,34 @@ public:
         }
 
         if (opcode == 31u) {
-            // Script::bgmPlayScript reads signed cmd[1], forwards it to
-            // Manager::playBgm(track), then returns zero for ScriptFunc's
-            // common cursor postamble. SDL's audio backend is not connected
-            // yet; retain the exact request and continue the event honestly.
+            // Script::bgmPlayScript passes signed cmd[1] directly to
+            // Manager::playBgm(track); the native player loops the selected
+            // basename from its ten-entry .m4a array.
             if (nativeCommandBytes.size() < 2u ||
                 nativeCommandBytes[0] != 31u) {
                 statusText_ = "Malformed native BGM command.";
                 return std::nullopt;
             }
-            const auto encodedTrack = nativeCommandBytes[1];
-            lastRequestedBgmTrack_ = signedCommandByte(encodedTrack);
-            statusText_ = "Native BGM request track " +
-                std::to_string(*lastRequestedBgmTrack_) +
-                "; audio backend is not connected.";
+            const std::int32_t track = signedCommandByte(nativeCommandBytes[1]);
+            if (track < 0 ||
+                resources::nativeBackgroundMusicFilename(track).empty()) {
+                statusText_ = "Unsupported native BGM track " +
+                    std::to_string(track) + ".";
+                return std::nullopt;
+            }
+            if (lastRequestedBgmTrack_ == track &&
+                audio_.backgroundMusicPlaying()) return 0;
+
+            lastRequestedBgmTrack_ = track;
+            if (!audio_.playBackgroundMusic(track)) {
+                statusText_ = "Native BGM " +
+                    std::string(resources::nativeBackgroundMusicFilename(track)) +
+                    ".m4a could not start: " + audio_.lastError();
+            } else {
+                statusText_ = "Native BGM playing: " +
+                    std::string(resources::nativeBackgroundMusicFilename(track)) +
+                    ".m4a (looping).";
+            }
             return 0;
         }
 
@@ -1783,11 +1806,37 @@ public:
             if (signedCommandByte(nativeCommandBytes[1]) != 1) {
                 return 0;
             }
-            lastRequestedBgmTrack_ =
-                signedCommandByte(nativeCommandBytes[3]);
-            statusText_ = "Native bgmFadeScript requested track " +
-                std::to_string(*lastRequestedBgmTrack_) +
-                "; audio backend is not connected (no fade envelope exists in this handler).";
+            const std::int32_t track = signedCommandByte(nativeCommandBytes[3]);
+            if (track < 0 ||
+                resources::nativeBackgroundMusicFilename(track).empty()) {
+                statusText_ = "Unsupported native bgmFadeScript track " +
+                    std::to_string(track) + ".";
+                return std::nullopt;
+            }
+            if (lastRequestedBgmTrack_ != track ||
+                !audio_.backgroundMusicPlaying()) {
+                lastRequestedBgmTrack_ = track;
+                if (!audio_.playBackgroundMusic(track)) {
+                    statusText_ = "bgmFadeScript track " +
+                        std::string(resources::nativeBackgroundMusicFilename(track)) +
+                        ".m4a could not start: " + audio_.lastError();
+                } else {
+                    statusText_ = "bgmFadeScript playing " +
+                        std::string(resources::nativeBackgroundMusicFilename(track)) +
+                        ".m4a; native handler has no fade envelope.";
+                }
+            }
+            return 0;
+        }
+
+        if (opcode == 33u) {
+            if (nativeCommandBytes.empty() || nativeCommandBytes[0] != 33u) {
+                statusText_ = "Malformed native stopBgmScript command.";
+                return std::nullopt;
+            }
+            audio_.stopBackgroundMusic();
+            lastRequestedBgmTrack_.reset();
+            statusText_ = "Native BGM stopped.";
             return 0;
         }
 

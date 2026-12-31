@@ -2926,3 +2926,20 @@ The native code passes the selected basename and ".m4a" suffix to
 ipl::BackGroundMusic. The ordered basename table is available in
 core/resources/native_background_music_catalog.hpp, with bounds checked and
 tested. Streaming/decoding remains open.
+
+## Native M4A background music playback — 2027-01-01
+
+Windows BGM decoding now uses Media Foundation Source Reader on the loose
+<game-resource-root>/<native-track>.m4a path, converts the decoded samples to
+16-bit PCM, and feeds a dedicated SDL3 stream in four-second queue windows.
+The viewer replenishes the stream on each game iteration, looping from the
+cached PCM buffer. Script opcode31 starts BGM, opcode30 preserves the native
+byte+1==1 guard (without claiming a fade envelope), and opcode33 stops BGM.
+All ten track basenames are covered by the native sound/BGM catalog test.
+
+MF and COM resources are shut down after decoding; the decoded audio is
+retained for the playback lifetime. Remaining audio fidelity work is to apply
+CommonConfig BGM/SE volume, verify the OS AAC decoder with original assets,
+and compare native loop timing. This path reads only loose files from the
+game root; the executable has no ZIP dependency or resource-container lookup.
+

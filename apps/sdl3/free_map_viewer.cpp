@@ -430,6 +430,8 @@ int main(int argc, char** argv) {
 
     while (application.iterate()) {
         // GameApplicationHost runs Manager -> GameEngineScene -> GameEngineRuntime.
+        // Refill the native looping BGM queue during the active game loop.
+        gameHost.updateAudio();
     }
 
     gameHost.destroyRenderer();

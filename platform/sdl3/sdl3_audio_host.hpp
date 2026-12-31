@@ -1,6 +1,8 @@
 #pragma once
 
 #include "../../core/resources/native_sound_effect_catalog.hpp"
+#include "../../core/resources/native_background_music_catalog.hpp"
+#include "windows_m4a_decoder.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -8,6 +10,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -60,6 +63,90 @@ public:
         status_ = "Native WAV playback ready; loose effects resolve from " +
             resourceRoot_.u8string();
         return true;
+    }
+
+    [[nodiscard]] bool playBackgroundMusic(std::int32_t trackIndex) {
+        if (device_ == 0u) {
+            lastError_ = "SDL audio playback is not initialized.";
+            return false;
+        }
+        const std::string_view basename =
+            resources::nativeBackgroundMusicFilename(trackIndex);
+        if (basename.empty()) {
+            lastError_ = "Unsupported native BGM track " +
+                std::to_string(trackIndex) + ".";
+            return false;
+        }
+#if defined(_WIN32)
+        stopBackgroundMusic();
+        if (!m4aDecoder_.initialize(lastError_)) return false;
+        const std::filesystem::path m4aPath =
+            resourceRoot_ / (std::string(basename) + ".m4a");
+        DecodedM4aPcm decoded{};
+        if (!m4aDecoder_.decode(m4aPath, decoded, lastError_)) {
+            m4aDecoder_.shutdown();
+            return false;
+        }
+        m4aDecoder_.shutdown();
+        bgmFormat_ = decoded.format;
+        bgmPcm_ = std::move(decoded.bytes);
+        bgmPcmOffset_ = 0u;
+
+        bgmStream_ = SDL_CreateAudioStream(&bgmFormat_, nullptr);
+        if (bgmStream_ == nullptr) {
+            lastError_ = "Could not create SDL BGM stream: " +
+                std::string(SDL_GetError());
+            bgmPcm_.clear();
+            return false;
+        }
+        if (!SDL_BindAudioStream(device_, bgmStream_)) {
+            lastError_ = "Could not bind SDL BGM stream: " +
+                std::string(SDL_GetError());
+            SDL_DestroyAudioStream(bgmStream_);
+            bgmStream_ = nullptr;
+            bgmPcm_.clear();
+            return false;
+        }
+        bgmTrackIndex_ = trackIndex;
+        if (!fillBackgroundMusicQueue()) {
+            stopBackgroundMusic();
+            return false;
+        }
+        lastError_.clear();
+        return true;
+#else
+        (void)basename;
+        lastError_ = "Native .m4a playback is unavailable on this platform.";
+        return false;
+#endif
+    }
+
+    void updateBackgroundMusic() noexcept {
+#if defined(_WIN32)
+        if (bgmStream_ != nullptr && !fillBackgroundMusicQueue()) {
+            stopBackgroundMusic();
+        }
+#endif
+    }
+
+    void stopBackgroundMusic() noexcept {
+        if (bgmStream_ != nullptr) {
+            SDL_DestroyAudioStream(bgmStream_);
+            bgmStream_ = nullptr;
+        }
+        bgmPcm_.clear();
+        bgmPcmOffset_ = 0u;
+        bgmTrackIndex_.reset();
+        bgmFormat_ = {};
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    backgroundMusicTrack() const noexcept {
+        return bgmTrackIndex_;
+    }
+
+    [[nodiscard]] bool backgroundMusicPlaying() const noexcept {
+        return bgmStream_ != nullptr;
     }
 
     [[nodiscard]] bool playSoundEffect(std::int32_t managerIndex) {
@@ -135,6 +222,7 @@ public:
         const bool audioSubsystemIsAlive =
             (SDL_WasInit(SDL_INIT_AUDIO) & SDL_INIT_AUDIO) != 0u;
         if (audioSubsystemIsAlive) {
+            stopBackgroundMusic();
             for (SDL_AudioStream* stream : activeVoices_) {
                 if (stream != nullptr) SDL_DestroyAudioStream(stream);
             }
@@ -145,6 +233,12 @@ public:
         // streams. In that case only forget the stale handles; never call SDL
         // with handles invalidated by the application shutdown.
         activeVoices_.clear();
+        bgmStream_ = nullptr;
+        bgmPcm_.clear();
+        bgmPcmOffset_ = 0u;
+        bgmTrackIndex_.reset();
+        bgmFormat_ = {};
+        m4aDecoder_.shutdown();
         decodedSounds_ = {};
         device_ = 0u;
         audioSubsystemInitialized_ = false;
@@ -159,6 +253,53 @@ public:
     }
 
 private:
+    [[nodiscard]] bool fillBackgroundMusicQueue() noexcept {
+#if defined(_WIN32)
+        if (bgmStream_ == nullptr || bgmPcm_.empty()) return false;
+        const std::size_t frameBytes =
+            static_cast<std::size_t>(bgmFormat_.channels) *
+            sizeof(std::int16_t);
+        const std::size_t bytesPerSecond =
+            static_cast<std::size_t>(bgmFormat_.freq) * frameBytes;
+        if (bytesPerSecond == 0u) return false;
+
+        constexpr std::size_t kQueuedAudioSeconds = 4u;
+        constexpr std::size_t kChunkBytes = 64u * 1024u;
+        const std::size_t targetQueuedBytes =
+            bytesPerSecond * kQueuedAudioSeconds;
+        int queued = SDL_GetAudioStreamQueued(bgmStream_);
+        if (queued < 0) {
+            lastError_ = SDL_GetError();
+            return false;
+        }
+        while (static_cast<std::size_t>(queued) < targetQueuedBytes) {
+            if (bgmPcmOffset_ >= bgmPcm_.size()) bgmPcmOffset_ = 0u;
+            const std::size_t remaining = bgmPcm_.size() - bgmPcmOffset_;
+            const std::size_t amount = std::min({
+                remaining, kChunkBytes,
+                targetQueuedBytes - static_cast<std::size_t>(queued)});
+            if (amount == 0u ||
+                amount > static_cast<std::size_t>(
+                    std::numeric_limits<int>::max())) {
+                lastError_ = "Could not calculate the next looping BGM PCM chunk.";
+                return false;
+            }
+            if (!SDL_PutAudioStreamData(
+                    bgmStream_, bgmPcm_.data() + bgmPcmOffset_,
+                    static_cast<int>(amount))) {
+                lastError_ = "Could not queue BGM PCM: " +
+                    std::string(SDL_GetError());
+                return false;
+            }
+            bgmPcmOffset_ += amount;
+            queued += static_cast<int>(amount);
+        }
+        return true;
+#else
+        return false;
+#endif
+    }
+
     struct DecodedSound {
         SDL_AudioSpec format{};
         std::vector<Uint8> pcm{};
@@ -218,6 +359,12 @@ private:
 
     SDL_AudioDeviceID device_{0u};
     bool audioSubsystemInitialized_{false};
+    SDL_AudioStream* bgmStream_{nullptr};
+    SDL_AudioSpec bgmFormat_{};
+    std::vector<Uint8> bgmPcm_{};
+    std::size_t bgmPcmOffset_{0u};
+    std::optional<std::int32_t> bgmTrackIndex_{};
+    WindowsM4aDecoder m4aDecoder_{};
     std::filesystem::path resourceRoot_{};
     std::array<DecodedSound, resources::kNativeSoundEffectWavFiles.size()>
         decodedSounds_{};
