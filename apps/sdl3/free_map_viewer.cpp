@@ -139,6 +139,14 @@ int main(int argc, char** argv) {
             gameHost.nativeTeleporterAnimationResourceStatus().c_str());
     }
 
+    if (!gameHost.loadNativeCannonAnimationResources(resourceDirectory)) {
+        std::fprintf(stderr, "Cannon YAS resources are unavailable: %s\n",
+            gameHost.nativeCannonAnimationResourceStatus().c_str());
+    } else {
+        std::fprintf(stderr, "%s\n",
+            gameHost.nativeCannonAnimationResourceStatus().c_str());
+    }
+
     const auto localization = gameHost.loadEnglishLocalization(
         englishLprojDirectory, static_cast<std::int32_t>(mapId));
     if (!localization.gameLoaded()) {
