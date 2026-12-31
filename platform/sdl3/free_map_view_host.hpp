@@ -89,8 +89,17 @@ public:
         } else {
             participantSetupVisible_ = true;
             participantSetupMask_ = 0x01u; // State slot 0 is the active player.
+            for (std::size_t stateIndex = 0;
+                 stateIndex < game::kStateCount; ++stateIndex) {
+                if (runtime.state().stateGeneralIdsA14[stateIndex].has_value()) {
+                    participantSetupGeneralIds_[stateIndex] =
+                        *runtime.state().stateGeneralIdsA14[stateIndex];
+                }
+            }
             statusText_ =
-                "Choose participating states: keys 2-4 toggle AI states; Enter starts Free Map.";
+                hasFreeMapGeneralRegulationOverride()
+                    ? "Choose participants. General IDs are fixed by map regulation."
+                    : "Choose participants and a General for each state before starting.";
         }
 
         // Native GameSceneInit stores 0.5f in Game+A644. A resumed Game
@@ -1277,8 +1286,89 @@ private:
         return true;
     }
 
+    static constexpr std::array<std::int32_t, 9>
+        kFreeMapGeneralCandidates{{0, 1, 2, 9, 3, 10, 4, 5, 6}};
+
+    [[nodiscard]] bool hasFreeMapGeneralRegulationOverride() const noexcept {
+        if (runtime_ == nullptr) return false;
+        const auto& prefix = runtime_->mapRuntime().map().rawPrefix;
+        return prefix[0] == 0x31u && (prefix[11] & 0x02u) != 0u;
+    }
+
+    void cycleParticipantGeneralSelection(std::int32_t direction) {
+        if (hasFreeMapGeneralRegulationOverride()) {
+            statusText_ = "General IDs are fixed by this map's SetRegulation data.";
+            return;
+        }
+        const auto current = participantSetupGeneralIds_[
+            static_cast<std::size_t>(participantSetupGeneralState_)];
+        const auto found = std::find(
+            kFreeMapGeneralCandidates.begin(),
+            kFreeMapGeneralCandidates.end(), current);
+        std::int32_t candidateIndex = found ==
+                kFreeMapGeneralCandidates.end()
+            ? (direction >= 0 ? -1 : 0)
+            : static_cast<std::int32_t>(
+                  found - kFreeMapGeneralCandidates.begin());
+        const std::int32_t count =
+            static_cast<std::int32_t>(kFreeMapGeneralCandidates.size());
+        candidateIndex = (candidateIndex + direction + count) % count;
+        participantSetupGeneralIds_[static_cast<std::size_t>(
+            participantSetupGeneralState_)] =
+                kFreeMapGeneralCandidates[static_cast<std::size_t>(
+                    candidateIndex)];
+
+        statusText_ =
+            "State " + std::to_string(participantSetupGeneralState_ + 1) +
+            " General ID " +
+            std::to_string(participantSetupGeneralIds_[static_cast<std::size_t>(
+                participantSetupGeneralState_)]) +
+            ". Tab selects a state; Up/Down changes its General.";
+    }
+
+    [[nodiscard]] bool applyParticipantGeneralSelections() {
+        if (runtime_ == nullptr) return false;
+        const bool regulated = hasFreeMapGeneralRegulationOverride();
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount; ++stateIndex) {
+            const std::uint32_t stateBit =
+                std::uint32_t{1} << static_cast<unsigned int>(stateIndex);
+            if ((participantSetupMask_ & stateBit) == 0u) continue;
+
+            const std::optional<std::int32_t> generalId = regulated
+                ? runtime_->state().stateGeneralIdsA14[stateIndex]
+                : std::optional<std::int32_t>{
+                      participantSetupGeneralIds_[stateIndex]};
+            if (!generalId.has_value() || *generalId < 0 || *generalId > 29) {
+                return false;
+            }
+            runtime_->state().stateGeneralIdsA14[stateIndex] = *generalId;
+            if (!runtime_->mapRuntime().stateDataRuntime().setGeneralIndex(
+                    static_cast<std::int32_t>(stateIndex), *generalId)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     void handleParticipantSetupEvent(const PlatformEvent& event) {
         if (event.type != PlatformEventType::key_down) return;
+
+        if (event.code == SDLK_TAB) {
+            participantSetupGeneralState_ =
+                (participantSetupGeneralState_ + 1) %
+                static_cast<std::int32_t>(game::kStateCount);
+            statusText_ =
+                "Editing General for State " +
+                std::to_string(participantSetupGeneralState_ + 1) + ".";
+            return;
+        }
+        if (event.code == SDLK_UP || event.code == SDLK_DOWN) {
+            cycleParticipantGeneralSelection(
+                event.code == SDLK_UP ? 1 : -1);
+            return;
+        }
+
         std::int32_t stateIndex = -1;
         switch (event.code) {
         case SDLK_2: stateIndex = 1; break;
@@ -1291,7 +1381,7 @@ private:
                 (std::uint32_t{1} << static_cast<unsigned int>(stateIndex));
             char maskText[96]{};
             std::snprintf(maskText, sizeof(maskText),
-                "Participant mask 0x%02X. Toggle states 2-4; Enter starts.",
+                "Participant mask 0x%02X. Toggle states 2-4; Tab/Up/Down selects Generals.",
                 static_cast<unsigned int>(participantSetupMask_));
             statusText_ = maskText;
             return;
@@ -1303,6 +1393,14 @@ private:
                 statusText_ = "The active player state (State 1) must remain selected.";
                 return;
             }
+            if (!applyParticipantGeneralSelections()) {
+                statusText_ =
+                    hasFreeMapGeneralRegulationOverride()
+                        ? "Map regulation has no valid General for every selected state."
+                        : "Choose a General for every selected state with Tab and Up/Down.";
+                return;
+            }
+
             enteredStateMaskA7EC_ = participantSetupMask_;
             runtime_->state().enteredStateMaskA7EC = participantSetupMask_;
             if (!scheduleFreeMapStartScript()) {
@@ -1324,7 +1422,7 @@ private:
     void drawParticipantSetup(int width, int height) {
         if (renderer_ == nullptr) return;
         const float panelWidth = std::min(560.0F, static_cast<float>(width) - 32.0F);
-        const float panelHeight = 250.0F;
+        const float panelHeight = 318.0F;
         const SDL_FRect panel{
             (static_cast<float>(width) - panelWidth) * 0.5F,
             (static_cast<float>(height) - panelHeight) * 0.5F,
@@ -1336,24 +1434,45 @@ private:
         (void)SDL_RenderRect(renderer_, &panel);
         (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
         drawText(panel.x + 22.0F, panel.y + 22.0F,
-            "Free Map - choose participating states");
+            "Free Map - participants and Generals");
         for (std::int32_t state = 0; state < 4; ++state) {
             const bool enabled =
                 (participantSetupMask_ &
                  (std::uint32_t{1} << static_cast<unsigned int>(state))) != 0u;
+            const bool editing =
+                state == participantSetupGeneralState_;
+            const std::int32_t generalId =
+                participantSetupGeneralIds_[static_cast<std::size_t>(state)];
+            const std::string generalLabel =
+                hasFreeMapGeneralRegulationOverride()
+                    ? (runtime_ != nullptr &&
+                       runtime_->state().stateGeneralIdsA14[
+                           static_cast<std::size_t>(state)].has_value()
+                        ? std::to_string(*runtime_->state().stateGeneralIdsA14[
+                              static_cast<std::size_t>(state)])
+                        : "map-defined")
+                    : (generalId >= 0
+                        ? std::to_string(generalId)
+                        : "choose");
             const std::string label =
-                std::string(enabled ? "[X] " : "[ ] ") +
+                std::string(editing ? "> " : "  ") +
+                (enabled ? "[X] " : "[ ] ") +
                 "State " + std::to_string(state + 1) +
-                (state == 0 ? " (active player)" :
-                    " (press " + std::to_string(state + 1) + ")");
+                (state == 0 ? " (active)" :
+                    " (press " + std::to_string(state + 1) + ")") +
+                "  General ID: " + generalLabel;
             drawText(panel.x + 34.0F,
-                panel.y + 62.0F + static_cast<float>(state) * 27.0F,
+                panel.y + 58.0F + static_cast<float>(state) * 31.0F,
                 label);
         }
-        drawText(panel.x + 22.0F, panel.y + panel.h - 42.0F,
-            "Keys 2-4 toggle opponents. Enter / Space: start.");
-        drawText(panel.x + 22.0F, panel.y + panel.h - 23.0F,
-            "State 1 remains selected as the active player.");
+        drawText(panel.x + 22.0F, panel.y + panel.h - 62.0F,
+            "Keys 2-4 toggle opponents. Tab selects a state to edit.");
+        drawText(panel.x + 22.0F, panel.y + panel.h - 43.0F,
+            "Up/Down selects its General ID; Enter / Space starts.");
+        drawText(panel.x + 22.0F, panel.y + panel.h - 24.0F,
+            hasFreeMapGeneralRegulationOverride()
+                ? "General IDs are fixed by MapData SetRegulation."
+                : "Each selected state needs a General before starting.");
     }
 
     enum class EventTextPointerKind {
@@ -3618,6 +3737,9 @@ private:
     bool managerFpsClockStarted_{false};
     std::optional<std::uint32_t> enteredStateMaskA7EC_{};
     std::uint32_t participantSetupMask_{0x01u};
+    std::array<std::int32_t, game::kStateCount>
+        participantSetupGeneralIds_{{-1, -1, -1, -1}};
+    std::int32_t participantSetupGeneralState_{0};
     bool participantSetupVisible_{false};
     engine::GameEngineRuntime* runtime_{nullptr};
     resources::EventTextLocalizationCatalog eventTextLocalization_{};
