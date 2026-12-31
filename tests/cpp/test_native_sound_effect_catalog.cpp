@@ -93,7 +93,21 @@ int main() {
                 "native audio volume must clamp to unity") ||
         !expect(clampNativeCommonAudioVolume(
                     std::numeric_limits<float>::quiet_NaN()) == 0.0F,
-                "invalid native audio volume must fail silent")) {
+                "invalid native audio volume must fail silent") ||
+        !expect(stepNativeCommonAudioVolume(0.5F, 1) == 0.55F,
+                "native audio volume step must increase by five percent") ||
+        !expect(stepNativeCommonAudioVolume(0.0F, -1) == 0.0F &&
+                    stepNativeCommonAudioVolume(1.0F, 1) == 1.0F,
+                "native audio volume step must clamp at both ends") ||
+        !expect(nativeAudioVolumeFromSliderPointer(
+                    100.0F, 100.0F, 200.0F, 1.0F) == 0.0F &&
+                    nativeAudioVolumeFromSliderPointer(
+                    300.0F, 100.0F, 200.0F, 1.0F) == 1.0F &&
+                    nativeAudioVolumeFromSliderPointer(
+                    200.0F, 100.0F, 200.0F, 1.0F) > 0.49F &&
+                    nativeAudioVolumeFromSliderPointer(
+                    200.0F, 100.0F, 200.0F, 1.0F) < 0.51F,
+                "native volume slider pointer mapping must track knob travel")) {
         return 1;
     }
 

@@ -1059,6 +1059,10 @@ public:
         return audio_.nativeVolume();
     }
 
+    [[nodiscard]] bool audioSettingsVisible() const noexcept {
+        return audioSettingsVisible_;
+    }
+
     [[nodiscard]] const std::string& audioStatus() const noexcept {
         return audio_.status();
     }
@@ -2368,6 +2372,19 @@ public:
 
     // GamePlatformServices.
     void onPlatformEvent(const PlatformEvent& event) override {
+        if (event.type == PlatformEventType::key_down &&
+            event.code == SDLK_V && !event.repeat) {
+            audioSettingsVisible_ = !audioSettingsVisible_;
+            audioSettingsPointerActive_ = false;
+            statusText_ = audioSettingsVisible_
+                ? "Audio settings opened. Adjust the shared native volume."
+                : "Audio settings closed.";
+            return;
+        }
+        if (audioSettingsVisible_) {
+            handleAudioSettingsEvent(event);
+            return;
+        }
         if (participantSetupVisible_) {
             handleParticipantSetupEvent(event);
             return;
@@ -2713,6 +2730,7 @@ public:
         // Game::touchCancel in processes 9/15 clears transient pointer/tap
         // state only. It deliberately does not call cancelArmy() or roll back
         // the Game +0xA698 Sally send / provisional ARMY_DATA row.
+        audioSettingsPointerActive_ = false;
         cancelEventTextPointer();
         mapPointerGesture_ = {};
         gameplayMapTap_.begin();
@@ -3036,6 +3054,201 @@ private:
         }
         lastRuntimeAttachError_.clear();
         return true;
+    }
+
+    [[nodiscard]] bool nativeAudioSliderScreenRect(
+        int outputWidth, int outputHeight, SDL_FRect& rect,
+        float& scale) const noexcept {
+        if (outputWidth <= 0 || outputHeight <= 0) return false;
+        scale = std::min(
+            static_cast<float>(outputWidth) / 480.0F,
+            static_cast<float>(outputHeight) / 320.0F);
+        if (!(scale > 0.0F)) return false;
+        const float originX =
+            (static_cast<float>(outputWidth) - 480.0F * scale) * 0.5F;
+        const float originY =
+            (static_cast<float>(outputHeight) - 320.0F * scale) * 0.5F;
+        rect = {
+            originX + resources::kNativeAudioSliderX * scale,
+            originY + resources::kNativeAudioSliderY * scale,
+            resources::kNativeAudioSliderWidth * scale,
+            resources::kNativeAudioSliderHeight * scale
+        };
+        return true;
+    }
+
+    void updateNativeAudioVolumeFromPointer(float pointerX) {
+        if (renderer_ == nullptr) return;
+        int outputWidth = 0;
+        int outputHeight = 0;
+        if (!SDL_GetRenderOutputSize(
+                renderer_, &outputWidth, &outputHeight)) return;
+        SDL_FRect slider{};
+        float scale = 1.0F;
+        if (!nativeAudioSliderScreenRect(
+                outputWidth, outputHeight, slider, scale)) return;
+        const float volume =
+            resources::nativeAudioVolumeFromSliderPointer(
+                pointerX, slider.x, slider.w, scale);
+        (void)audio_.setNativeVolume(volume);
+        statusText_ = "Native shared audio volume: " +
+            std::to_string(static_cast<int>(std::lround(volume * 100.0F))) +
+            "%.";
+    }
+
+    void adjustNativeAudioVolume(int direction) {
+        const float volume = resources::stepNativeCommonAudioVolume(
+            audio_.nativeVolume(), direction);
+        (void)audio_.setNativeVolume(volume);
+        statusText_ = "Native shared audio volume: " +
+            std::to_string(static_cast<int>(std::lround(volume * 100.0F))) +
+            "%.";
+    }
+
+    void handleAudioSettingsEvent(const PlatformEvent& event) {
+        if (event.type == PlatformEventType::key_down) {
+            if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE) {
+                audioSettingsVisible_ = false;
+                audioSettingsPointerActive_ = false;
+                statusText_ = "Audio settings closed.";
+            } else if (event.code == SDLK_LEFT || event.code == SDLK_DOWN ||
+                       event.code == SDLK_KP_MINUS || event.code == SDLK_LEFTBRACKET) {
+                adjustNativeAudioVolume(-1);
+            } else if (event.code == SDLK_RIGHT || event.code == SDLK_UP ||
+                       event.code == SDLK_KP_PLUS || event.code == SDLK_RIGHTBRACKET) {
+                adjustNativeAudioVolume(1);
+            } else if (event.code == SDLK_HOME) {
+                (void)audio_.setNativeVolume(0.0F);
+                statusText_ = "Native shared audio volume: 0%.";
+            } else if (event.code == SDLK_END) {
+                (void)audio_.setNativeVolume(1.0F);
+                statusText_ = "Native shared audio volume: 100%.";
+            }
+            return;
+        }
+
+        const bool pointerDown =
+            (event.type == PlatformEventType::mouse_button_down &&
+             event.code == SDL_BUTTON_LEFT) ||
+            event.type == PlatformEventType::touch_down;
+        const bool pointerMove =
+            event.type == PlatformEventType::mouse_motion ||
+            event.type == PlatformEventType::touch_motion;
+        const bool pointerUp =
+            (event.type == PlatformEventType::mouse_button_up &&
+             event.code == SDL_BUTTON_LEFT) ||
+            event.type == PlatformEventType::touch_up;
+
+        if (pointerUp && audioSettingsPointerActive_) {
+            float pointerX = 0.0F;
+            float pointerY = 0.0F;
+            if (eventTextPointerPosition(event, pointerX, pointerY)) {
+                updateNativeAudioVolumeFromPointer(pointerX);
+            }
+            audioSettingsPointerActive_ = false;
+            return;
+        }
+
+        if (pointerDown || (pointerMove && audioSettingsPointerActive_)) {
+            float pointerX = 0.0F;
+            float pointerY = 0.0F;
+            if (!eventTextPointerPosition(event, pointerX, pointerY)) return;
+            if (pointerDown) {
+                int outputWidth = 0;
+                int outputHeight = 0;
+                if (!SDL_GetRenderOutputSize(
+                        renderer_, &outputWidth, &outputHeight)) return;
+                SDL_FRect slider{};
+                float scale = 1.0F;
+                if (!nativeAudioSliderScreenRect(
+                        outputWidth, outputHeight, slider, scale)) return;
+                const SDL_FRect hitArea{
+                    slider.x - 8.0F * scale,
+                    slider.y - 10.0F * scale,
+                    slider.w + 16.0F * scale,
+                    slider.h + 20.0F * scale
+                };
+                if (pointerX < hitArea.x ||
+                    pointerX > hitArea.x + hitArea.w ||
+                    pointerY < hitArea.y ||
+                    pointerY > hitArea.y + hitArea.h) {
+                    return;
+                }
+                audioSettingsPointerActive_ = true;
+            }
+            updateNativeAudioVolumeFromPointer(pointerX);
+        }
+    }
+
+    void drawAudioSettingsPanel(int outputWidth, int outputHeight) {
+        if (!audioSettingsVisible_ || renderer_ == nullptr) return;
+        float scale = std::min(
+            static_cast<float>(outputWidth) / 480.0F,
+            static_cast<float>(outputHeight) / 320.0F);
+        if (!(scale > 0.0F)) return;
+        const float originX =
+            (static_cast<float>(outputWidth) - 480.0F * scale) * 0.5F;
+        const float originY =
+            (static_cast<float>(outputHeight) - 320.0F * scale) * 0.5F;
+        SDL_FRect slider{};
+        float sliderScale = 1.0F;
+        if (!nativeAudioSliderScreenRect(
+                outputWidth, outputHeight, slider, sliderScale)) return;
+
+        // The panel is an SDL primitive UI, while its slider geometry/value
+        // match the native Config::createSlider inputs. sound_seekbar.png is
+        // staged as a loose source asset but its atlas draw is a separate task.
+        const SDL_FRect panel{
+            originX + 205.0F * scale,
+            originY + 9.0F * scale,
+            268.0F * scale,
+            76.0F * scale
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 9, 15, 25, 248);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 184, 197, 215, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+
+        (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+        drawText(panel.x + 8.0F * scale, panel.y + 7.0F * scale,
+            "Sound volume: " +
+                std::to_string(static_cast<int>(std::lround(
+                    audio_.nativeVolume() * 100.0F))) + "%");
+
+        const float knobWidth =
+            resources::kNativeAudioSliderKnobWidth * scale;
+        const float knobHeight =
+            resources::kNativeAudioSliderHeight * scale;
+        const float trackHeight = 6.0F * scale;
+        const float trackY = slider.y +
+            (slider.h - trackHeight) * 0.5F;
+        const SDL_FRect track{
+            slider.x, trackY, slider.w, trackHeight
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 72, 83, 101, 255);
+        (void)SDL_RenderFillRect(renderer_, &track);
+        const float knobTravel = std::max(0.0F, slider.w - knobWidth);
+        const float volume = resources::clampNativeCommonAudioVolume(
+            audio_.nativeVolume());
+        const float knobX = slider.x + knobTravel * volume;
+        const SDL_FRect filled{
+            slider.x, trackY, knobX + knobWidth * 0.5F - slider.x,
+            trackHeight
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 90, 165, 226, 255);
+        (void)SDL_RenderFillRect(renderer_, &filled);
+        const SDL_FRect knob{
+            knobX, slider.y + (slider.h - knobHeight) * 0.5F,
+            knobWidth, knobHeight
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 244, 246, 250, 255);
+        (void)SDL_RenderFillRect(renderer_, &knob);
+        (void)SDL_SetRenderDrawColor(renderer_, 31, 43, 61, 255);
+        (void)SDL_RenderRect(renderer_, &knob);
+
+        (void)SDL_SetRenderDrawColor(renderer_, 195, 205, 218, 255);
+        drawText(panel.x + 8.0F * scale, panel.y + 55.0F * scale,
+            "V/Esc close  |  Left/Right adjust  |  drag slider");
     }
 
     [[nodiscard]] std::vector<std::int32_t>
@@ -6058,6 +6271,7 @@ private:
         if (participantSetupVisible_) {
             drawParticipantSetup(width, height);
         }
+        drawAudioSettingsPanel(width, height);
         (void)SDL_RenderPresent(renderer_);
     }
 
@@ -6639,6 +6853,8 @@ private:
     SDL_Renderer* renderer_{nullptr};
     Sdl3AudioHost audio_{};
     std::string lastSoundEffectPlaybackError_{};
+    bool audioSettingsVisible_{false};
+    bool audioSettingsPointerActive_{false};
     std::filesystem::path mapResourceDirectory_{};
     std::array<resources::PvrTextureImage, 16> mapTileImages_{};
     std::array<SDL_Texture*, 16> mapTileTextures_{};

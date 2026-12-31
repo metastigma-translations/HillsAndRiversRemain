@@ -3000,3 +3000,19 @@ and effect sheets), verifies them against file_catalog.csv and checks the
 PNG signature. Both repository-storage expansion and already-expanded app
 copy output the same loose files; no ZIP is copied to or used by the EXE.
 
+## Free Map shared audio volume control — 2027-01-01
+
+Added a viewer volume panel toggled with V. It captures keyboard and pointer
+input while open, preventing map/base selection from receiving those events.
+Left/Down and Right/Up adjust the shared native CommonConfig volume in 0.05
+steps, Home/End set 0/1, and the slider can be clicked or dragged. The panel
+uses the confirmed Config::createSlider geometry 225,39,238x16 in the native
+480x320 coordinate space, scales it into the SDL output while preserving the
+native aspect ratio, and applies changes immediately to active and future
+SDL3 SFX/BGM streams. Escape or V closes the panel. This UI value is not yet
+persisted across application restarts.
+
+The visible bar and knob are currently SDL primitive shapes. The original
+sound_seekbar.png remains staged as a loose root asset; exact atlas UV/slice
+drawing is still separate from this functional control and is not claimed to
+match native Config texture rendering.

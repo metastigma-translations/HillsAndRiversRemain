@@ -159,3 +159,16 @@ Control::Slider object. The native slider geometry and event-seekbar drawing
 are still separate renderer integration work. The PNG bytes are unpacked by
 the pre-launch staging helper when the companion repo storage representation
 is the input, but the EXE itself reads only the resulting loose files.
+
+## Free Map viewer volume control
+
+Press V to open the audio volume panel. Left/Down and Right/Up change the
+shared native CommonConfig gain in 0.05 steps; Home/End set 0%/100%. The
+slider accepts mouse click/drag and Escape/V closes the panel. Input is
+captured while the panel is open so it cannot also trigger a map action. Its
+screen geometry is derived from Config::createSlider's native
+225,39,238x16 rectangle in 480x320 logical coordinates. Changes are applied
+to existing and future SDL3 SFX/BGM streams immediately. Settings persistence
+is not yet connected, and the visible bar/knob currently use SDL primitives:
+the staged sound_seekbar.png atlas still needs its exact native slice/UV
+rendering implementation.

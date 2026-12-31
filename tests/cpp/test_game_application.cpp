@@ -2936,6 +2936,71 @@ bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
                   "stopBgmScript clears the selected track and returns synchronously");
 }
 
+bool testFreeMapAudioSettingsControl() {
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.nativeAudioVolume() == 0.5F
+                    && !host.audioSettingsVisible(),
+                "Free Map audio settings start closed at native 0.5 volume")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent open{};
+    open.type = platform::sdl3::PlatformEventType::key_down;
+    open.code = SDLK_V;
+    host.onPlatformEvent(open);
+    if (!expect(host.audioSettingsVisible(),
+                "V opens the Free Map audio settings panel")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent increase{};
+    increase.type = platform::sdl3::PlatformEventType::key_down;
+    increase.code = SDLK_RIGHT;
+    host.onPlatformEvent(increase);
+    if (!expect(host.nativeAudioVolume() == 0.55F,
+                "Right increases the shared audio volume by native five-percent UI steps")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent maximum{};
+    maximum.type = platform::sdl3::PlatformEventType::key_down;
+    maximum.code = SDLK_END;
+    host.onPlatformEvent(maximum);
+    if (!expect(host.nativeAudioVolume() == 1.0F,
+                "End sets the shared audio volume to unity")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent decrease{};
+    decrease.type = platform::sdl3::PlatformEventType::key_down;
+    decrease.code = SDLK_LEFT;
+    host.onPlatformEvent(decrease);
+    if (!expect(host.nativeAudioVolume() == 0.95F,
+                "Left decreases the shared audio volume from unity")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent close{};
+    close.type = platform::sdl3::PlatformEventType::key_down;
+    close.code = SDLK_ESCAPE;
+    host.onPlatformEvent(close);
+    if (!expect(!host.audioSettingsVisible()
+                    && host.nativeAudioVolume() == 0.95F,
+                "Escape closes audio settings without changing the selected volume")) {
+        return false;
+    }
+
+    open.repeat = false;
+    host.onPlatformEvent(open);
+    if (!expect(host.audioSettingsVisible(),
+                "V can reopen audio settings")) {
+        return false;
+    }
+    host.onPlatformEvent(open);
+    return expect(!host.audioSettingsVisible(),
+                  "V toggles the audio settings panel closed");
+}
+
 } // namespace
 
 int main() {
@@ -2987,8 +3052,9 @@ int main() {
         && testFreeMapViewHostRunsBattleRoundAndCaptureFromInput()
         && testFreeMapViewHostAutomaticallyAdvancesAndSettlesBattlesOnCadence()
         && testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback()
+        && testFreeMapAudioSettingsControl()
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 43 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 44 GameApplication bootstrap and Free Map startup test groups\n";
 }
