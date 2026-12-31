@@ -1170,6 +1170,8 @@ enum class NativeItemUseBeginStatus {
     item_unavailable,
     general_id_unavailable,
     team_data_unavailable,
+    manual_sally_send_unavailable,
+    teleporter_pending_amount_unavailable,
     invalid_process_selector
 };
 
@@ -6689,6 +6691,420 @@ public:
             selectedBaseIndex, 0
         };
         result.status = NativeItemUseBeginStatus::started;
+        return result;
+    }
+
+    // Manual Teleporter is not the ordinary ItemUsed/process13 entry path.
+    // Native ItemSelect routes category6 through process16 only when the
+    // active Sally send already owns a positive provisional army.
+    [[nodiscard]] NativeItemUseBeginResult
+    beginNativeTeleporterDestinationSelection(
+        std::int32_t stateIndex,
+        std::int32_t inventorySlot) {
+        NativeItemUseBeginResult result{};
+        result.stateIndex = stateIndex;
+        result.inventorySlot = inventorySlot;
+
+        if (pendingNativeItemUse_.has_value()) {
+            result.status = NativeItemUseBeginStatus::item_use_already_pending;
+            return result;
+        }
+        if (scriptEventSnapshot_.has_value() &&
+            scriptEventSnapshot_->queue.activeEventIndex != -1) {
+            result.status = NativeItemUseBeginStatus::script_event_running;
+            return result;
+        }
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = NativeItemUseBeginStatus::invalid_state_index;
+            return result;
+        }
+        if (!state_.activeStateIndexA7E8.has_value()) {
+            result.status = NativeItemUseBeginStatus::active_state_unavailable;
+            return result;
+        }
+        if (*state_.activeStateIndexA7E8 != stateIndex) {
+            result.status = NativeItemUseBeginStatus::state_is_not_active;
+            return result;
+        }
+
+        const auto inventory =
+            mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
+        if (!inventory.has_value()) {
+            result.status = NativeItemUseBeginStatus::inventory_unavailable;
+            return result;
+        }
+        if (inventorySlot < 0 ||
+            inventorySlot >= static_cast<std::int32_t>(
+                game::kItemInventorySlotCount)) {
+            result.status = NativeItemUseBeginStatus::invalid_inventory_slot;
+            return result;
+        }
+
+        const std::int32_t itemId =
+            (*inventory)[static_cast<std::size_t>(stateIndex)]
+                       [static_cast<std::size_t>(inventorySlot)];
+        result.itemId = itemId;
+        result.itemCategory = itemId < 0 ? -1 : itemId % 10;
+        if (itemId < 0) {
+            result.status = NativeItemUseBeginStatus::empty_inventory_slot;
+            return result;
+        }
+        if (result.itemCategory != 6) {
+            result.status = NativeItemUseBeginStatus::item_category_not_connected;
+            return result;
+        }
+
+        const auto& sally = sallyModeRuntimeState_.rawFields();
+        if (!sally.modeFlag.has_value() || *sally.modeFlag == 0 ||
+            !sally.activeStateIndex.has_value() ||
+            *sally.activeStateIndex != stateIndex ||
+            !sally.selectedBaseIndex.has_value() ||
+            !sally.provisionalArmyIndex.has_value() ||
+            *sally.provisionalArmyIndex < 0 ||
+            !sally.teleporterArmyIndex.has_value() ||
+            *sally.teleporterArmyIndex != -1) {
+            result.status = NativeItemUseBeginStatus::item_unavailable;
+            return result;
+        }
+
+        const std::int32_t sourceBase = *sally.selectedBaseIndex;
+        result.baseIndex = sourceBase;
+        const auto pendingAmount =
+            mapRuntime_.pendingBaseSendAmount(sourceBase, stateIndex);
+        if (!pendingAmount.has_value()) {
+            result.status = NativeItemUseBeginStatus::item_unavailable;
+            return result;
+        }
+        if (*pendingAmount <= 0) {
+            result.status = NativeItemUseBeginStatus::item_unavailable;
+            return result;
+        }
+
+        const auto* provisional = mapRuntime_.armyRoute(
+            static_cast<std::size_t>(*sally.provisionalArmyIndex));
+        if (provisional == nullptr ||
+            provisional->ownerStateIndex != stateIndex ||
+            provisional->soldierCount != *pendingAmount) {
+            result.status = NativeItemUseBeginStatus::item_unavailable;
+            return result;
+        }
+
+        // Active-state IsItemUse(category6) scans the complete BASE_DATA
+        // table for one owned dispatch pool >1. The Sally gauge precondition
+        // already guarantees a positive amount from an eligible active owned
+        // source; retain that native source as the later selection anchor.
+        bool activeTeleporterGate = false;
+        for (std::size_t baseIndex = 0;
+             baseIndex < game::kBaseCount; ++baseIndex) {
+            const auto* base = mapRuntime_.baseRuntime().base(
+                static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr || base->ownerStateIndex != stateIndex) continue;
+            const auto pool = mapRuntime_.baseDispatchPool(
+                static_cast<std::int32_t>(baseIndex), stateIndex);
+            if (!pool.has_value()) {
+                result.status = NativeItemUseBeginStatus::item_unavailable;
+                return result;
+            }
+            if (*pool > 1) {
+                activeTeleporterGate = true;
+                break;
+            }
+        }
+        if (!activeTeleporterGate) {
+            result.status = NativeItemUseBeginStatus::item_unavailable;
+            return result;
+        }
+
+        const auto generalId =
+            mapRuntime_.stateDataRuntime().generalIndex(stateIndex);
+        if (!generalId.has_value() || *generalId < 0 || *generalId >= 12) {
+            result.status = NativeItemUseBeginStatus::general_id_unavailable;
+            return result;
+        }
+        if (setProcessSelector(16) != ProcessSelectorStatus::success) {
+            result.status = NativeItemUseBeginStatus::invalid_process_selector;
+            return result;
+        }
+
+        state_.itemUseTargetBaseA888 = -1;
+        pendingNativeItemUse_ = PendingNativeItemUse{
+            itemId, inventorySlot, stateIndex, *generalId, sourceBase, 0
+        };
+        result.generalId = *generalId;
+        result.status = NativeItemUseBeginStatus::started;
+        return result;
+    }
+
+    // Process16's map click commits the chosen Teleporter destination. The
+    // native order is: validate IsTeleport, write ARMY_DATA +0x14, debit the
+    // source +0x8C pool, clear its +0xA0 pending amount, then transfer
+    // provisional +0xABB8 to teleporter +0xABBC and leave process16 for the
+    // shared ItemUsed presentation in process13.
+    [[nodiscard]] NativeTeleporterDestinationCommitResult
+    commitNativeTeleporterDestination(std::int32_t destinationBaseIndex) {
+        NativeTeleporterDestinationCommitResult result{};
+        if (!pendingNativeItemUse_.has_value() ||
+            pendingNativeItemUse_->itemId % 10 != 6 ||
+            state_.processSelector != 16) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::no_pending_teleporter;
+            return result;
+        }
+
+        const PendingNativeItemUse pending = *pendingNativeItemUse_;
+        result.itemId = pending.itemId;
+        result.inventorySlot = pending.inventorySlot;
+        result.stateIndex = pending.stateIndex;
+        result.sourceBaseIndex = pending.baseIndex;
+        result.destinationBaseIndex = destinationBaseIndex;
+
+        const auto& sallyFields = sallyModeRuntimeState_.rawFields();
+        if (!sallyFields.modeFlag.has_value() ||
+            *sallyFields.modeFlag == 0 ||
+            !sallyFields.activeStateIndex.has_value() ||
+            *sallyFields.activeStateIndex != pending.stateIndex ||
+            !sallyFields.selectedBaseIndex.has_value() ||
+            *sallyFields.selectedBaseIndex != pending.baseIndex ||
+            !sallyFields.provisionalArmyIndex.has_value() ||
+            *sallyFields.provisionalArmyIndex < 0 ||
+            !sallyFields.teleporterArmyIndex.has_value() ||
+            *sallyFields.teleporterArmyIndex != -1) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::invalid_sally_state;
+            return result;
+        }
+
+        if (destinationBaseIndex < 0 ||
+            destinationBaseIndex >= static_cast<std::int32_t>(game::kBaseCount)) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::invalid_destination_base;
+            return result;
+        }
+        const auto* destination =
+            mapRuntime_.baseRuntime().base(destinationBaseIndex);
+        if (destination == nullptr) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::invalid_destination_base;
+            return result;
+        }
+        if (!destination->occupied() ||
+            destinationBaseIndex == pending.baseIndex) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::destination_unavailable;
+            return result;
+        }
+        // Equivalent to native IsTeleport for the fields owned by the loaded
+        // Free Map projection: friendly active-state bases are accepted even
+        // under attack; neutral bases require BASE_DATA +0x1C == -1; other
+        // faction bases are rejected.
+        if (destination->ownerStateIndex != pending.stateIndex) {
+            if (!destination->battleAttackerStateIndex.has_value() ||
+                *destination->battleAttackerStateIndex != -1 ||
+                destination->ownerStateIndex != -1) {
+                result.status =
+                    NativeTeleporterDestinationCommitStatus::destination_unavailable;
+                return result;
+            }
+        }
+
+        const auto pendingAmount =
+            mapRuntime_.pendingBaseSendAmount(pending.baseIndex,
+                                              pending.stateIndex);
+        if (!pendingAmount.has_value()) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::pending_amount_unavailable;
+            return result;
+        }
+        if (*pendingAmount <= 0) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::no_pending_amount;
+            return result;
+        }
+        const auto armyIndex = static_cast<std::size_t>(
+            *sallyFields.provisionalArmyIndex);
+        const auto* provisional = mapRuntime_.armyRoute(armyIndex);
+        const auto words = mapRuntime_.armyRecordRawWords(armyIndex);
+        if (provisional == nullptr || !words.has_value() ||
+            provisional->ownerStateIndex != pending.stateIndex ||
+            provisional->soldierCount != *pendingAmount) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::army_record_unavailable;
+            return result;
+        }
+        result.armySlot = static_cast<std::int32_t>(armyIndex);
+        result.soldierAmount = *pendingAmount;
+
+        const auto pool = mapRuntime_.baseDispatchPool(
+            pending.baseIndex, pending.stateIndex);
+        if (!pool.has_value()) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::dispatch_pool_unavailable;
+            return result;
+        }
+        result.dispatchPoolBefore = *pool;
+        if (*pool < *pendingAmount) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::insufficient_dispatch_pool;
+            return result;
+        }
+        result.dispatchPoolAfter = *pool - *pendingAmount;
+
+        game::MapRouteRuntime stagedMap = mapRuntime_;
+        game::SallyModeRuntimeState stagedSally = sallyModeRuntimeState_;
+        auto stagedWords = *words;
+        stagedWords[5] = destinationBaseIndex; // ARMY_DATA +0x14
+        if (!stagedMap.restoreArmyRecordRawWords(armyIndex, stagedWords)) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::army_record_write_failed;
+            return result;
+        }
+        if (!stagedMap.setBaseDispatchPool(
+                pending.baseIndex, pending.stateIndex,
+                result.dispatchPoolAfter) ||
+            !stagedMap.setPendingBaseSendAmount(
+                pending.baseIndex, pending.stateIndex, 0)) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::dispatch_debit_failed;
+            return result;
+        }
+        if (!stagedSally.transferProvisionalArmyToTeleporter() ||
+            stagedSally.rawFields().teleporterArmyIndex !=
+                std::optional<std::int32_t>{result.armySlot}) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::sally_transfer_failed;
+            return result;
+        }
+        if (setProcessSelector(13) != ProcessSelectorStatus::success) {
+            result.status =
+                NativeTeleporterDestinationCommitStatus::process_selector_failed;
+            return result;
+        }
+
+        mapRuntime_ = std::move(stagedMap);
+        sallyModeRuntimeState_ = stagedSally;
+        state_.itemUseTargetBaseA888 = destinationBaseIndex;
+        pendingNativeItemUse_->baseIndex = destinationBaseIndex;
+        result.status = NativeTeleporterDestinationCommitStatus::success;
+        return result;
+    }
+
+    // Complete the native Teleporter arrival after its ItemEffect animation.
+    // Friendly/union/in-progress destinations merge through AddSoldier;
+    // neutral or hostile unengaged destinations hand the temporary army to
+    // SetBattle. The ArmyInit partial reset and +0xABBC clear follow either
+    // successful branch.
+    [[nodiscard]] NativeTeleporterArrivalResult
+    resolveNativeTeleporterArrival() {
+        NativeTeleporterArrivalResult result{};
+        const auto armyIndexValue =
+            sallyModeRuntimeState_.rawFields().teleporterArmyIndex;
+        if (!armyIndexValue.has_value() || *armyIndexValue < 0 ||
+            *armyIndexValue >=
+                static_cast<std::int32_t>(game::kNativeArmyDataRecordCount)) {
+            result.status =
+                NativeTeleporterArrivalStatus::no_pending_teleporter;
+            return result;
+        }
+        const std::size_t armyIndex =
+            static_cast<std::size_t>(*armyIndexValue);
+        const auto* army = mapRuntime_.armyRoute(armyIndex);
+        const auto* baseData = army == nullptr
+            ? nullptr
+            : mapRuntime_.baseRuntime().base(army->nextBaseIndex);
+        if (army == nullptr) {
+            result.status =
+                NativeTeleporterArrivalStatus::army_record_unavailable;
+            return result;
+        }
+        result.armySlot = *armyIndexValue;
+        result.stateIndex = army->ownerStateIndex;
+        result.soldierAmount = army->soldierCount;
+        result.destinationBaseIndex = army->nextBaseIndex;
+        if (result.stateIndex < 0 ||
+            result.stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = NativeTeleporterArrivalStatus::invalid_army_owner;
+            return result;
+        }
+        if (baseData == nullptr || !baseData->occupied()) {
+            result.status = NativeTeleporterArrivalStatus::invalid_destination;
+            return result;
+        }
+
+        bool mergeAtDestination =
+            baseData->ownerStateIndex == result.stateIndex;
+        if (!mergeAtDestination &&
+            baseData->battleAttackerStateIndex.has_value() &&
+            *baseData->battleAttackerStateIndex != -1) {
+            mergeAtDestination = true;
+        }
+        if (!mergeAtDestination && baseData->ownerStateIndex != -1) {
+            const auto movingTeam =
+                mapRuntime_.stateDataRuntime().teamIndex(result.stateIndex);
+            const auto destinationTeam =
+                mapRuntime_.stateDataRuntime().teamIndex(
+                    baseData->ownerStateIndex);
+            if (!movingTeam.has_value() || !destinationTeam.has_value()) {
+                result.status =
+                    NativeTeleporterArrivalStatus::destination_team_unavailable;
+                return result;
+            }
+            mergeAtDestination = *movingTeam == *destinationTeam;
+        }
+
+        game::MapRouteRuntime stagedMap = mapRuntime_;
+        game::SallyModeRuntimeState stagedSally = sallyModeRuntimeState_;
+        if (mergeAtDestination) {
+            std::array<game::AddSoldierArmyRecordSnapshot,
+                       game::kAddSoldierArmyRecordCount> armySnapshot{};
+            if (!stagedMap.copyAddSoldierArmySnapshot(armySnapshot)) {
+                result.status =
+                    NativeTeleporterArrivalStatus::army_snapshot_unavailable;
+                return result;
+            }
+            const auto added = stagedMap.applyNativeAddSoldier(
+                result.destinationBaseIndex,
+                result.stateIndex,
+                result.soldierAmount,
+                state_.dialogExceptionValue,
+                stagedSally,
+                armySnapshot);
+            result.addSoldier = added;
+            if (!added) {
+                result.status =
+                    NativeTeleporterArrivalStatus::add_soldier_failed;
+                return result;
+            }
+        } else {
+            const auto handoff = stagedMap.handoffArmyToBattle(armyIndex);
+            result.battleHandoff = handoff;
+            if (!handoff.has_value() ||
+                *handoff != game::ArmyBattleHandoffStatus::success) {
+                result.status =
+                    NativeTeleporterArrivalStatus::battle_handoff_failed;
+                return result;
+            }
+        }
+
+        if (!stagedMap.applyArmyInitPartialReset(armyIndex)) {
+            result.status = NativeTeleporterArrivalStatus::army_init_failed;
+            return result;
+        }
+        if (!stagedSally.clearTeleporterArmyAfterArrival()) {
+            result.status = NativeTeleporterArrivalStatus::sally_cleanup_failed;
+            return result;
+        }
+
+        mapRuntime_ = std::move(stagedMap);
+        sallyModeRuntimeState_ = stagedSally;
+        state_.itemUseTargetBaseA888.reset();
+        if (setProcessSelector(9) != ProcessSelectorStatus::success) {
+            result.status = NativeTeleporterArrivalStatus::sally_cleanup_failed;
+            return result;
+        }
+        result.status = mergeAtDestination
+            ? NativeTeleporterArrivalStatus::success_merged
+            : NativeTeleporterArrivalStatus::success_battle_started;
         return result;
     }
 
