@@ -9532,7 +9532,7 @@ bool testNativeCannonTargetMaskAndTurnEndPass() {
     writeInt32LE(bases[44], kTurnEndCounterOffset, 0);
     writeInt32LE(bases[44], kCannonTargetOffset, 77);
 
-    // Enemy, same-owner, allied, neutral, enemy, empty, enemy, neutral.
+    // Enemy, same-owner, allied, unowned, enemy, empty, enemy, enemy.
     writeSignedByte(bases[24], kTypeIndexOffset, 1);
     writeSignedByte(bases[24], kOwnerStateIndexOffset, 1);
 
@@ -9590,21 +9590,21 @@ bool testNativeCannonTargetMaskAndTurnEndPass() {
             callbackBound = bound;
             return 2;
         });
-    const std::array<std::int32_t, 5> expectedCandidates{{
-        24, 43, 45, 54, 64
+    const std::array<std::int32_t, 3> expectedCandidates{{
+        24, 45, 54
     }};
     if (!expect(static_cast<bool>(selected)
                     && selected.candidateCount == expectedCandidates.size()
                     && std::equal(
                         expectedCandidates.begin(), expectedCandidates.end(),
                         selected.candidateBaseIndices.begin())
-                    && selected.randomBound == 5
+                    && selected.randomBound == 3
                     && selected.randomRoll == 2
-                    && selected.selectedTargetBaseIndex == 45
+                    && selected.selectedTargetBaseIndex == 54
                     && selected.randomDrawConsumed
                     && callbackCount == 1
                     && callbackBound == 5,
-                "GetBombardTarget scans the exact eight cells, keeps neutral bases, rejects same-owner/allied/empty/outside-mask rows, then draws once")) {
+                "GetBombardTarget scans the exact eight cells, excludes unowned rows and same-owner/allied/empty/outside-mask rows, then draws once")) {
         return false;
     }
 
@@ -9648,7 +9648,7 @@ bool testNativeCannonTargetMaskAndTurnEndPass() {
                   "positive counter resets to zero and commits the selected target to BASE_DATA +0x28")
         && expect(randomState.has_value()
                   && pass.sources[1].target.randomDrawConsumed
-                  && pass.sources[1].target.randomBound == 5,
+                  && pass.sources[1].target.randomBound == 3,
                   "engine-owned Cannon target selection consumes the native Game RNG once for the candidate vector");
 }
 
