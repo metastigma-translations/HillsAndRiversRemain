@@ -30,6 +30,8 @@ inline constexpr std::int32_t kNativeFreeMapInventorySlotCount = 5;
 
 enum class NativeFreeMapItemGenerationStatus {
     success,
+    item_count_unavailable,
+    entered_state_mask_unavailable,
     invalid_item_count,
     invalid_entered_state_mask,
     general_id_unavailable,
