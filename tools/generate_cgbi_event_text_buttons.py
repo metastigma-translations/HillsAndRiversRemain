@@ -155,7 +155,10 @@ def decode_cgbi_rgba(
         for index in range(0, len(row), 4):
             if saw_cgbi:
                 blue, green, red, alpha = row[index : index + 4]
-                if alpha == 0:
+                if premultiplied_output:
+                    # CgBI's native byte stream is already premultiplied BGRA.
+                    pass
+                elif alpha == 0:
                     red = green = blue = 0
                 elif alpha != 255:
                     red = min(255, (red * 255 + alpha // 2) // alpha)
@@ -163,6 +166,10 @@ def decode_cgbi_rgba(
                     blue = min(255, (blue * 255 + alpha // 2) // alpha)
             else:
                 red, green, blue, alpha = row[index : index + 4]
+                if premultiplied_output and alpha != 255:
+                    red = (red * alpha + 127) // 255
+                    green = (green * alpha + 127) // 255
+                    blue = (blue * alpha + 127) // 255
             rgba[output : output + 4] = bytes((red, green, blue, alpha))
             output += 4
 
