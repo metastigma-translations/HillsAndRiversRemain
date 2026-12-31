@@ -7122,6 +7122,10 @@ bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
     }
     runtime.state().activeStateIndexA7E8 = 0;
     runtime.state().enteredStateMaskA7EC = 0x01u;
+    if (runtime.setProcessSelector(9) !=
+        engine::ProcessSelectorStatus::success) {
+        return false;
+    }
     runtime.sallyModeRuntimeState().restoreRawFields({
         0, static_cast<std::uint8_t>(0), 0, -1, -1
     });
