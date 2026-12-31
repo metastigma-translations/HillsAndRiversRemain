@@ -5394,7 +5394,9 @@ private:
             SDL_DestroyTexture(texture);
             return false;
         }
-        if (!SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND)) {
+        // Native Scene::Game::drawMap disables GL_BLEND for the base
+        // map-tile pass and re-enables it only for the later override layer.
+        if (!SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE)) {
             SDL_DestroyTexture(texture);
             return false;
         }
