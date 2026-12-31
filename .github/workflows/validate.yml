@@ -581,6 +581,15 @@ jobs:
           }
           Write-Host "Prepared a loose runtime directory with $tileCount PVR tile files."
 
+          $pvrTest = "build-${{ matrix.architecture }}/Release/test_pvr_texture_image.exe"
+          $tilePaths = Get-ChildItem -LiteralPath $runtime -Filter "map_fr32_*.pvr" -File |
+            Sort-Object Name |
+            ForEach-Object { $_.FullName }
+          & $pvrTest $tilePaths
+          if ($LASTEXITCODE -ne 0) {
+            throw "Original map32 PVR decoding failed for Windows ${{ matrix.architecture }}"
+          }
+
       - name: Upload Windows Free Map playtest bundle
         uses: actions/upload-artifact@v4
         with:
