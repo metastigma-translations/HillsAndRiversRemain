@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Stage Windows Free Map resources from the original app's ZIP files.
+"""Expand repository-packed game assets into a loose Windows runtime folder.
 
-The ZIP files are stored under Payload/<name>.app in the companion repository.
-Each archive is extracted into the output equivalent of that same directory:
-root-level members stay at the output root and directory prefixes are retained.
+ZIP containers and split ZIP parts exist only in the companion GitHub repository
+to work around per-file storage limits. They are not part of the original game
+bundle and are never read by the game executable. This tool expands the
+repository representation into the extracted app filesystem described by the
+root file_catalog.csv, then places loose resources beside the Windows viewer.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import shutil
@@ -19,11 +22,13 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 ARCHIVE_NAMES = ("dat.zip", "yas.zip", "png.zip", "English.lproj.zip")
-PVR_ARCHIVE_PARTS = ("pvr.zip.001", "pvr.zip.002", "pvr.zip.003", "pvr.zip.004")
-# file_catalog.csv describes the extracted app filesystem; the viewer's
-# default section 31 is actual map32 and needs this exact 4x4 tile set.
-PVR_MAP_TILE_FILES = tuple(
-    f"map_fr32_{x}_{y}.pvr" for y in range(4) for x in range(4)
+REPOSITORY_PVR_ZIP_PARTS = (
+    "pvr.zip.001", "pvr.zip.002", "pvr.zip.003", "pvr.zip.004"
+)
+# Expected coordinates for the default map32 scene. Filenames themselves are
+# taken from file_catalog.csv, the extracted-filesystem inventory at repo root.
+MAP32_TILE_COORDINATES = tuple(
+    (x, y) for y in range(4) for x in range(4)
 )
 YAS_FILES = (
     "c_tar_001.yas",
@@ -231,18 +236,73 @@ def validate_pvr_tile_bytes(relative: str, data: bytes) -> None:
         raise ValueError(f"{relative} has a truncated PVR payload")
 
 
+def catalogued_map32_tile_files(app_directory: Path) -> tuple[str, ...]:
+    # The catalog is deliberately at the companion repository root, not in
+    # the app directory. Its relative_path values describe the fully expanded
+    # game filesystem even though GitHub stores some resources in ZIP parts.
+    repository_root = app_directory.parent.parent
+    catalog_path = repository_root / "file_catalog.csv"
+    if not catalog_path.is_file():
+        raise ValueError(
+            f"repository root file_catalog.csv is missing: {catalog_path}"
+        )
+
+    app_relative_path = app_directory.relative_to(repository_root).as_posix()
+    found: dict[tuple[int, int], str] = {}
+    with catalog_path.open("r", encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if row.get("type") != "file":
+                continue
+            relative_path = row.get("relative_path", "")
+            if not relative_path:
+                continue
+            path = PurePosixPath(relative_path)
+            if path.parent.as_posix() != app_relative_path:
+                continue
+            name = path.name
+            if not name.startswith("map_fr32_") or not name.endswith(".pvr"):
+                continue
+            parts = name.removesuffix(".pvr").split("_")
+            if len(parts) != 4 or parts[0] != "map" or parts[1] != "fr32":
+                continue
+            try:
+                tile_x, tile_y = int(parts[2]), int(parts[3])
+            except ValueError:
+                continue
+            coordinate = (tile_x, tile_y)
+            if coordinate in found:
+                raise ValueError(
+                    f"file_catalog.csv contains duplicate map32 tile {name}"
+                )
+            found[coordinate] = name
+
+    expected = set(MAP32_TILE_COORDINATES)
+    if set(found) != expected:
+        missing = sorted(expected - set(found))
+        unexpected = sorted(set(found) - expected)
+        raise ValueError(
+            "file_catalog.csv map32 tile inventory does not match the native "
+            f"4x4 grid (missing={missing}, unexpected={unexpected})"
+        )
+    return tuple(
+        found[(tile_x, tile_y)]
+        for tile_x, tile_y in MAP32_TILE_COORDINATES
+    )
+
+
 def stage_pvr_map_tiles(
     app_directory: Path,
     output_directory: Path,
+    tile_files: tuple[str, ...],
     *,
     overwrite: bool,
 ) -> list[dict[str, Any]]:
     staged: list[dict[str, Any]] = []
     raw_sources = [
-        app_directory / relative for relative in PVR_MAP_TILE_FILES
+        app_directory / relative for relative in tile_files
     ]
     if all(path.is_file() for path in raw_sources):
-        for relative, source in zip(PVR_MAP_TILE_FILES, raw_sources):
+        for relative, source in zip(tile_files, raw_sources):
             data = source.read_bytes()
             validate_pvr_tile_bytes(relative, data)
             target = output_directory / relative
@@ -259,26 +319,26 @@ def stage_pvr_map_tiles(
             })
         return staged
 
-    part_paths = [app_directory / name for name in PVR_ARCHIVE_PARTS]
+    part_paths = [app_directory / name for name in REPOSITORY_PVR_ZIP_PARTS]
     missing_parts = [
         path.name for path in part_paths if not path.is_file()
     ]
     if missing_parts:
         raise ValueError(
-            "map32 PVR tiles are not present as extracted files and split "
-            "PVR archive parts are missing: " + ", ".join(missing_parts)
+            "map32 loose .pvr files are absent and the repository-only split "
+            "ZIP storage parts are missing: " + ", ".join(missing_parts)
         )
 
-    for relative in PVR_MAP_TILE_FILES:
+    for relative in tile_files:
         target = output_directory / relative
         if target.exists() and not overwrite:
             raise FileExistsError(
                 f"{target} already exists; use --overwrite to replace it"
             )
 
-    # The four GitHub blobs are consecutive byte ranges of one ZIP container.
-    # Reassemble only in a temporary file, then extract just the sixteen map32
-    # paths named by file_catalog.csv; no unrelated PVR assets are staged.
+    # These split files are a GitHub repository storage representation only.
+    # Join them temporarily, then emit ordinary loose .pvr files into the output;
+    # neither the original game nor the Windows viewer opens this ZIP container.
     try:
         with tempfile.TemporaryFile(mode="w+b") as combined:
             for part_path in part_paths:
@@ -286,7 +346,7 @@ def stage_pvr_map_tiles(
                     shutil.copyfileobj(part, combined, length=1024 * 1024)
             combined.seek(0)
             with zipfile.ZipFile(combined, "r") as archive:
-                for relative in PVR_MAP_TILE_FILES:
+                for relative in tile_files:
                     try:
                         info = archive.getinfo(relative)
                     except KeyError as exc:
@@ -308,12 +368,14 @@ def stage_pvr_map_tiles(
                     target.write_bytes(data)
                     staged.append({
                         "path": relative,
-                        "source": "pvr.zip.001..004",
+                        "source": "companion-repository-storage-parts",
                         "size_bytes": len(data),
                         "sha256": sha256_file(target),
                     })
     except (OSError, RuntimeError, zipfile.BadZipFile, NotImplementedError) as exc:
-        raise ValueError(f"failed to read the split PVR tile archive: {exc}") from exc
+        raise ValueError(
+            f"failed to expand repository-only PVR storage parts: {exc}"
+        ) from exc
     return staged
 
 def write_viewer_batch(output_directory: Path) -> None:
@@ -380,20 +442,21 @@ def prepare_free_map_resources(
             + ", ".join(missing_archives)
         )
 
+    map32_tile_files = catalogued_map32_tile_files(app_directory)
     has_extracted_tiles = all(
-        (app_directory / relative).is_file() for relative in PVR_MAP_TILE_FILES
+        (app_directory / relative).is_file() for relative in map32_tile_files
     )
-    has_split_pvr_archive = all(
-        (app_directory / name).is_file() for name in PVR_ARCHIVE_PARTS
+    has_repository_storage_parts = all(
+        (app_directory / name).is_file() for name in REPOSITORY_PVR_ZIP_PARTS
     )
-    if not has_extracted_tiles and not has_split_pvr_archive:
+    if not has_extracted_tiles and not has_repository_storage_parts:
         raise ValueError(
-            "map32 PVR tiles require either all sixteen extracted map_fr32 files "
-            "or pvr.zip.001..004"
+            "catalogued loose map32 .pvr files and repository-only PVR ZIP "
+            "storage parts are both absent"
         )
     if not overwrite:
         existing_tiles = [
-            relative for relative in PVR_MAP_TILE_FILES
+            relative for relative in map32_tile_files
             if (output_directory / relative).exists()
         ]
         if existing_tiles:
@@ -446,7 +509,8 @@ def prepare_free_map_resources(
         ))
 
     pvr_map_tiles = stage_pvr_map_tiles(
-        app_directory, output_directory, overwrite=overwrite
+        app_directory, output_directory, map32_tile_files,
+        overwrite=overwrite
     )
     validate_prepared_resources(output_directory)
 
@@ -455,13 +519,14 @@ def prepare_free_map_resources(
         for relative in REQUIRED_FILES
     }
     manifest = {
-        "source_app_directory": str(app_directory),
+        "repository_storage_directory": str(app_directory),
+        "game_filesystem_catalog": str(app_directory.parent.parent / "file_catalog.csv"),
         "source_layout": (
-            "file_catalog.csv is the inventory of the fully extracted app filesystem; "
-            "it is distinct from the physical GitHub blob tree. Standard ZIP members "
-            "are extracted with their relative paths intact. The four pvr.zip parts "
-            "are concatenated temporarily and only the sixteen catalogued map32 "
-            "tiles are staged."
+            "file_catalog.csv at repository root is the inventory of the expanded "
+            "game app filesystem. ZIP containers and pvr.zip.001..004 are only the "
+            "companion repository's storage representation. This preparation step "
+            "expands the required members into loose runtime files; no ZIP is copied "
+            "to the runtime folder or opened by the game executable."
         ),
         "extraction_rule": (
             "Root-level ZIP members become files beside the ZIP; entries with "
@@ -479,12 +544,14 @@ def prepare_free_map_resources(
         "pvr_map_tiles": pvr_map_tiles,
         "required_files": list(REQUIRED_FILES),
         "required_file_sha256": required_hashes,
-        "archives_not_yet_used_by_this_viewer": {
+        "repository_containers_not_expanded_for_this_viewer": {
             "m4a.zip and wav.zip": (
-                "Original audio is present but playback is not yet connected."
+                "These are repository storage containers for original audio files. "
+                "Audio playback is not yet connected."
             ),
             "French.lproj.zip, German.lproj.zip, Japanese.lproj.zip and Spanish.lproj.7z": (
-                "Other language resources are present; this playtest viewer currently loads English."
+                "These repository storage containers hold other locale files; this "
+                "playtest viewer currently loads English."
             ),
         },
         "default_launch": [
@@ -500,11 +567,10 @@ def prepare_free_map_resources(
     )
     instructions = (
         "Hills and Rivers Remain — Windows Free Map resources\n\n"
-        "The source ZIP files are stored inside Payload/国破れて山河.app in the\n"
-        "companion repository. This script extracts archive entries into this\n"
-        "folder while preserving each member path. Root-level files remain at\n"
-        "this folder's root; English.lproj/Game.strings becomes\n"
-        "English.lproj\\Game.strings. Nothing is flattened.\n\n"
+        "ZIP containers exist only in the companion GitHub repository as a\n"
+        "storage workaround. They are not part of the original game filesystem.\n"
+        "This step expands their members into loose files in this runtime folder;\n"
+        "the game executable never reads a ZIP archive.\n\n"
         "LAUNCH:\n"
         "1. Copy hnr_sdl3_free_map_viewer.exe (Win32/x86 or x64) into this folder.\n"
         "2. Double-click RUN_VIEWER.bat. It opens section 31 by default.\n"
@@ -514,11 +580,12 @@ def prepare_free_map_resources(
         "working directory from which Windows starts the process. The BAT file\n"
         "uses %~dp0 and disables delayed expansion to preserve paths with spaces,\n"
         "Cyrillic characters and exclamation marks.\n\n"
-        "This preparation extracts dat.zip, yas.zip, png.zip and English.lproj.zip.\n"
-        "The original PVR, audio and other-language archives remain in the source\n"
-        "repository; they are deferred because their runtime paths are not yet\n"
-        "connected to this viewer. They are not missing from the original game.\n\n"
-        "See resource_manifest.json for source archive hashes and extracted paths.\n"
+        "This preparation expands the repository's dat/yas/png/English storage\n"
+        "containers and also writes the sixteen catalogued map32 .pvr files as\n"
+        "loose files beside the EXE. The viewer opens those .pvr files directly.\n"
+        "The PVR ZIP parts are not copied into this folder or used at runtime.\n\n"
+        "Audio and other-language repository containers are not expanded yet.\n"
+        "See resource_manifest.json for repository inputs and loose output files.\n"
     )
     (output_directory / "RUN_VIEWER.txt").write_text(
         instructions, encoding="utf-8", newline="\n"
@@ -530,13 +597,16 @@ def prepare_free_map_resources(
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Extract dat.zip, yas.zip, png.zip and English.lproj.zip from the "
-            "real Payload/<name>.app directory. Archive member paths are preserved."
+            "Expand repository storage containers from Payload/<name>.app into "
+            "the loose game filesystem layout described by root file_catalog.csv."
         )
     )
     parser.add_argument(
         "--app-dir", required=True, type=Path,
-        help="Payload/<name>.app directory containing the source ZIP files",
+        help=(
+            "Payload/<name>.app directory in the companion GitHub checkout; "
+            "its ZIP files are repository storage containers, not game runtime files"
+        ),
     )
     parser.add_argument(
         "--output-dir", required=True, type=Path,
