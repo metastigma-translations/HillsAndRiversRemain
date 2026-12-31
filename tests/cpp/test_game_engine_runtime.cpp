@@ -7138,9 +7138,9 @@ bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
 
     const auto unsupported = runtime.beginNativeItemUse(0, 4, -1);
     if (!expect(unsupported.status ==
-                    engine::NativeItemUseBeginStatus::item_category_not_connected
+                    engine::NativeItemUseBeginStatus::team_data_unavailable
                     && runtime.state().processSelector == 9,
-                "the inventory selector refuses unconnected Hold/category4 without entering process13")) {
+                "Hold remains unavailable without native four-state team IDs and does not enter process13")) {
         return false;
     }
     const auto begin = runtime.beginNativeItemUse(0, 2, -1);
@@ -8665,5 +8665,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 128 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 130 GameEngineRuntime test groups\n";
 }
