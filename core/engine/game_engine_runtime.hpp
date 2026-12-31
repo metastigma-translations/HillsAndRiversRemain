@@ -4481,6 +4481,7 @@ public:
         std::int32_t stateIndex,
         battle::NativeBattleSlice slice) {
         using battle::battle_math_detail::wrapAdd;
+        using battle::battle_math_detail::wrapMultiply;
         using battle::battle_math_detail::wrapSubtract;
 
         ComputerUseItemTargetSelectionPassResult result{};
