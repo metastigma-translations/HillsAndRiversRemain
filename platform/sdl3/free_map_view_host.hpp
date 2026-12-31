@@ -2661,10 +2661,9 @@ public:
             return;
         }
 
-        constexpr float viewerWorldCenterX = (272.0F + 1712.0F) * 0.5F;
-        constexpr float viewerWorldCenterY = (192.0F + 1488.0F) * 0.5F;
-        cameraOffsetX_ = viewerWorldCenterX - world->x;
-        cameraOffsetY_ = viewerWorldCenterY - world->y;
+        const auto viewerWorldCenter = mapWorldCenter();
+        cameraOffsetX_ = viewerWorldCenter.x - world->x;
+        cameraOffsetY_ = viewerWorldCenter.y - world->y;
         targetCameraOffsetX_ = cameraOffsetX_;
         targetCameraOffsetY_ = cameraOffsetY_;
         mapScrollActive_ = false;
@@ -3941,10 +3940,9 @@ private:
             mapIndex, scale, result->scroll.x, result->scroll.y);
         if (!worldCenter.has_value()) return false;
 
-        constexpr float viewerWorldCenterX = (272.0F + 1712.0F) * 0.5F;
-        constexpr float viewerWorldCenterY = (192.0F + 1488.0F) * 0.5F;
-        const float nextCameraOffsetX = viewerWorldCenterX - worldCenter->x;
-        const float nextCameraOffsetY = viewerWorldCenterY - worldCenter->y;
+        const auto viewerWorldCenter = mapWorldCenter();
+        const float nextCameraOffsetX = viewerWorldCenter.x - worldCenter->x;
+        const float nextCameraOffsetY = viewerWorldCenter.y - worldCenter->y;
         if (!std::isfinite(nextCameraOffsetX) ||
             !std::isfinite(nextCameraOffsetY)) {
             return false;
@@ -3984,13 +3982,26 @@ private:
         float screenCenterY{0.0F};
     };
 
+    [[nodiscard]] game::NativeMapWorldPosition mapWorldCenter() const noexcept {
+        if (runtime_ != nullptr &&
+            runtime_->state().mapIndexA7E0.has_value()) {
+            const auto stage = game::nativeMapStageDimensions(
+                *runtime_->state().mapIndexA7E0);
+            if (stage.has_value()) {
+                return {
+                    static_cast<float>(stage->width) * 0.5F,
+                    static_cast<float>(stage->height) * 0.5F
+                };
+            }
+        }
+        // Only used before a scene selector exists. Normal gameplay always
+        // takes its center from the selected native Scene::Matrix row.
+        return {992.0F, 840.0F};
+    }
+
     [[nodiscard]] MapProjectionGeometry mapProjectionGeometry(
         int width,
         int height) const noexcept {
-        constexpr float minWorldX = 272.0F;
-        constexpr float minWorldY = 192.0F;
-        constexpr float maxWorldX = 1712.0F;
-        constexpr float maxWorldY = 1488.0F;
         constexpr float margin = 44.0F;
         constexpr float headerHeight = 54.0F;
 
@@ -3998,9 +4009,18 @@ private:
             1.0F, static_cast<float>(width) - margin * 2.0F);
         const float availableHeight = std::max(
             1.0F, static_cast<float>(height) - margin * 2.0F - headerHeight);
+        const auto center = mapWorldCenter();
+        const auto stage = runtime_ != nullptr &&
+                runtime_->state().mapIndexA7E0.has_value()
+            ? game::nativeMapStageDimensions(*runtime_->state().mapIndexA7E0)
+            : std::nullopt;
+        const float worldWidth = stage.has_value()
+            ? static_cast<float>(stage->width) : 1440.0F;
+        const float worldHeight = stage.has_value()
+            ? static_cast<float>(stage->height) : 1296.0F;
         const float fitScale = std::min(
-            availableWidth / (maxWorldX - minWorldX),
-            availableHeight / (maxWorldY - minWorldY));
+            availableWidth / worldWidth,
+            availableHeight / worldHeight);
         const float nativeScale = runtime_ != nullptr &&
                 runtime_->state().cameraScaleA644.has_value()
             ? *runtime_->state().cameraScaleA644
@@ -4008,8 +4028,8 @@ private:
         const float displayZoom = std::clamp(nativeScale / 0.5F, 1.0F, 2.0F);
         return {
             fitScale * displayZoom,
-            (minWorldX + maxWorldX) * 0.5F,
-            (minWorldY + maxWorldY) * 0.5F,
+            center.x,
+            center.y,
             static_cast<float>(width) * 0.5F,
             headerHeight + margin + availableHeight * 0.5F
         };
@@ -4064,12 +4084,11 @@ private:
             // scroll calculation. Derive the current view position from the
             // active SDL graph center, then use the exact native transform
             // for all subsequent zoom steps.
-            constexpr float viewerWorldCenterX = (272.0F + 1712.0F) * 0.5F;
-            constexpr float viewerWorldCenterY = (192.0F + 1488.0F) * 0.5F;
+            const auto viewerWorldCenter = mapWorldCenter();
             const auto view = game::nativeWorldToMapViewPosition(
                 mapIndex, scale,
-                viewerWorldCenterX - cameraOffsetX_,
-                viewerWorldCenterY - cameraOffsetY_);
+                viewerWorldCenter.x - cameraOffsetX_,
+                viewerWorldCenter.y - cameraOffsetY_);
             if (!view.has_value()) return false;
             currentScroll = *view;
         }
@@ -4114,10 +4133,9 @@ private:
             nativeMapViewZoom_.cancel();
             return;
         }
-        constexpr float viewerWorldCenterX = (272.0F + 1712.0F) * 0.5F;
-        constexpr float viewerWorldCenterY = (192.0F + 1488.0F) * 0.5F;
-        cameraOffsetX_ = viewerWorldCenterX - worldCenter->x;
-        cameraOffsetY_ = viewerWorldCenterY - worldCenter->y;
+        const auto viewerWorldCenter = mapWorldCenter();
+        cameraOffsetX_ = viewerWorldCenter.x - worldCenter->x;
+        cameraOffsetY_ = viewerWorldCenter.y - worldCenter->y;
         targetCameraOffsetX_ = cameraOffsetX_;
         targetCameraOffsetY_ = cameraOffsetY_;
     }
