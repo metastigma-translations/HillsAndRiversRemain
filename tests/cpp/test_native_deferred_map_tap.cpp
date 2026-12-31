@@ -122,7 +122,7 @@ bool testProcess15RejectsInvalidPointsAndCanRearm() {
         return false;
     }
 
-    if (!expect(tap.capture(10.0F, 20.0F, 16.0F),
+    if (!expect(static_cast<bool>(tap.capture(10.0F, 20.0F, 16.0F)),
                 "a valid point can be queued after rejected coordinates")) {
         return false;
     }
