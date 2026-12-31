@@ -2,6 +2,7 @@
 
 #include "../resources/yas_animation_resource.hpp"
 
+#include <cstddef>
 #include <cstdint>
 
 namespace hills_and_rivers::game {
