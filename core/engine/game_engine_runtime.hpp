@@ -4378,9 +4378,8 @@ public:
             const game::PassabilityRuleResult passability =
                 mapRuntime_.evaluatePassabilityRule(
                     baseIndex, stateIndex, direction);
-            // IsPassable first requires a non--1 link to an occupied row,
-            // even when the row's +0x44 rule is the special counter rule.
-            if (!passability.neighbor) return std::nullopt;
+            // Rule 0 requires a linked occupied row. Rule 1 is the native
+            // STATE_DATA counter gate and may pass independently of lookup.
             if (passability.status ==
                 game::PassabilityRuleStatus::needs_state_counter) {
                 missingInput = true;
@@ -4396,6 +4395,9 @@ public:
                 return std::nullopt;
             }
             if (!passability.isPassable()) return std::nullopt;
+            // The caller subsequently reads BASE_DATA's neighbor word even
+            // for rule 1. If that selected edge has no valid occupied row,
+            // keep the target unavailable instead of fabricating its index.
             if (!passability.neighbor.neighborBaseIndex.has_value()) {
                 missingInput = true;
                 return std::nullopt;
