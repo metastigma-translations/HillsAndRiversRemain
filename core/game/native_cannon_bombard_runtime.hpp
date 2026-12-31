@@ -164,8 +164,10 @@ struct BaseSoldierRead {
 
     BaseSoldierRead result{};
     result.soldiers = *garrison;
-    if (owner != activeStateIndex) return result;
+    if (owner == -1) return result;
 
+    // IsSallyBase(target) compares the selected base's team with the base
+    // owner's team; the owner need not be the active faction itself.
     const auto& sally = sallyMode.rawFields();
     if (!sally.modeFlag.has_value()) return std::nullopt;
     if (*sally.modeFlag == 0u) return result;
@@ -467,34 +469,7 @@ runNativeCannonBombardResolvePass(
                 }
             }
 
-            const auto afterBaseSoldier = getBaseSoldier(
-                stagedMap, stagedSally, *activeStateIndex, targetIndex);
-            if (!afterBaseSoldier.has_value()) {
-                result.status =
-                    NativeCannonBombardStatus::target_soldier_count_unavailable;
-                return result;
-            }
-            targetResult.targetSoldiersAfter = afterBaseSoldier->soldiers;
-
             auto counters = stagedBomb.rawFields().lossCounters;
-            if (*activeStateIndex == sourceOwner ||
-                *activeStateIndex == targetOwner) {
-                if (!counters.has_value()) {
-                    result.status =
-                        NativeCannonBombardStatus::loss_counters_unavailable;
-                    return result;
-                }
-                const std::size_t counterIndex =
-                    *activeStateIndex == sourceOwner ? 0u : 1u;
-                const std::int32_t actualLoss =
-                    wrapSubtract(targetResult.targetSoldiersBefore,
-                                 targetResult.targetSoldiersAfter);
-                (*counters)[counterIndex] = addLossCounter(
-                    (*counters)[counterIndex], actualLoss);
-                (void)stagedBomb.setLossCounters(*counters);
-                ++result.lossCounterWriteCount;
-            }
-
             if (!enteredStateMask.has_value()) {
                 result.status =
                     NativeCannonBombardStatus::entered_state_mask_unavailable;
@@ -527,10 +502,37 @@ runNativeCannonBombardResolvePass(
                     return result;
                 }
 
-                const std::int32_t newAlliedGarrison =
-                    applyMinimumOneLoss(*oldAlliedGarrison, targetResult.hitCount);
-                const std::int32_t newAlliedDispatch =
-                    applyMinimumOneLoss(*oldAlliedDispatch, targetResult.hitCount);
+                const bool activeSallySlot =
+                    *activeStateIndex == stateSlot &&
+                    initialBaseSoldier->sallyBase;
+                const std::int32_t rawAlliedGarrison =
+                    wrapSubtract(*oldAlliedGarrison, targetResult.hitCount);
+                const std::int32_t newAlliedGarrison = activeSallySlot
+                    ? std::max(0, rawAlliedGarrison)
+                    : std::max(1, rawAlliedGarrison);
+
+                std::int32_t newAlliedDispatch = 0;
+                if (activeSallySlot) {
+                    if (!initialBaseSoldier->sallyArmyIndex.has_value()) {
+                        result.status =
+                            NativeCannonBombardStatus::invalid_sally_army_index;
+                        return result;
+                    }
+                    const auto army = stagedMap.armyRecordRawWords(
+                        *initialBaseSoldier->sallyArmyIndex);
+                    if (!army.has_value() || (*army)[2] < 0) {
+                        result.status =
+                            NativeCannonBombardStatus::sally_army_unavailable;
+                        return result;
+                    }
+                    newAlliedDispatch = wrapAdd(
+                        newAlliedGarrison, (*army)[2]);
+                } else {
+                    newAlliedDispatch =
+                        std::max(1, wrapSubtract(
+                            *oldAlliedDispatch, targetResult.hitCount));
+                }
+
                 if (!stagedMap.setBaseSoldierSlot(
                         targetIndex, stateSlot, newAlliedGarrison) ||
                     !stagedMap.setBaseDispatchPool(
@@ -544,17 +546,35 @@ runNativeCannonBombardResolvePass(
                     wrapSubtract(*oldAlliedGarrison, newAlliedGarrison);
                 targetResult.alliedGarrisonLosses[partner] = alliedLoss;
                 ++targetResult.alliedStateCount;
+            }
 
-                if (*activeStateIndex == stateSlot) {
-                    if (!counters.has_value()) {
-                        result.status =
-                            NativeCannonBombardStatus::loss_counters_unavailable;
-                        return result;
-                    }
-                    (*counters)[1] = addLossCounter((*counters)[1], alliedLoss);
-                    (void)stagedBomb.setLossCounters(*counters);
-                    ++result.lossCounterWriteCount;
+            const auto afterBaseSoldier = getBaseSoldier(
+                stagedMap, stagedSally, *activeStateIndex, targetIndex);
+            if (!afterBaseSoldier.has_value()) {
+                result.status =
+                    NativeCannonBombardStatus::target_soldier_count_unavailable;
+                return result;
+            }
+            targetResult.targetSoldiersAfter = afterBaseSoldier->soldiers;
+
+            if (*activeStateIndex == sourceOwner ||
+                *activeStateIndex == targetOwner ||
+                targetResult.alliedGarrisonLosses[
+                    static_cast<std::size_t>(*activeStateIndex)] > 0) {
+                if (!counters.has_value()) {
+                    result.status =
+                        NativeCannonBombardStatus::loss_counters_unavailable;
+                    return result;
                 }
+                const std::size_t counterIndex =
+                    *activeStateIndex == sourceOwner ? 0u : 1u;
+                const std::int32_t actualLoss =
+                    wrapSubtract(targetResult.targetSoldiersBefore,
+                                 targetResult.targetSoldiersAfter);
+                (*counters)[counterIndex] = addLossCounter(
+                    (*counters)[counterIndex], actualLoss);
+                (void)stagedBomb.setLossCounters(*counters);
+                ++result.lossCounterWriteCount;
             }
         } else {
             // The native path still consumes a pending +0x28 target when all
