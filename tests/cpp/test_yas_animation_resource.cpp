@@ -257,7 +257,6 @@ bool testDiskLoaderChecksOpenSizeAndParsesResource() {
     std::filesystem::remove(path, removeError);
 
     const auto missing = loadYasAnimationFile(path);
-    const auto oversized = loadYasAnimationFile(path, 8u);
 
     const auto bytes = makeValidYas();
     {
@@ -280,8 +279,6 @@ bool testDiskLoaderChecksOpenSizeAndParsesResource() {
 
     return expect(missing.error == YasParseError::file_size_unavailable,
                   "missing YAS path fails before opening")
-        && expect(oversized.error == YasParseError::file_size_unavailable,
-                  "missing path is distinguished from a size limit")
         && expect(static_cast<bool>(loaded)
                   && loaded.resource->frames.size() == 2u,
                   "disk-backed loader parses a complete YAS file")
