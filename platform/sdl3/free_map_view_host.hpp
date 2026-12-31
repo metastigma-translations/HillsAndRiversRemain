@@ -26,6 +26,7 @@
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
 #include "sdl3_audio_host.hpp"
+#include "audio_volume_preference_store.hpp"
 #include "event_text_button_images.hpp"
 #include "event_text_window_image.hpp"
 #include "event_text_face_images.hpp"
@@ -999,6 +1000,7 @@ public:
         // starting. Its files are resolved directly from this loose resource
         // root, after SDL video/events have been initialized by Application.
         (void)audio_.initialize(mapResourceDirectory_);
+        loadNativeAudioVolumePreference();
         lastRendererError_.clear();
         return true;
     }
@@ -1057,6 +1059,11 @@ public:
 
     [[nodiscard]] float nativeAudioVolume() const noexcept {
         return audio_.nativeVolume();
+    }
+
+    [[nodiscard]] bool saveNativeAudioVolumePreference() const {
+        if (!audioVolumePreferenceStoreReady_) return false;
+        return audioVolumePreferenceStore_.save(audio_.nativeVolume());
     }
 
     [[nodiscard]] bool audioSettingsVisible() const noexcept {
@@ -2730,6 +2737,9 @@ public:
         // Game::touchCancel in processes 9/15 clears transient pointer/tap
         // state only. It deliberately does not call cancelArmy() or roll back
         // the Game +0xA698 Sally send / provisional ARMY_DATA row.
+        if (audioSettingsPointerActive_) {
+            persistNativeAudioVolumePreference();
+        }
         audioSettingsPointerActive_ = false;
         cancelEventTextPointer();
         mapPointerGesture_ = {};
@@ -3077,6 +3087,32 @@ private:
         return true;
     }
 
+    void loadNativeAudioVolumePreference() {
+        char* preferencePath = SDL_GetPrefPath(
+            "metastigma-translations", "HillsAndRiversRemain");
+        if (preferencePath == nullptr) {
+            audioVolumePreferenceStoreReady_ = false;
+            return;
+        }
+        audioVolumePreferenceStore_ =
+            Sdl3AudioVolumePreferenceStore(
+                std::filesystem::path(preferencePath));
+        SDL_free(preferencePath);
+        audioVolumePreferenceStoreReady_ = true;
+        const auto savedVolume = audioVolumePreferenceStore_.load();
+        if (savedVolume.has_value()) {
+            (void)audio_.setNativeVolume(*savedVolume);
+        }
+    }
+
+    void persistNativeAudioVolumePreference() {
+        if (!audioVolumePreferenceStoreReady_) return;
+        if (!audioVolumePreferenceStore_.save(audio_.nativeVolume())) {
+            statusText_ =
+                "Audio volume changed, but the user preference file could not be saved.";
+        }
+    }
+
     void updateNativeAudioVolumeFromPointer(float pointerX) {
         if (renderer_ == nullptr) return;
         int outputWidth = 0;
@@ -3100,6 +3136,7 @@ private:
         const float volume = resources::stepNativeCommonAudioVolume(
             audio_.nativeVolume(), direction);
         (void)audio_.setNativeVolume(volume);
+        persistNativeAudioVolumePreference();
         statusText_ = "Native shared audio volume: " +
             std::to_string(static_cast<int>(std::lround(volume * 100.0F))) +
             "%.";
@@ -3119,9 +3156,11 @@ private:
                 adjustNativeAudioVolume(1);
             } else if (event.code == SDLK_HOME) {
                 (void)audio_.setNativeVolume(0.0F);
+                persistNativeAudioVolumePreference();
                 statusText_ = "Native shared audio volume: 0%.";
             } else if (event.code == SDLK_END) {
                 (void)audio_.setNativeVolume(1.0F);
+                persistNativeAudioVolumePreference();
                 statusText_ = "Native shared audio volume: 100%.";
             }
             return;
@@ -3146,6 +3185,7 @@ private:
                 updateNativeAudioVolumeFromPointer(pointerX);
             }
             audioSettingsPointerActive_ = false;
+            persistNativeAudioVolumePreference();
             return;
         }
 
@@ -6852,6 +6892,8 @@ private:
     SDL_Window* window_{nullptr};
     SDL_Renderer* renderer_{nullptr};
     Sdl3AudioHost audio_{};
+    Sdl3AudioVolumePreferenceStore audioVolumePreferenceStore_{};
+    bool audioVolumePreferenceStoreReady_{false};
     std::string lastSoundEffectPlaybackError_{};
     bool audioSettingsVisible_{false};
     bool audioSettingsPointerActive_{false};

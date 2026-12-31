@@ -1,6 +1,7 @@
 #include "../../platform/sdl3/game_application.hpp"
 #include "../../platform/sdl3/free_map_view_host.hpp"
 #include "../../platform/sdl3/save_data_skip_file_store.hpp"
+#include "../../platform/sdl3/audio_volume_preference_store.hpp"
 
 #include <algorithm>
 #include <array>
@@ -2936,6 +2937,58 @@ bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
                   "stopBgmScript clears the selected track and returns synchronously");
 }
 
+bool testNativeAudioVolumePreferenceStore() {
+    const auto root = std::filesystem::temp_directory_path() /
+        ("hrr-audio-volume-" +
+         std::to_string(std::chrono::steady_clock::now()
+             .time_since_epoch().count()));
+    platform::sdl3::Sdl3AudioVolumePreferenceStore store(root);
+
+    if (!expect(!store.load().has_value(),
+                "missing audio preference starts from native default")) {
+        return false;
+    }
+    if (!expect(store.save(0.725F),
+                "audio preference is written to the user settings directory")) {
+        return false;
+    }
+    const auto loaded = store.load();
+    if (!expect(loaded.has_value() && *loaded == 0.725F,
+                "saved shared audio volume round-trips exactly")) {
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        return false;
+    }
+
+    if (!expect(store.save(1.25F) &&
+                    store.load().has_value() &&
+                    *store.load() == 1.0F,
+                "persisted audio volume is clamped to unity")) {
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        return false;
+    }
+
+    {
+        std::ofstream malformed(
+            root / platform::sdl3::Sdl3AudioVolumePreferenceStore::
+                kPreferenceFileName,
+            std::ios::binary | std::ios::trunc);
+        malformed << "version=1\\nvolume=nan\\n";
+    }
+    if (!expect(!store.load().has_value(),
+                "non-finite preference data is ignored")) {
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        return false;
+    }
+
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    return expect(!error,
+                  "temporary audio preference test directory is removed");
+}
+
 bool testFreeMapAudioSettingsControl() {
     platform::sdl3::FreeMapViewHost host;
     if (!expect(host.nativeAudioVolume() == 0.5F
@@ -3053,6 +3106,7 @@ int main() {
         && testFreeMapViewHostAutomaticallyAdvancesAndSettlesBattlesOnCadence()
         && testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback()
         && testFreeMapAudioSettingsControl()
+        && testNativeAudioVolumePreferenceStore()
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;

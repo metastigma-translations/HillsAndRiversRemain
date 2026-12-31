@@ -172,3 +172,13 @@ to existing and future SDL3 SFX/BGM streams immediately. Settings persistence
 is not yet connected, and the visible bar/knob currently use SDL primitives:
 the staged sound_seekbar.png atlas still needs its exact native slice/UV
 rendering implementation.
+
+## Persisting the shared audio volume
+
+The Windows viewer loads and saves the CommonConfig shared volume through
+SDL_GetPrefPath under the user's application preference directory. The
+versioned audio-volume.ini is not a game resource and is not placed in the
+game root. Keyboard changes save immediately; slider drags save once on
+release/input cancellation. A missing or malformed file leaves the native
+0.5 constructor default in place. Persistence is tested with isolated
+temporary preference directories.

@@ -3016,3 +3016,20 @@ The visible bar and knob are currently SDL primitive shapes. The original
 sound_seekbar.png remains staged as a loose root asset; exact atlas UV/slice
 drawing is still separate from this functional control and is not claimed to
 match native Config texture rendering.
+
+## Persisted native audio volume preference — 2027-01-01
+
+The Free Map viewer now loads the shared audio volume from SDL's per-user
+preference directory (`SDL_GetPrefPath("metastigma-translations",
+"HillsAndRiversRemain")`) at window/renderer attachment. Changes through
+V-panel arrow keys, Home/End or mouse/touch slider are saved to
+`audio-volume.ini` in that user settings directory. Pointer drags are
+written once on release (or input cancellation), not on every motion event.
+The small versioned file is written through a temporary file and atomic
+replace; values outside 0..1, NaN and malformed preference contents are
+ignored, leaving the recovered native 0.5 constructor default.
+
+This preference is user configuration, not a game resource: it is not placed
+beside the EXE, does not alter the original game directory, and does not
+introduce archive/resource-container access. The store is covered by the
+GameApplication tests for round-trip, clamping, malformed input and cleanup.
