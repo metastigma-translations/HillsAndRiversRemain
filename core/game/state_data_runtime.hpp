@@ -640,12 +640,13 @@ public:
         return record->valueAtNativeOffset(nativeOffset);
     }
 
-    // The five item IDs at STATE_DATA +0x28..+0x38 are not synthesized from
-    // MapState or constructor defaults. They become queryable only after the
-    // caller imports all four complete native STATE_DATA records.
+    // The five item IDs at STATE_DATA +0x28..+0x38 have an independent
+    // typed owner. A complete raw 0xAC snapshot remains authoritative when
+    // present; fresh Free Map SetFreeItem may populate only these five words
+    // without fabricating the other STATE_DATA fields.
     [[nodiscard]] std::optional<StateDataItemInventorySnapshot>
     copyItemInventorySnapshot() const noexcept {
-        if (!nativeRecordsAvailable_) return std::nullopt;
+        if (!nativeRecordsAvailable_) return itemInventoryProjection_;
 
         StateDataItemInventorySnapshot snapshot{};
         using namespace state_data_native_snapshot_detail;
@@ -663,24 +664,66 @@ public:
         return snapshot;
     }
 
-    // Native ItemDrop writes one exact item ID into STATE_DATA +0x28..+0x38.
-    // These words are unavailable until the complete four-row native image
-    // has been imported; MapState defaults are never used as inventory data.
+    [[nodiscard]] bool hasItemInventoryProjection() const noexcept {
+        return nativeRecordsAvailable_ || itemInventoryProjection_.has_value();
+    }
+
+    // Install all four five-slot arrays atomically. IDs are exact native item
+    // candidate IDs (0..29); -1 is the empty-slot sentinel. When a complete raw
+    // image exists, mirror the same values into its +0x28..+0x38 words.
+    [[nodiscard]] bool setItemInventorySnapshot(
+        const StateDataItemInventorySnapshot& snapshot) noexcept {
+        for (const auto& row : snapshot) {
+            for (const std::int32_t itemId : row) {
+                if (itemId < -1 || itemId >= 30) return false;
+            }
+        }
+
+        if (nativeRecordsAvailable_) {
+            using namespace state_data_native_snapshot_detail;
+            for (std::size_t stateIndex = 0;
+                 stateIndex < kStateDataInventoryStateCount;
+                 ++stateIndex) {
+                for (std::size_t slot = 0;
+                     slot < kItemInventorySlotCount;
+                     ++slot) {
+                    writeInt32LE(
+                        nativeRecords_[stateIndex],
+                        kItemInventorySlotsOffset + slot * sizeof(std::int32_t),
+                        snapshot[stateIndex][slot]);
+                }
+            }
+        }
+        itemInventoryProjection_ = snapshot;
+        return true;
+    }
+
+    // Native ItemDrop and SetFreeItem write one exact item ID into
+    // STATE_DATA +0x28..+0x38. They can update the typed inventory owner even
+    // when the rest of the 0xAC raw record is still unavailable.
     [[nodiscard]] bool setItemInventorySlot(
         std::int32_t stateIndex,
         std::size_t slot,
         std::int32_t itemId) noexcept {
-        if (!nativeRecordsAvailable_ ||
-            stateIndex < 0 ||
+        if (stateIndex < 0 ||
             stateIndex >= static_cast<std::int32_t>(kStateDataInventoryStateCount) ||
-            slot >= kItemInventorySlotCount) {
+            slot >= kItemInventorySlotCount ||
+            itemId < -1 || itemId >= 30 ||
+            (!nativeRecordsAvailable_ && !itemInventoryProjection_.has_value())) {
             return false;
         }
-        state_data_native_snapshot_detail::writeInt32LE(
-            nativeRecords_[static_cast<std::size_t>(stateIndex)],
-            state_data_native_snapshot_detail::kItemInventorySlotsOffset +
-                slot * sizeof(std::int32_t),
-            itemId);
+
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::kItemInventorySlotsOffset +
+                    slot * sizeof(std::int32_t),
+                itemId);
+        }
+        if (itemInventoryProjection_.has_value()) {
+            (*itemInventoryProjection_)[static_cast<std::size_t>(stateIndex)][slot] =
+                itemId;
+        }
         return true;
     }
 
@@ -715,6 +758,7 @@ public:
         }
 
         staged.nativeRecords_ = snapshot;
+        staged.itemInventoryProjection_.reset();
         staged.nativeRecordsAvailable_ = true;
         *this = std::move(staged);
         return true;
@@ -792,6 +836,7 @@ private:
     std::array<std::optional<std::int32_t>, kStateCount> generalIndices_{};
     std::array<std::optional<StateDataSuspendRecord>,kStateCount> suspendRecords_{};
     NativeStateDataSnapshot nativeRecords_{};
+    std::optional<StateDataItemInventorySnapshot> itemInventoryProjection_{};
     bool nativeRecordsAvailable_{false};
 };
 
