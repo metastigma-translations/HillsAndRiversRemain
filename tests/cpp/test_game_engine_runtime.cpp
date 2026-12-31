@@ -8360,15 +8360,15 @@ bool testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14() {
             kComputerItemSelectionSlotOverrideOffset, -1);
         writeInt32LE(states[state], kComputerItemCooldownOffset, 0);
         writeInt32LE(states[state], kComputerItemTargetBaseIndexOffset, -1);
+        // Destination +0x20 starts unavailable/unselected; AI must populate it.
+        writeInt32LE(states[state],
+            kComputerTeleporterDestinationBaseIndexOffset, -1);
         for (std::size_t slot = 0; slot < game::kItemInventorySlotCount; ++slot) {
             writeInt32LE(states[state],
                 kItemInventorySlotsOffset + slot * sizeof(std::int32_t), -1);
         }
     }
-    writeInt32LE(states[1], kComputerItemSelectionSlotOverrideOffset, 0);
-    writeInt32LE(states[1], kComputerItemTargetBaseIndexOffset, 0); // source +0x1C
-    writeInt32LE(states[1], 0x20u, 1);                              // dest +0x20
-    writeInt32LE(states[1], kItemInventorySlotsOffset, 16);        // Teleporter tier 6
+    writeInt32LE(states[1], kItemInventorySlotsOffset, 16); // Teleporter tier 6
     if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
                     game::NativeStateDataSnapshotStatus::success
                     && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
@@ -8388,6 +8388,18 @@ bool testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14() {
     runtime.sallyModeRuntimeState().restoreRawFields(
         game::SallyModeRawFields{0, 0u, 0, -1, -1});
 
+    const auto teleporterSelection =
+        runtime.runNativeComputerUseItemTeleporterPreselection(
+            1, battle::NativeBattleSlice::armv7);
+    const auto selectedSource =
+        runtime.mapRuntime().stateDataRuntime()
+            .nativeComputerItemTargetBaseIndex(1);
+    const auto selectedDestination =
+        runtime.mapRuntime().stateDataRuntime()
+            .nativeComputerTeleporterDestinationBaseIndex(1);
+    const auto selectedSlot =
+        runtime.mapRuntime().stateDataRuntime()
+            .nativeComputerItemSelectionSlotOverride(1);
     const auto selection = runtime.runNativeComputerUseItemSelectionPass();
     const auto begin = runtime.beginNativeComputerTeleporterItemUse(selection);
     const auto sourceGarrison =
@@ -8396,7 +8408,16 @@ bool testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14() {
         runtime.mapRuntime().baseDispatchPool(0, 1);
     const auto* allocated = runtime.mapRuntime().armyRoute(0);
     const auto rawArmy = runtime.mapRuntime().armyRecordRawWords(0);
-    if (!expect(static_cast<bool>(selection)
+    if (!expect(static_cast<bool>(teleporterSelection)
+                    && teleporterSelection.decision ==
+                        engine::ComputerUseItemTeleporterDecision::selected
+                    && teleporterSelection.sourceBaseIndex == 0
+                    && teleporterSelection.destinationBaseIndex == 1
+                    && teleporterSelection.sourceSoldierCount == 20
+                    && selectedSource == std::optional<std::int32_t>{0}
+                    && selectedDestination == std::optional<std::int32_t>{1}
+                    && selectedSlot == std::optional<std::int32_t>{0}
+                    && static_cast<bool>(selection)
                     && selection.candidateCount == 1
                     && selection.selectedStateIndex == 1
                     && selection.selectedItemId == 16
