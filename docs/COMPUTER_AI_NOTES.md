@@ -426,3 +426,17 @@ The parameterless `ComputerUseItem()` candidate/cooldown pass is invoked **befor
 Regression now covers the A690 modulo gate (including no lookup/RNG mutation off cadence), the signed-range rollover, Hold's strict hostile-army threshold, the native per-state ordering, the pre-loop no-argument pass, and the A850 winner gate.
 
 **Live SDL Free Map boundary:** `FreeMapViewHost` currently supplies a complete empty ARMY_DATA image, but it does not override `GameEngineHost::scriptInitialStateDataSnapshot()` with the four full native STATE_DATA records. The inventory and raw selected-slot/cooldown words therefore remain unavailable in the actual Free Map application. `runNativeComputerUseItemSelectionPass()` and Hold's inventory lookup fail closed on that missing owner; no empty inventory is invented and no item is actually selected in the live SDL session yet. The next implementation task is to provide the real GameStart/TeamConfig-owned STATE_DATA image (including user-selected inventory and general/team fields) and import it into the application runtime. Ordinary `ItemUsed::show()`/process13 presentation and the category6 Teleporter army/debit transaction remain separate outstanding runtime owners.
+
+### 8.12 Free Map General selection and partial STATE_DATA +0x14 ownership — implemented
+
+The SDL Free Map participant setup now also collects one General ID for every participating state before RunStartScript:
+
+- State 1 remains the human-controlled active faction; keys 2–4 toggle the other participant bits.
+- Tab selects which state's General is being edited; Up/Down cycles the confirmed FreeMode selection list `[0,1,2,9,3,10,4,5,6]`.
+- Enter is blocked until each participating state has a valid General selection. MapData SetRegulation bit `0x02` remains authoritative and bypasses manual selection by using its four fixed prefix IDs.
+- The selected values are written to `GameEngineState::stateGeneralIdsA14` and `StateDataRuntime::setGeneralIndex()`. The latter now owns a typed +0x14 projection even without a complete native 0xAC record; it mirrors to raw and suspend records whenever those backing images exist.
+- When GameApplication receives a full raw STATE_DATA snapshot, it hydrates the Game-side General projection from those authoritative +0x14 words. The later SetRegulation override still takes precedence.
+
+Regression covers the Free Map setup sequence (State1 General0, State2 General6), confirms both Game and typed STATE_DATA +0x14 owners expose the selected IDs, and verifies that the complete raw STATE_DATA snapshot and item inventory remain unavailable. A separate factory regression confirms raw STATE_DATA General IDs are mirrored into the Game projection, while a missing source remains unknown.
+
+**Boundary:** this only resolves General ID +0x14. It does not fabricate the remaining raw STATE_DATA words or inventory. `Game::SetFreeItem()` still reads its selection count from Game +0xA82C, whose writer/initial value has not been confirmed; the ARMv6 table address also does not yet match the ARMv7 `__const` weight table. Until both sources are resolved, the item inventory stays unavailable and the AI item-use passes fail closed. Keep this boundary explicit rather than defaulting to five slots.
