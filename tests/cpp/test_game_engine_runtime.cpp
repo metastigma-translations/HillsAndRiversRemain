@@ -6976,13 +6976,13 @@ bool testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory() {
     }
 
     battle::NativeMt19937 expectedRandom{0x12345678u};
-    const auto expectedFirstRoll = battle::nativeRandomValue(expectedRandom, 75);
-    if (!expectedFirstRoll.has_value()) return false;
+    const std::int32_t expectedFirstRoll =
+        battle::nativeRandomValue(expectedRandom, 75);
     const auto firstItem = [&]() {
         std::int32_t cumulative = 0;
         for (std::int32_t item = 0; item < 30; ++item) {
             cumulative += *game::native_free_map_item_detail::itemWeight(0, item);
-            if (*expectedFirstRoll < cumulative) return item;
+            if (expectedFirstRoll < cumulative) return item;
         }
         return -1;
     }();
@@ -6990,9 +6990,8 @@ bool testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory() {
     const auto selectedWeight =
         game::native_free_map_item_detail::itemWeight(0, firstItem);
     if (!selectedWeight.has_value()) return false;
-    const auto expectedSecondRoll = battle::nativeRandomValue(
+    const std::int32_t expectedSecondRoll = battle::nativeRandomValue(
         expectedRandom, 75 - *selectedWeight);
-    if (!expectedSecondRoll.has_value()) return false;
 
     const auto generated = runtime.runNativeFreeMapSetFreeItemPass();
     const auto inventory =
@@ -7002,8 +7001,8 @@ bool testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory() {
     game::NativeStateDataSnapshot noRawStateData{};
     return expect(static_cast<bool>(generated)
                       && generated.randomDrawCounts[0] == 2
-                      && generated.randomRolls[0][0] == *expectedFirstRoll
-                      && generated.randomRolls[0][1] == *expectedSecondRoll,
+                      && generated.randomRolls[0][0] == expectedFirstRoll
+                      && generated.randomRolls[0][1] == expectedSecondRoll,
                   "Game::SetFreeItem uses Common::Random(total residual weight) for each selected slot")
         && expect(inventory.has_value()
                       && (*inventory)[0][0] == firstItem
