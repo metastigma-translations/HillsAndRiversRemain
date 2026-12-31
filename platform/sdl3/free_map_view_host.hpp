@@ -2414,7 +2414,7 @@ public:
             mapPointerGesture_.context == MapPointerContext::gameplay) {
             if (moveMapPointerGesture(event)) {
                 gameplayMapTap_.begin();
-                statusText_ = "Map pan updated.";
+                statusText_ = "Map drag processed; tap selection suppressed.";
             }
             return;
         }
@@ -3690,12 +3690,15 @@ private:
         const float deltaX = point->x - mapPointerGesture_.last.x;
         const float deltaY = point->y - mapPointerGesture_.last.y;
         mapPointerGesture_.last = *point;
-        if (std::fabs(deltaX) < 0.01F && std::fabs(deltaY) < 0.01F) {
+        if (deltaX == 0.0F && deltaY == 0.0F) {
             return false;
         }
 
+        // Even when limitScroll clamps the camera at an edge, this is still
+        // a drag gesture and must suppress the pending single-tap dispatch.
         mapPointerGesture_.moved = true;
-        return applyNativeMapPan(deltaX, deltaY);
+        (void)applyNativeMapPan(deltaX, deltaY);
+        return true;
     }
 
     [[nodiscard]] std::optional<NativeMapPointerEnd>
