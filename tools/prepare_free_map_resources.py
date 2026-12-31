@@ -646,6 +646,9 @@ def prepare_free_map_resources(
         "extracted_files": extracted_files,
         "loose_game_files_copied": loose_game_files_copied,
         "pvr_map_tiles": pvr_map_tiles,
+        "loose_runtime_file_count": (
+            len(extracted_files) + len(loose_game_files_copied) + len(pvr_map_tiles)
+        ),
         "required_files": list(required_files),
         "required_file_sha256": required_hashes,
         "repository_containers_not_expanded_for_this_viewer": {
@@ -734,12 +737,19 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 
-    print(
-        f"Expanded {manifest['extracted_file_count']} loose files from "
-        f"{len(manifest['repository_storage_containers_expanded'])} repository storage containers "
-        f"and staged {len(manifest['pvr_map_tiles'])} loose PVR files into "
-        f"{args.output_dir.resolve()}"
-    )
+    if manifest["source_mode"] == "expanded_game_filesystem":
+        print(
+            f"Copied {len(manifest['loose_game_files_copied'])} loose game files "
+            f"and staged {len(manifest['pvr_map_tiles'])} loose PVR tiles from "
+            f"the expanded app filesystem into {args.output_dir.resolve()}"
+        )
+    else:
+        print(
+            f"Expanded {manifest['extracted_file_count']} loose files from "
+            f"{len(manifest['repository_storage_containers_expanded'])} repository "
+            f"storage containers and staged {len(manifest['pvr_map_tiles'])} "
+            f"loose PVR files into {args.output_dir.resolve()}"
+        )
     print("Copy hnr_sdl3_free_map_viewer.exe into that folder, then run RUN_VIEWER.bat.")
     return 0
 
