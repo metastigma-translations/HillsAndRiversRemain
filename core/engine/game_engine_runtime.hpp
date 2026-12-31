@@ -7,6 +7,7 @@
 #include "../game/base_soldier_power_runtime.hpp"
 #include "../game/computer_ai_runtime.hpp"
 #include "../game/free_map_item_inventory_runtime.hpp"
+#include "../game/ordinary_item_use_runtime.hpp"
 #include "../game/battle_func_movement_pass.hpp"
 #include "../game/army_arrival_runtime.hpp"
 #include "../battle/native_mt19937.hpp"
@@ -1147,6 +1148,73 @@ struct ComputerArmyUpdateResult {
             status == ComputerArmyUpdateStatus::skipped_dialog ||
             status == ComputerArmyUpdateStatus::skipped_network_mode;
     }
+};
+
+enum class NativeItemUseBeginStatus {
+    started,
+    item_use_already_pending,
+    invalid_state_index,
+    active_state_unavailable,
+    state_is_not_active,
+    inventory_unavailable,
+    invalid_inventory_slot,
+    empty_inventory_slot,
+    item_category_not_connected,
+    item_unavailable,
+    general_id_unavailable,
+    invalid_process_selector
+};
+
+struct NativeItemUseBeginResult {
+    NativeItemUseBeginStatus status{NativeItemUseBeginStatus::invalid_state_index};
+    std::int32_t itemId{-1};
+    std::int32_t itemCategory{-1};
+    std::int32_t inventorySlot{-1};
+    std::int32_t stateIndex{-1};
+    std::int32_t generalId{-1};
+    std::int32_t baseIndex{-1};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeItemUseBeginStatus::started;
+    }
+};
+
+enum class NativeItemUsedPassStatus {
+    presenting,
+    completed,
+    no_pending_item,
+    inventory_unavailable,
+    selected_item_changed,
+    teleporter_state_unavailable,
+    script_event_failed,
+    ordinary_effect_failed
+};
+
+struct NativeItemUsedPassResult {
+    NativeItemUsedPassStatus status{
+        NativeItemUsedPassStatus::no_pending_item};
+    std::int32_t itemId{-1};
+    std::int32_t itemCategory{-1};
+    std::int32_t inventorySlot{-1};
+    std::int32_t stateIndex{-1};
+    std::int32_t generalId{-1};
+    std::int32_t updatePassCount{0};
+    std::optional<script::ScriptEventCheckResult> eventCheck{};
+    std::optional<game::NativeOrdinaryItemUseResult> ordinaryEffect{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeItemUsedPassStatus::presenting ||
+            status == NativeItemUsedPassStatus::completed;
+    }
+};
+
+struct PendingNativeItemUse {
+    std::int32_t itemId{-1};
+    std::int32_t inventorySlot{-1};
+    std::int32_t stateIndex{-1};
+    std::int32_t generalId{-1};
+    std::int32_t baseIndex{-1};
+    std::int32_t updatePassCount{0};
 };
 
 class GameEngineRuntime : public script::ScriptEventTextSink,
@@ -6420,6 +6488,191 @@ public:
         return frame;
     }
 
+    [[nodiscard]] const std::optional<PendingNativeItemUse>&
+    pendingNativeItemUse() const noexcept {
+        return pendingNativeItemUse_;
+    }
+
+    // Begin the regular ItemSelect -> ItemUsed path for the active faction.
+    // The viewer currently exposes only timed item categories 0..3; the other
+    // categories remain blocked until their distinct native effects are owned.
+    [[nodiscard]] NativeItemUseBeginResult beginNativeItemUse(
+        std::int32_t stateIndex,
+        std::int32_t inventorySlot,
+        std::int32_t selectedBaseIndex) {
+        NativeItemUseBeginResult result{};
+        result.stateIndex = stateIndex;
+        result.inventorySlot = inventorySlot;
+        result.baseIndex = selectedBaseIndex;
+
+        if (pendingNativeItemUse_.has_value()) {
+            result.status = NativeItemUseBeginStatus::item_use_already_pending;
+            return result;
+        }
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = NativeItemUseBeginStatus::invalid_state_index;
+            return result;
+        }
+        if (!state_.activeStateIndexA7E8.has_value()) {
+            result.status = NativeItemUseBeginStatus::active_state_unavailable;
+            return result;
+        }
+        if (*state_.activeStateIndexA7E8 != stateIndex) {
+            result.status = NativeItemUseBeginStatus::state_is_not_active;
+            return result;
+        }
+
+        const auto inventory =
+            mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
+        if (!inventory.has_value()) {
+            result.status = NativeItemUseBeginStatus::inventory_unavailable;
+            return result;
+        }
+        if (inventorySlot < 0 ||
+            inventorySlot >= static_cast<std::int32_t>(
+                game::kItemInventorySlotCount)) {
+            result.status = NativeItemUseBeginStatus::invalid_inventory_slot;
+            return result;
+        }
+
+        const std::int32_t itemId =
+            (*inventory)[static_cast<std::size_t>(stateIndex)]
+                       [static_cast<std::size_t>(inventorySlot)];
+        if (itemId < 0) {
+            result.status = NativeItemUseBeginStatus::empty_inventory_slot;
+            return result;
+        }
+        result.itemId = itemId;
+        result.itemCategory = itemId % 10;
+        if (result.itemCategory < 0 || result.itemCategory > 3) {
+            result.status = NativeItemUseBeginStatus::item_category_not_connected;
+            return result;
+        }
+
+        const auto availability = game::nativeIsItemUse(
+            mapRuntime_, itemId, stateIndex, selectedBaseIndex,
+            state_.activeStateIndexA7E8);
+        if (!availability) {
+            result.status = NativeItemUseBeginStatus::item_unavailable;
+            return result;
+        }
+        const auto generalId =
+            mapRuntime_.stateDataRuntime().generalIndex(stateIndex);
+        if (!generalId.has_value() || *generalId < 0 || *generalId >= 12) {
+            result.status = NativeItemUseBeginStatus::general_id_unavailable;
+            return result;
+        }
+        result.generalId = *generalId;
+
+        if (setProcessSelector(13) != ProcessSelectorStatus::success) {
+            result.status = NativeItemUseBeginStatus::invalid_process_selector;
+            return result;
+        }
+        state_.itemUseTargetBaseA888 = selectedBaseIndex;
+        pendingNativeItemUse_ = PendingNativeItemUse{
+            itemId, inventorySlot, stateIndex, *generalId,
+            selectedBaseIndex, 0
+        };
+        result.status = NativeItemUseBeginStatus::started;
+        return result;
+    }
+
+    // ItemUsed::update increments +0x11D4 and signals completion only when the
+    // new value is >30: the effect therefore begins on update pass 31. Item
+    // consumption follows the exact +0xABBC/active-state predicate before the
+    // UseItem EventCheck and category effect.
+    [[nodiscard]] NativeItemUsedPassResult advanceNativeItemUsedPass(
+        const script::ScriptEventPredicateHost& eventHost) {
+        NativeItemUsedPassResult result{};
+        if (!pendingNativeItemUse_.has_value()) return result;
+
+        PendingNativeItemUse& pending = *pendingNativeItemUse_;
+        ++pending.updatePassCount;
+        result.itemId = pending.itemId;
+        result.itemCategory = pending.itemId % 10;
+        result.inventorySlot = pending.inventorySlot;
+        result.stateIndex = pending.stateIndex;
+        result.generalId = pending.generalId;
+        result.updatePassCount = pending.updatePassCount;
+        if (pending.updatePassCount <= 30) {
+            result.status = NativeItemUsedPassStatus::presenting;
+            return result;
+        }
+
+        const auto inventory =
+            mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
+        if (!inventory.has_value()) {
+            result.status = NativeItemUsedPassStatus::inventory_unavailable;
+            return result;
+        }
+        const std::int32_t currentItem =
+            (*inventory)[static_cast<std::size_t>(pending.stateIndex)]
+                       [static_cast<std::size_t>(pending.inventorySlot)];
+        if (currentItem != pending.itemId) {
+            result.status = NativeItemUsedPassStatus::selected_item_changed;
+            return result;
+        }
+
+        const auto teleporterArmy =
+            sallyModeRuntimeState_.rawFields().teleporterArmyIndex;
+        if (!teleporterArmy.has_value()) {
+            result.status =
+                NativeItemUsedPassStatus::teleporter_state_unavailable;
+            return result;
+        }
+        const bool clearInventorySlot =
+            *teleporterArmy == -1 ||
+            pending.stateIndex != *state_.activeStateIndexA7E8;
+
+        game::MapRouteRuntime stagedMap = mapRuntime_;
+        if (clearInventorySlot &&
+            !stagedMap.stateDataRuntime().setItemInventorySlot(
+                pending.stateIndex,
+                static_cast<std::size_t>(pending.inventorySlot), -1)) {
+            result.status = NativeItemUsedPassStatus::inventory_unavailable;
+            return result;
+        }
+
+        // Prepare the category effect on the staged map before reserving its
+        // EventCheck. A failed predicate then leaves the live item and effect
+        // untouched instead of consuming an item with no connected effect.
+        const auto ordinaryEffect = game::applyNativeOrdinaryItemUse(
+            stagedMap, pending.stateIndex, pending.itemId);
+        result.ordinaryEffect = ordinaryEffect;
+        if (!ordinaryEffect) {
+            result.status = NativeItemUsedPassStatus::ordinary_effect_failed;
+            return result;
+        }
+
+        const auto previousScriptSnapshot = scriptEventSnapshot_;
+        const auto previousBombFields = bombItemRuntimeState_.rawFields();
+        const script::ScriptEventCheckRequest request{
+            4, 0, pending.itemId, 0
+        };
+        result.eventCheck = runScriptEventCheck(request, eventHost);
+        const auto eventStatus = result.eventCheck->status;
+        const bool eventCheckCompleted =
+            eventStatus == script::ScriptEventCheckStatus::reserved_active ||
+            eventStatus == script::ScriptEventCheckStatus::queued ||
+            eventStatus == script::ScriptEventCheckStatus::not_found ||
+            eventStatus == script::ScriptEventCheckStatus::winner_present;
+        if (!eventCheckCompleted) {
+            if (previousScriptSnapshot.has_value()) {
+                restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+            }
+            bombItemRuntimeState_.restoreRawFields(previousBombFields);
+            result.status = NativeItemUsedPassStatus::script_event_failed;
+            return result;
+        }
+
+        mapRuntime_ = std::move(stagedMap);
+        pendingNativeItemUse_.reset();
+        (void)setProcessSelector(9);
+        result.status = NativeItemUsedPassStatus::completed;
+        return result;
+    }
+
 private:
     void updateSortedBaseData() override {
         lastSuspendSortedBaseUpdateStatus_ = mapRuntime_.updateSortedBaseData();
@@ -6458,6 +6711,7 @@ private:
         lastNativeMapFillCommandError_{};
     std::optional<game::OverrideMapRuntimeResult>
         lastNativeMapFillCommandResult_{};
+    std::optional<PendingNativeItemUse> pendingNativeItemUse_{};
     std::array<ProcessHandler, kNativeProcessDispatchCount> processHandlers_{};
 };
 
