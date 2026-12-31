@@ -785,7 +785,10 @@ public:
                     lavaCannonAnimationMissingAtlases_[i];
             }
             lavaCannonAnimationResourceStatus_ +=
-                "; SDL retains native vector markers.";
+                "; textured frames use native vector positions when their atlas is available.";
+        } else {
+            lavaCannonAnimationResourceStatus_ +=
+                " Original cannon_001.png is embedded for textured SDL frames.";
         }
         return true;
     }
@@ -5154,15 +5157,26 @@ private:
             return false;
         }
 
+        constexpr std::size_t kSkipDraw =
+            std::numeric_limits<std::size_t>::max();
         std::vector<std::size_t> atlasIndices;
         atlasIndices.reserve(plan.commands.size());
         for (const resources::YasFrameDrawCommand& command : plan.commands) {
             const auto atlasIndex = yasAtlasImageIndex(command.textureName);
-            if (!atlasIndex || yasAtlasTextures_[*atlasIndex] == nullptr ||
-                command.destinationWidth <= 0 ||
-                command.destinationHeight <= 0 ||
+            if (!atlasIndex || yasAtlasTextures_[*atlasIndex] == nullptr) {
+                return false;
+            }
+            if (command.destinationWidth == 0 ||
+                command.destinationHeight == 0 ||
+                command.sourceWidth == 0 ||
+                command.sourceHeight == 0) {
+                atlasIndices.push_back(kSkipDraw);
+                continue;
+            }
+            if (command.destinationWidth < 0 ||
+                command.destinationHeight < 0 ||
                 command.sourceX < 0 || command.sourceY < 0 ||
-                command.sourceWidth <= 0 || command.sourceHeight <= 0) {
+                command.sourceWidth < 0 || command.sourceHeight < 0) {
                 return false;
             }
             const assets::YasAtlasImageView& image =
@@ -5183,9 +5197,10 @@ private:
         bool drewAny = false;
         for (std::size_t commandIndex = 0;
              commandIndex < plan.commands.size(); ++commandIndex) {
+            const std::size_t atlasIndex = atlasIndices[commandIndex];
+            if (atlasIndex == kSkipDraw) continue;
             const resources::YasFrameDrawCommand& command =
                 plan.commands[commandIndex];
-            const std::size_t atlasIndex = atlasIndices[commandIndex];
             const assets::YasAtlasImageView& image =
                 assets::kYasAtlasImages[atlasIndex];
             SDL_Texture* texture = yasAtlasTextures_[atlasIndex];
@@ -5550,17 +5565,53 @@ private:
                 lavaCannonHitPosition_.x,
                 lavaCannonHitPosition_.y,
                 width, height);
-            (void)SDL_SetRenderDrawColor(renderer_, 246, 184, 96, 255);
-            (void)SDL_RenderLine(
-                renderer_, shot.x, shot.y, hit.x, hit.y);
-            const SDL_FRect shotMarker{
-                shot.x - 12.0F, shot.y - 12.0F, 24.0F, 24.0F
-            };
-            const SDL_FRect hitMarker{
-                hit.x - 16.0F, hit.y - 16.0F, 32.0F, 32.0F
-            };
-            (void)SDL_RenderRect(renderer_, &shotMarker);
-            (void)SDL_RenderRect(renderer_, &hitMarker);
+
+            bool drewLavaYasFrame = false;
+            if (lavaCannonNativeSequenceActive_ &&
+                lavaCannonShotYas_.has_value() &&
+                lavaCannonHitYas_.has_value()) {
+                const auto animation =
+                    lavaCannonAnimationSequence_.snapshot();
+                const resources::YasAnimationResource* currentYas = nullptr;
+                game::NativeLavaCannonPoint animationPosition{};
+                switch (animation.phase) {
+                case game::NativeLavaCannonPhase::shot:
+                    currentYas = &*lavaCannonShotYas_;
+                    animationPosition = animation.shotPosition;
+                    break;
+                case game::NativeLavaCannonPhase::hit:
+                    currentYas = &*lavaCannonHitYas_;
+                    animationPosition = animation.hitPosition;
+                    break;
+                case game::NativeLavaCannonPhase::inactive:
+                case game::NativeLavaCannonPhase::complete:
+                    break;
+                }
+                if (currentYas != nullptr) {
+                    const std::vector<resources::YasAnimationDrawOrigin>
+                        origins{{animationPosition.x, animationPosition.y}};
+                    const auto drawPlan = resources::buildYasFrameDrawPlan(
+                        *currentYas, animation.frameIndex, origins);
+                    drewLavaYasFrame = drawYasFrame(
+                        drawPlan, 246, 184, 96, width, height);
+                }
+            }
+
+            // Keep the native position cue only when the YAS frame or its
+            // embedded cannon atlas cannot be submitted by the SDL renderer.
+            if (!drewLavaYasFrame) {
+                (void)SDL_SetRenderDrawColor(renderer_, 246, 184, 96, 255);
+                (void)SDL_RenderLine(
+                    renderer_, shot.x, shot.y, hit.x, hit.y);
+                const SDL_FRect shotMarker{
+                    shot.x - 12.0F, shot.y - 12.0F, 24.0F, 24.0F
+                };
+                const SDL_FRect hitMarker{
+                    hit.x - 16.0F, hit.y - 16.0F, 32.0F, 32.0F
+                };
+                (void)SDL_RenderRect(renderer_, &shotMarker);
+                (void)SDL_RenderRect(renderer_, &hitMarker);
+            }
             drawText(hit.x + 18.0F, hit.y - 8.0F, "Lava Cannon");
         }
 

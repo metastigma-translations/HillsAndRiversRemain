@@ -3087,11 +3087,11 @@ core/game/native_cannon_animation.hpp models the mode-0 target→shot→hit chai
 
 ### Renderer boundary
 
-The three YAS files reference cannon_001.png, which is not present in the supplied reduced resource archive. The current SDL view therefore keeps the source-to-target geometry markers while the native clip clock advances; it does not claim CannonAnimation sprite/atlas parity. The C++ sequence tests cover the child order, missing-resource handling, texture-independent timing and the original 15+7+19 = 41 update ticks.
+All three YAS files reference `cannon_001.png`. The original 256×128 Apple CgBI atlas was recovered from `HillsAndRiversRemainFiles/Payload/国破れて山河.app/png.zip`, copied byte-for-byte into `resources/sdl3/yas_atlases/`, decoded to premultiplied RGBA at build time, and uploaded as an SDL texture. The SDL host now submits each mode-0 child frame through `SDL_RenderGeometry`, using the native ordered frame references, source crop, signed UV flips, modulation byte, destination rectangles and the confirmed target/source position lists. Geometry outlines remain only as a failure fallback. The C++ sequence tests cover child order, resource-independent timing, and the original 15+7+19 = 41 update ticks.
 
 **Confirmed:** exact mode-0 resource names and ARMv7 open() callsite strings, 15/7/19 frame counts, one-tick frame duration, target→shot→hit order, final-hit completion gate, and process-9 damage-resolution handoff.
 
-**Open:** loading cannon_001.png, drawing each YAS texture record through the native signed source rectangles/destination geometry, and the separate BombAnimation presentation path.
+**Open:** target-device visual validation of Cannon placement/cadence and the precise caller transform/range-check behavior. The original atlas load and YAS textured draw path are implemented; they are not yet claimed as pixel-perfect native parity.
 
 ## Teleporter YAS playback connected to process 14 — 2026-12-31
 
@@ -3115,11 +3115,11 @@ core/game/native_teleporter_animation.hpp models these phase boundaries and per-
 
 ### Renderer boundary
 
-The YAS parser and phase clock are connected, and the SDL marker follows the native interpolated BASE_DATA point while movement is active. The supplied archive does not contain the referenced effect_001.png and effect_003.png atlases. Therefore this checkpoint does not claim textured Teleporter sprites or complete visual parity; the host reports missing atlas names and retains the path marker. The missing atlas assets / PNG-to-SDL texture path are the remaining visual integration gap.
+The original `effect_001.png` and `effect_003.png` atlases were recovered from the companion files repository, copied byte-for-byte into the SDL resource directory and embedded as premultiplied RGBA at build time. The SDL host selects inbound/move/outbound YAS clips by native phase, uses the animation owner's per-phase `animationPosition`, and submits source crops, signed flips and modulation through `SDL_RenderGeometry`. Geometry/path markers remain as the renderer failure fallback. The phase clock and process-14 arrival gate are unchanged.
 
 **Confirmed:** file mapping, all three frame counts/durations, play-mode semantics, source/destination vector order, /10.0f movement, 1.2 arrival threshold, inbound→move→outbound lifecycle, and process-14 arrival gate are represented in code and have focused native tests.
 
-**Open:** loading the original effect atlases and drawing each frame's YAS texture records with the native signed source rectangles/UVs and destination geometry. Do not replace missing atlases with invented artwork.
+**Open:** target-device visual validation of Teleporter placement, camera transform and frame cadence. The original atlas load and YAS textured draw path are implemented; they are not yet claimed as pixel-perfect native parity.
 
 ## BombAnimation c_hit_001 YAS child connected to updateBombItem — 2026-12-31
 
@@ -3127,8 +3127,24 @@ The separate turn-end BombAnimation is not CannonAnimation mode 0. ARMv7 confirm
 
 The supplied `c_hit_001.yas` contains 19 frames, all with duration 1. `core/game/native_bomb_animation.hpp` models the one-shot child as exactly 19 native update ticks. The Free Map SDL host loads this clip beside `freemap.dat`, starts its own BombAnimation sequence from the logical-turn `playBombAnimation()` callback, and advances it from `updateBombItem()`. `GameEngineRuntime::runNativeUpdateBombItem()` therefore resolves Bomb troop losses only after the native clip reaches its final frame. If the clip is missing or malformed, the prior bounded 450 ms marker fallback remains; the casualty transaction is still gated by the host completion result.
 
-The resource's texture name is `cannon_001.png`, which is not present in the supplied reduced archive. The host consequently retains the target-position markers during the 19-tick YAS clock. It does not claim textured BombAnimation sprites.
+The resource's texture name is `cannon_001.png`. The original CgBI atlas is now embedded in the SDL viewer; Bomb's 19 one-tick YAS frames use the same texture-record geometry/UV/modulation path as Cannon mode 0. The turn-end owner and casualty completion gate remain independently timed.
 
 **Confirmed:** single child +0x04, `c_hit_001.yas`, 19 one-tick frames, mode1 one-shot hide, owner completion byte +0xE8 and Game +0xA806 update/draw gate, process-9 `updateBombItem()` completion handoff.
 
-**Open:** `cannon_001.png` texture upload and the child YAS frame-record draw path, plus the optional +0xD8 range-check predicate rendering boundary.
+**Open:** target-device visual validation of the Bomb origin, caller coordinate transform, and optional +0xD8 range-check predicate boundary. The original atlas upload and YAS frame-record draw path are implemented.
+
+
+## Lava Cannon mode-1 YAS children and SDL textured frames — 2026-12-31
+
+The companion repository's `yas.zip` contains `c_sho_001.yas` and `c_hit_002.yas`. Their ZIP-LZMA entries were decompressed and parsed independently:
+
+| Clip | Frames | Texture records | Name slot 1 | Per-frame references |
+|---|---:|---:|---|---:|
+| `c_sho_001.yas` | 7 | 11 | `cannon_001.png` | 7 |
+| `c_hit_002.yas` | 29 | 180 | `cannon_001.png` | 83 |
+
+Every texture record in both clips references `cannon_001.png`. The same original CgBI atlas already embedded by the SDL build therefore covers Lava Cannon mode 1; no substitute image or additional atlas is required.
+
+The SDL renderer now selects `c_sho_001` during the native shot phase and `c_hit_002` during hit, using the sequence snapshot's explicit shot/hit positions and current frame index. Both clips submit their original record crops, UV flips and modulation via the shared textured YAS draw path. If an atlas upload or crop validation fails, the existing shot-to-hit vector markers remain visible.
+
+**Open:** validate shot/hit positioning and frame cadence in the Windows viewer against the actual Free Map resources. The native coordinate-space/caller transform still must not be generalized beyond the confirmed selector-16 caller.

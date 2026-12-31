@@ -2858,3 +2858,6 @@ Original `cannon_001.png`, `effect_001.png` and `effect_003.png` have been copie
 
 
 The companion `png.zip` also contains `sound_seekbar.png` (64×64), `effect_002.png` and `effect_004.png`, plus `base_flash.png` as a ZIP-LZMA entry. These are not absent from the source repository: sound-seekbar native placement and base-flash tile/cadence mapping remain open, and the extra effect atlases have not yet been added to the SDL texture set. Keep their geometry fallbacks until their consumers are wired.
+
+
+Lava Cannon mode 1 is now also routed through the shared SDL textured YAS renderer: `c_sho_001.yas` (7 frames) and `c_hit_002.yas` (29 frames) both reference the embedded original `cannon_001.png` atlas. Zero-area records are skipped like empty native draw entries rather than forcing an entire frame to geometry fallback. Next gameplay task: run the current Windows viewer with the original `freemap.dat` and sibling YAS files, verify native shot/hit/Bomb/Cannon/Teleporter placements and frame cadence, then correct only caller-specific coordinate transforms exposed by that playtest. `base_flash.png` and `sound_seekbar.png` are present in the companion repo but their native crop/placement mapping remains open. Keep `main` untouched.
