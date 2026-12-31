@@ -7284,6 +7284,156 @@ bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
 
 
 
+
+bool testNativeFieldHqItemUseSetsSecondaryTargetAndLogicalTurnDuration() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[7].baseTypeIndex = 1;
+    map.bases[7].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!runtime.stateDataRuntime().setMainHeadBaseIndex(0, 0)) {
+        return false;
+    }
+
+    constexpr std::array<std::int32_t, 3> itemIds{{8, 18, 28}};
+    constexpr std::array<std::int32_t, 3> expectedTurns{{3, 4, 5}};
+    for (std::size_t tier = 0; tier < itemIds.size(); ++tier) {
+        if (tier != 0u &&
+            !runtime.stateDataRuntime().setFieldHqTargetAndDuration(0, -1, 0)) {
+            return false;
+        }
+        const auto result =
+            game::applyNativeFieldHqItemUse(runtime, 0, 7, itemIds[tier]);
+        if (!expect(static_cast<bool>(result)
+                        && result.logicalTurnsAdded == expectedTurns[tier]
+                        && result.mainHeadBaseIndex == 0
+                        && result.previousTargetBaseIndex == -1,
+                    "Field HQ IDs8/18/28 install the second own base for3/4/5 logical turns")
+            || !expect(runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                           std::optional<std::int32_t>{7}
+                           && runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                           std::optional<std::int32_t>{expectedTurns[tier]},
+                       "Field HQ writes STATE_DATA +0x10 and +0x3C[8]")
+            || !expect(runtime.stateDataRuntime().itemUseCounter(0, 8) ==
+                           std::optional<std::int32_t>{
+                               static_cast<std::int32_t>(14u + tier)},
+                       "Field HQ increments only category8's item-use counter")) {
+            return false;
+        }
+    }
+
+    game::MapState invalidMap{};
+    invalidMap.bases[0].baseTypeIndex = 1;
+    invalidMap.bases[0].ownerStateIndex = 0;
+    game::MapRouteRuntime invalid(std::move(invalidMap), 0);
+    if (!invalid.stateDataRuntime().setMainHeadBaseIndex(0, 0)) {
+        return false;
+    }
+    const auto primary = game::applyNativeFieldHqItemUse(invalid, 0, 0, 8);
+    const auto occupied = game::applyNativeFieldHqItemUse(invalid, 0, 7, 8);
+    return expect(primary.status ==
+                      game::NativeFieldHqItemUseStatus::target_is_primary_headquarters,
+                  "Field HQ cannot replace the faction's primary headquarters")
+        && expect(occupied.status ==
+                      game::NativeFieldHqItemUseStatus::target_base_unavailable
+                      && invalid.stateDataRuntime().fieldHqBaseIndex(0) ==
+                          std::optional<std::int32_t>{-1},
+                  "Field HQ does not fabricate an unoccupied secondary base");
+}
+
+bool testGameEngineFieldHqItemUsedCompletesOnPass31() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[7].baseTypeIndex = 1;
+    map.bases[7].ownerStateIndex = 0;
+    engine::GameEngineRuntime runtime(std::move(map), 0);
+    if (!runtime.mapRuntime().stateDataRuntime().setMainHeadBaseIndex(0, 0)) {
+        return false;
+    }
+
+    auto inventory = game::StateDataItemInventorySnapshot{};
+    for (auto& row : inventory) row.fill(-1);
+    inventory[0][0] = 8; // Field HQ, base tier.
+    if (!runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 1) ||
+        !runtime.mapRuntime().stateDataRuntime().setItemInventorySnapshot(inventory)) {
+        return false;
+    }
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().dialogExceptionValue = 1;
+    if (runtime.setProcessSelector(9) !=
+        engine::ProcessSelectorStatus::success) {
+        return false;
+    }
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        -1, static_cast<std::uint8_t>(0), 0, -1, -1
+    });
+    script::ScriptEventRuntimeSnapshot scriptSnapshot{};
+    runtime.restoreNativeScriptEventSnapshot(scriptSnapshot);
+
+    const auto begin = runtime.beginNativeItemUse(0, 0, 7);
+    if (!expect(static_cast<bool>(begin)
+                    && begin.itemId == 8
+                    && begin.itemCategory == 8
+                    && runtime.state().processSelector == 13,
+                "a valid secondary friendly base starts Field HQ through process13")) {
+        return false;
+    }
+
+    class EmptyFieldHqEventHost final : public script::ScriptEventPredicateHost {
+    public:
+        std::optional<bool> isEventAppearing(
+            std::size_t,
+            const script::ScriptEventDescriptorState&) const override {
+            return std::nullopt;
+        }
+        std::optional<bool> checkOtherEventPredicate(
+            std::size_t,
+            const script::ScriptEventDescriptorState&,
+            const script::ScriptEventCheckRequest&) const override {
+            return std::nullopt;
+        }
+    };
+    static const EmptyFieldHqEventHost noEventHost{};
+
+    for (int passIndex = 0; passIndex < 30; ++passIndex) {
+        const auto pass = runtime.advanceNativeItemUsedPass(noEventHost);
+        if (!expect(pass.status == engine::NativeItemUsedPassStatus::presenting
+                        && pass.updatePassCount == passIndex + 1,
+                    "Field HQ uses the common ItemUsed presentation through pass30")) {
+            return false;
+        }
+    }
+    const auto completed = runtime.advanceNativeItemUsedPass(noEventHost);
+    const auto inventoryAfter =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    return expect(completed.status ==
+                      engine::NativeItemUsedPassStatus::completed
+                      && completed.updatePassCount == 31
+                      && completed.eventCheck.has_value()
+                      && completed.eventCheck->status ==
+                          script::ScriptEventCheckStatus::not_found
+                      && completed.fieldHqEffect.has_value()
+                      && static_cast<bool>(*completed.fieldHqEffect)
+                      && completed.fieldHqEffect->logicalTurnsAdded == 3,
+                  "the 31st pass reserves EventCheck(4,0,8,0) and installs three turns of Field HQ")
+        && expect(inventoryAfter.has_value() && (*inventoryAfter)[0][0] == -1,
+                  "Field HQ consumes its original inventory slot")
+        && expect(runtime.mapRuntime().stateDataRuntime().fieldHqBaseIndex(0) ==
+                      std::optional<std::int32_t>{7}
+                      && runtime.mapRuntime().stateDataRuntime()
+                             .fieldHqDurationSlot8(0) ==
+                      std::optional<std::int32_t>{3},
+                  "Field HQ leaves the secondary target and three logical-turn counter for turnEnd")
+        && expect(runtime.mapRuntime().stateDataRuntime().itemUseCounter(0, 8) ==
+                      std::optional<std::int32_t>{14}
+                      && runtime.state().processSelector == 9
+                      && !runtime.pendingNativeItemUse().has_value(),
+                  "Field HQ increments category8 usage and returns to gameplay process9");
+}
+
+
 bool testNativeHoldItemUseTargetsOnlyEnemyTeamsAndCapsDuration() {
     game::MapState map{};
     map.rawControlFlagsByte11 = 0x04u;
@@ -8650,6 +8800,8 @@ int main() {
         && testNativeFreeMapItemInventoryUsesWeightedSelectionWithoutReplacement()
         && testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory()
         && testNativeOrdinaryItemUseCategoriesUpdateCountersAndDurations()
+        && testNativeFieldHqItemUseSetsSecondaryTargetAndLogicalTurnDuration()
+        && testGameEngineFieldHqItemUsedCompletesOnPass31()
         && testNativeHoldItemUseTargetsOnlyEnemyTeamsAndCapsDuration()
         && testGameEngineHoldItemUsedCompletesOnPass31()
         && testNativeDraftItemUseAddsSoldiersForAllThreeTiers()
@@ -8665,5 +8817,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 130 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 132 GameEngineRuntime test groups\n";
 }
