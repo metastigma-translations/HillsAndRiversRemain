@@ -803,6 +803,14 @@ public:
         }
     }
 
+    [[nodiscard]] bool scriptIsRunning() const override {
+        if (participantSetupVisible_) return true;
+        if (runtime_ == nullptr) return false;
+        const auto snapshot = runtime_->copyNativeScriptEventSnapshot();
+        return snapshot.has_value() &&
+            snapshot->queue.activeEventIndex != -1;
+    }
+
         if (participantSetupVisible_) return true;
         if (runtime_ == nullptr) return false;
         const auto snapshot = runtime_->copyNativeScriptEventSnapshot();
@@ -4334,6 +4342,14 @@ private:
     std::int32_t selectedComputerState_{1};
     std::string lastCapturePopupText_{};
     std::int32_t lastBattleFuncStatus_{0};
+    bool gamePlayCallbackFailed_{false};
+    std::optional<std::int32_t> lastRequestedSoundEffect_{};
+    std::optional<std::array<std::int32_t, 3>> lastLogicalTurnPopup_{};
+    std::array<game::BombAnimationTargetRequest, game::kStateCount>
+        bombAnimationTargets_{};
+    std::size_t bombAnimationTargetCount_{0u};
+    bool bombAnimationActive_{false};
+    Uint64 bombAnimationUntilMs_{0u};
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
     std::vector<std::int32_t> queuedBgmRequests_{};
     std::int32_t itemGetId_{-1};
