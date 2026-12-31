@@ -417,7 +417,7 @@ def prepare_free_map_resources(
     repository_payload_directory = repository_payload_directory.expanduser().resolve()
     output_directory = output_directory.expanduser().resolve()
     if not repository_payload_directory.is_dir():
-        raise ValueError(f"app directory does not exist: {repository_payload_directory}")
+        raise ValueError(f"repository Payload storage directory does not exist: {repository_payload_directory}")
 
     if (
         output_directory == repository_payload_directory
@@ -425,7 +425,7 @@ def prepare_free_map_resources(
         or output_directory in repository_payload_directory.parents
     ):
         raise ValueError(
-            "source .app and output directory must be separate, non-nested folders"
+            "repository storage input and loose runtime output must be separate, non-nested folders"
         )
     if output_directory.is_symlink():
         raise ValueError(f"output directory must not be a symbolic link: {output_directory}")
@@ -437,7 +437,7 @@ def prepare_free_map_resources(
     ]
     if missing_archives:
         raise ValueError(
-            f"{repository_payload_directory} is missing required source archives: "
+            f"{repository_payload_directory} is missing repository storage containers: "
             + ", ".join(missing_archives)
         )
 
