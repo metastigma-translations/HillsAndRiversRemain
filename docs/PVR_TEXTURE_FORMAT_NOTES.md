@@ -106,7 +106,7 @@ For Free Map section index31 (game map32), `FreeMapViewHost::loadMapTexture()` l
 
 The resource staging script uses the top-level `file_catalog.csv` as the extracted-filesystem inventory. When the original split PVR ZIP parts are present it reassembles them temporarily and extracts only the sixteen `map_fr32` entries required by the default viewer (or copies those sixteen files when already extracted). It does not stage the other 667 PVR assets.
 
-The regression tests decode synthetic 2bpp and 4bpp buffers and a synthetic 512x512 ten-level PVR v2 fixture with the same 174848-byte payload length recorded for map32 tiles. They do **not** yet validate an original production tile byte-for-byte, nor do they establish the original quad's vertical UV orientation or pixel parity. Those visual checks require running the Windows viewer with the real staged map32 assets.
+The regression tests decode synthetic 2bpp and 4bpp buffers and a synthetic 512x512 ten-level PVR v2 fixture. Its 174848-byte payload is derived from the catalogue's 174900-byte file size minus the known 52-byte PVR v2 header; this is a fixture expectation, not a byte-level reading of an original tile header. They do **not** yet validate an original production tile byte-for-byte, nor do they establish the original quad's vertical UV orientation or pixel parity. Those visual checks require running the Windows viewer with the real staged map32 assets.
 
 
 ## Instruction-level cross-check and adjacent Texture methods
