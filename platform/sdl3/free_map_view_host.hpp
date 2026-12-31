@@ -248,6 +248,37 @@ public:
                 "Failed to register the Free Map process-9 runtime handler.";
             return false;
         }
+        if (!runtime.registerProcessHandler(
+                13,
+                [this](engine::GameEngineRuntime& game,
+                       engine::GameEngineHost&) {
+                    const auto pass = game.advanceNativeItemUsedPass(*this);
+                    itemUseUpdatePassCount_ = pass.updatePassCount;
+                    if (pass.status ==
+                        engine::NativeItemUsedPassStatus::presenting) {
+                        return engine::ProcessHandlerStatus::completed;
+                    }
+                    if (pass.status ==
+                        engine::NativeItemUsedPassStatus::completed) {
+                        itemUsePresentationVisible_ = false;
+                        itemUsePresentationFailed_ = false;
+                        statusText_ =
+                            "Item " + std::to_string(pass.itemId) +
+                            " applied to State " +
+                            std::to_string(pass.stateIndex + 1) + ".";
+                        return engine::ProcessHandlerStatus::completed;
+                    }
+                    itemUsePresentationFailed_ = true;
+                    statusText_ =
+                        "Item use paused (runtime status " +
+                        std::to_string(static_cast<int>(pass.status)) +
+                        "). Press Escape to return to process 9.";
+                    return engine::ProcessHandlerStatus::failed;
+                })) {
+            lastRuntimeAttachError_ =
+                "Failed to register the native ItemUsed process-13 handler.";
+            return false;
+        }
         lastRuntimeAttachError_.clear();
         return true;
     }
@@ -1117,6 +1148,36 @@ public:
             return;
         }
 
+        if (itemUsePresentationVisible_) {
+            if (itemUsePresentationFailed_ &&
+                event.type == PlatformEventType::key_down &&
+                (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE) &&
+                runtime_ != nullptr) {
+                (void)runtime_->cancelPendingNativeItemUse();
+                itemUsePresentationVisible_ = false;
+                itemUsePresentationFailed_ = false;
+                statusText_ = "Item use cancelled after an unavailable native service.";
+            }
+            return;
+        }
+        if (itemUseMenuVisible_) {
+            if (event.type == PlatformEventType::key_down) {
+                if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE) {
+                    itemUseMenuVisible_ = false;
+                    statusText_ = "Inventory closed.";
+                } else if (event.code == SDLK_UP || event.code == SDLK_KP_8) {
+                    cycleItemUseSelection(-1);
+                } else if (event.code == SDLK_DOWN || event.code == SDLK_KP_2) {
+                    cycleItemUseSelection(1);
+                } else if (event.code == SDLK_RETURN ||
+                           event.code == SDLK_KP_ENTER ||
+                           event.code == SDLK_SPACE) {
+                    confirmItemUseSelection();
+                }
+            }
+            return;
+        }
+
         if (messageVisible_) {
             if (event.type == PlatformEventType::mouse_button_down &&
                 event.code == SDL_BUTTON_LEFT) {
@@ -1186,6 +1247,8 @@ public:
 
         if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE) {
             clearSelection();
+        } else if (event.code == SDLK_U && !event.repeat) {
+            openItemUseMenu();
         } else if (event.code == SDLK_F && !event.repeat) {
             automaticBattlesEnabled_ = !automaticBattlesEnabled_;
             lastAutomaticBattleUpdateMs_ = SDL_GetTicks();
@@ -1304,6 +1367,208 @@ public:
     }
 
 private:
+    [[nodiscard]] std::string itemUseName(std::int32_t itemId) const {
+        const auto localized = itemLocalization_.lookup(itemId);
+        if (localized && localized.name.has_value()) {
+            return std::string(
+                localized.name->data(), localized.name->size());
+        }
+        return "Item ID " + std::to_string(itemId);
+    }
+
+    [[nodiscard]] bool openItemUseMenu() {
+        if (runtime_ == nullptr) {
+            statusText_ = "Game runtime is unavailable.";
+            return false;
+        }
+        if (runtime_->pendingNativeItemUse().has_value()) {
+            statusText_ = "An item is already being used.";
+            return false;
+        }
+        const auto activeState = runtime_->state().activeStateIndexA7E8;
+        if (!activeState.has_value() || *activeState < 0 ||
+            *activeState >= static_cast<std::int32_t>(game::kStateCount)) {
+            statusText_ = "Active faction inventory is unavailable.";
+            return false;
+        }
+        const auto inventory =
+            runtime_->mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+        if (!inventory.has_value()) {
+            statusText_ = "Native item inventory is unavailable.";
+            return false;
+        }
+        itemUseStateIndex_ = *activeState;
+        itemUseSelectedSlot_ = -1;
+        const auto& slots =
+            (*inventory)[static_cast<std::size_t>(*activeState)];
+        for (std::size_t slot = 0; slot < slots.size(); ++slot) {
+            if (slots[slot] >= 0) {
+                itemUseSelectedSlot_ = static_cast<std::int32_t>(slot);
+                break;
+            }
+        }
+        itemUseMenuVisible_ = true;
+        statusText_ = itemUseSelectedSlot_ >= 0
+            ? "Inventory opened. Up/Down selects a raw slot; Enter uses supported items."
+            : "Inventory is empty.";
+        return true;
+    }
+
+    void cycleItemUseSelection(std::int32_t direction) {
+        if (runtime_ == nullptr || itemUseStateIndex_ < 0) return;
+        const auto inventory =
+            runtime_->mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+        if (!inventory.has_value()) {
+            statusText_ = "Native item inventory is unavailable.";
+            return;
+        }
+        const auto& slots =
+            (*inventory)[static_cast<std::size_t>(itemUseStateIndex_)];
+        std::int32_t next = itemUseSelectedSlot_;
+        for (std::size_t attempt = 0; attempt < slots.size(); ++attempt) {
+            next = (next + direction + static_cast<std::int32_t>(slots.size())) %
+                static_cast<std::int32_t>(slots.size());
+            if (slots[static_cast<std::size_t>(next)] >= 0) {
+                itemUseSelectedSlot_ = next;
+                statusText_ =
+                    "Selected inventory slot " + std::to_string(next) +
+                    ": " + itemUseName(slots[static_cast<std::size_t>(next)]) + ".";
+                return;
+            }
+        }
+        itemUseSelectedSlot_ = -1;
+        statusText_ = "Inventory is empty.";
+    }
+
+    void confirmItemUseSelection() {
+        if (runtime_ == nullptr || itemUseStateIndex_ < 0 ||
+            itemUseSelectedSlot_ < 0) {
+            statusText_ = "Select a non-empty inventory slot first.";
+            return;
+        }
+        const auto inventory =
+            runtime_->mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+        if (!inventory.has_value()) {
+            statusText_ = "Native item inventory is unavailable.";
+            return;
+        }
+        const std::int32_t itemId =
+            (*inventory)[static_cast<std::size_t>(itemUseStateIndex_)]
+                       [static_cast<std::size_t>(itemUseSelectedSlot_)];
+        const auto begin = runtime_->beginNativeItemUse(
+            itemUseStateIndex_, itemUseSelectedSlot_, selectedBase_);
+        if (!begin) {
+            statusText_ =
+                "Item " + std::to_string(itemId) +
+                " cannot be used (runtime status " +
+                std::to_string(static_cast<int>(begin.status)) + ").";
+            return;
+        }
+
+        itemUseMenuVisible_ = false;
+        itemUsePresentationVisible_ = true;
+        itemUsePresentationFailed_ = false;
+        itemUsePresentationItemId_ = itemId;
+        itemUsePresentationItemName_ = itemUseName(itemId);
+        itemUseUpdatePassCount_ = 0;
+        statusText_ =
+            "Using " + itemUsePresentationItemName_ +
+            ". Native ItemUsed completion is 31 update passes.";
+    }
+
+    void drawItemUseMenu(int width, int height) {
+        if (!itemUseMenuVisible_ || renderer_ == nullptr) return;
+        constexpr float panelWidth = 430.0F;
+        constexpr float panelHeight = 250.0F;
+        const SDL_FRect panel{
+            (static_cast<float>(width) - panelWidth) * 0.5F,
+            (static_cast<float>(height) - panelHeight) * 0.5F,
+            panelWidth, panelHeight
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 9, 15, 25, 248);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 184, 197, 215, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+        drawText(panel.x + 20.0F, panel.y + 16.0F,
+            "Inventory - active State " +
+                std::to_string(itemUseStateIndex_ + 1));
+        const auto inventory = runtime_ != nullptr
+            ? runtime_->mapRuntime().stateDataRuntime().copyItemInventorySnapshot()
+            : std::nullopt;
+        if (!inventory.has_value() || itemUseStateIndex_ < 0) {
+            drawText(panel.x + 24.0F, panel.y + 54.0F,
+                "Inventory data unavailable.");
+        } else {
+            const auto& slots =
+                (*inventory)[static_cast<std::size_t>(itemUseStateIndex_)];
+            for (std::size_t slot = 0; slot < slots.size(); ++slot) {
+                const std::int32_t itemId = slots[slot];
+                const bool selected =
+                    static_cast<std::int32_t>(slot) == itemUseSelectedSlot_;
+                const std::string label = itemId < 0
+                    ? ("  Slot " + std::to_string(slot) + ": empty")
+                    : ((selected ? "> " : "  ") +
+                       "Slot " + std::to_string(slot) + ": " +
+                       itemUseName(itemId) + "  [ID " +
+                       std::to_string(itemId) + "]");
+                (void)SDL_SetRenderDrawColor(
+                    renderer_, selected ? 255 : 220, selected ? 220 : 229,
+                    selected ? 150 : 239, 255);
+                drawText(panel.x + 26.0F,
+                    panel.y + 48.0F + static_cast<float>(slot) * 27.0F,
+                    label);
+            }
+        }
+        (void)SDL_SetRenderDrawColor(renderer_, 195, 205, 218, 255);
+        drawText(panel.x + 20.0F, panel.y + panel.h - 42.0F,
+            "Up/Down: select raw slot   Enter: use   Escape: close");
+        drawText(panel.x + 20.0F, panel.y + panel.h - 24.0F,
+            "Connected: Speed-up, Battle, Offense, Defense.");
+    }
+
+    void drawItemUsedPresentation(int width, int height) {
+        if (!itemUsePresentationVisible_ || renderer_ == nullptr) return;
+        constexpr float panelWidth = 430.0F;
+        constexpr float panelHeight = 150.0F;
+        const SDL_FRect panel{
+            (static_cast<float>(width) - panelWidth) * 0.5F,
+            (static_cast<float>(height) - panelHeight) * 0.5F,
+            panelWidth, panelHeight
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 250);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 229, 194, 112, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+        drawText(panel.x + 20.0F, panel.y + 18.0F, "Item used");
+        drawWrappedText(itemUsePresentationItemName_,
+            panel.x + 20.0F, panel.y + 45.0F, panel.w - 40.0F, 2u);
+        if (!itemUsePresentationFailed_) {
+            drawText(panel.x + 20.0F, panel.y + 92.0F,
+                "Native ItemUsed update passes: " +
+                    std::to_string(itemUseUpdatePassCount_) + "/31");
+            (void)SDL_SetRenderDrawColor(renderer_, 170, 180, 195, 255);
+            const SDL_FRect track{
+                panel.x + 20.0F, panel.y + 116.0F, panel.w - 40.0F, 8.0F
+            };
+            (void)SDL_RenderFillRect(renderer_, &track);
+            const float fraction = std::clamp(
+                static_cast<float>(itemUseUpdatePassCount_) / 31.0F,
+                0.0F, 1.0F);
+            (void)SDL_SetRenderDrawColor(renderer_, 221, 175, 91, 255);
+            const SDL_FRect progress{
+                track.x, track.y, track.w * fraction, track.h
+            };
+            (void)SDL_RenderFillRect(renderer_, &progress);
+        } else {
+            drawText(panel.x + 20.0F, panel.y + 98.0F,
+                "A required native item-use input is unavailable.");
+            drawText(panel.x + 20.0F, panel.y + 122.0F,
+                "Escape: cancel this viewer item-use attempt.");
+        }
+    }
+
     [[nodiscard]] bool scheduleFreeMapStartScript() {
         if (runtime_ == nullptr) {
             lastRuntimeAttachError_ = "Free Map runtime is not attached.";
@@ -3228,8 +3493,8 @@ private:
             drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
             drawText(18.0F, 29.0F,
                 automaticBattlesEnabled_
-                    ? "Click base / target   Up/Down: soldiers   Enter: send   F: auto battles ON (1s)   R/C: manual battle controls   1-4: AI state   ESC: cancel"
-                    : "Click base / target   Up/Down: soldiers   Enter: send   F: auto battles OFF   R: battle round   C: settle   1-4: AI state   ESC: cancel");
+                    ? "Click base / target   Up/Down: soldiers   Enter: send   U: inventory   F: auto battles ON (1s)   R/C: manual battle controls   1-4: AI state   ESC: cancel"
+                    : "Click base / target   Up/Down: soldiers   Enter: send   U: inventory   F: auto battles OFF   R: battle round   C: settle   1-4: AI state   ESC: cancel");
         }
 
         char selection[256]{};
@@ -3289,6 +3554,8 @@ private:
 
         drawEventTextPanel(width, height);
         drawItemGetPanel(width, height);
+        drawItemUseMenu(width, height);
+        drawItemUsedPresentation(width, height);
         if (participantSetupVisible_) {
             drawParticipantSetup(width, height);
         }
@@ -3857,6 +4124,14 @@ private:
     bool itemGetInventoryFull_{false};
     bool itemGetSendStateDataRequested_{false};
     bool itemGetVisible_{false};
+    bool itemUseMenuVisible_{false};
+    bool itemUsePresentationVisible_{false};
+    bool itemUsePresentationFailed_{false};
+    std::int32_t itemUseStateIndex_{-1};
+    std::int32_t itemUseSelectedSlot_{-1};
+    std::int32_t itemUsePresentationItemId_{-1};
+    std::string itemUsePresentationItemName_{};
+    std::int32_t itemUseUpdatePassCount_{0};
     float cameraOffsetX_{0.0F};
     float cameraOffsetY_{0.0F};
     float targetCameraOffsetX_{0.0F};
