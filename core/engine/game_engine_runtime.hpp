@@ -32,7 +32,7 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
+#include <cstring>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -6908,7 +6908,7 @@ public:
             stateData.nativeComputerTeleporterDestinationBaseIndex(
                 result.stateIndex);
         if (!sourceWord.has_value()) {
-            result.status = NativeItemUseBeginStatus::target_base_unavailable;
+            result.status = NativeItemUseBeginStatus::item_unavailable;
             return result;
         }
         if (!destinationWord.has_value()) {
@@ -6984,6 +6984,12 @@ public:
         // +0x18 for the owner form. Otherwise include the selected owner's
         // garrison first, then each other faction only when IsUnion(owner,state)
         // is true. IsUnion deliberately does not include the owner itself.
+        const auto wrapInt32 = [](std::uint32_t bits) noexcept {
+            std::int32_t value{};
+            static_assert(sizeof(value) == sizeof(bits));
+            std::memcpy(&value, &bits, sizeof(value));
+            return value;
+        };
         const auto getTotalSoldier = [this, destinationBaseIndex](
             bool useBattleAttacker) -> std::optional<std::int32_t> {
             const auto* base =
@@ -7025,7 +7031,7 @@ public:
                 const std::uint32_t sumBits =
                     static_cast<std::uint32_t>(*total) +
                     static_cast<std::uint32_t>(*soldiers);
-                total = std::bit_cast<std::int32_t>(sumBits);
+                total = wrapInt32(sumBits);
             }
             return total;
         };
@@ -7058,7 +7064,7 @@ public:
             const std::uint32_t tripleBits =
                 static_cast<std::uint32_t>(*neutralPopulation) * 3u;
             const std::int32_t triple =
-                std::bit_cast<std::int32_t>(tripleBits);
+                wrapInt32(tripleBits);
             rawAmount = std::min(
                 triple / 2, *destinationGarrison / 3);
         }
@@ -7684,7 +7690,7 @@ public:
                 if (previousScriptSnapshot.has_value()) {
                     restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
                 }
-                bombItemRuntime_.restoreRawFields(previousBombFields);
+                bombItemRuntimeState_.restoreRawFields(previousBombFields);
                 result.status =
                     NativeItemUsedPassStatus::teleporter_state_unavailable;
                 return result;
