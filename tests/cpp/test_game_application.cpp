@@ -2266,6 +2266,16 @@ bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
 
     const auto after = runtime.copyNativeScriptEventSnapshot();
     game::NativeStateDataSnapshot noRawStateData{};
+    const auto inventory =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto firstTwoAreDistinctItems = [](const game::StateDataItemInventorySlots& row) {
+        return row[0] >= 0 && row[0] < 30 &&
+            row[1] >= 0 && row[1] < 30 && row[0] != row[1] &&
+            row[2] == -1 && row[3] == -1 && row[4] == -1;
+    };
+    const game::StateDataItemInventorySlots emptyInventory{{
+        -1, -1, -1, -1, -1
+    }};
     return expect(!host.participantSetupVisible()
                       && runtime.state().enteredStateMaskA7EC ==
                           std::optional<std::uint32_t>{0x03u},
@@ -2280,15 +2290,21 @@ bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
                       std::optional<std::int32_t>{6},
                   "participant setup publishes each chosen General ID through Game and the typed STATE_DATA +0x14 owner")
         && expect(!runtime.mapRuntime().copyNativeStateDataSnapshot(noRawStateData)
-                      && !runtime.mapRuntime().stateDataRuntime()
-                              .copyItemInventorySnapshot().has_value(),
-                  "General selection does not fabricate the unknown full STATE_DATA image or its inventory")
+                      && inventory.has_value(),
+                  "SetFreeItem populates the five-slot inventory without fabricating the other raw STATE_DATA bytes")
+        && expect(firstTwoAreDistinctItems((*inventory)[0])
+                      && firstTwoAreDistinctItems((*inventory)[1])
+                      && (*inventory)[2] == emptyInventory
+                      && (*inventory)[3] == emptyInventory
+                      && runtime.state().freeMapInitialItemCountA82C ==
+                          std::optional<std::int32_t>{2},
+                  "the two entered states receive two unique weighted IDs; unentered rows stay empty and Game +0xA82C is two")
         && expect(after.has_value()
                       && after->queue.activeEventIndex == 0
                       && after->queue.pendingEventIndices[0] == 1
                       && after->queue.deferredStartIndex == -1
                       && after->queue.scriptFuncContinuationGateB48 == 1,
-                  "only after participant/General selection does RunStartScript queue deferred type-1 and enable +0xB48")
+                  "only after participant/General selection and item generation does RunStartScript queue deferred type-1 and enable +0xB48")
         && expect(runtime.state().processSelector == 9,
                   "the process-9 handler remains registered while participant setup gates gameplay");
 }
