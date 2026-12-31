@@ -274,7 +274,7 @@ scrollY += (current.y - previous.y) / 200
 limitScroll()
 ```
 
-The return value reports whether either coordinate actually changed after clamping. `limitScroll()` applies these bounds:
+The return value reports whether either coordinate actually changed after clamping. `nativeApplyMapScrollDelta()` now implements the same `delta/200` update and applies `nativeClampMapViewScroll()`; the SDL host commits normalized `A648/A64C` and updates the graph camera from the inverse StageMatrix transform on each mouse/touch move. Mouse window coordinates are mapped to the native 480×320 view-point coordinate system; normalized finger coordinates map directly into that space. A release without movement remains a tap, while a moved gesture pans and cannot accidentally select a base. The current SDL path does not claim UIKit long-press/touchGauge or pinch behavior. `limitScroll()` applies these bounds:
 
 | Camera coordinate | Lower bound | Upper bound |
 |---|---|---|
@@ -557,3 +557,11 @@ After the restore, `GameStart(false)` loads the map section selected by the zero
 Game +0xA828 is copied as one byte to temporary MapData +0x10 by Game::LoadMapData(bool). That byte gates the separate optional section scan beginning at offset 31 and ending before 0x589. Game::initState sets Game +0xA828 to zero when Game +0xA7E4 is neither 1 nor 5; Story selector 0 therefore clears it before LoadMapData. The section header byte +0x0B can independently clear MapData +0x10 when bit 0 is set.
 
 The parser prefix mode is selected later from the distinct final control byte at section[dataEnd]. Sections 6–9 carry 0x07/0x07/0x07/0x0B there, all low-two-bit mode 3. Thus Story skips the optional +0x10 scan but still enters the independent mode-3 prefix loop. Paired field/branch evidence is in docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md.
+
+## SDL process9 pointer pan — 2026-12-31
+
+The host now owns a single pointer gesture for left mouse and one touch contact. Pointer down stores the start/last point in native view points; each move sends the delta through nativeApplyMapScrollDelta(). That helper applies Game::scroll(current,previous): add screen delta / 200 to A648/A64C, then clamp X and Y through the four stage-specific limitScroll bounds. The host writes the normalized camera state and uses nativeMapViewToWorldPosition() to move the rendered Free Map graph center immediately.
+
+A release that did not move enters the adaptive tap path; a moved gesture suppresses base selection. Normal process9 single tap is deferred by the Manager-FPS counter, double tap enters NativeMapViewZoomCursor, and an active Sally send bypasses the delay so a connected destination tap commits on release. Process15 uses the same pointer pan but retains its own deferred tap owner after the prompt. Game::touchCancel resets the transient pointer/tap state and does not roll back Sally or its provisional ARMY_DATA row.
+
+This is single-pointer pan/tap only. Native long-press, touchGauge, pinch, full UIKit toWorldPoint conversion and exact four-arrow/WarInfo hit regions remain outside this SDL input path.
