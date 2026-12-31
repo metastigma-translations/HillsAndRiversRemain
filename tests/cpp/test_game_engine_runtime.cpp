@@ -9963,9 +9963,8 @@ bool testNativeCannonBombardHandlesSallyBaseOwnedByAlliedState() {
         runtime.sallyModeRuntimeState(),
         runtime.bombItemRuntimeState(),
         battle::NativeBattleSlice::armv7,
-        [](std::int32_t bound) -> std::optional<std::int32_t> {
-            return bound > 0 ? std::optional<std::int32_t>{0}
-                             : std::optional<std::int32_t>{0};
+        [](std::int32_t) -> std::optional<std::int32_t> {
+            return std::int32_t{0};
         });
     const auto* target = runtime.mapRuntime().baseRuntime().base(1);
     const auto armyAfter = runtime.mapRuntime().armyRecordRawWords(0u);
@@ -9981,7 +9980,7 @@ bool testNativeCannonBombardHandlesSallyBaseOwnedByAlliedState() {
                   && details.targetGarrisonLoss == 1
                   && details.targetSallyArmyLoss == 3
                   && details.sallyArmyInitialized
-                  && details.alliedGarrisonLosses[0] == 4u,
+                  && details.alliedGarrisonLosses[0] == 4,
                   "Sally soldiers are counted for an allied-owned target and the active union slot receives its own minimum-zero loss path")
         && expect(target != nullptr
                   && target->soldierCounts[0] ==
