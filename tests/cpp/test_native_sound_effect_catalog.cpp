@@ -1,9 +1,11 @@
 #include "../../core/resources/native_sound_effect_catalog.hpp"
 #include "../../core/resources/native_background_music_catalog.hpp"
+#include "../../core/resources/native_audio_volume.hpp"
 
 #include <array>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <string_view>
 
 namespace {
@@ -81,6 +83,20 @@ int main() {
         return 1;
     }
 
-    std::cout << "Native SoundEffect and BGM file catalogs passed.\n";
+    if (!expect(kNativeCommonAudioVolumeDefault == 0.5F,
+                "CommonConfig native constructor volume default changed") ||
+        !expect(clampNativeCommonAudioVolume(-0.2F) == 0.0F,
+                "native audio volume must not become negative") ||
+        !expect(clampNativeCommonAudioVolume(0.35F) == 0.35F,
+                "native audio volume must preserve a valid preference") ||
+        !expect(clampNativeCommonAudioVolume(1.5F) == 1.0F,
+                "native audio volume must clamp to unity") ||
+        !expect(clampNativeCommonAudioVolume(
+                    std::numeric_limits<float>::quiet_NaN()) == 0.0F,
+                "invalid native audio volume must fail silent")) {
+        return 1;
+    }
+
+    std::cout << "Native SoundEffect, BGM and CommonConfig volume catalogs passed.\n";
     return 0;
 }

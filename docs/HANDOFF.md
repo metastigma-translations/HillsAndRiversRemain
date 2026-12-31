@@ -2943,3 +2943,15 @@ CommonConfig BGM/SE volume, verify the OS AAC decoder with original assets,
 and compare native loop timing. This path reads only loose files from the
 game root; the executable has no ZIP dependency or resource-container lookup.
 
+## CommonConfig shared audio volume — 2027-01-01
+
+Recovered CommonConfig ARMv7 constructor default 0.5f at +0 (IEEE-754
+0x3F000000); the next three bytes +4..+6 are the enabled boolean settings.
+Both Manager::playSe and Manager::playBgm pass this shared volume value to
+their respective sound objects. SDL3 audio streams now receive the same
+native 0.5 default gain for one-shot effects and looping music. The host
+exposes setNativeAudioVolume() so a future Windows settings control can
+apply a changed preference live; updating the value changes existing streams
+as well as future streams. A Windows persistence/UI path for the native
+NSUserDefaults "volume" preference is not part of this checkpoint.
+

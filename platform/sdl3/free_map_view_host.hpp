@@ -1051,6 +1051,14 @@ public:
         return audio_.ready();
     }
 
+    [[nodiscard]] bool setNativeAudioVolume(float volume) noexcept {
+        return audio_.setNativeVolume(volume);
+    }
+
+    [[nodiscard]] float nativeAudioVolume() const noexcept {
+        return audio_.nativeVolume();
+    }
+
     [[nodiscard]] const std::string& audioStatus() const noexcept {
         return audio_.status();
     }

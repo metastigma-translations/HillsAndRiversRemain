@@ -2,6 +2,7 @@
 
 #include "../../core/resources/native_sound_effect_catalog.hpp"
 #include "../../core/resources/native_background_music_catalog.hpp"
+#include "../../core/resources/native_audio_volume.hpp"
 #include "windows_m4a_decoder.hpp"
 
 #include <SDL3/SDL.h>
@@ -65,6 +66,31 @@ public:
         return true;
     }
 
+    [[nodiscard]] bool setNativeVolume(float volume) noexcept {
+        nativeVolume_ =
+            resources::clampNativeCommonAudioVolume(volume);
+        bool applied = true;
+        if (bgmStream_ != nullptr &&
+            !SDL_SetAudioStreamGain(bgmStream_, nativeVolume_)) {
+            lastError_ = "Could not set native BGM volume: " +
+                std::string(SDL_GetError());
+            applied = false;
+        }
+        for (SDL_AudioStream* stream : activeVoices_) {
+            if (stream != nullptr &&
+                !SDL_SetAudioStreamGain(stream, nativeVolume_)) {
+                lastError_ = "Could not set native SE volume: " +
+                    std::string(SDL_GetError());
+                applied = false;
+            }
+        }
+        return applied;
+    }
+
+    [[nodiscard]] float nativeVolume() const noexcept {
+        return nativeVolume_;
+    }
+
     [[nodiscard]] bool playBackgroundMusic(std::int32_t trackIndex) {
         if (device_ == 0u) {
             lastError_ = "SDL audio playback is not initialized.";
@@ -96,6 +122,14 @@ public:
         if (bgmStream_ == nullptr) {
             lastError_ = "Could not create SDL BGM stream: " +
                 std::string(SDL_GetError());
+            bgmPcm_.clear();
+            return false;
+        }
+        if (!SDL_SetAudioStreamGain(bgmStream_, nativeVolume_)) {
+            lastError_ = "Could not set native BGM volume: " +
+                std::string(SDL_GetError());
+            SDL_DestroyAudioStream(bgmStream_);
+            bgmStream_ = nullptr;
             bgmPcm_.clear();
             return false;
         }
@@ -189,6 +223,11 @@ public:
             SDL_CreateAudioStream(&sample.format, nullptr);
         if (stream == nullptr) {
             lastError_ = SDL_GetError();
+            return false;
+        }
+        if (!SDL_SetAudioStreamGain(stream, nativeVolume_)) {
+            lastError_ = SDL_GetError();
+            SDL_DestroyAudioStream(stream);
             return false;
         }
         if (!SDL_BindAudioStream(device_, stream)) {
@@ -359,6 +398,7 @@ private:
 
     SDL_AudioDeviceID device_{0u};
     bool audioSubsystemInitialized_{false};
+    float nativeVolume_{resources::kNativeCommonAudioVolumeDefault};
     SDL_AudioStream* bgmStream_{nullptr};
     SDL_AudioSpec bgmFormat_{};
     std::vector<Uint8> bgmPcm_{};

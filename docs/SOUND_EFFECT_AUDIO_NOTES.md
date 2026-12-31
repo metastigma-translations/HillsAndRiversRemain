@@ -96,3 +96,21 @@ The CommonConfig BGM volume float is not yet applied to SDL stream gain.
 The Windows AAC decoder, original file timing/loop boundary and real
 playback still require verification using the loose original .m4a assets.
 Non-Windows SDL builds retain a nonfatal unsupported M4A decoder status.
+
+
+## CommonConfig shared audio volume
+
+ARMv7 CommonConfig's constructor at 0xD30E0 writes IEEE-754 0x3F000000
+(0.5f) to the first float field, before the three boolean fields at offsets
++4..+6. Manager::playSe and Manager::playBgm both read that first float and
+pass it to SoundEffect::setVolume / BackGroundMusic::setVolume. The Settings
+bundle contains the sound volume UI and the app binary contains the
+NSUserDefaults volume key accessors; the Windows port now uses the native
+constructor default 0.5 until a Windows preference UI/store is connected.
+
+Sdl3AudioHost applies this shared gain to each new SFX and BGM stream through
+SDL_SetAudioStreamGain, and updates existing streams through
+setNativeVolume(). The same value is used for effects and music; the port
+does not invent separate SE/BGM sliders. Volume is clamped to 0..1, with
+invalid non-finite values forced to silence. The Windows settings preference
+load/save UI remains open.
