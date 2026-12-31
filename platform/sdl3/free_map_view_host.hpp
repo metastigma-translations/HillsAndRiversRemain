@@ -992,11 +992,33 @@ public:
     }
 
     void bombardFunc() override {
-        if (cannonBombardPresentationActive_ &&
-            SDL_GetTicks() >= cannonBombardPresentationUntilMs_) {
-            cannonBombardPresentationActive_ = false;
-            cannonBombardTargets_.clear();
+        if (!cannonBombardPendingResolution_ || runtime_ == nullptr) return;
+        if (SDL_GetTicks() < cannonBombardPresentationUntilMs_) return;
+
+        // Test-build presentation uses a short source→target marker window.
+        // Once it ends, the Game-owned runtime executes BombardFunc's native
+        // sampled-loss pass and consumes the pending BASE_DATA +0x28 targets.
+        const auto resolved = runtime_->runNativeCannonBombardResolvePass(
+            battle::NativeBattleSlice::armv7);
+        if (!resolved) {
+            statusText_ =
+                "Cannon bombard paused (native status " +
+                std::to_string(static_cast<int>(resolved.status)) +
+                "); pending targets and soldier counts were preserved.";
+            return;
         }
+
+        cannonBombardPendingResolution_ = false;
+        cannonBombardPresentationActive_ = false;
+        cannonBombardPresentationUntilMs_ = 0u;
+        cannonBombardTargets_.clear();
+        statusText_ =
+            "Cannon bombard resolved " +
+            std::to_string(resolved.resolvedTargetCount) +
+            " target(s), " + std::to_string(resolved.totalHitCount) +
+            " hit(s), consuming " +
+            std::to_string(resolved.totalRandomDraws) +
+            " Game-RNG draws.";
     }
 
     void writeScriptTimerValue(std::int32_t value) override {
@@ -1083,16 +1105,21 @@ public:
             ++selectedCount;
         }
 
+        const auto targetPass = runtime_ != nullptr
+            ? runtime_->lastNativeCannonTurnEndResult()
+            : std::nullopt;
+        const std::size_t nativeSelectedCount = targetPass.has_value()
+            ? targetPass->selectedTargetCount : selectedCount;
+        cannonBombardPendingResolution_ = nativeSelectedCount != 0u;
         cannonBombardPresentationActive_ = selectedCount != 0u;
-        cannonBombardPresentationUntilMs_ = cannonBombardPresentationActive_
-            ? SDL_GetTicks() + 450u : 0u;
+        cannonBombardPresentationUntilMs_ =
+            cannonBombardPendingResolution_ ? SDL_GetTicks() + 450u : 0u;
         if (cannonCount == 0u) return;
 
         statusText_ =
-            "Cannon target pass: " + std::to_string(cannonCount) +
-            " Cannon(s), " + std::to_string(selectedCount) +
-            " target(s) selected. SDL lines are target previews; "
-            "BombardFunc soldier-loss resolution is still open.";
+            "Cannon turn-end pass: " + std::to_string(cannonCount) +
+            " Cannon(s), " + std::to_string(nativeSelectedCount) +
+            " pending bombardment(s). SDL shows a short path preview before native casualty resolution.";
     }
 
     void popupSetIn(
@@ -4253,9 +4280,10 @@ private:
             }
         }
 
-        // Cannon GetBombardTarget results are represented as source-to-target
-        // geometry until BombardFunc's native damage/AttackAnimation owner is
-        // connected. No soldier counts are changed by this presentation.
+        // The original CannonAnimation atlas is not connected yet. Show
+        // native GetBombardTarget source/target pairs during the playtest
+        // cadence window; process-9 BombardFunc applies the real casualties
+        // after that visual handoff.
         if (cannonBombardPresentationActive_) {
             (void)SDL_SetRenderDrawColor(renderer_, 250, 116, 88, 255);
             for (const auto& targetPair : cannonBombardTargets_) {
@@ -5029,6 +5057,7 @@ private:
     std::vector<CannonTargetPair> cannonBombardTargets_{};
     bool cannonBombardPresentationActive_{false};
     Uint64 cannonBombardPresentationUntilMs_{0u};
+    bool cannonBombardPendingResolution_{false};
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
     std::vector<std::int32_t> queuedBgmRequests_{};
     std::int32_t itemGetId_{-1};
