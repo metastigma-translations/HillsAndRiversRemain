@@ -82,6 +82,8 @@ public:
 
     [[nodiscard]] bool attachRuntime(engine::GameEngineRuntime& runtime) {
         runtime_ = &runtime;
+        gameplayMapTap_.begin();
+        mapPointerGesture_ = {};
         lastAutomaticBattleUpdateMs_ = SDL_GetTicks();
         // Game::Common::Rand and Script::Common::Rand are separate native
         // translation-unit streams; each static initializer seeds from time(0).
@@ -233,6 +235,7 @@ public:
                     // Test-build pacing only: native AttackAnimation timing is
                     // not yet owned by this SDL host. Never advance battles
                     // while Script is presenting/yielding.
+                    advanceNativeGameplayMapTap(game);
                     advanceNativeDoubleTapZoom();
                     if (!gameHost.scriptIsRunning()) {
                         (void)updateAutomaticBattles(SDL_GetTicks());
@@ -393,7 +396,11 @@ public:
 
                     // Native updateSelectItemBase's process-15 branch calls
                     // ordinary singleTapEnd, not the process-16 IsTeleport gate.
-                    selectAt(point->x, point->y);
+                    const auto outputPoint = nativePointToOutputPoint(
+                        NativeMapPointerPoint{point->x, point->y});
+                    if (outputPoint.has_value()) {
+                        selectAt(outputPoint->x, outputPoint->y);
+                    }
                     if (statusText_.empty()) {
                         statusText_ =
                             "Process-15 adaptive single tap dispatched through ordinary selection.";
@@ -2214,27 +2221,31 @@ public:
             return;
         }
         if (teleporterProcess15Tap_.isAwaitingPoint()) {
-            if ((event.type == PlatformEventType::mouse_button_up &&
-                 event.code == SDL_BUTTON_LEFT) ||
-                event.type == PlatformEventType::touch_up) {
-                float x = event.x;
-                float y = event.y;
-                if (event.type == PlatformEventType::touch_up) {
-                    int width = 0;
-                    int height = 0;
-                    if (renderer_ == nullptr ||
-                        !SDL_GetRenderOutputSize(renderer_, &width, &height)) {
-                        statusText_ =
-                            "Process-15 tap was not queued: renderer dimensions are unavailable.";
-                        return;
-                    }
-                    x *= static_cast<float>(width);
-                    y *= static_cast<float>(height);
+            if (isMapPointerDown(event)) {
+                (void)beginMapPointerGesture(event, MapPointerContext::process15);
+                return;
+            }
+            if (isMapPointerMove(event) &&
+                mapPointerGesture_.context == MapPointerContext::process15) {
+                if (moveMapPointerGesture(event)) {
+                    // A drag is a pan, not a pending single/double tap.
+                    teleporterProcess15Tap_.begin();
+                }
+                return;
+            }
+            if (isMapPointerUp(event) &&
+                mapPointerGesture_.context == MapPointerContext::process15) {
+                const auto gesture = finishMapPointerGesture(event);
+                if (!gesture.has_value()) return;
+                if (gesture->moved) {
+                    teleporterProcess15Tap_.begin();
+                    statusText_ = "Process-15 map drag applied.";
+                    return;
                 }
 
                 const float threshold = managerFpsA138_ * 8.0F / 30.0F;
-                const auto captured =
-                    teleporterProcess15Tap_.capture(x, y, threshold);
+                const auto captured = teleporterProcess15Tap_.capture(
+                    gesture->nativePoint.x, gesture->nativePoint.y, threshold);
                 if (captured.status ==
                     game::NativeDeferredMapTapCaptureStatus::rejected) {
                     statusText_ =
@@ -2243,8 +2254,10 @@ public:
                 }
                 if (captured.status ==
                     game::NativeDeferredMapTapCaptureStatus::double_tap) {
-                    const bool zoomStarted =
-                        beginNativeDoubleTapZoom(x, y);
+                    const auto outputPoint =
+                        nativePointToOutputPoint(gesture->nativePoint);
+                    const bool zoomStarted = outputPoint.has_value() &&
+                        beginNativeDoubleTapZoom(outputPoint->x, outputPoint->y);
                     statusText_ = zoomStarted
                         ? "Process-15 double tap started the native 0.1-step zoom."
                         : nativeMapViewZoom_.isActive()
@@ -2254,9 +2267,11 @@ public:
                     statusText_ =
                         "Process-15 single tap queued; awaiting the Manager-FPS adaptive expiry.";
                 }
-            } else if (event.type == PlatformEventType::key_down &&
-                       (event.code == SDLK_ESCAPE ||
-                        event.code == SDLK_BACKSPACE)) {
+                return;
+            }
+            if (event.type == PlatformEventType::key_down &&
+                (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE)) {
+                mapPointerGesture_ = {};
                 if (runtime_ != nullptr) {
                     (void)runtime_->setProcessSelector(9);
                     runtime_->state().dialogModeA87C = 0;
@@ -2391,18 +2406,45 @@ public:
             return;
         }
 
-        if (event.type == PlatformEventType::mouse_button_down &&
-            event.code == SDL_BUTTON_LEFT) {
-            selectAt(event.x, event.y);
+        if (isMapPointerDown(event)) {
+            (void)beginMapPointerGesture(event, MapPointerContext::gameplay);
             return;
         }
-        if (event.type == PlatformEventType::touch_down) {
-            int width = 0;
-            int height = 0;
-            if (renderer_ != nullptr &&
-                SDL_GetRenderOutputSize(renderer_, &width, &height)) {
-                selectAt(event.x * static_cast<float>(width),
-                         event.y * static_cast<float>(height));
+        if (isMapPointerMove(event) &&
+            mapPointerGesture_.context == MapPointerContext::gameplay) {
+            if (moveMapPointerGesture(event)) {
+                gameplayMapTap_.begin();
+                statusText_ = "Map pan updated.";
+            }
+            return;
+        }
+        if (isMapPointerUp(event) &&
+            mapPointerGesture_.context == MapPointerContext::gameplay) {
+            const auto gesture = finishMapPointerGesture(event);
+            if (!gesture.has_value()) return;
+            if (gesture->moved) {
+                gameplayMapTap_.begin();
+                return;
+            }
+
+            const auto outputPoint =
+                nativePointToOutputPoint(gesture->nativePoint);
+            if (!outputPoint.has_value()) return;
+
+            // Native touchEnd bypasses the adaptive single-tap timer while
+            // Game +0xA698 manual Sally mode is active.
+            if (manualSendActive_) {
+                selectAt(outputPoint->x, outputPoint->y);
+                return;
+            }
+
+            const float threshold = managerFpsA138_ * 8.0F / 30.0F;
+            const auto captured = gameplayMapTap_.capture(
+                gesture->nativePoint.x, gesture->nativePoint.y, threshold);
+            if (captured.status ==
+                game::NativeDeferredMapTapCaptureStatus::double_tap) {
+                (void)beginNativeDoubleTapZoom(
+                    outputPoint->x, outputPoint->y);
             }
             return;
         }
@@ -2466,6 +2508,8 @@ public:
         // state only. It deliberately does not call cancelArmy() or roll back
         // the Game +0xA698 Sally send / provisional ARMY_DATA row.
         cancelEventTextPointer();
+        mapPointerGesture_ = {};
+        gameplayMapTap_.begin();
         if (teleporterProcess15Tap_.isAwaitingPoint()) {
             // Keep process15 alive and ready for the next physical release;
             // begin() clears the cancelled point and its elapsed counter.
@@ -3497,6 +3541,278 @@ private:
 
     [[nodiscard]] const game::MapRouteRuntime* mapRuntime() const noexcept {
         return runtime_ == nullptr ? nullptr : &runtime_->mapRuntime();
+    }
+
+    static constexpr float kNativeViewWidth = 480.0F;
+    static constexpr float kNativeViewHeight = 320.0F;
+
+    enum class MapPointerKind {
+        none,
+        mouse,
+        touch
+    };
+
+    enum class MapPointerContext {
+        none,
+        gameplay,
+        process15
+    };
+
+    struct NativeMapPointerPoint {
+        float x{0.0F};
+        float y{0.0F};
+    };
+
+    struct NativeMapPointerEnd {
+        NativeMapPointerPoint nativePoint{};
+        bool moved{false};
+    };
+
+    struct NativeMapPointerGesture {
+        MapPointerKind kind{MapPointerKind::none};
+        MapPointerContext context{MapPointerContext::none};
+        std::uint64_t deviceId{0u};
+        std::uint64_t contactId{0u};
+        NativeMapPointerPoint last{};
+        bool moved{false};
+
+        [[nodiscard]] bool active() const noexcept {
+            return kind != MapPointerKind::none;
+        }
+    };
+
+    [[nodiscard]] static bool isMapPointerDown(
+        const PlatformEvent& event) noexcept {
+        return (event.type == PlatformEventType::mouse_button_down &&
+                event.code == SDL_BUTTON_LEFT) ||
+            event.type == PlatformEventType::touch_down;
+    }
+
+    [[nodiscard]] static bool isMapPointerMove(
+        const PlatformEvent& event) noexcept {
+        return event.type == PlatformEventType::mouse_motion ||
+            event.type == PlatformEventType::touch_motion;
+    }
+
+    [[nodiscard]] static bool isMapPointerUp(
+        const PlatformEvent& event) noexcept {
+        return (event.type == PlatformEventType::mouse_button_up &&
+                event.code == SDL_BUTTON_LEFT) ||
+            event.type == PlatformEventType::touch_up;
+    }
+
+    [[nodiscard]] std::optional<NativeMapPointerPoint>
+    eventToNativeMapPoint(const PlatformEvent& event) const noexcept {
+        if (!std::isfinite(event.x) || !std::isfinite(event.y)) {
+            return std::nullopt;
+        }
+        if (event.type == PlatformEventType::touch_down ||
+            event.type == PlatformEventType::touch_motion ||
+            event.type == PlatformEventType::touch_up) {
+            const NativeMapPointerPoint point{
+                event.x * kNativeViewWidth,
+                event.y * kNativeViewHeight
+            };
+            if (point.x < 0.0F || point.x > kNativeViewWidth ||
+                point.y < 0.0F || point.y > kNativeViewHeight) {
+                return std::nullopt;
+            }
+            return point;
+        }
+        if (window_ == nullptr) return std::nullopt;
+        int windowWidth = 0;
+        int windowHeight = 0;
+        SDL_GetWindowSize(window_, &windowWidth, &windowHeight);
+        if (windowWidth <= 0 || windowHeight <= 0) return std::nullopt;
+        return NativeMapPointerPoint{
+            event.x * kNativeViewWidth / static_cast<float>(windowWidth),
+            event.y * kNativeViewHeight / static_cast<float>(windowHeight)
+        };
+    }
+
+    [[nodiscard]] std::optional<ScreenPoint>
+    nativePointToOutputPoint(NativeMapPointerPoint point) const noexcept {
+        int outputWidth = 0;
+        int outputHeight = 0;
+        if (renderer_ == nullptr ||
+            !SDL_GetRenderOutputSize(renderer_, &outputWidth, &outputHeight) ||
+            outputWidth <= 0 || outputHeight <= 0 ||
+            !std::isfinite(point.x) || !std::isfinite(point.y)) {
+            return std::nullopt;
+        }
+        return ScreenPoint{
+            point.x * static_cast<float>(outputWidth) / kNativeViewWidth,
+            point.y * static_cast<float>(outputHeight) / kNativeViewHeight
+        };
+    }
+
+    [[nodiscard]] bool mapPointerEventMatches(
+        const PlatformEvent& event) const noexcept {
+        if (!mapPointerGesture_.active()) return false;
+        if (mapPointerGesture_.kind == MapPointerKind::mouse) {
+            if (event.deviceId != mapPointerGesture_.deviceId) return false;
+            return event.type == PlatformEventType::mouse_motion ||
+                (event.type == PlatformEventType::mouse_button_up &&
+                 event.code == SDL_BUTTON_LEFT);
+        }
+        return mapPointerGesture_.kind == MapPointerKind::touch &&
+            event.deviceId == mapPointerGesture_.deviceId &&
+            event.contactId == mapPointerGesture_.contactId &&
+            (event.type == PlatformEventType::touch_motion ||
+             event.type == PlatformEventType::touch_up);
+    }
+
+    [[nodiscard]] bool beginMapPointerGesture(
+        const PlatformEvent& event,
+        MapPointerContext context) noexcept {
+        if (mapPointerGesture_.active() || context == MapPointerContext::none) {
+            return false;
+        }
+        const auto point = eventToNativeMapPoint(event);
+        if (!point.has_value()) return false;
+
+        NativeMapPointerGesture gesture{};
+        gesture.kind = event.type == PlatformEventType::touch_down
+            ? MapPointerKind::touch : MapPointerKind::mouse;
+        gesture.context = context;
+        gesture.deviceId = event.deviceId;
+        gesture.contactId = event.contactId;
+        gesture.last = *point;
+        mapPointerGesture_ = gesture;
+        return true;
+    }
+
+    [[nodiscard]] bool moveMapPointerGesture(
+        const PlatformEvent& event) noexcept {
+        if (!mapPointerEventMatches(event)) return false;
+        const auto point = eventToNativeMapPoint(event);
+        if (!point.has_value()) return false;
+        const float deltaX = point->x - mapPointerGesture_.last.x;
+        const float deltaY = point->y - mapPointerGesture_.last.y;
+        mapPointerGesture_.last = *point;
+        if (std::fabs(deltaX) < 0.01F && std::fabs(deltaY) < 0.01F) {
+            return false;
+        }
+
+        mapPointerGesture_.moved = true;
+        return applyNativeMapPan(deltaX, deltaY);
+    }
+
+    [[nodiscard]] std::optional<NativeMapPointerEnd>
+    finishMapPointerGesture(const PlatformEvent& event) noexcept {
+        if (!mapPointerEventMatches(event)) return std::nullopt;
+        const auto point = eventToNativeMapPoint(event);
+        if (!point.has_value()) {
+            mapPointerGesture_ = {};
+            return std::nullopt;
+        }
+        const float deltaX = point->x - mapPointerGesture_.last.x;
+        const float deltaY = point->y - mapPointerGesture_.last.y;
+        if (std::fabs(deltaX) >= 0.01F || std::fabs(deltaY) >= 0.01F) {
+            mapPointerGesture_.moved = true;
+            (void)applyNativeMapPan(deltaX, deltaY);
+        }
+
+        const NativeMapPointerEnd result{
+            *point, mapPointerGesture_.moved
+        };
+        mapPointerGesture_ = {};
+        return result;
+    }
+
+    [[nodiscard]] std::optional<game::NativeMapViewPosition>
+    currentNativeMapScroll(
+        std::int32_t mapIndex,
+        float scale) const noexcept {
+        if (runtime_ != nullptr &&
+            runtime_->state().mapViewPositionA648.has_value() &&
+            runtime_->state().mapViewPositionA64C.has_value()) {
+            return game::NativeMapViewPosition{
+                *runtime_->state().mapViewPositionA648,
+                *runtime_->state().mapViewPositionA64C
+            };
+        }
+
+        int outputWidth = 0;
+        int outputHeight = 0;
+        if (renderer_ == nullptr ||
+            !SDL_GetRenderOutputSize(renderer_, &outputWidth, &outputHeight) ||
+            outputWidth <= 0 || outputHeight <= 0) {
+            return std::nullopt;
+        }
+        const MapProjectionGeometry geometry =
+            mapProjectionGeometry(outputWidth, outputHeight);
+        const auto worldCenter = mapWorldPointAtScreen(
+            geometry.screenCenterX, geometry.screenCenterY);
+        if (!worldCenter.has_value()) return std::nullopt;
+        return game::nativeWorldToMapViewPosition(
+            mapIndex, scale, worldCenter->x, worldCenter->y);
+    }
+
+    [[nodiscard]] bool applyNativeMapPan(
+        float deltaNativeX,
+        float deltaNativeY) noexcept {
+        if (runtime_ == nullptr ||
+            !runtime_->state().mapIndexA7E0.has_value() ||
+            !runtime_->state().cameraScaleA644.has_value()) {
+            return false;
+        }
+
+        const std::int32_t mapIndex = *runtime_->state().mapIndexA7E0;
+        const float scale = *runtime_->state().cameraScaleA644;
+        const auto current = currentNativeMapScroll(mapIndex, scale);
+        if (!current.has_value()) return false;
+
+        const auto result = game::nativeApplyMapScrollDelta(
+            mapIndex, scale, *current, deltaNativeX, deltaNativeY);
+        if (!result.has_value()) return false;
+
+        runtime_->state().mapViewPositionA648 = result->scroll.x;
+        runtime_->state().mapViewPositionA64C = result->scroll.y;
+        if (!result->changed) return false;
+
+        const auto worldCenter = game::nativeMapViewToWorldPosition(
+            mapIndex, scale, result->scroll.x, result->scroll.y);
+        if (!worldCenter.has_value()) return false;
+
+        constexpr float viewerWorldCenterX = (272.0F + 1712.0F) * 0.5F;
+        constexpr float viewerWorldCenterY = (192.0F + 1488.0F) * 0.5F;
+        cameraOffsetX_ = viewerWorldCenterX - worldCenter->x;
+        cameraOffsetY_ = viewerWorldCenterY - worldCenter->y;
+        targetCameraOffsetX_ = cameraOffsetX_;
+        targetCameraOffsetY_ = cameraOffsetY_;
+        mapScrollActive_ = false;
+        pendingMapScrollTargetBase_.reset();
+        mapViewProjectionApplied_ = true;
+        return true;
+    }
+
+    void advanceNativeGameplayMapTap(engine::GameEngineRuntime& game) {
+        if (!gameplayMapTap_.isAwaitingPoint()) return;
+        const float threshold = managerFpsA138_ * 8.0F / 30.0F;
+        const auto point = gameplayMapTap_.updateOneNativeTick(threshold);
+        if (!point.has_value()) return;
+
+        gameplayMapTap_.begin();
+        const auto outputPoint = nativePointToOutputPoint(
+            NativeMapPointerPoint{point->x, point->y});
+        if (!outputPoint.has_value()) return;
+        (void)game;
+        selectAt(outputPoint->x, outputPoint->y);
+    }
+
+    void queueGameplayMapTap(NativeMapPointerPoint point) {
+        const float threshold = managerFpsA138_ * 8.0F / 30.0F;
+        const auto captured = gameplayMapTap_.capture(
+            point.x, point.y, threshold);
+        if (captured.status ==
+            game::NativeDeferredMapTapCaptureStatus::double_tap) {
+            const auto outputPoint = nativePointToOutputPoint(point);
+            if (outputPoint.has_value()) {
+                (void)beginNativeDoubleTapZoom(
+                    outputPoint->x, outputPoint->y);
+            }
+        }
     }
 
     struct MapProjectionGeometry {
@@ -5766,6 +6082,8 @@ private:
     bool teleporterDestinationSelectionVisible_{false};
     bool teleporterPromptReturnsToMap_{false};
     game::NativeDeferredMapTap teleporterProcess15Tap_{};
+    game::NativeDeferredMapTap gameplayMapTap_{};
+    NativeMapPointerGesture mapPointerGesture_{};
     std::int32_t teleporterEffectSourceBase_{-1};
     std::int32_t teleporterEffectDestinationBase_{-1};
     std::int32_t teleporterEffectArmySlot_{-1};
