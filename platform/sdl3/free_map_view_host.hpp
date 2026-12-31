@@ -751,13 +751,36 @@ public:
                 }
             } else if (selection.kind ==
                        engine::ComputerUseItemSelectionKind::teleporter_pending) {
-                // ComputerUseItem's category6 path creates a separate
-                // temporary ARMY_DATA row via GetFreeArmy/IsTeleport. Do not
-                // send it through the manual active-Sally destination flow.
-                statusText_ =
-                    "AI State " +
-                    std::to_string(selection.selectedStateIndex + 1) +
-                    " selected Teleporter; its AI temporary-army transaction is still deferred.";
+                // AI category6 has its own GetFreeArmy/IsTeleport transaction.
+                // It starts ItemUsed directly (process13); the manual Sally
+                // process16 source/destination prompt is a different caller.
+                const auto begin =
+                    runtime_->beginNativeComputerTeleporterItemUse(selection);
+                if (begin) {
+                    itemUsePresentationVisible_ = true;
+                    itemUsePresentationFailed_ = false;
+                    computer.itemUseDeferred = false;
+                    itemUseStateIndex_ = begin.stateIndex;
+                    itemUseSelectedSlot_ = begin.inventorySlot;
+                    itemUsePresentationItemId_ = begin.itemId;
+                    itemUsePresentationItemName_ =
+                        "AI State " + std::to_string(begin.stateIndex + 1) +
+                        ": " + itemUseName(begin.itemId);
+                    itemUseUpdatePassCount_ = 0;
+                    statusText_ =
+                        "AI Teleporter sends " +
+                        std::to_string(begin.soldierAmount) + " soldiers from Base " +
+                        std::to_string(begin.sourceBaseIndex) + " to Base " +
+                        std::to_string(begin.baseIndex) +
+                        " through native ItemUsed/process13.";
+                } else {
+                    computer.itemUseDeferred = true;
+                    statusText_ =
+                        "AI Teleporter for State " +
+                        std::to_string(selection.selectedStateIndex + 1) +
+                        " remains pending (runtime status " +
+                        std::to_string(static_cast<int>(begin.status)) + ").";
+                }
             }
         }
 
