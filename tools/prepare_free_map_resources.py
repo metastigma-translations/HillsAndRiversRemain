@@ -235,18 +235,18 @@ def validate_pvr_tile_bytes(relative: str, data: bytes) -> None:
         raise ValueError(f"{relative} has a truncated PVR payload")
 
 
-def catalogued_map32_tile_files(app_directory: Path) -> tuple[str, ...]:
+def catalogued_map32_tile_files(repository_payload_directory: Path) -> tuple[str, ...]:
     # The catalog is deliberately at the companion repository root, not in
     # the app directory. Its relative_path values describe the fully expanded
     # game filesystem even though GitHub stores some resources in ZIP parts.
-    repository_root = app_directory.parent.parent
+    repository_root = repository_payload_directory.parent.parent
     catalog_path = repository_root / "file_catalog.csv"
     if not catalog_path.is_file():
         raise ValueError(
             f"repository root file_catalog.csv is missing: {catalog_path}"
         )
 
-    app_relative_path = app_directory.relative_to(repository_root).as_posix()
+    app_relative_path = repository_payload_directory.relative_to(repository_root).as_posix()
     found: dict[tuple[int, int], str] = {}
     with catalog_path.open("r", encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
@@ -290,7 +290,7 @@ def catalogued_map32_tile_files(app_directory: Path) -> tuple[str, ...]:
 
 
 def stage_pvr_map_tiles(
-    app_directory: Path,
+    repository_payload_directory: Path,
     output_directory: Path,
     tile_files: tuple[str, ...],
     *,
@@ -298,7 +298,7 @@ def stage_pvr_map_tiles(
 ) -> list[dict[str, Any]]:
     staged: list[dict[str, Any]] = []
     raw_sources = [
-        app_directory / relative for relative in tile_files
+        repository_payload_directory / relative for relative in tile_files
     ]
     if all(path.is_file() for path in raw_sources):
         for relative, source in zip(tile_files, raw_sources):
@@ -318,7 +318,7 @@ def stage_pvr_map_tiles(
             })
         return staged
 
-    part_paths = [app_directory / name for name in REPOSITORY_PVR_ZIP_PARTS]
+    part_paths = [repository_payload_directory / name for name in REPOSITORY_PVR_ZIP_PARTS]
     missing_parts = [
         path.name for path in part_paths if not path.is_file()
     ]
@@ -409,20 +409,20 @@ exit /b %RESULT%
 
 
 def prepare_free_map_resources(
-    app_directory: Path,
+    repository_payload_directory: Path,
     output_directory: Path,
     *,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    app_directory = app_directory.expanduser().resolve()
+    repository_payload_directory = repository_payload_directory.expanduser().resolve()
     output_directory = output_directory.expanduser().resolve()
-    if not app_directory.is_dir():
-        raise ValueError(f"app directory does not exist: {app_directory}")
+    if not repository_payload_directory.is_dir():
+        raise ValueError(f"app directory does not exist: {repository_payload_directory}")
 
     if (
-        output_directory == app_directory
-        or app_directory in output_directory.parents
-        or output_directory in app_directory.parents
+        output_directory == repository_payload_directory
+        or repository_payload_directory in output_directory.parents
+        or output_directory in repository_payload_directory.parents
     ):
         raise ValueError(
             "source .app and output directory must be separate, non-nested folders"
@@ -433,20 +433,20 @@ def prepare_free_map_resources(
         raise ValueError(f"output path is not a directory: {output_directory}")
 
     missing_archives = [
-        name for name in ARCHIVE_NAMES if not (app_directory / name).is_file()
+        name for name in ARCHIVE_NAMES if not (repository_payload_directory / name).is_file()
     ]
     if missing_archives:
         raise ValueError(
-            f"{app_directory} is missing required source archives: "
+            f"{repository_payload_directory} is missing required source archives: "
             + ", ".join(missing_archives)
         )
 
-    map32_tile_files = catalogued_map32_tile_files(app_directory)
+    map32_tile_files = catalogued_map32_tile_files(repository_payload_directory)
     has_extracted_tiles = all(
-        (app_directory / relative).is_file() for relative in map32_tile_files
+        (repository_payload_directory / relative).is_file() for relative in map32_tile_files
     )
     has_repository_storage_parts = all(
-        (app_directory / name).is_file() for name in REPOSITORY_PVR_ZIP_PARTS
+        (repository_payload_directory / name).is_file() for name in REPOSITORY_PVR_ZIP_PARTS
     )
     if not has_extracted_tiles and not has_repository_storage_parts:
         raise ValueError(
@@ -471,7 +471,7 @@ def prepare_free_map_resources(
     all_members: list[dict[str, Any]] = []
     seen_paths: set[str] = set()
     for archive_name in ARCHIVE_NAMES:
-        archive_path = app_directory / archive_name
+        archive_path = repository_payload_directory / archive_name
         for item in inspect_archive(archive_path, output_directory):
             relative = PurePosixPath(item["member"]).as_posix()
             if relative in seen_paths:
@@ -496,10 +496,10 @@ def prepare_free_map_resources(
     archive_manifest: list[dict[str, Any]] = []
     extracted_files: list[dict[str, Any]] = []
     for archive_name in ARCHIVE_NAMES:
-        archive_path = app_directory / archive_name
+        archive_path = repository_payload_directory / archive_name
         archive_manifest.append({
             "name": archive_name,
-            "source_path": archive_path.relative_to(app_directory).as_posix(),
+            "source_path": archive_path.relative_to(repository_payload_directory).as_posix(),
             "size_bytes": archive_path.stat().st_size,
             "sha256": sha256_file(archive_path),
         })
@@ -508,7 +508,7 @@ def prepare_free_map_resources(
         ))
 
     pvr_map_tiles = stage_pvr_map_tiles(
-        app_directory, output_directory, map32_tile_files,
+        repository_payload_directory, output_directory, map32_tile_files,
         overwrite=overwrite
     )
     validate_prepared_resources(output_directory)
@@ -523,8 +523,8 @@ def prepare_free_map_resources(
         for relative in required_files
     }
     manifest = {
-        "repository_storage_directory": str(app_directory),
-        "game_filesystem_catalog": str(app_directory.parent.parent / "file_catalog.csv"),
+        "repository_storage_directory": str(repository_payload_directory),
+        "game_filesystem_catalog": str(repository_payload_directory.parent.parent / "file_catalog.csv"),
         "source_layout": (
             "file_catalog.csv at repository root is the inventory of the expanded "
             "game app filesystem. ZIP containers and pvr.zip.001..004 are only the "
@@ -607,10 +607,12 @@ def main() -> int:
         )
     )
     parser.add_argument(
-        "--app-dir", required=True, type=Path,
+        "--repository-payload-dir", "--app-dir",
+        dest="repository_payload_directory",
+        required=True, type=Path,
         help=(
-            "Payload/<name>.app directory in the companion GitHub checkout; "
-            "its ZIP files are repository storage containers, not game runtime files"
+            "Payload/<name>.app path in the companion GitHub checkout; ZIP files "
+            "there are repository storage containers, not files in the original game"
         ),
     )
     parser.add_argument(
@@ -624,7 +626,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         manifest = prepare_free_map_resources(
-            args.app_dir, args.output_dir, overwrite=args.overwrite
+            args.repository_payload_directory, args.output_dir, overwrite=args.overwrite
         )
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
