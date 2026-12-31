@@ -8421,6 +8421,8 @@ bool testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14() {
                     && teleporterSelection.sourceBaseIndex == 0
                     && teleporterSelection.destinationBaseIndex == 1
                     && teleporterSelection.sourceSoldierCount == 20
+                    && teleporterSelection.sourcePowerHalf ==
+                        teleporterSelection.sourcePower / 2
                     && selectedSource == std::optional<std::int32_t>{0}
                     && selectedDestination == std::optional<std::int32_t>{1}
                     && selectedSlot == std::optional<std::int32_t>{0}
