@@ -126,50 +126,49 @@ using NativeCannonRandomCallback =
                 return result;
             }
 
-            // Native code requires a nonempty BASE_DATA type. Neutral records
-            // are appended directly; they are not passed to IsUnion.
-            if (candidate->baseTypeIndex == -1 ||
-                candidate->ownerStateIndex == -1) {
-                continue;
-            }
+            // Native code requires a nonempty BASE_DATA type. A neutral
+            // owner (-1) is appended immediately, without IsUnion.
+            if (candidate->baseTypeIndex == -1) continue;
 
             const std::int32_t sourceOwner = source->ownerStateIndex;
             const std::int32_t candidateOwner = candidate->ownerStateIndex;
-            if (sourceOwner == candidateOwner) continue;
+            if (candidateOwner != -1) {
+                if (sourceOwner == candidateOwner) continue;
 
-            bool allied = false;
-            if (sourceOwner != -1 && candidateOwner != -1) {
-                if (sourceOwner < 0 ||
-                    sourceOwner >= static_cast<std::int32_t>(kStateCount)) {
-                    result.status =
-                        NativeCannonTargetStatus::source_team_unavailable;
-                    return result;
-                }
-                if (candidateOwner < 0 ||
-                    candidateOwner >= static_cast<std::int32_t>(kStateCount)) {
-                    result.status =
-                        NativeCannonTargetStatus::candidate_team_unavailable;
-                    return result;
+                bool allied = false;
+                if (sourceOwner != -1) {
+                    if (sourceOwner < 0 ||
+                        sourceOwner >= static_cast<std::int32_t>(kStateCount)) {
+                        result.status =
+                            NativeCannonTargetStatus::source_team_unavailable;
+                        return result;
+                    }
+                    if (candidateOwner < 0 ||
+                        candidateOwner >= static_cast<std::int32_t>(kStateCount)) {
+                        result.status =
+                            NativeCannonTargetStatus::candidate_team_unavailable;
+                        return result;
+                    }
+
+                    const auto sourceTeam =
+                        mapRuntime.stateDataRuntime().teamIndex(sourceOwner);
+                    if (!sourceTeam.has_value()) {
+                        result.status =
+                            NativeCannonTargetStatus::source_team_unavailable;
+                        return result;
+                    }
+                    const auto candidateTeam =
+                        mapRuntime.stateDataRuntime().teamIndex(candidateOwner);
+                    if (!candidateTeam.has_value()) {
+                        result.status =
+                            NativeCannonTargetStatus::candidate_team_unavailable;
+                        return result;
+                    }
+                    allied = *sourceTeam == *candidateTeam;
                 }
 
-                const auto sourceTeam =
-                    mapRuntime.stateDataRuntime().teamIndex(sourceOwner);
-                if (!sourceTeam.has_value()) {
-                    result.status =
-                        NativeCannonTargetStatus::source_team_unavailable;
-                    return result;
-                }
-                const auto candidateTeam =
-                    mapRuntime.stateDataRuntime().teamIndex(candidateOwner);
-                if (!candidateTeam.has_value()) {
-                    result.status =
-                        NativeCannonTargetStatus::candidate_team_unavailable;
-                    return result;
-                }
-                allied = *sourceTeam == *candidateTeam;
+                if (allied) continue;
             }
-
-            if (allied) continue;
             if (result.candidateCount >= result.candidateBaseIndices.size()) {
                 // The recovered 7x7 mask contains exactly eight marked cells.
                 result.status =
