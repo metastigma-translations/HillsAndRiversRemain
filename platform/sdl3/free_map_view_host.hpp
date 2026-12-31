@@ -532,8 +532,8 @@ public:
 
     // getAnimationFileName(6/12/13) resolves the native inbound/move/outbound
     // Teleporter resources. These YAS files are installed beside freemap.dat.
-    // The effect_001/effect_003 texture atlases are checked separately; until
-    // their PNG decoder is connected, the SDL host retains its path marker.
+    // The effect_001/effect_003 atlases are checked separately. While they
+    // are absent, drawMap projects the active YAS frame geometry instead.
     [[nodiscard]] bool loadNativeTeleporterAnimationResources(
         const std::filesystem::path& resourceDirectory) {
         teleporterAnimationSequence_.reset();
@@ -616,7 +616,7 @@ public:
                     teleporterAnimationMissingAtlases_[i];
             }
             teleporterAnimationResourceStatus_ +=
-                "; SDL uses the native-timed path marker.";
+                "; SDL projects the active YAS frame geometry until its atlas is available."
         } else {
             teleporterAnimationResourceStatus_ +=
                 " Effect atlases are present; sprite decoding is not connected.";
@@ -706,7 +706,7 @@ public:
                 "; SDL retains native-position path markers.";
         } else {
             cannonAnimationResourceStatus_ +=
-                " Atlas present; PNG-to-SDL frame rendering remains open.";
+                " Atlas present; SDL currently projects YAS frame geometry."
         }
         return true;
     }
@@ -841,7 +841,7 @@ public:
                 bombAnimationResourceStatus_ += bombAnimationMissingAtlases_[i];
             }
             bombAnimationResourceStatus_ +=
-                "; SDL retains native target-position markers.";
+                "; SDL projects c_hit_001 texture-record geometry while its atlas is missing."
         } else {
             bombAnimationResourceStatus_ +=
                 " Atlas present; PNG-to-SDL frame rendering remains open.";
@@ -1351,8 +1351,8 @@ public:
 
     void ensureBombAnimationTextureLoaded() override {
         // The original c_hit_001 child is loaded during viewer startup.
-        // Its cannon_001.png atlas is not in the supplied archive, so drawMap
-        // keeps the native target-position markers while the YAS clock runs.
+        // drawMap projects its current YAS texture-record geometry when the
+        // cannon_001.png atlas is missing from the supplied archive.
         if (!bombHitYas_.has_value()) {
             bombAnimationResourceStatus_ =
                 "BombAnimation c_hit_001.yas is unavailable; using the bounded marker fallback.";
@@ -5047,6 +5047,36 @@ private:
         return linesDrawn;
     }
 
+    [[nodiscard]] bool drawYasFrameGeometry(
+        const resources::YasFrameDrawPlan& plan,
+        Uint8 red, Uint8 green, Uint8 blue,
+        int width, int height) {
+        if (renderer_ == nullptr || !plan) return false;
+        bool drewGeometry = false;
+        (void)SDL_SetRenderDrawColor(renderer_, red, green, blue, 255);
+        for (const auto& command : plan.commands) {
+            const ScreenPoint topLeft = toScreen(
+                command.destinationX, command.destinationY,
+                width, height);
+            const ScreenPoint bottomRight = toScreen(
+                command.destinationX +
+                    static_cast<float>(command.destinationWidth),
+                command.destinationY +
+                    static_cast<float>(command.destinationHeight),
+                width, height);
+            const SDL_FRect rectangle{
+                std::min(topLeft.x, bottomRight.x),
+                std::min(topLeft.y, bottomRight.y),
+                std::abs(bottomRight.x - topLeft.x),
+                std::abs(bottomRight.y - topLeft.y)
+            };
+            if (rectangle.w <= 0.0F || rectangle.h <= 0.0F) continue;
+            (void)SDL_RenderRect(renderer_, &rectangle);
+            drewGeometry = true;
+        }
+        return drewGeometry;
+    }
+
     void drawMap() {
         const auto* map = mapRuntime();
         if (map == nullptr || renderer_ == nullptr) return;
@@ -5232,32 +5262,8 @@ private:
                 const auto animationState = bombAnimationSequence_.snapshot();
                 const auto drawPlan = resources::buildYasFrameDrawPlan(
                     *bombHitYas_, animationState.frameIndex, origins);
-                if (drawPlan && !drawPlan.commands.empty()) {
-                    (void)SDL_SetRenderDrawColor(
-                        renderer_, 255, 168, 72, 255);
-                    for (const auto& command : drawPlan.commands) {
-                        const ScreenPoint topLeft = toScreen(
-                            command.destinationX, command.destinationY,
-                            width, height);
-                        const ScreenPoint bottomRight = toScreen(
-                            command.destinationX +
-                                static_cast<float>(command.destinationWidth),
-                            command.destinationY +
-                                static_cast<float>(command.destinationHeight),
-                            width, height);
-                        const float left = std::min(topLeft.x, bottomRight.x);
-                        const float top = std::min(topLeft.y, bottomRight.y);
-                        const SDL_FRect marker{
-                            left, top,
-                            std::abs(bottomRight.x - topLeft.x),
-                            std::abs(bottomRight.y - topLeft.y)
-                        };
-                        if (marker.w > 0.0F && marker.h > 0.0F) {
-                            (void)SDL_RenderRect(renderer_, &marker);
-                        }
-                    }
-                    drewFrameGeometry = true;
-                }
+                drewFrameGeometry = drawYasFrameGeometry(
+                    drawPlan, 255, 168, 72, width, height);
             }
 
             // Retain a visible fallback for unavailable YAS clips, invalid
@@ -5353,6 +5359,7 @@ private:
                 float markerX = source.x;
                 float markerY = source.y;
                 float progress = 0.0F;
+                bool drewTeleporterFrameGeometry = false;
                 if (teleporterNativeSequenceActive_) {
                     const auto animation =
                         teleporterAnimationSequence_.snapshot();
@@ -5363,6 +5370,40 @@ private:
                     markerX = marker.x;
                     markerY = marker.y;
                     progress = animation.movementProgress;
+
+                    const resources::YasAnimationResource* currentYas = nullptr;
+                    switch (animation.phase) {
+                    case game::NativeTeleporterPhase::inbound:
+                        if (teleporterInboundYas_.has_value()) {
+                            currentYas = &*teleporterInboundYas_;
+                        }
+                        break;
+                    case game::NativeTeleporterPhase::moving:
+                        if (teleporterMoveYas_.has_value()) {
+                            currentYas = &*teleporterMoveYas_;
+                        }
+                        break;
+                    case game::NativeTeleporterPhase::outbound:
+                        if (teleporterOutboundYas_.has_value()) {
+                            currentYas = &*teleporterOutboundYas_;
+                        }
+                        break;
+                    case game::NativeTeleporterPhase::inactive:
+                    case game::NativeTeleporterPhase::complete:
+                        break;
+                    }
+
+                    if (currentYas != nullptr) {
+                        const std::vector<resources::YasAnimationDrawOrigin>
+                            origins{{
+                                animation.animationPosition.x,
+                                animation.animationPosition.y
+                            }};
+                        const auto drawPlan = resources::buildYasFrameDrawPlan(
+                            *currentYas, animation.frameIndex, origins);
+                        drewTeleporterFrameGeometry = drawYasFrameGeometry(
+                            drawPlan, 112, 218, 241, width, height);
+                    }
                 } else {
                     const std::uint64_t now = SDL_GetTicks();
                     const std::uint64_t duration =
@@ -5382,10 +5423,12 @@ private:
                 (void)SDL_RenderLine(
                     renderer_, source.x, source.y,
                     destination.x, destination.y);
-                const SDL_FRect marker{
-                    markerX - 7.0F, markerY - 7.0F, 14.0F, 14.0F
-                };
-                (void)SDL_RenderRect(renderer_, &marker);
+                if (!drewTeleporterFrameGeometry) {
+                    const SDL_FRect marker{
+                        markerX - 7.0F, markerY - 7.0F, 14.0F, 14.0F
+                    };
+                    (void)SDL_RenderRect(renderer_, &marker);
+                }
                 char teleporterLabel[24]{};
                 std::snprintf(
                     teleporterLabel, sizeof(teleporterLabel), "T:%d",
