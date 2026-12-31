@@ -475,7 +475,7 @@ runNativeCannonBombardResolvePass(
                     NativeCannonBombardStatus::entered_state_mask_unavailable;
                 return result;
             }
-            bool activeSallyUnionSlotProcessed = false;
+            bool activeUnionSlotProcessed = false;
             for (std::size_t partner = 0; partner < kStateCount; ++partner) {
                 const std::uint32_t bit =
                     std::uint32_t{1} << static_cast<unsigned int>(partner);
@@ -506,8 +506,8 @@ runNativeCannonBombardResolvePass(
                 const bool activeSallySlot =
                     *activeStateIndex == stateSlot &&
                     initialBaseSoldier->sallyBase;
-                activeSallyUnionSlotProcessed =
-                    activeSallyUnionSlotProcessed || activeSallySlot;
+                activeUnionSlotProcessed =
+                    activeUnionSlotProcessed || (*activeStateIndex == stateSlot);
                 const std::int32_t rawAlliedGarrison =
                     wrapSubtract(*oldAlliedGarrison, targetResult.hitCount);
                 const std::int32_t newAlliedGarrison = activeSallySlot
@@ -562,21 +562,29 @@ runNativeCannonBombardResolvePass(
 
             if (*activeStateIndex == sourceOwner ||
                 *activeStateIndex == targetOwner ||
-                activeSallyUnionSlotProcessed ||
-                targetResult.alliedGarrisonLosses[
-                    static_cast<std::size_t>(*activeStateIndex)] > 0) {
+                activeUnionSlotProcessed) {
                 if (!counters.has_value()) {
                     result.status =
                         NativeCannonBombardStatus::loss_counters_unavailable;
                     return result;
                 }
-                const std::size_t counterIndex =
-                    *activeStateIndex == sourceOwner ? 0u : 1u;
-                const std::int32_t actualLoss =
-                    wrapSubtract(targetResult.targetSoldiersBefore,
-                                 targetResult.targetSoldiersAfter);
-                (*counters)[counterIndex] = addLossCounter(
-                    (*counters)[counterIndex], actualLoss);
+                if (*activeStateIndex == sourceOwner ||
+                    *activeStateIndex == targetOwner) {
+                    const std::size_t counterIndex =
+                        *activeStateIndex == sourceOwner ? 0u : 1u;
+                    const std::int32_t actualLoss =
+                        wrapSubtract(targetResult.targetSoldiersBefore,
+                                     targetResult.targetSoldiersAfter);
+                    (*counters)[counterIndex] = addLossCounter(
+                        (*counters)[counterIndex], actualLoss);
+                } else {
+                    // The native entered-union branch updates A80C from the
+                    // active physical BASE_DATA slot's old/new garrison.
+                    (*counters)[1] = addLossCounter(
+                        (*counters)[1],
+                        targetResult.alliedGarrisonLosses[
+                            static_cast<std::size_t>(*activeStateIndex)]);
+                }
                 (void)stagedBomb.setLossCounters(*counters);
                 ++result.lossCounterWriteCount;
             }
