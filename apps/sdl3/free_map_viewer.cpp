@@ -129,6 +129,16 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    const std::filesystem::path resourceDirectory =
+        std::filesystem::path(argv[1]).parent_path();
+    if (!gameHost.loadNativeTeleporterAnimationResources(resourceDirectory)) {
+        std::fprintf(stderr, "Teleporter YAS resources are unavailable: %s\\n",
+            gameHost.nativeTeleporterAnimationResourceStatus().c_str());
+    } else {
+        std::fprintf(stderr, "%s\\n",
+            gameHost.nativeTeleporterAnimationResourceStatus().c_str());
+    }
+
     const auto localization = gameHost.loadEnglishLocalization(
         englishLprojDirectory, static_cast<std::int32_t>(mapId));
     if (!localization.gameLoaded()) {
