@@ -391,6 +391,16 @@ def prepare_free_map_resources(
             "map32 PVR tiles require either all sixteen extracted map_fr32 files "
             "or pvr.zip.001..004"
         )
+    if not overwrite:
+        existing_tiles = [
+            relative for relative in PVR_MAP_TILE_FILES
+            if (output_directory / relative).exists()
+        ]
+        if existing_tiles:
+            raise FileExistsError(
+                "map texture files already exist; use --overwrite to replace them: "
+                + ", ".join(existing_tiles)
+            )
 
     output_directory.mkdir(parents=True, exist_ok=True)
 
