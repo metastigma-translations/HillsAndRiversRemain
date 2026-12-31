@@ -3753,14 +3753,16 @@ public:
                 runNativeComputerUseItemHoldPreselection(
                     stateResult.stateIndex, managerFramesPerSecond);
             if (stateResult.holdPreselection->invocationCadencePassed) {
-                if (static_cast<bool>(*stateResult.holdPreselection)) {
-                    stateResult.combatBonus =
-                        runNativeComputerUseItemCombatBonus(
-                            stateResult.stateIndex,
-                            stateResult.inroad->accumulatedAttackGarrison);
-                }
-                // The native category-6 writer runs after the other
-                // ComputerUseItem(state,accumulator) item branches.
+                // ComputerUseItem continues into categories 3/2/1 even when
+                // Hold did not select anything. GetItemIndex itself observes
+                // a prior +0x18 choice and leaves that earlier candidate intact.
+                stateResult.combatBonus =
+                    runNativeComputerUseItemCombatBonus(
+                        stateResult.stateIndex,
+                        stateResult.inroad->accumulatedAttackGarrison);
+
+                // Category 6 is the later Teleporter writer. Categories 9/8/5/7
+                // in the original overload are not yet composed by this runtime.
                 stateResult.teleporterSelection =
                     runNativeComputerUseItemTeleporterPreselection(
                         stateResult.stateIndex, slice);
