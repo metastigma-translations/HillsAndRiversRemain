@@ -180,7 +180,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             app = pathlib.Path(temporary) / "Payload" / "Original.app"
             app.mkdir(parents=True)
-            with self.assertRaisesRegex(ValueError, "missing required source archives"):
+            with self.assertRaisesRegex(ValueError, "missing repository storage containers"):
                 MODULE.prepare_free_map_resources(app, pathlib.Path(temporary) / "out")
 
     def test_source_and_output_cannot_be_nested(self):
