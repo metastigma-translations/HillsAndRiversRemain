@@ -119,6 +119,11 @@ public:
         cannonBombardPresentationUntilMs_ = 0u;
         cannonAnimationSequence_.reset();
         cannonNativeSequenceActive_ = false;
+        lavaCannonAnimationSequence_.reset();
+        lavaCannonNativeSequenceActive_ = false;
+        lavaCannonFallbackActive_ = false;
+        lavaCannonEffectVisible_ = false;
+        lavaCannonFallbackUntilMs_ = 0u;
         teleporterAnimationSequence_.reset();
         teleporterNativeSequenceActive_ = false;
         teleporterEffectVisible_ = false;
@@ -1438,7 +1443,32 @@ public:
         statusText_ = "Logical turn special-base popup requested.";
     }
 
-    void updateLavaAnimation() override {}
+    void updateLavaAnimation() override {
+        if (lavaCannonNativeSequenceActive_) {
+            const auto update =
+                lavaCannonAnimationSequence_.updateOneNativeTick();
+            if (update == game::NativeLavaCannonTick::inactive) {
+                // The native child did not reach isPlayEnd(); keep the owner
+                // active rather than releasing its completion gate early.
+                statusText_ =
+                    "Lava Cannon YAS child stopped before play-end; effect remains pending.";
+                return;
+            }
+            if (lavaCannonAnimationSequence_.isComplete()) {
+                lavaCannonNativeSequenceActive_ = false;
+                lavaCannonEffectVisible_ = false;
+                statusText_ = "Native playLava shot/hit animation completed.";
+            }
+            return;
+        }
+
+        if (lavaCannonFallbackActive_ &&
+            SDL_GetTicks() >= lavaCannonFallbackUntilMs_) {
+            lavaCannonFallbackActive_ = false;
+            lavaCannonEffectVisible_ = false;
+            lavaCannonFallbackUntilMs_ = 0u;
+        }
+    }
 
     void updateBombAnimation() override {
         if (!bombAnimationActive_) return;
@@ -1694,6 +1724,75 @@ public:
             if (effectSelector <= 9 || placementMode == 1) {
                 return 0;
             }
+            if (effectSelector == 16 && placementMode == 0) {
+                // Script::effectScript forwards the two raw unsigned bytes
+                // directly to Script::playLava. Its BASE_DATA lookup compares
+                // (argument1-1, argument2-1), including empty BASE_DATA rows.
+                if (signedCommandByte(nativeCommandBytes[10]) != 0) {
+                    statusText_ =
+                        "Selector16 effectScript wait flag is not present in the confirmed Free Map payloads.";
+                    return std::nullopt;
+                }
+
+                const std::int32_t argument1 =
+                    static_cast<std::int32_t>(nativeCommandBytes[5]);
+                const std::int32_t argument2 =
+                    static_cast<std::int32_t>(nativeCommandBytes[6]);
+
+                game::NativeLavaCannonPoint shotPosition{160.0F, 64.0F};
+                const auto matchedBase = findBaseAtMatrix(
+                    argument1 - 1, argument2 - 1);
+                if (matchedBase.has_value()) {
+                    const auto basePosition =
+                        runtime_->mapRuntime().baseNativePosition(*matchedBase);
+                    if (!basePosition.has_value()) {
+                        statusText_ =
+                            "Selector16 playLava matrix row has no BASE_DATA position.";
+                        return std::nullopt;
+                    }
+                    shotPosition = {
+                        basePosition->worldX84 + 80.0F,
+                        basePosition->worldY88 + 64.0F
+                    };
+                }
+
+                const game::NativeLavaCannonPoint hitPosition =
+                    game::nativeLavaCannonHitPoint(argument1, argument2);
+                lavaCannonShotPosition_ = shotPosition;
+                lavaCannonHitPosition_ = hitPosition;
+                lavaCannonEffectVisible_ = true;
+                lavaCannonNativeSequenceActive_ = false;
+                lavaCannonFallbackActive_ = false;
+
+                if (lavaCannonShotYas_.has_value() &&
+                    lavaCannonHitYas_.has_value()) {
+                    lavaCannonNativeSequenceActive_ =
+                        lavaCannonAnimationSequence_.start(
+                            *lavaCannonShotYas_,
+                            *lavaCannonHitYas_,
+                            shotPosition,
+                            hitPosition,
+                            false);
+                }
+
+                if (!lavaCannonNativeSequenceActive_) {
+                    // The four bundled Free Map commands are synchronous
+                    // (byte +0x0A == 0). Preserve a bounded visual fallback
+                    // when either original YAS resource cannot be loaded.
+                    lavaCannonFallbackActive_ = true;
+                    lavaCannonFallbackUntilMs_ = SDL_GetTicks() + 450u;
+                }
+
+                statusText_ =
+                    "Native Script::playLava selector16 (" +
+                    std::to_string(argument1) + "," +
+                    std::to_string(argument2) + ") started " +
+                    (lavaCannonNativeSequenceActive_
+                        ? "c_sho_001 -> c_hit_002 native YAS timing."
+                        : "the bounded marker fallback; native YAS unavailable.");
+                return 0;
+            }
+
             if (effectSelector >= 18 && effectSelector <= 23 &&
                 placementMode == 0) {
                 const auto baseIndex = findBaseAtMatrix(
@@ -5429,6 +5528,17 @@ private:
     bool cannonBombardPresentationActive_{false};
     Uint64 cannonBombardPresentationUntilMs_{0u};
     bool cannonBombardPendingResolution_{false};
+    std::optional<resources::YasAnimationResource> lavaCannonShotYas_{};
+    std::optional<resources::YasAnimationResource> lavaCannonHitYas_{};
+    game::NativeLavaCannonAnimationSequence lavaCannonAnimationSequence_{};
+    std::vector<std::string> lavaCannonAnimationMissingAtlases_{};
+    std::string lavaCannonAnimationResourceStatus_{};
+    game::NativeLavaCannonPoint lavaCannonShotPosition_{};
+    game::NativeLavaCannonPoint lavaCannonHitPosition_{};
+    Uint64 lavaCannonFallbackUntilMs_{0u};
+    bool lavaCannonEffectVisible_{false};
+    bool lavaCannonNativeSequenceActive_{false};
+    bool lavaCannonFallbackActive_{false};
     std::optional<resources::YasAnimationResource> cannonTargetYas_{};
     std::optional<resources::YasAnimationResource> cannonShotYas_{};
     std::optional<resources::YasAnimationResource> cannonHitYas_{};
