@@ -316,7 +316,7 @@ public:
             (mode != YasPlaybackMode::hold_last_frame &&
              mode != YasPlaybackMode::play_once_and_hide &&
              mode != YasPlaybackMode::loop)) {
-            stop();
+            resetClosedState();
             return false;
         }
         resource_ = &resource;
@@ -329,14 +329,10 @@ public:
         return true;
     }
 
-    // Native stop() only clears the playing flag; it is not terminal.
+    // Native stop() only clears the playing flag; it retains the resource,
+    // playback state, visibility and current frame.
     void stop() noexcept {
         if (playbackState_ != 0) playing_ = false;
-        resource_ = nullptr;
-        frameIndex_ = 0u;
-        elapsedTicks_ = 0;
-        playbackState_ = 0;
-        visible_ = false;
     }
 
     void setVisible(bool visible) noexcept {
@@ -411,6 +407,15 @@ public:
     }
 
 private:
+    void resetClosedState() noexcept {
+        resource_ = nullptr;
+        frameIndex_ = 0u;
+        elapsedTicks_ = 0;
+        playbackState_ = 0;
+        playing_ = false;
+        visible_ = false;
+    }
+
     const YasAnimationResource* resource_{nullptr};
     YasPlaybackMode mode_{YasPlaybackMode::play_once_and_hide};
     std::size_t frameIndex_{0u};
