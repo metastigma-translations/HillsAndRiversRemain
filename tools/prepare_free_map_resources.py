@@ -235,18 +235,18 @@ def validate_pvr_tile_bytes(relative: str, data: bytes) -> None:
         raise ValueError(f"{relative} has a truncated PVR payload")
 
 
-def catalogued_map32_tile_files(repository_payload_directory: Path) -> tuple[str, ...]:
+def catalogued_map32_tile_files(source_app_directory: Path) -> tuple[str, ...]:
     # The catalog is deliberately at the companion repository root, not in
     # the app directory. Its relative_path values describe the fully expanded
     # game filesystem even though GitHub stores some resources in ZIP parts.
-    repository_root = repository_payload_directory.parent.parent
+    repository_root = source_app_directory.parent.parent
     catalog_path = repository_root / "file_catalog.csv"
     if not catalog_path.is_file():
         raise ValueError(
             f"repository root file_catalog.csv is missing: {catalog_path}"
         )
 
-    app_relative_path = repository_payload_directory.relative_to(repository_root).as_posix()
+    app_relative_path = source_app_directory.relative_to(repository_root).as_posix()
     found: dict[tuple[int, int], str] = {}
     with catalog_path.open("r", encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
@@ -290,7 +290,7 @@ def catalogued_map32_tile_files(repository_payload_directory: Path) -> tuple[str
 
 
 def stage_pvr_map_tiles(
-    repository_payload_directory: Path,
+    source_app_directory: Path,
     output_directory: Path,
     tile_files: tuple[str, ...],
     *,
@@ -298,9 +298,9 @@ def stage_pvr_map_tiles(
 ) -> list[dict[str, Any]]:
     staged: list[dict[str, Any]] = []
     raw_sources = [
-        repository_payload_directory / relative for relative in tile_files
+        source_app_directory / relative for relative in tile_files
     ]
-    if all(path.is_file() for path in raw_sources):
+    if all(path.is_file() and not path.is_symlink() for path in raw_sources):
         for relative, source in zip(tile_files, raw_sources):
             data = source.read_bytes()
             validate_pvr_tile_bytes(relative, data)
@@ -318,7 +318,7 @@ def stage_pvr_map_tiles(
             })
         return staged
 
-    part_paths = [repository_payload_directory / name for name in REPOSITORY_PVR_ZIP_PARTS]
+    part_paths = [source_app_directory / name for name in REPOSITORY_PVR_ZIP_PARTS]
     missing_parts = [
         path.name for path in part_paths if not path.is_file()
     ]
@@ -408,84 +408,139 @@ exit /b %RESULT%
     )
 
 
+def copy_loose_game_files(
+    source_app_directory: Path,
+    output_directory: Path,
+    relative_paths: tuple[str, ...],
+    *,
+    overwrite: bool,
+) -> list[dict[str, Any]]:
+    copied: list[dict[str, Any]] = []
+    total_bytes = 0
+    for relative in relative_paths:
+        source = safe_member_path(source_app_directory, relative)
+        if source.is_symlink() or not source.is_file():
+            raise ValueError(
+                f"expanded game filesystem is missing a regular loose file: {relative}"
+            )
+        size_bytes = source.stat().st_size
+        if size_bytes > MAX_MEMBER_BYTES:
+            raise ValueError(
+                f"expanded game file exceeds the {MAX_MEMBER_BYTES}-byte limit: {relative}"
+            )
+        total_bytes += size_bytes
+        if total_bytes > MAX_ARCHIVE_UNCOMPRESSED_BYTES:
+            raise ValueError(
+                "expanded game files exceed the "
+                f"{MAX_ARCHIVE_UNCOMPRESSED_BYTES}-byte total safety limit"
+            )
+
+        target = safe_member_path(output_directory, relative)
+        if target.exists() and not overwrite:
+            raise FileExistsError(
+                f"{target} already exists; use --overwrite to replace it"
+            )
+        if target.is_dir():
+            raise IsADirectoryError(
+                f"loose game file would replace an existing directory: {target}"
+            )
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        if target.stat().st_size != size_bytes:
+            raise ValueError(f"size mismatch while copying loose game file: {relative}")
+        copied.append({
+            "path": relative,
+            "source": "expanded-game-filesystem",
+            "size_bytes": size_bytes,
+            "sha256": sha256_file(target),
+        })
+    return copied
+
+
 def prepare_free_map_resources(
-    repository_payload_directory: Path,
+    source_app_directory: Path,
     output_directory: Path,
     *,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    repository_payload_directory = repository_payload_directory.expanduser().resolve()
+    source_app_directory = source_app_directory.expanduser().resolve()
     output_directory = output_directory.expanduser().resolve()
-    if not repository_payload_directory.is_dir():
-        raise ValueError(f"repository Payload storage directory does not exist: {repository_payload_directory}")
+    if not source_app_directory.is_dir():
+        raise ValueError(
+            f"source game app directory does not exist: {source_app_directory}"
+        )
 
     if (
-        output_directory == repository_payload_directory
-        or repository_payload_directory in output_directory.parents
-        or output_directory in repository_payload_directory.parents
+        output_directory == source_app_directory
+        or source_app_directory in output_directory.parents
+        or output_directory in source_app_directory.parents
     ):
         raise ValueError(
-            "repository storage input and loose runtime output must be separate, non-nested folders"
+            "source game app and loose runtime output must be separate, non-nested folders"
         )
     if output_directory.is_symlink():
         raise ValueError(f"output directory must not be a symbolic link: {output_directory}")
     if output_directory.exists() and not output_directory.is_dir():
         raise ValueError(f"output path is not a directory: {output_directory}")
 
-    missing_archives = [
-        name for name in ARCHIVE_NAMES if not (repository_payload_directory / name).is_file()
-    ]
-    if missing_archives:
+    # file_catalog.csv defines the real app filesystem regardless of whether
+    # the input folder is already expanded or is the companion repository's
+    # storage representation.
+    map32_tile_files = catalogued_map32_tile_files(source_app_directory)
+    loose_game_paths = (*REQUIRED_FILES, *map32_tile_files)
+    has_complete_loose_game_files = all(
+        (source_app_directory / relative).is_file() and
+        not (source_app_directory / relative).is_symlink()
+        for relative in loose_game_paths
+    )
+    has_repository_storage_containers = all(
+        (source_app_directory / name).is_file()
+        for name in ARCHIVE_NAMES
+    )
+    has_repository_pvr_storage_parts = all(
+        (source_app_directory / name).is_file()
+        for name in REPOSITORY_PVR_ZIP_PARTS
+    )
+    has_loose_map32_tiles = all(
+        (source_app_directory / relative).is_file() and
+        not (source_app_directory / relative).is_symlink()
+        for relative in map32_tile_files
+    )
+    if not has_complete_loose_game_files and not (
+        has_repository_storage_containers and
+        (has_repository_pvr_storage_parts or has_loose_map32_tiles)
+    ):
+        missing_loose_files = [
+            relative for relative in loose_game_paths
+            if not (source_app_directory / relative).is_file()
+        ]
+        missing_containers = [
+            name for name in ARCHIVE_NAMES
+            if not (source_app_directory / name).is_file()
+        ]
         raise ValueError(
-            f"{repository_payload_directory} is missing repository storage containers: "
-            + ", ".join(missing_archives)
+            "source is neither a complete expanded game filesystem nor a "
+            "repository-storage checkout; missing loose files: "
+            + ", ".join(missing_loose_files[:8])
+            + "; missing repository storage containers: "
+            + ", ".join(missing_containers)
         )
 
-    map32_tile_files = catalogued_map32_tile_files(repository_payload_directory)
-    has_extracted_tiles = all(
-        (repository_payload_directory / relative).is_file() for relative in map32_tile_files
+    source_mode = (
+        "expanded_game_filesystem"
+        if has_complete_loose_game_files
+        else "repository_storage_containers"
     )
-    has_repository_storage_parts = all(
-        (repository_payload_directory / name).is_file() for name in REPOSITORY_PVR_ZIP_PARTS
-    )
-    if not has_extracted_tiles and not has_repository_storage_parts:
-        raise ValueError(
-            "catalogued loose map32 .pvr files and repository-only PVR ZIP "
-            "storage parts are both absent"
-        )
     if not overwrite:
-        existing_tiles = [
-            relative for relative in map32_tile_files
+        existing_files = [
+            relative for relative in loose_game_paths
             if (output_directory / relative).exists()
         ]
-        if existing_tiles:
+        if existing_files:
             raise FileExistsError(
-                "map texture files already exist; use --overwrite to replace them: "
-                + ", ".join(existing_tiles)
+                "runtime files already exist; use --overwrite to replace them: "
+                + ", ".join(existing_files[:8])
             )
-
-    output_directory.mkdir(parents=True, exist_ok=True)
-
-    # Read every ZIP directory first. Refuse conflicts before extracting
-    # anything, rather than discovering a clash halfway through a copy.
-    all_members: list[dict[str, Any]] = []
-    seen_paths: set[str] = set()
-    for archive_name in ARCHIVE_NAMES:
-        archive_path = repository_payload_directory / archive_name
-        for item in inspect_archive(archive_path, output_directory):
-            relative = PurePosixPath(item["member"]).as_posix()
-            if relative in seen_paths:
-                raise ValueError(f"duplicate output path across archives: {relative}")
-            seen_paths.add(relative)
-            target = output_directory.joinpath(*PurePosixPath(relative).parts)
-            if target.exists() and not overwrite:
-                raise FileExistsError(
-                    f"{target} already exists; use --overwrite to replace it"
-                )
-            if target.is_dir():
-                raise IsADirectoryError(f"archive file would replace a directory: {target}")
-            all_members.append(item)
-
     for generated_name in GENERATED_NAMES:
         generated_path = output_directory / generated_name
         if generated_path.exists() and not overwrite:
@@ -493,24 +548,67 @@ def prepare_free_map_resources(
                 f"{generated_path} already exists; use --overwrite to replace it"
             )
 
+    output_directory.mkdir(parents=True, exist_ok=True)
     repository_container_manifest: list[dict[str, Any]] = []
     extracted_files: list[dict[str, Any]] = []
-    for archive_name in ARCHIVE_NAMES:
-        archive_path = repository_payload_directory / archive_name
-        archive_manifest.append({
-            "name": archive_name,
-            "source_path": archive_path.relative_to(repository_payload_directory).as_posix(),
-            "size_bytes": archive_path.stat().st_size,
-            "sha256": sha256_file(archive_path),
-        })
-        extracted_files.extend(extract_archive(
-            archive_path, output_directory, overwrite=overwrite
-        ))
+    loose_game_files_copied: list[dict[str, Any]] = []
 
-    pvr_map_tiles = stage_pvr_map_tiles(
-        repository_payload_directory, output_directory, map32_tile_files,
-        overwrite=overwrite
-    )
+    if source_mode == "expanded_game_filesystem":
+        # The input already contains the original game's loose files. No
+        # repository container is required or opened in this mode.
+        loose_game_files_copied = copy_loose_game_files(
+            source_app_directory,
+            output_directory,
+            tuple(REQUIRED_FILES),
+            overwrite=overwrite
+        )
+        pvr_map_tiles = stage_pvr_map_tiles(
+            source_app_directory,
+            output_directory,
+            map32_tile_files,
+            overwrite=overwrite
+        )
+    else:
+        # Validate all container members and output paths before extracting.
+        seen_paths: set[str] = set()
+        for archive_name in ARCHIVE_NAMES:
+            archive_path = source_app_directory / archive_name
+            for item in inspect_archive(archive_path, output_directory):
+                relative = PurePosixPath(item["member"]).as_posix()
+                if relative in seen_paths:
+                    raise ValueError(
+                        f"duplicate output path across repository containers: {relative}"
+                    )
+                seen_paths.add(relative)
+                target = output_directory.joinpath(*PurePosixPath(relative).parts)
+                if target.exists() and not overwrite:
+                    raise FileExistsError(
+                        f"{target} already exists; use --overwrite to replace it"
+                    )
+                if target.is_dir():
+                    raise IsADirectoryError(
+                        f"repository container member would replace a directory: {target}"
+                    )
+
+        for archive_name in ARCHIVE_NAMES:
+            archive_path = source_app_directory / archive_name
+            repository_container_manifest.append({
+                "name": archive_name,
+                "source_path": archive_path.relative_to(source_app_directory).as_posix(),
+                "size_bytes": archive_path.stat().st_size,
+                "sha256": sha256_file(archive_path),
+            })
+            extracted_files.extend(extract_archive(
+                archive_path, output_directory, overwrite=overwrite
+            ))
+
+        pvr_map_tiles = stage_pvr_map_tiles(
+            source_app_directory,
+            output_directory,
+            map32_tile_files,
+            overwrite=overwrite
+        )
+
     validate_prepared_resources(output_directory)
     for relative in map32_tile_files:
         staged_path = output_directory / relative
@@ -523,19 +621,19 @@ def prepare_free_map_resources(
         for relative in required_files
     }
     manifest = {
-        "repository_storage_directory": str(repository_payload_directory),
-        "game_filesystem_catalog": str(repository_payload_directory.parent.parent / "file_catalog.csv"),
+        "source_mode": source_mode,
+        "source_app_directory": str(source_app_directory),
+        "game_filesystem_catalog": str(source_app_directory.parent.parent / "file_catalog.csv"),
         "source_layout": (
-            "file_catalog.csv at repository root is the inventory of the expanded "
-            "game app filesystem. ZIP containers and pvr.zip.001..004 are only the "
-            "companion repository's storage representation. This preparation step "
-            "expands the required members into loose runtime files; no ZIP is copied "
-            "to the runtime folder or opened by the game executable."
+            "file_catalog.csv at the expanded app tree's repository root describes "
+            "the original game filesystem. ZIP containers, when used, are only a "
+            "companion-repository storage representation. The output contains loose "
+            "runtime files only; the game executable never reads a ZIP archive."
         ),
         "repository_expansion_rule": (
-            "During local preparation only, root-level repository-container "
-            "members become loose files in the output root; prefixed entries "
-            "preserve their subdirectories."
+            "Repository-storage mode expands selected container members into the "
+            "output's loose game-filesystem paths. Expanded-filesystem mode copies "
+            "those same loose paths directly without using ZIP containers."
         ),
         "output_resource_root": str(output_directory),
         "runtime_path_rule": (
@@ -543,9 +641,10 @@ def prepare_free_map_resources(
             "freemap.dat and shared YAS files are at that root; English.lproj "
             "is a child directory."
         ),
-        "repository_storage_containers_expanded": archive_manifest,
+        "repository_storage_containers_expanded": repository_container_manifest,
         "extracted_file_count": len(extracted_files),
         "extracted_files": extracted_files,
+        "loose_game_files_copied": loose_game_files_copied,
         "pvr_map_tiles": pvr_map_tiles,
         "required_files": list(required_files),
         "required_file_sha256": required_hashes,
@@ -567,33 +666,37 @@ def prepare_free_map_resources(
     }
 
     (output_directory / "resource_manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
         encoding="utf-8",
     )
     instructions = (
-        "Hills and Rivers Remain — Windows Free Map resources\n\n"
-        "ZIP containers exist only in the companion GitHub repository as a\n"
-        "storage workaround. They are not part of the original game filesystem.\n"
-        "This step expands their members into loose files in this runtime folder;\n"
-        "the game executable never reads a ZIP archive.\n\n"
-        "LAUNCH:\n"
-        "1. Copy hnr_sdl3_free_map_viewer.exe (Win32/x86 or x64) into this folder.\n"
-        "2. Double-click RUN_VIEWER.bat. It opens section 31 by default.\n"
-        "3. This bundle currently contains map32 terrain for section 31.\n\n"
-        "The viewer finds freemap.dat and shared YAS files beside its own EXE,\n"
-        "and English.lproj below that directory. It does not depend on the\n"
-        "working directory from which Windows starts the process. The BAT file\n"
-        "uses %~dp0 and disables delayed expansion to preserve paths with spaces,\n"
-        "Cyrillic characters and exclamation marks.\n\n"
-        "This preparation expands the repository's dat/yas/png/English storage\n"
-        "containers and also writes the sixteen catalogued map32 .pvr files as\n"
-        "loose files beside the EXE. The viewer opens those .pvr files directly.\n"
-        "The PVR ZIP parts are not copied into this folder or used at runtime.\n\n"
-        "Audio and other-language repository containers are not expanded yet.\n"
-        "See resource_manifest.json for repository inputs and loose output files.\n"
+        "Hills and Rivers Remain — Windows Free Map resources\\n\\n"
+        (
+            "Input was the already-expanded game filesystem. Loose files were "
+            "copied directly; no repository storage ZIPs were needed.\\n\\n"
+            if source_mode == "expanded_game_filesystem"
+            else
+            "ZIP containers exist only in the companion GitHub repository as a\\n"
+            "storage workaround. They are not part of the original game filesystem.\\n"
+            "This step expands their members into loose files in this runtime folder;\\n"
+            "the game executable never reads a ZIP archive.\\n\\n"
+        )
+        "LAUNCH:\\n"
+        "1. Copy hnr_sdl3_free_map_viewer.exe (Win32/x86 or x64) into this folder.\\n"
+        "2. Double-click RUN_VIEWER.bat. It opens section 31 by default.\\n"
+        "3. This bundle currently contains map32 terrain for section 31.\\n\\n"
+        "The viewer finds freemap.dat and shared YAS files beside its own EXE,\\n"
+        "and English.lproj below that directory. It does not depend on the\\n"
+        "working directory from which Windows starts the process. The BAT file\\n"
+        "uses %~dp0 and disables delayed expansion to preserve paths with spaces,\\n"
+        "Cyrillic characters and exclamation marks.\\n\\n"
+        "The viewer opens the sixteen loose map32 .pvr files directly.\\n"
+        "It does not read repository ZIP containers.\\n\\n"
+        "Audio and other-language resources are not expanded yet.\\n"
+        "See resource_manifest.json for source inputs and loose output files.\\n"
     )
     (output_directory / "RUN_VIEWER.txt").write_text(
-        instructions, encoding="utf-8", newline="\n"
+        instructions, encoding="utf-8", newline="\\n"
     )
     write_viewer_batch(output_directory)
     return manifest
@@ -602,17 +705,17 @@ def prepare_free_map_resources(
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Expand repository storage containers from Payload/<name>.app into "
-            "the loose game filesystem layout described by root file_catalog.csv."
+            "Prepare loose Windows runtime resources from an expanded game app "
+            "directory or from the companion repository's storage representation."
         )
     )
     parser.add_argument(
-        "--repository-payload-dir", "--app-dir",
-        dest="repository_payload_directory",
+        "--source-app-dir", "--repository-payload-dir", "--app-dir",
+        dest="source_app_directory",
         required=True, type=Path,
         help=(
-            "Payload/<name>.app path in the companion GitHub checkout; ZIP files "
-            "there are repository storage containers, not files in the original game"
+            "expanded Payload/<name>.app directory (preferred), or its companion "
+            "GitHub checkout representation; original game files are loose"
         ),
     )
     parser.add_argument(
@@ -626,7 +729,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         manifest = prepare_free_map_resources(
-            args.repository_payload_directory, args.output_dir, overwrite=args.overwrite
+            args.source_app_directory, args.output_dir, overwrite=args.overwrite
         )
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
