@@ -696,6 +696,65 @@ struct ComputerUseItemTeleporterResult {
     }
 };
 
+enum class ComputerUseItemTargetBranchDecision {
+    not_checked,
+    no_item,
+    blocked_by_prior_selection,
+    cooldown_active,
+    no_owned_bases,
+    no_target,
+    probability_rejected,
+    item_not_usable,
+    selected
+};
+
+enum class ComputerUseItemTargetSelectionStatus {
+    success,
+    invalid_state_index,
+    state_data_unavailable,
+    base_data_unavailable,
+    army_data_unavailable,
+    team_data_unavailable,
+    soldier_data_unavailable,
+    battle_power_unavailable,
+    passability_unavailable,
+    game_random_unavailable,
+    state_update_failed
+};
+
+struct ComputerUseItemTargetBranchResult {
+    ComputerUseItemTargetBranchDecision decision{
+        ComputerUseItemTargetBranchDecision::not_checked};
+    std::int32_t category{-1};
+    std::int32_t itemId{-1};
+    std::int32_t inventorySlot{-1};
+    std::int32_t candidateBaseIndex{-1};
+    std::int32_t targetBaseIndex{-1};
+    std::int32_t direction{-1};
+    std::int32_t score{0};
+    std::int32_t supportingPower{0};
+    std::int32_t defendingPower{0};
+    std::int32_t randomLimit{0};
+    std::int32_t randomRoll{-1};
+    std::size_t candidateBaseCount{0};
+    std::size_t passableEdgeCount{0};
+    bool randomDrawConsumed{false};
+    bool selectedSlotWritten{false};
+    bool targetWritten{false};
+};
+
+struct ComputerUseItemTargetSelectionPassResult {
+    ComputerUseItemTargetSelectionStatus status{
+        ComputerUseItemTargetSelectionStatus::success};
+    std::int32_t stateIndex{-1};
+    // Native overloaded order: category 9/8, Shield 5, Bomb 7.
+    std::array<ComputerUseItemTargetBranchResult, 3> branches{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerUseItemTargetSelectionStatus::success;
+    }
+};
+
 struct ComputerUseItemHoldResult {
     ComputerUseItemHoldStatus status{ComputerUseItemHoldStatus::success};
     ComputerUseItemHoldDecision decision{ComputerUseItemHoldDecision::none};
@@ -1173,7 +1232,8 @@ enum class ComputerArmyUpdateStatus {
     head_bomb_failed,
     inroad_failed,
     send_army_failed,
-    retreat_failed
+    retreat_failed,
+    computer_item_preselection_failed
 };
 
 struct ComputerArmyStateUpdateResult {
@@ -1185,6 +1245,7 @@ struct ComputerArmyStateUpdateResult {
     std::optional<ComputerRetreatResult> retreat{};
     std::optional<ComputerUseItemHoldResult> holdPreselection{};
     std::optional<ComputerUseItemCombatBonusResult> combatBonus{};
+    std::optional<ComputerUseItemTargetSelectionPassResult> targetItems{};
     std::optional<ComputerUseItemTeleporterResult> teleporterSelection{};
 };
 
@@ -3761,8 +3822,17 @@ public:
                         stateResult.stateIndex,
                         stateResult.inroad->accumulatedAttackGarrison);
 
-                // Category 6 is the later Teleporter writer. Categories 9/8/5/7
-                // in the original overload are not yet composed by this runtime.
+                // Native order after the category-3/2/1 bonus: category
+                // 9/8 target selection, Shield, Bomb, then Teleporter.
+                stateResult.targetItems =
+                    runNativeComputerUseItemTargetPreselection(
+                        stateResult.stateIndex, slice);
+                if (!*stateResult.targetItems) {
+                    result.status =
+                        ComputerArmyUpdateStatus::computer_item_preselection_failed;
+                    result.failedStateIndex = stateResult.stateIndex;
+                    return result;
+                }
                 stateResult.teleporterSelection =
                     runNativeComputerUseItemTeleporterPreselection(
                         stateResult.stateIndex, slice);
@@ -4231,6 +4301,648 @@ public:
             return result;
         }
         result.slotOverrideWritten = true;
+        return result;
+    }
+
+    // Native ComputerUseItem(state,accumulator) target-bearing branches
+    // preceding category 6: category 9 then 8 (Field-HQ/Draft target scoring),
+    // category 5 (incoming-army Shield), and category 7 (Bomb target scoring).
+    // All candidate lists preserve MakeBaseList's ascending BASE_DATA order.
+    [[nodiscard]] ComputerUseItemTargetSelectionPassResult
+    runNativeComputerUseItemTargetPreselection(
+        std::int32_t stateIndex,
+        battle::NativeBattleSlice slice) {
+        using battle::battle_math_detail::wrapAdd;
+        using battle::battle_math_detail::wrapSubtract;
+
+        ComputerUseItemTargetSelectionPassResult result{};
+        result.stateIndex = stateIndex;
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status =
+                ComputerUseItemTargetSelectionStatus::invalid_state_index;
+            return result;
+        }
+
+        const auto& stateData = mapRuntime_.stateDataRuntime();
+        const auto requesterTeam = stateData.teamIndex(stateIndex);
+        if (!requesterTeam.has_value()) {
+            result.status =
+                ComputerUseItemTargetSelectionStatus::team_data_unavailable;
+            return result;
+        }
+
+        std::array<std::int32_t, game::kBaseCount> ownedBases{};
+        std::size_t ownedBaseCount = 0;
+        for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+            const auto baseIndex = static_cast<std::int32_t>(index);
+            const game::BaseRuntimeRecord* base =
+                mapRuntime_.baseRuntime().base(baseIndex);
+            if (base == nullptr) {
+                result.status =
+                    ComputerUseItemTargetSelectionStatus::base_data_unavailable;
+                return result;
+            }
+            if (base->ownerStateIndex == stateIndex) {
+                ownedBases[ownedBaseCount++] = baseIndex;
+            }
+        }
+
+        const auto baseTypes =
+            game::base_soldier_power_detail::copyBaseTypeOwnerRecords(
+                mapRuntime_);
+        if (!baseTypes.has_value()) {
+            result.status =
+                ComputerUseItemTargetSelectionStatus::base_data_unavailable;
+            return result;
+        }
+
+        const auto solPower = [&](
+            std::int32_t soldiers,
+            std::int32_t powerState) -> std::optional<std::int32_t> {
+            return battle::getSolPowForState(
+                slice, soldiers, powerState, *baseTypes);
+        };
+        const auto basePower = [&](
+            std::int32_t baseIndex,
+            std::int32_t ownerState) -> std::optional<std::int32_t> {
+            const game::NativeBaseSolPowResult power =
+                getNativeBaseSolPow(baseIndex, ownerState, slice);
+            if (!power) return std::nullopt;
+            return power.value;
+        };
+        const auto passableNeighbor = [&](
+            std::int32_t baseIndex,
+            std::int32_t direction,
+            bool& missingInput) -> std::optional<std::int32_t> {
+            const game::PassabilityRuleResult passability =
+                mapRuntime_.evaluatePassabilityRule(
+                    baseIndex, stateIndex, direction);
+            // IsPassable first requires a non--1 link to an occupied row,
+            // even when the row's +0x44 rule is the special counter rule.
+            if (!passability.neighbor) return std::nullopt;
+            if (passability.status ==
+                game::PassabilityRuleStatus::needs_state_counter) {
+                missingInput = true;
+                return std::nullopt;
+            }
+            if (passability.status ==
+                    game::PassabilityRuleStatus::invalid_base_index ||
+                passability.status ==
+                    game::PassabilityRuleStatus::invalid_direction ||
+                passability.status ==
+                    game::PassabilityRuleStatus::invalid_owner_state) {
+                missingInput = true;
+                return std::nullopt;
+            }
+            if (!passability.isPassable()) return std::nullopt;
+            if (!passability.neighbor.neighborBaseIndex.has_value()) {
+                missingInput = true;
+                return std::nullopt;
+            }
+            return static_cast<std::int32_t>(
+                *passability.neighbor.neighborBaseIndex);
+        };
+        const auto lookupDecision = [](
+            const game::NativeGetItemIndexResult& item,
+            ComputerUseItemTargetBranchResult& branch) -> bool {
+            branch.itemLookupStatus = item.status;
+            if (item) {
+                branch.itemId = item.storedItemId;
+                branch.inventorySlot = item.inventorySlot;
+                return true;
+            }
+            if (item.status ==
+                    game::NativeGetItemIndexStatus::selected_slot_override_active) {
+                branch.decision =
+                    ComputerUseItemTargetBranchDecision::blocked_by_prior_selection;
+                return false;
+            }
+            if (item.status == game::NativeGetItemIndexStatus::cooldown_active) {
+                branch.decision =
+                    ComputerUseItemTargetBranchDecision::cooldown_active;
+                return false;
+            }
+            if (item.status == game::NativeGetItemIndexStatus::item_not_found) {
+                branch.decision = ComputerUseItemTargetBranchDecision::no_item;
+                return false;
+            }
+            return false;
+        };
+
+        // Branch 0: request category 9, then category 8. Category 8 replaces
+        // category 9 when both exist, matching the native stack overwrite.
+        ComputerUseItemTargetBranchResult& fieldHqDraft = result.branches[0];
+        fieldHqDraft.category = -1;
+        const auto category9 = game::getNativeItemIndex(
+            mapRuntime_, stateIndex, 9);
+        if (category9.status ==
+                game::NativeGetItemIndexStatus::native_state_data_unavailable ||
+            category9.status ==
+                game::NativeGetItemIndexStatus::invalid_state_index) {
+            result.status =
+                ComputerUseItemTargetSelectionStatus::state_data_unavailable;
+            return result;
+        }
+        bool hasCategory9 = static_cast<bool>(category9);
+        if (hasCategory9) {
+            fieldHqDraft.category = 9;
+            fieldHqDraft.itemId = category9.storedItemId;
+            fieldHqDraft.inventorySlot = category9.inventorySlot;
+        } else if (category9.status ==
+                       game::NativeGetItemIndexStatus::selected_slot_override_active) {
+            fieldHqDraft.decision =
+                ComputerUseItemTargetBranchDecision::blocked_by_prior_selection;
+        } else if (category9.status ==
+                       game::NativeGetItemIndexStatus::cooldown_active) {
+            fieldHqDraft.decision =
+                ComputerUseItemTargetBranchDecision::cooldown_active;
+        }
+
+        const auto category8 = game::getNativeItemIndex(
+            mapRuntime_, stateIndex, 8);
+        if (category8.status ==
+                game::NativeGetItemIndexStatus::native_state_data_unavailable ||
+            category8.status ==
+                game::NativeGetItemIndexStatus::invalid_state_index) {
+            result.status =
+                ComputerUseItemTargetSelectionStatus::state_data_unavailable;
+            return result;
+        }
+        if (category8) {
+            fieldHqDraft.category = 8;
+            fieldHqDraft.itemId = category8.storedItemId;
+            fieldHqDraft.inventorySlot = category8.inventorySlot;
+        }
+        const bool hasFieldHqDraft = hasCategory9 || static_cast<bool>(category8);
+        if (hasFieldHqDraft) {
+            if (ownedBaseCount == 0) {
+                fieldHqDraft.decision =
+                    ComputerUseItemTargetBranchDecision::no_owned_bases;
+            } else {
+                fieldHqDraft.candidateBaseCount = ownedBaseCount;
+                std::int32_t bestScore = 0;
+                std::int32_t bestBase = -1;
+                for (std::size_t position = 0;
+                     position < ownedBaseCount; ++position) {
+                    const std::int32_t candidateBase = ownedBases[position];
+                    std::int32_t adjacentThreatPower = 0;
+                    for (std::int32_t direction = 0;
+                         direction < static_cast<std::int32_t>(
+                             game::kMapDirectionSlotCount);
+                         ++direction) {
+                        bool missingInput = false;
+                        const auto neighbor = passableNeighbor(
+                            candidateBase, direction, missingInput);
+                        if (missingInput) {
+                            result.status =
+                                ComputerUseItemTargetSelectionStatus::passability_unavailable;
+                            return result;
+                        }
+                        if (!neighbor.has_value()) continue;
+                        ++fieldHqDraft.passableEdgeCount;
+                        const game::BaseRuntimeRecord* neighborBase =
+                            mapRuntime_.baseRuntime().base(*neighbor);
+                        if (neighborBase == nullptr) {
+                            result.status =
+                                ComputerUseItemTargetSelectionStatus::base_data_unavailable;
+                            return result;
+                        }
+                        std::optional<std::int32_t> neighborPower;
+                        if (neighborBase->ownerStateIndex == -1) {
+                            neighborPower = mapRuntime_.baseRuntime().soldierSlot(
+                                *neighbor, 4);
+                        } else {
+                            const auto ownerTeam = stateData.teamIndex(
+                                neighborBase->ownerStateIndex);
+                            if (!ownerTeam.has_value()) {
+                                result.status =
+                                    ComputerUseItemTargetSelectionStatus::team_data_unavailable;
+                                return result;
+                            }
+                            if (*ownerTeam != *requesterTeam) {
+                                neighborPower = basePower(
+                                    *neighbor, neighborBase->ownerStateIndex);
+                            }
+                        }
+                        if (neighborBase->ownerStateIndex == -1 ||
+                            neighborPower.has_value()) {
+                            if (!neighborPower.has_value()) {
+                                result.status =
+                                    ComputerUseItemTargetSelectionStatus::battle_power_unavailable;
+                                return result;
+                            }
+                            adjacentThreatPower =
+                                wrapAdd(adjacentThreatPower, *neighborPower);
+                        }
+                    }
+
+                    const auto garrison = mapRuntime_.baseRuntime().soldierSlot(
+                        candidateBase, stateIndex);
+                    if (!garrison.has_value()) {
+                        result.status =
+                            ComputerUseItemTargetSelectionStatus::soldier_data_unavailable;
+                        return result;
+                    }
+                    const auto ownPower = solPower(*garrison, stateIndex);
+                    if (!ownPower.has_value()) {
+                        result.status =
+                            ComputerUseItemTargetSelectionStatus::battle_power_unavailable;
+                        return result;
+                    }
+                    const std::int32_t score =
+                        wrapSubtract(adjacentThreatPower, *ownPower);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestBase = candidateBase;
+                    }
+                }
+                fieldHqDraft.score = bestScore;
+                fieldHqDraft.supportingPower = bestScore;
+                if (bestBase < 0) {
+                    fieldHqDraft.decision =
+                        ComputerUseItemTargetBranchDecision::no_target;
+                } else {
+                    const auto roll = gameLocalRandomValue(100);
+                    if (!roll.has_value()) {
+                        result.status =
+                            ComputerUseItemTargetSelectionStatus::game_random_unavailable;
+                        return result;
+                    }
+                    fieldHqDraft.randomRoll = *roll;
+                    fieldHqDraft.randomLimit = bestScore;
+                    fieldHqDraft.randomDrawConsumed = true;
+                    if (*roll >= bestScore) {
+                        fieldHqDraft.decision =
+                            ComputerUseItemTargetBranchDecision::probability_rejected;
+                    } else {
+                        // The native category-9/8 writer uses BASE_DATA
+                        // neighbor slot zero after scoring the selected row.
+                        const auto target = mapRuntime_.lookupNeighbor(bestBase, 0);
+                        if (!target || !target.neighborBaseIndex.has_value()) {
+                            fieldHqDraft.decision =
+                                ComputerUseItemTargetBranchDecision::no_target;
+                        } else {
+                            const std::int32_t targetBase =
+                                static_cast<std::int32_t>(*target.neighborBaseIndex);
+                            const auto availability = game::nativeIsItemUse(
+                                mapRuntime_, fieldHqDraft.itemId, stateIndex,
+                                targetBase, state_.activeStateIndexA7E8);
+                            if (availability.status ==
+                                game::NativeIsItemUseStatus::unavailable) {
+                                fieldHqDraft.decision =
+                                    ComputerUseItemTargetBranchDecision::item_not_usable;
+                            } else if (!availability) {
+                                result.status =
+                                    ComputerUseItemTargetSelectionStatus::state_data_unavailable;
+                                return result;
+                            } else {
+                                const auto finalItem = game::getNativeItemIndex(
+                                    mapRuntime_, stateIndex, fieldHqDraft.itemId);
+                                const std::int32_t selectedSlot = finalItem
+                                    ? finalItem.inventorySlot : -1;
+                                if (!stateData.setNativeComputerItemSelectionSlotOverride(
+                                        stateIndex, selectedSlot) ||
+                                    !stateData.setNativeComputerItemTargetBaseIndex(
+                                        stateIndex, targetBase)) {
+                                    result.status =
+                                        ComputerUseItemTargetSelectionStatus::state_update_failed;
+                                    return result;
+                                }
+                                fieldHqDraft.candidateBaseIndex = bestBase;
+                                fieldHqDraft.targetBaseIndex = targetBase;
+                                fieldHqDraft.selectedSlotWritten = true;
+                                fieldHqDraft.targetWritten = true;
+                                fieldHqDraft.decision =
+                                    ComputerUseItemTargetBranchDecision::selected;
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (fieldHqDraft.decision ==
+                       ComputerUseItemTargetBranchDecision::not_checked) {
+            fieldHqDraft.decision =
+                ComputerUseItemTargetBranchDecision::no_item;
+        }
+
+        // Branch 1: Shield. Score the incoming hostile, moving ARMY_DATA
+        // targeting each owned base against that base's selected-state power.
+        ComputerUseItemTargetBranchResult& shield = result.branches[1];
+        shield.category = 5;
+        const auto shieldItem = game::getNativeItemIndex(
+            mapRuntime_, stateIndex, 5);
+        if (shieldItem.status ==
+                game::NativeGetItemIndexStatus::native_state_data_unavailable ||
+            shieldItem.status ==
+                game::NativeGetItemIndexStatus::invalid_state_index) {
+            result.status =
+                ComputerUseItemTargetSelectionStatus::state_data_unavailable;
+            return result;
+        }
+        if (shieldItem) {
+            shield.itemId = shieldItem.storedItemId;
+            shield.inventorySlot = shieldItem.inventorySlot;
+            if (ownedBaseCount == 0) {
+                shield.decision =
+                    ComputerUseItemTargetBranchDecision::no_owned_bases;
+            } else if (!mapRuntime_.hasCompleteNativeArmyDataSnapshot()) {
+                result.status =
+                    ComputerUseItemTargetSelectionStatus::army_data_unavailable;
+                return result;
+            } else {
+                shield.candidateBaseCount = ownedBaseCount;
+                std::int32_t bestScore = 0;
+                std::int32_t bestBase = -1;
+                for (std::size_t position = 0;
+                     position < ownedBaseCount; ++position) {
+                    const std::int32_t candidateBase = ownedBases[position];
+                    std::int32_t hostileArmyPower = 0;
+                    for (std::size_t armySlot = 0;
+                         armySlot < game::kNativeArmyDataRecordCount;
+                         ++armySlot) {
+                        const game::ArmyRouteState* army =
+                            mapRuntime_.armyRoute(armySlot);
+                        if (army == nullptr) {
+                            result.status =
+                                ComputerUseItemTargetSelectionStatus::army_data_unavailable;
+                            return result;
+                        }
+                        if (army->ownerStateIndex < 0 ||
+                            army->movementProgress.rawValue() < 0 ||
+                            army->ownerStateIndex == stateIndex ||
+                            army->nextBaseIndex != candidateBase) {
+                            continue;
+                        }
+                        const auto allied =
+                            game::native_important_base_detail::isUnion(
+                                mapRuntime_, army->ownerStateIndex, stateIndex);
+                        if (!allied.has_value()) {
+                            result.status =
+                                ComputerUseItemTargetSelectionStatus::team_data_unavailable;
+                            return result;
+                        }
+                        if (*allied) continue;
+                        const auto armyPower = solPower(
+                            army->soldierCount, army->ownerStateIndex);
+                        if (!armyPower.has_value()) {
+                            result.status =
+                                ComputerUseItemTargetSelectionStatus::battle_power_unavailable;
+                            return result;
+                        }
+                        hostileArmyPower = wrapAdd(
+                            hostileArmyPower, *armyPower);
+                    }
+                    const auto garrison =
+                        mapRuntime_.baseRuntime().soldierSlot(
+                            candidateBase, stateIndex);
+                    if (!garrison.has_value()) {
+                        result.status =
+                            ComputerUseItemTargetSelectionStatus::soldier_data_unavailable;
+                        return result;
+                    }
+                    const auto ownPower = solPower(*garrison, stateIndex);
+                    if (!ownPower.has_value()) {
+                        result.status =
+                            ComputerUseItemTargetSelectionStatus::battle_power_unavailable;
+                        return result;
+                    }
+                    const std::int32_t score =
+                        wrapSubtract(hostileArmyPower, *ownPower);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestBase = candidateBase;
+                        shield.supportingPower = hostileArmyPower;
+                        shield.defendingPower = *ownPower;
+                    }
+                }
+                shield.score = bestScore;
+                if (bestBase < 0) {
+                    shield.decision =
+                        ComputerUseItemTargetBranchDecision::no_target;
+                } else {
+                    const auto roll = gameLocalRandomValue(100);
+                    if (!roll.has_value()) {
+                        result.status =
+                            ComputerUseItemTargetSelectionStatus::game_random_unavailable;
+                        return result;
+                    }
+                    shield.randomRoll = *roll;
+                    shield.randomLimit = bestScore;
+                    shield.randomDrawConsumed = true;
+                    if (*roll >= bestScore) {
+                        shield.decision =
+                            ComputerUseItemTargetBranchDecision::probability_rejected;
+                    } else if (!stateData.setNativeComputerItemSelectionSlotOverride(
+                                   stateIndex, shieldItem.inventorySlot) ||
+                               !stateData.setNativeComputerItemTargetBaseIndex(
+                                   stateIndex, bestBase)) {
+                        result.status =
+                            ComputerUseItemTargetSelectionStatus::state_update_failed;
+                        return result;
+                    } else {
+                        shield.candidateBaseIndex = bestBase;
+                        shield.targetBaseIndex = bestBase;
+                        shield.selectedSlotWritten = true;
+                        shield.targetWritten = true;
+                        shield.decision =
+                            ComputerUseItemTargetBranchDecision::selected;
+                    }
+                }
+            }
+        } else if (shieldItem.status ==
+                       game::NativeGetItemIndexStatus::selected_slot_override_active) {
+            shield.decision =
+                ComputerUseItemTargetBranchDecision::blocked_by_prior_selection;
+        } else if (shieldItem.status ==
+                       game::NativeGetItemIndexStatus::cooldown_active) {
+            shield.decision =
+                ComputerUseItemTargetBranchDecision::cooldown_active;
+        } else {
+            shield.decision = ComputerUseItemTargetBranchDecision::no_item;
+        }
+
+        // Branch 2: Bomb. Keep the native maximum-neighbor accumulator across
+        // MakeBaseList rows; the selected direction belongs to the globally
+        // strongest hostile adjacent base, while the target row is the best
+        // own base by (global strongest neighbor power - own power).
+        ComputerUseItemTargetBranchResult& bomb = result.branches[2];
+        bomb.category = 7;
+        const auto bombItem = game::getNativeItemIndex(
+            mapRuntime_, stateIndex, 7);
+        if (bombItem.status ==
+                game::NativeGetItemIndexStatus::native_state_data_unavailable ||
+            bombItem.status ==
+                game::NativeGetItemIndexStatus::invalid_state_index) {
+            result.status =
+                ComputerUseItemTargetSelectionStatus::state_data_unavailable;
+            return result;
+        }
+        if (bombItem) {
+            bomb.itemId = bombItem.storedItemId;
+            bomb.inventorySlot = bombItem.inventorySlot;
+            if (ownedBaseCount == 0) {
+                bomb.decision =
+                    ComputerUseItemTargetBranchDecision::no_owned_bases;
+            } else {
+                bomb.candidateBaseCount = ownedBaseCount;
+                std::int32_t bestNeighborPower = 0;
+                std::int32_t bestDirection = -1;
+                std::int32_t bestScore = 0;
+                std::int32_t bestBase = -1;
+                for (std::size_t position = 0;
+                     position < ownedBaseCount; ++position) {
+                    const std::int32_t candidateBase = ownedBases[position];
+                    for (std::int32_t direction = 0;
+                         direction < static_cast<std::int32_t>(
+                             game::kMapDirectionSlotCount);
+                         ++direction) {
+                        bool missingInput = false;
+                        const auto neighbor = passableNeighbor(
+                            candidateBase, direction, missingInput);
+                        if (missingInput) {
+                            result.status =
+                                ComputerUseItemTargetSelectionStatus::passability_unavailable;
+                            return result;
+                        }
+                        if (!neighbor.has_value()) continue;
+                        ++bomb.passableEdgeCount;
+                        const game::BaseRuntimeRecord* neighborBase =
+                            mapRuntime_.baseRuntime().base(*neighbor);
+                        if (neighborBase == nullptr) {
+                            result.status =
+                                ComputerUseItemTargetSelectionStatus::base_data_unavailable;
+                            return result;
+                        }
+                        std::optional<std::int32_t> neighborPower;
+                        if (neighborBase->ownerStateIndex == -1) {
+                            neighborPower = mapRuntime_.baseRuntime().soldierSlot(
+                                *neighbor, 4);
+                        } else {
+                            const auto ownerTeam = stateData.teamIndex(
+                                neighborBase->ownerStateIndex);
+                            if (!ownerTeam.has_value()) {
+                                result.status =
+                                    ComputerUseItemTargetSelectionStatus::team_data_unavailable;
+                                return result;
+                            }
+                            if (*ownerTeam != *requesterTeam) {
+                                neighborPower = basePower(
+                                    *neighbor, neighborBase->ownerStateIndex);
+                            }
+                        }
+                        if (neighborBase->ownerStateIndex == -1 ||
+                            neighborPower.has_value()) {
+                            if (!neighborPower.has_value()) {
+                                result.status =
+                                    ComputerUseItemTargetSelectionStatus::battle_power_unavailable;
+                                return result;
+                            }
+                            if (*neighborPower > bestNeighborPower) {
+                                bestNeighborPower = *neighborPower;
+                                bestDirection = direction;
+                            }
+                        }
+                    }
+
+                    const auto garrison = mapRuntime_.baseRuntime().soldierSlot(
+                        candidateBase, stateIndex);
+                    if (!garrison.has_value()) {
+                        result.status =
+                            ComputerUseItemTargetSelectionStatus::soldier_data_unavailable;
+                        return result;
+                    }
+                    const auto ownPower = solPower(*garrison, stateIndex);
+                    if (!ownPower.has_value()) {
+                        result.status =
+                            ComputerUseItemTargetSelectionStatus::battle_power_unavailable;
+                        return result;
+                    }
+                    const std::int32_t score =
+                        wrapSubtract(bestNeighborPower, *ownPower);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestBase = candidateBase;
+                        bomb.defendingPower = *ownPower;
+                    }
+                }
+                bomb.score = bestScore;
+                bomb.supportingPower = bestNeighborPower;
+                bomb.direction = bestDirection;
+                if (bestBase < 0 || bestDirection < 0) {
+                    bomb.decision =
+                        ComputerUseItemTargetBranchDecision::no_target;
+                } else {
+                    const std::int32_t randomLimit = wrapSubtract(
+                        bestScore, 3 * *state_.difficultyIndexA7F0);
+                    bomb.randomLimit = randomLimit;
+                    const auto roll = gameLocalRandomValue(30);
+                    if (!roll.has_value()) {
+                        result.status =
+                            ComputerUseItemTargetSelectionStatus::game_random_unavailable;
+                        return result;
+                    }
+                    bomb.randomRoll = *roll;
+                    bomb.randomDrawConsumed = true;
+                    if (*roll >= randomLimit) {
+                        bomb.decision =
+                            ComputerUseItemTargetBranchDecision::probability_rejected;
+                    } else {
+                        const auto target = mapRuntime_.lookupNeighbor(
+                            bestBase, bestDirection);
+                        if (!target || !target.neighborBaseIndex.has_value()) {
+                            bomb.decision =
+                                ComputerUseItemTargetBranchDecision::no_target;
+                        } else {
+                            const std::int32_t targetBase =
+                                static_cast<std::int32_t>(*target.neighborBaseIndex);
+                            const auto availability = game::nativeIsItemUse(
+                                mapRuntime_, bombItem.storedItemId, stateIndex,
+                                targetBase, state_.activeStateIndexA7E8);
+                            if (availability.status ==
+                                game::NativeIsItemUseStatus::unavailable) {
+                                bomb.decision =
+                                    ComputerUseItemTargetBranchDecision::item_not_usable;
+                            } else if (!availability) {
+                                result.status =
+                                    ComputerUseItemTargetSelectionStatus::state_data_unavailable;
+                                return result;
+                            } else {
+                                const auto finalItem = game::getNativeItemIndex(
+                                    mapRuntime_, stateIndex, 7);
+                                const std::int32_t selectedSlot = finalItem
+                                    ? finalItem.inventorySlot : -1;
+                                if (!stateData.setNativeComputerItemSelectionSlotOverride(
+                                        stateIndex, selectedSlot) ||
+                                    !stateData.setNativeComputerItemTargetBaseIndex(
+                                        stateIndex, targetBase)) {
+                                    result.status =
+                                        ComputerUseItemTargetSelectionStatus::state_update_failed;
+                                    return result;
+                                }
+                                bomb.candidateBaseIndex = bestBase;
+                                bomb.targetBaseIndex = targetBase;
+                                bomb.selectedSlotWritten = true;
+                                bomb.targetWritten = true;
+                                bomb.decision =
+                                    ComputerUseItemTargetBranchDecision::selected;
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (bombItem.status ==
+                       game::NativeGetItemIndexStatus::selected_slot_override_active) {
+            bomb.decision =
+                ComputerUseItemTargetBranchDecision::blocked_by_prior_selection;
+        } else if (bombItem.status ==
+                       game::NativeGetItemIndexStatus::cooldown_active) {
+            bomb.decision =
+                ComputerUseItemTargetBranchDecision::cooldown_active;
+        } else {
+            bomb.decision = ComputerUseItemTargetBranchDecision::no_item;
+        }
+
         return result;
     }
 
