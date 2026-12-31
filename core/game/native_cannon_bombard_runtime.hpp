@@ -43,7 +43,8 @@ enum class NativeCannonBombardStatus {
     army_init_failed,
     sally_flag_write_failed,
     loss_counters_unavailable,
-    cannon_target_clear_failed
+    cannon_target_clear_failed,
+    game_random_restore_failed
 };
 
 struct NativeCannonBombardTargetResult {
@@ -74,6 +75,7 @@ struct NativeCannonBombardPassResult {
     std::size_t totalHitCount{0u};
     std::size_t armyInitCount{0u};
     std::size_t lossCounterWriteCount{0u};
+    bool gameRandomRestoredAfterFailure{false};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == NativeCannonBombardStatus::success;
