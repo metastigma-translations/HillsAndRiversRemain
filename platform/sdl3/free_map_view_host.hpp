@@ -1248,7 +1248,7 @@ public:
         if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE) {
             clearSelection();
         } else if (event.code == SDLK_U && !event.repeat) {
-            openItemUseMenu();
+            (void)openItemUseMenu();
         } else if (event.code == SDLK_F && !event.repeat) {
             automaticBattlesEnabled_ = !automaticBattlesEnabled_;
             lastAutomaticBattleUpdateMs_ = SDL_GetTicks();
