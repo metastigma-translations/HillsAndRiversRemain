@@ -7578,13 +7578,75 @@ public:
             state_.enteredStateMaskA7EC,
             state_.dialogExceptionValue
         };
+        class NativeCannonTurnEndBridge final
+            : public game::LogicalTurnEndHost {
+        public:
+            NativeCannonTurnEndBridge(
+                GameEngineRuntime& runtime,
+                game::LogicalTurnEndHost& downstream) noexcept
+                : runtime_(runtime), downstream_(downstream) {}
+
+            void playSoundEffect(std::int32_t effectIndex) override {
+                downstream_.playSoundEffect(effectIndex);
+            }
+
+            void eventCheck(
+                std::int32_t eventType,
+                std::int32_t selector,
+                std::int32_t argument3,
+                std::int32_t argument4) override {
+                downstream_.eventCheck(
+                    eventType, selector, argument3, argument4);
+            }
+
+            void ensureBombAnimationTextureLoaded() override {
+                downstream_.ensureBombAnimationTextureLoaded();
+            }
+
+            void setBombAnimationPositions(
+                const std::array<game::BombAnimationPositionRequest,
+                                 game::kStateCount>& positions,
+                std::size_t count) override {
+                downstream_.setBombAnimationPositions(positions, count);
+            }
+
+            void playBombAnimation() override {
+                downstream_.playBombAnimation();
+            }
+
+            void turnEndBombard(game::MapRouteRuntime& mapRuntime) override {
+                const auto cannonResult =
+                    runtime_.runNativeCannonTurnEndTargetPass();
+                if (cannonResult) {
+                    downstream_.turnEndBombard(mapRuntime);
+                }
+            }
+
+            [[nodiscard]] bool turnEndBombardSucceeded() const noexcept override {
+                const auto& result =
+                    runtime_.lastNativeCannonTurnEndResult();
+                return result.has_value() && static_cast<bool>(*result);
+            }
+
+            void popupSetIn(
+                std::int32_t popupType,
+                std::int32_t baseIndex,
+                std::int32_t stateIndex) override {
+                downstream_.popupSetIn(popupType, baseIndex, stateIndex);
+            }
+
+        private:
+            GameEngineRuntime& runtime_;
+            game::LogicalTurnEndHost& downstream_;
+        } cannonBridge(*this, host);
+
         auto result = game::runLogicalTurnEnd(
             mapRuntime_,
             gameFields,
             bombItemRuntimeState_,
             sallyModeRuntimeState_,
             slice,
-            host);
+            cannonBridge);
         // turnEnd() increments +0xA7F8 before the unconditional Bombard/Fort/
         // Gold-Mine tail. Preserve that write even if a later host phase fails.
         state_.turnCountA7F8 = gameFields.turnCountA7F8;
