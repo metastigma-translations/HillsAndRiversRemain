@@ -167,24 +167,31 @@ bool testRejectsMalformedSectionAndReferenceBounds() {
                   "unterminated fixed-width texture names are rejected");
 }
 
-bool testYasAnimationCursorUsesNativeTickDurationsAndModes() {
+bool testYasAnimationCursorMatchesNativePlaybackModes() {
     const auto parsed = parseYasAnimation(makeValidYas());
     if (!expect(static_cast<bool>(parsed),
                 "cursor fixture parses before playback")) {
         return false;
     }
 
-    YasAnimationCursor once{};
-    if (!expect(once.start(*parsed.resource, YasPlaybackMode::once),
-                "one-shot cursor starts on a nonempty resource")) {
+    YasAnimationCursor hideOnce{};
+    if (!expect(hideOnce.start(
+                    *parsed.resource, YasPlaybackMode::play_once_and_hide),
+                "mode 1 starts on a nonempty resource")) {
         return false;
     }
-    const auto* initialFrame = once.currentFrame();
-    const auto firstTick = once.updateOneNativeTick();
-    const auto* secondFrame = once.currentFrame();
-    const auto secondTick = once.updateOneNativeTick();
-    const auto thirdTick = once.updateOneNativeTick();
-    const auto fourthTick = once.updateOneNativeTick();
+    const auto firstTick = hideOnce.updateOneNativeTick();
+    const auto hideSecondTick = hideOnce.updateOneNativeTick();
+    const auto hideThirdTick = hideOnce.updateOneNativeTick();
+    const auto hideFourthTick = hideOnce.updateOneNativeTick();
+
+    YasAnimationCursor holdLast{};
+    const bool holdStarted = holdLast.start(
+        *parsed.resource, YasPlaybackMode::hold_last_frame);
+    const auto holdFirstTick = holdLast.updateOneNativeTick();
+    (void)holdLast.updateOneNativeTick();
+    (void)holdLast.updateOneNativeTick();
+    const auto holdFourthTick = holdLast.updateOneNativeTick();
 
     YasAnimationCursor loop{};
     const bool loopStarted = loop.start(*parsed.resource, YasPlaybackMode::loop);
@@ -193,25 +200,48 @@ bool testYasAnimationCursorUsesNativeTickDurationsAndModes() {
     const auto loopThirdTick = loop.updateOneNativeTick();
     const auto loopFourthTick = loop.updateOneNativeTick();
 
-    return expect(initialFrame != nullptr && initialFrame->durationTicks == 1
-                  && firstTick == YasPlaybackUpdate::advanced_frame
-                  && once.frameIndex() == 1u
-                  && secondFrame != nullptr && secondFrame->durationTicks == 3,
-                  "one native tick advances the first frame and exposes the second")
-        && expect(secondTick == YasPlaybackUpdate::same_frame
-                  && thirdTick == YasPlaybackUpdate::same_frame
-                  && fourthTick == YasPlaybackUpdate::completed
-                  && once.isPlayEnd() && !once.isPlaying()
-                  && once.currentFrame() == secondFrame,
-                  "one-shot playback completes after the final frame's native duration")
+    YasAnimationCursor paused{};
+    const bool pauseStarted = paused.start(
+        *parsed.resource, YasPlaybackMode::loop);
+    paused.setVisible(false);
+    const auto hiddenTick = paused.updateOneNativeTick();
+    const bool hiddenStatePreserved =
+        paused.frameIndex() == 0u && paused.elapsedTicksInFrame() == 0;
+    paused.setVisible(true);
+    const auto resumedTick = paused.updateOneNativeTick();
+    paused.stop();
+
+    return expect(firstTick == YasPlaybackUpdate::advanced_frame
+                  && hideSecondTick == YasPlaybackUpdate::same_frame
+                  && hideThirdTick == YasPlaybackUpdate::same_frame
+                  && hideFourthTick == YasPlaybackUpdate::completed
+                  && hideOnce.playbackState() == 5
+                  && hideOnce.isPlayEnd() && hideOnce.isPlaying()
+                  && !hideOnce.visible() && hideOnce.frameIndex() == 0u,
+                  "native mode 1 hides, resets the frame index and enters terminal state")
+        && expect(holdStarted
+                  && holdFirstTick == YasPlaybackUpdate::advanced_frame
+                  && holdFourthTick == YasPlaybackUpdate::completed
+                  && holdLast.playbackState() == 5
+                  && holdLast.isPlayEnd() && holdLast.visible()
+                  && holdLast.frameIndex() == 1u,
+                  "native mode 0 remains visible on the final frame")
         && expect(loopStarted
                   && loopFirstTick == YasPlaybackUpdate::advanced_frame
                   && loopSecondTick == YasPlaybackUpdate::same_frame
                   && loopThirdTick == YasPlaybackUpdate::same_frame
                   && loopFourthTick == YasPlaybackUpdate::advanced_frame
-                  && loop.frameIndex() == 0u && loop.isPlaying()
-                  && !loop.isPlayEnd(),
-                  "looping playback wraps only after the final frame duration");
+                  && loop.frameIndex() == 0u && loop.playbackState() == 3
+                  && loop.isPlaying() && loop.visible() && !loop.isPlayEnd(),
+                  "native mode 2 loops at frame zero without terminal state")
+        && expect(pauseStarted
+                  && hiddenTick == YasPlaybackUpdate::paused
+                  && hiddenStatePreserved
+                  && resumedTick == YasPlaybackUpdate::advanced_frame
+                  && !paused.isPlayEnd(),
+                  "hidden animation updates are gated and resume without losing the frame")
+        && expect(!paused.isPlaying() && !paused.isPlayEnd(),
+                  "native stop clears playing without fabricating terminal state");
 }
 
 bool testRejectsTruncationAndUnconsumedFrameBytes() {
@@ -241,7 +271,7 @@ int main() {
     const bool passed =
         testValidResourcePreservesNativeTextureAndFrameFields()
         && testRejectsMalformedSectionAndReferenceBounds()
-        && testYasAnimationCursorUsesNativeTickDurationsAndModes()
+        && testYasAnimationCursorMatchesNativePlaybackModes()
         && testRejectsTruncationAndUnconsumedFrameBytes();
 
     if (!passed) return 1;
