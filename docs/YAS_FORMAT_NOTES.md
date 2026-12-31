@@ -3120,3 +3120,15 @@ The YAS parser and phase clock are connected, and the SDL marker follows the nat
 **Confirmed:** file mapping, all three frame counts/durations, play-mode semantics, source/destination vector order, /10.0f movement, 1.2 arrival threshold, inbound→move→outbound lifecycle, and process-14 arrival gate are represented in code and have focused native tests.
 
 **Open:** loading the original effect atlases and drawing each frame's YAS texture records with the native signed source rectangles/UVs and destination geometry. Do not replace missing atlases with invented artwork.
+
+## BombAnimation c_hit_001 YAS child connected to updateBombItem — 2026-12-31
+
+The separate turn-end BombAnimation is not CannonAnimation mode 0. ARMv7 confirms one embedded YAS child at BombAnimation +0x04. `BombAnimation::playHitAnimation()` opens `c_hit_001.yas`, applies the owner +0xD8 range-check callback when present, assigns owner +0xCC target positions, makes the child visible and calls `play(1)`. `BombAnimation::play()` resets its own completion byte +0xE8 and dispatches that child. `updateHitAnimation()` advances the child, then sets +0xE8 only after `isPlayEnd()`; `BombAnimation::update()` skips updates once +0xE8 is set. The Game owner gates update/draw with Game +0xA806.
+
+The supplied `c_hit_001.yas` contains 19 frames, all with duration 1. `core/game/native_bomb_animation.hpp` models the one-shot child as exactly 19 native update ticks. The Free Map SDL host loads this clip beside `freemap.dat`, starts its own BombAnimation sequence from the logical-turn `playBombAnimation()` callback, and advances it from `updateBombItem()`. `GameEngineRuntime::runNativeUpdateBombItem()` therefore resolves Bomb troop losses only after the native clip reaches its final frame. If the clip is missing or malformed, the prior bounded 450 ms marker fallback remains; the casualty transaction is still gated by the host completion result.
+
+The resource's texture name is `cannon_001.png`, which is not present in the supplied reduced archive. The host consequently retains the target-position markers during the 19-tick YAS clock. It does not claim textured BombAnimation sprites.
+
+**Confirmed:** single child +0x04, `c_hit_001.yas`, 19 one-tick frames, mode1 one-shot hide, owner completion byte +0xE8 and Game +0xA806 update/draw gate, process-9 `updateBombItem()` completion handoff.
+
+**Open:** `cannon_001.png` texture upload and the child YAS frame-record draw path, plus the optional +0xD8 range-check predicate rendering boundary.
