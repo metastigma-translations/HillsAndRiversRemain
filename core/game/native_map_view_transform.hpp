@@ -27,6 +27,11 @@ struct NativeMapViewMatrixIndex {
     int y{0};
 };
 
+struct NativeMapStageDimensions {
+    int width{0};
+    int height{0};
+};
+
 namespace native_map_view_detail {
 
 inline constexpr std::array<NativeMapViewMatrixIndex, 40> kMatrix{{
@@ -119,6 +124,27 @@ struct Coefficients {
 }
 
 } // namespace native_map_view_detail
+
+[[nodiscard]] inline std::optional<NativeMapStageDimensions>
+nativeMapStageDimensions(int mapIndex) noexcept {
+    if (mapIndex < 0 ||
+        static_cast<std::size_t>(mapIndex) >= native_map_view_detail::kMatrix.size()) {
+        return std::nullopt;
+    }
+    const NativeMapViewMatrixIndex matrix =
+        native_map_view_detail::kMatrix[static_cast<std::size_t>(mapIndex)];
+    if (matrix.x < 0 || matrix.y < 0 ||
+        static_cast<std::size_t>(matrix.x) >= native_map_view_detail::kStageWidths.size() ||
+        static_cast<std::size_t>(matrix.y) >= native_map_view_detail::kStageHeights.size()) {
+        return std::nullopt;
+    }
+    const int width =
+        native_map_view_detail::kStageWidths[static_cast<std::size_t>(matrix.x)];
+    const int height =
+        native_map_view_detail::kStageHeights[static_cast<std::size_t>(matrix.y)];
+    if (width <= 0 || height <= 0) return std::nullopt;
+    return NativeMapStageDimensions{width, height};
+}
 
 struct NativeMapScrollLimits {
     float lowerX{0.0F};
