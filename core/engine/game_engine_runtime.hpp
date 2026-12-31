@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -1173,6 +1174,11 @@ enum class NativeItemUseBeginStatus {
     team_data_unavailable,
     manual_sally_send_unavailable,
     teleporter_pending_amount_unavailable,
+    teleporter_destination_unavailable,
+    teleporter_no_free_army_slot,
+    teleporter_team_data_unavailable,
+    teleporter_source_garrison_unavailable,
+    teleporter_dispatch_pool_unavailable,
     invalid_process_selector
 };
 
@@ -1184,6 +1190,9 @@ struct NativeItemUseBeginResult {
     std::int32_t stateIndex{-1};
     std::int32_t generalId{-1};
     std::int32_t baseIndex{-1};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t armySlot{-1};
+    std::int32_t soldierAmount{0};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == NativeItemUseBeginStatus::started;
@@ -1315,6 +1324,10 @@ struct PendingNativeItemUse {
     std::int32_t generalId{-1};
     std::int32_t baseIndex{-1};
     std::int32_t updatePassCount{0};
+    // AI category-6 uses an independently selected STATE_DATA +0x1C source
+    // and +0x20 destination. Manual Sally Teleporter keeps this empty and
+    // obtains its source from Game +0xA620.
+    std::optional<std::int32_t> teleporterSourceBaseIndex{};
 };
 
 class GameEngineRuntime : public script::ScriptEventTextSink,
@@ -6811,6 +6824,307 @@ public:
             result.itemId, result.inventorySlot, result.stateIndex,
             *generalId, result.baseIndex, 0
         };
+        result.status = NativeItemUseBeginStatus::started;
+        return result;
+    }
+
+    // AI ComputerUseItem category 6 uses a dedicated GetFreeArmy/IsTeleport
+    // transaction and then follows the ordinary ItemUsed/process13 path.
+    // The source is STATE_DATA +0x1C; the destination is the otherwise opaque
+    // STATE_DATA +0x20 word read by the native no-argument overload.
+    [[nodiscard]] NativeItemUseBeginResult
+    beginNativeComputerTeleporterItemUse(
+        const ComputerUseItemSelectionResult& selection) {
+        NativeItemUseBeginResult result{};
+        result.stateIndex = selection.selectedStateIndex;
+        result.inventorySlot = selection.selectedInventorySlot;
+        result.itemId = selection.selectedItemId;
+        result.itemCategory = selection.selectedItemCategory;
+        result.sourceBaseIndex = selection.selectedTargetBaseIndex;
+
+        if (pendingNativeItemUse_.has_value()) {
+            result.status = NativeItemUseBeginStatus::item_use_already_pending;
+            return result;
+        }
+        if (!selection || !selection.itemApplicationPending ||
+            selection.kind != ComputerUseItemSelectionKind::teleporter_pending ||
+            result.itemCategory != 6) {
+            result.status = NativeItemUseBeginStatus::item_category_not_connected;
+            return result;
+        }
+        if (scriptEventSnapshot_.has_value() &&
+            scriptEventSnapshot_->queue.activeEventIndex != -1) {
+            result.status = NativeItemUseBeginStatus::script_event_running;
+            return result;
+        }
+        if (result.stateIndex < 0 ||
+            result.stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = NativeItemUseBeginStatus::invalid_state_index;
+            return result;
+        }
+        if (!state_.activeStateIndexA7E8.has_value() ||
+            *state_.activeStateIndexA7E8 < 0 ||
+            *state_.activeStateIndexA7E8 >=
+                static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = NativeItemUseBeginStatus::active_state_unavailable;
+            return result;
+        }
+        if (*state_.activeStateIndexA7E8 == result.stateIndex) {
+            result.status = NativeItemUseBeginStatus::state_is_active;
+            return result;
+        }
+        if (result.inventorySlot < 0 ||
+            result.inventorySlot >= static_cast<std::int32_t>(
+                game::kItemInventorySlotCount)) {
+            result.status = NativeItemUseBeginStatus::invalid_inventory_slot;
+            return result;
+        }
+
+        const auto inventory =
+            mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
+        if (!inventory.has_value()) {
+            result.status = NativeItemUseBeginStatus::inventory_unavailable;
+            return result;
+        }
+        const std::int32_t currentItem =
+            (*inventory)[static_cast<std::size_t>(result.stateIndex)]
+                       [static_cast<std::size_t>(result.inventorySlot)];
+        if (currentItem != result.itemId || currentItem < 0 ||
+            currentItem % 10 != 6) {
+            result.status = currentItem < 0
+                ? NativeItemUseBeginStatus::empty_inventory_slot
+                : NativeItemUseBeginStatus::inventory_unavailable;
+            return result;
+        }
+        if (!mapRuntime_.hasCompleteNativeArmyDataSnapshot()) {
+            result.status = NativeItemUseBeginStatus::army_data_unavailable;
+            return result;
+        }
+
+        const auto& stateData = mapRuntime_.stateDataRuntime();
+        const auto sourceWord =
+            stateData.nativeComputerItemTargetBaseIndex(result.stateIndex);
+        const auto destinationWord =
+            stateData.nativeComputerTeleporterDestinationBaseIndex(
+                result.stateIndex);
+        if (!sourceWord.has_value()) {
+            result.status = NativeItemUseBeginStatus::target_base_unavailable;
+            return result;
+        }
+        if (!destinationWord.has_value()) {
+            result.status =
+                NativeItemUseBeginStatus::teleporter_destination_unavailable;
+            return result;
+        }
+        const std::int32_t sourceBaseIndex = *sourceWord;
+        const std::int32_t destinationBaseIndex = *destinationWord;
+        result.sourceBaseIndex = sourceBaseIndex;
+        result.baseIndex = destinationBaseIndex;
+        if (sourceBaseIndex != selection.selectedTargetBaseIndex ||
+            sourceBaseIndex < 0 ||
+            sourceBaseIndex >= static_cast<std::int32_t>(game::kBaseCount) ||
+            destinationBaseIndex < 0 ||
+            destinationBaseIndex >= static_cast<std::int32_t>(game::kBaseCount)) {
+            result.status = NativeItemUseBeginStatus::item_unavailable;
+            return result;
+        }
+
+        const auto availability = game::nativeIsItemUse(
+            mapRuntime_, result.itemId, result.stateIndex,
+            sourceBaseIndex, state_.activeStateIndexA7E8);
+        if (!availability) {
+            result.status = NativeItemUseBeginStatus::item_unavailable;
+            return result;
+        }
+        const game::NativeIsTeleportResult teleport = game::nativeIsTeleport(
+            mapRuntime_, result.stateIndex,
+            sourceBaseIndex, destinationBaseIndex);
+        if (!teleport) {
+            result.status = NativeItemUseBeginStatus::item_unavailable;
+            return result;
+        }
+
+        const auto* source =
+            mapRuntime_.baseRuntime().base(sourceBaseIndex);
+        const auto* destination =
+            mapRuntime_.baseRuntime().base(destinationBaseIndex);
+        if (source == nullptr || destination == nullptr ||
+            !source->occupied() ||
+            source->ownerStateIndex != result.stateIndex) {
+            result.status = NativeItemUseBeginStatus::item_unavailable;
+            return result;
+        }
+        const auto sourceGarrison =
+            mapRuntime_.baseRuntime().soldierSlot(
+                sourceBaseIndex, result.stateIndex);
+        const auto sourceDispatchPool =
+            mapRuntime_.baseDispatchPool(sourceBaseIndex, result.stateIndex);
+        if (!sourceGarrison.has_value() || *sourceGarrison <= 1) {
+            result.status =
+                NativeItemUseBeginStatus::teleporter_source_garrison_unavailable;
+            return result;
+        }
+        if (!sourceDispatchPool.has_value()) {
+            result.status =
+                NativeItemUseBeginStatus::teleporter_dispatch_pool_unavailable;
+            return result;
+        }
+
+        // Match GetTotalSoldier(base, useBattleAttacker): when the selected
+        // owner is -1, return zero for the battle-attacker form or BASE_DATA
+        // +0x18 for the owner form. Otherwise include the selected owner's
+        // garrison first, then each other faction only when IsUnion(owner,state)
+        // is true. IsUnion deliberately does not include the owner itself.
+        const auto getTotalSoldier = [this, destinationBaseIndex](
+            bool useBattleAttacker) -> std::optional<std::int32_t> {
+            const auto* base =
+                mapRuntime_.baseRuntime().base(destinationBaseIndex);
+            if (base == nullptr) return std::nullopt;
+            if (useBattleAttacker &&
+                !base->battleAttackerStateIndex.has_value()) {
+                return std::nullopt;
+            }
+            const std::int32_t ownerState = useBattleAttacker
+                ? *base->battleAttackerStateIndex
+                : static_cast<std::int32_t>(base->ownerStateIndex);
+            if (ownerState == -1) {
+                if (useBattleAttacker) return 0;
+                return mapRuntime_.baseRuntime().soldierSlot(
+                    destinationBaseIndex, 4);
+            }
+            if (ownerState < 0 ||
+                ownerState >= static_cast<std::int32_t>(game::kStateCount)) {
+                return std::nullopt;
+            }
+            auto total = mapRuntime_.baseRuntime().soldierSlot(
+                destinationBaseIndex, ownerState);
+            if (!total.has_value()) return std::nullopt;
+            const auto ownerTeam =
+                mapRuntime_.stateDataRuntime().teamIndex(ownerState);
+            if (!ownerTeam.has_value()) return std::nullopt;
+            for (std::int32_t stateIndex = 0;
+                 stateIndex < static_cast<std::int32_t>(game::kStateCount);
+                 ++stateIndex) {
+                if (stateIndex == ownerState) continue;
+                const auto team =
+                    mapRuntime_.stateDataRuntime().teamIndex(stateIndex);
+                if (!team.has_value()) return std::nullopt;
+                if (*team != *ownerTeam) continue;
+                const auto soldiers = mapRuntime_.baseRuntime().soldierSlot(
+                    destinationBaseIndex, stateIndex);
+                if (!soldiers.has_value()) return std::nullopt;
+                const std::uint32_t sumBits =
+                    static_cast<std::uint32_t>(*total) +
+                    static_cast<std::uint32_t>(*soldiers);
+                total = std::bit_cast<std::int32_t>(sumBits);
+            }
+            return total;
+        };
+
+        std::optional<std::int32_t> rawAmount;
+        if (destination->ownerStateIndex != -1) {
+            const auto attackerTotal = getTotalSoldier(true);
+            const auto destinationGarrison =
+                mapRuntime_.baseRuntime().soldierSlot(
+                    destinationBaseIndex, result.stateIndex);
+            if (!attackerTotal.has_value() ||
+                !destinationGarrison.has_value()) {
+                result.status =
+                    NativeItemUseBeginStatus::teleporter_team_data_unavailable;
+                return result;
+            }
+            // Native signed division truncates toward zero.
+            rawAmount = std::min(*destinationGarrison / 2, *attackerTotal);
+        } else {
+            const auto neutralPopulation = getTotalSoldier(false);
+            const auto destinationGarrison =
+                mapRuntime_.baseRuntime().soldierSlot(
+                    destinationBaseIndex, result.stateIndex);
+            if (!neutralPopulation.has_value() ||
+                !destinationGarrison.has_value()) {
+                result.status =
+                    NativeItemUseBeginStatus::teleporter_source_garrison_unavailable;
+                return result;
+            }
+            const std::uint32_t tripleBits =
+                static_cast<std::uint32_t>(*neutralPopulation) * 3u;
+            const std::int32_t triple =
+                std::bit_cast<std::int32_t>(tripleBits);
+            rawAmount = std::min(
+                triple / 2, *destinationGarrison / 3);
+        }
+        result.soldierAmount = std::max<std::int32_t>(1, *rawAmount);
+
+        const auto sallyBefore = sallyModeRuntimeState_.rawFields();
+        if (!sallyBefore.teleporterArmyIndex.has_value()) {
+            result.status = NativeItemUseBeginStatus::teleporter_pending_amount_unavailable;
+            return result;
+        }
+        if (*sallyBefore.teleporterArmyIndex != -1) {
+            result.status = NativeItemUseBeginStatus::item_use_already_pending;
+            return result;
+        }
+
+        std::optional<std::size_t> freeArmySlot;
+        for (std::size_t slot = 0;
+             slot < game::kNativeArmyDataRecordCount; ++slot) {
+            const auto* army = mapRuntime_.armyRoute(slot);
+            if (army == nullptr) {
+                result.status = NativeItemUseBeginStatus::army_data_unavailable;
+                return result;
+            }
+            if (army->ownerStateIndex == -1) {
+                freeArmySlot = slot;
+                break;
+            }
+        }
+        if (!freeArmySlot.has_value()) {
+            result.status = NativeItemUseBeginStatus::teleporter_no_free_army_slot;
+            return result;
+        }
+        result.armySlot = static_cast<std::int32_t>(*freeArmySlot);
+
+        auto stagedMap = mapRuntime_;
+        auto armyWords = stagedMap.armyRecordRawWords(*freeArmySlot);
+        if (!armyWords.has_value()) {
+            result.status = NativeItemUseBeginStatus::army_data_unavailable;
+            return result;
+        }
+        (*armyWords)[0] = result.stateIndex;          // ARMY_DATA +0x00
+        (*armyWords)[2] = result.soldierAmount;       // ARMY_DATA +0x08
+        (*armyWords)[3] = sourceBaseIndex;            // ARMY_DATA +0x0C
+        (*armyWords)[5] = destinationBaseIndex;       // ARMY_DATA +0x14
+        (*armyWords)[7] = -3;                         // ARMY_DATA +0x1C
+        if (!stagedMap.restoreArmyRecordRawWords(*freeArmySlot, *armyWords) ||
+            !stagedMap.baseRuntime().setSoldierSlot(
+                sourceBaseIndex, result.stateIndex,
+                *sourceGarrison - result.soldierAmount) ||
+            !stagedMap.setBaseDispatchPool(
+                sourceBaseIndex, result.stateIndex,
+                *sourceDispatchPool - result.soldierAmount)) {
+            result.status =
+                NativeItemUseBeginStatus::teleporter_dispatch_pool_unavailable;
+            return result;
+        }
+
+        auto stagedSally = sallyModeRuntimeState_;
+        stagedSally.setTeleporterArmyIndex(
+            static_cast<std::int32_t>(*freeArmySlot));
+        if (setProcessSelector(13) != ProcessSelectorStatus::success) {
+            result.status = NativeItemUseBeginStatus::invalid_process_selector;
+            return result;
+        }
+        mapRuntime_ = std::move(stagedMap);
+        sallyModeRuntimeState_ = stagedSally;
+        state_.itemUseTargetBaseA888 = destinationBaseIndex;
+        pendingNativeItemUse_ = PendingNativeItemUse{
+            result.itemId, result.inventorySlot, result.stateIndex,
+            mapRuntime_.stateDataRuntime().generalIndex(result.stateIndex).value_or(-1),
+            destinationBaseIndex, 0,
+            std::optional<std::int32_t>{sourceBaseIndex}
+        };
+        result.generalId =
+            mapRuntime_.stateDataRuntime().generalIndex(result.stateIndex).value_or(-1);
         result.status = NativeItemUseBeginStatus::started;
         return result;
     }
