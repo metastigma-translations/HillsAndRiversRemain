@@ -63,12 +63,19 @@ PvrTextureImageResult decodePvrTextureImage(
         return result;
     }
 
-    const std::uint32_t decodedCompressedBytes = pvr::PVRTDecompressPVRTC(
-        bytes + static_cast<std::size_t>(payloadStart),
-        view.pixelFormat == PvrPixelFormat::rgbaPvrtc2Bpp ? 1u : 0u,
-        view.width,
-        view.height,
-        result.image.rgba.data());
+    std::uint32_t decodedCompressedBytes = 0u;
+    try {
+        decodedCompressedBytes = pvr::PVRTDecompressPVRTC(
+            bytes + static_cast<std::size_t>(payloadStart),
+            view.pixelFormat == PvrPixelFormat::rgbaPvrtc2Bpp ? 1u : 0u,
+            view.width,
+            view.height,
+            result.image.rgba.data());
+    } catch (const std::bad_alloc&) {
+        result.image.rgba.clear();
+        result.error = PvrTextureImageError::allocation_failed;
+        return result;
+    }
     if (decodedCompressedBytes != largestMip.payloadSize) {
         result.image.rgba.clear();
         result.error = PvrTextureImageError::decode_failed;
