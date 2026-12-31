@@ -6929,6 +6929,15 @@ public:
             return result;
         }
 
+        const auto generalId =
+            stateData.generalIndex(result.stateIndex);
+        if (!generalId.has_value() || *generalId < 0 ||
+            *generalId >= static_cast<std::int32_t>(
+                game::native_free_map_item_detail::kGeneralIdCount)) {
+            result.status = NativeItemUseBeginStatus::general_id_unavailable;
+            return result;
+        }
+
         const auto availability = game::nativeIsItemUse(
             mapRuntime_, result.itemId, result.stateIndex,
             sourceBaseIndex, state_.activeStateIndexA7E8);
@@ -7096,7 +7105,7 @@ public:
         (*armyWords)[5] = destinationBaseIndex;       // ARMY_DATA +0x14
         (*armyWords)[7] = -3;                         // ARMY_DATA +0x1C
         if (!stagedMap.restoreArmyRecordRawWords(*freeArmySlot, *armyWords) ||
-            !stagedMap.baseRuntime().setSoldierSlot(
+            !stagedMap.setBaseSoldierSlot(
                 sourceBaseIndex, result.stateIndex,
                 *sourceGarrison - result.soldierAmount) ||
             !stagedMap.setBaseDispatchPool(
@@ -7119,12 +7128,10 @@ public:
         state_.itemUseTargetBaseA888 = destinationBaseIndex;
         pendingNativeItemUse_ = PendingNativeItemUse{
             result.itemId, result.inventorySlot, result.stateIndex,
-            mapRuntime_.stateDataRuntime().generalIndex(result.stateIndex).value_or(-1),
-            destinationBaseIndex, 0,
+            *generalId, destinationBaseIndex, 0,
             std::optional<std::int32_t>{sourceBaseIndex}
         };
-        result.generalId =
-            mapRuntime_.stateDataRuntime().generalIndex(result.stateIndex).value_or(-1);
+        result.generalId = *generalId;
         result.status = NativeItemUseBeginStatus::started;
         return result;
     }
@@ -7633,12 +7640,30 @@ public:
 
         if (result.itemCategory == 6) {
             const auto& sally = sallyModeRuntimeState_.rawFields();
+            std::optional<std::int32_t> sourceBaseIndex =
+                pending.teleporterSourceBaseIndex;
+            if (!sourceBaseIndex.has_value()) {
+                // Manual Sally Teleporter prepared its provisional army before
+                // ItemUsed and moved it to +0xABBC at destination selection.
+                if (!sally.selectedBaseIndex.has_value() ||
+                    !sally.provisionalArmyIndex.has_value() ||
+                    *sally.provisionalArmyIndex != -1) {
+                    mapRuntime_ = previousMap;
+                    if (previousScriptSnapshot.has_value()) {
+                        restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+                    }
+                    bombItemRuntimeState_.restoreRawFields(previousBombFields);
+                    result.status =
+                        NativeItemUsedPassStatus::teleporter_state_unavailable;
+                    return result;
+                }
+                sourceBaseIndex = sally.selectedBaseIndex;
+            }
             if (!teleporterArmy.has_value() || *teleporterArmy < 0 ||
-                !sally.selectedBaseIndex.has_value() ||
-                !sally.provisionalArmyIndex.has_value() ||
-                *sally.provisionalArmyIndex != -1 ||
                 !state_.itemUseTargetBaseA888.has_value() ||
-                *state_.itemUseTargetBaseA888 != pending.baseIndex) {
+                *state_.itemUseTargetBaseA888 != pending.baseIndex ||
+                *sourceBaseIndex < 0 ||
+                *sourceBaseIndex >= static_cast<std::int32_t>(game::kBaseCount)) {
                 mapRuntime_ = previousMap;
                 if (previousScriptSnapshot.has_value()) {
                     restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
@@ -7652,13 +7677,14 @@ public:
                 mapRuntime_.armyRoute(static_cast<std::size_t>(*teleporterArmy));
             if (teleporter == nullptr ||
                 teleporter->ownerStateIndex != pending.stateIndex ||
+                teleporter->sourceBaseIndex != *sourceBaseIndex ||
                 teleporter->nextBaseIndex != pending.baseIndex ||
                 teleporter->soldierCount <= 0) {
                 mapRuntime_ = previousMap;
                 if (previousScriptSnapshot.has_value()) {
                     restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
                 }
-                bombItemRuntimeState_.restoreRawFields(previousBombFields);
+                bombItemRuntime_.restoreRawFields(previousBombFields);
                 result.status =
                     NativeItemUsedPassStatus::teleporter_state_unavailable;
                 return result;
@@ -7668,7 +7694,7 @@ public:
                 pending.itemId,
                 pending.inventorySlot,
                 pending.stateIndex,
-                *sally.selectedBaseIndex,
+                *sourceBaseIndex,
                 pending.baseIndex,
                 *teleporterArmy,
                 teleporter->soldierCount
