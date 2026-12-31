@@ -2409,7 +2409,7 @@ Apple documents that `localizedString(forKey:value:table:)` returns `value` when
 - whether an app/runtime resource registration supplies an `o_` table outside the extracted bundle;
 - actual rendered output and the device's `NSShowNonLocalizedStrings` setting.
 
-The absence of `wholebody_damon.png` as a file in the reduced archive does not prevent this fallback-text path: the string is rasterized as text and is never opened as a PNG in these three calls.
+`wholebody_damon.png` is present in the companion png.zip (stored PNG entry, 122,688 bytes), but this fallback-text path passes the literal name as a string and rasterizes text; it does not open that PNG.
 
 
 ## TutorialStatus initialization/update/draw are selector-2-only — complete direct-call census — 2026-12-10
@@ -2487,7 +2487,7 @@ The only getText callers are the three slots in TutorialStatus::createTexture; n
 
 ## TutorialStatus image Texture::load failure path — no graceful missing-resource fallback — 2026-12-10
 
-This traces the two filenames used by TutorialStatus: Texture +0x00 loads window_tutorial_01.png and Texture +0x48 loads checkmark.png. Both are absent from the supplied reduced archive, but that absence alone does not establish that the full/original app bundle lacks them. The native loader behavior is nevertheless recoverable from the executable.
+This traces the two filenames used by TutorialStatus: Texture +0x00 loads window_tutorial_01.png and Texture +0x48 loads checkmark.png. Both files are present in the companion repository's original png.zip (ZIP-LZMA entries: window_tutorial_01.png 4,287 bytes; checkmark.png 3,407 bytes). The reduced app checkout did not contain them as loose files; whether the original app's startup extraction exposes them at the exact NSBundle lookup path remains unverified.
 
 ### Texture::load always disposes the prior GL texture first
 
@@ -2539,7 +2539,7 @@ If an image byte stream is obtained, createTexture then calls UIImage imageWithD
 
 **Inferred conditionally:** if window_tutorial_01.png or checkmark.png is truly absent from the runtime bundle used by this code, Texture::load does not silently leave a usable prior texture or draw a built-in placeholder. Depending on the NSBundle path lookup result, failure reaches an unchecked null-string construction or the logged invalid-file assertion; a failed/empty UIImage has no checked fallback either.
 
-**Open:** these PNG files are absent from the supplied reduced archive only. The full/original app may contain them; no runtime installation was available to observe the actual NSBundle result, the exact failure point on device, or the resulting screen.
+**Open:** the companion png.zip contains both PNGs, but the original app's archive extraction/lookup behavior and exact runtime NSBundle path have not been verified on device. No live screen capture is available yet.
 
 ## TutorialStatus checkmark.yas — parsed resource and external Texture override — 2026-12-10
 
@@ -2617,7 +2617,7 @@ With a non-null +0x64 pointer, draw binds and filters that exact supplied Textur
 
 **Inferred conditionally:** the YAS records themselves do not trigger a second independent read of `checkmark.png` when used by TutorialStatus. The image is still required earlier when TutorialStatus::createTexture loads its shared member Texture +0x48 from `checkmark.png` via the ordinary Texture::load path. If that PNG is genuinely absent from the runtime bundle, the earlier Texture::load failure path remains decisive; the presence of checkmark.yas cannot replace the missing bitmap.
 
-**Open:** the reduced archive omits `checkmark.png`, but the original/full app may include it. No device runtime has been used to observe the real bundle contents or animation rendering.
+**Open:** `checkmark.png` is present in the companion png.zip, but the SDL tutorial renderer has not yet embedded/drawn this asset or validated its native lookup path. No device runtime capture is available.
 
 ## TutorialStatus shared checkmark Texture ownership and Animation lifetime — 2026-12-10
 
@@ -2830,7 +2830,7 @@ updateWait() loops slots 0,1,2. For each nonnegative counter it increments by on
 
 ## TutorialStatus slot predicates and checkmark.yas geometry — 2026-12-10
 
-This completes the three TutorialStatus tutorial triggers with their numeric gates, duplicate behavior, exact animation position and the actual YAS frame/texture geometry. User-facing instruction names remain unassigned because the PNG and localization resources are absent from the reduced archive.
+This completes the three TutorialStatus tutorial triggers with their numeric gates, duplicate behavior, exact animation position and actual YAS frame/texture geometry. The companion png.zip contains the original window_tutorial_01.png/checkmark.png bitmaps; user-facing instruction names remain unassigned until the atlas pixels and localization mapping are wired into the viewer.
 
 ### Slot 0 — troop move committed by Game::troop
 
@@ -2874,7 +2874,7 @@ ARMv7 arithmetic/setPosition setup is 0xE6330–0xE6360; ARMv6 counterpart is 0x
 
 ### Parsed checkmark.yas frame and source-rectangle geometry
 
-The bundled `checkmark.yas` (928 bytes, SHA-256 c0760e64a719d686b2404d57afc077484d57463a9224c7a0c37124b94c7c846d) has 15 frames, all with duration tick1 and six references. Its name slot1 is `checkmark.png`; all eleven texture records reference slot1. The source PNG is not present in the reduced archive, so this section records geometry only, not the visible semantic meaning of the pixels.
+The bundled `checkmark.yas` (928 bytes, SHA-256 c0760e64a719d686b2404d57afc077484d57463a9224c7a0c37124b94c7c846d) has 15 frames, all with duration tick1 and six references. Its name slot1 is `checkmark.png`; all eleven texture records reference slot1. The original checkmark.png is present in the companion png.zip (ZIP-LZMA entry, 3,407 bytes); the code repo has not yet embedded it for this TutorialStatus path, so this section still records geometry without claiming the live visual meaning.
 
 The 11 texture records reduce to these source/draw rectangles (all sizes 8×8; source widths/heights are positive):
 
@@ -2898,7 +2898,7 @@ Each frame's ordered six texture references are:
 | 4 | 1 | 2,4,7,8,9,0 |
 | 5–14 | 1 | 2,4,7,8,10,0 |
 
-Thus the YAS metadata specifies a 15-step one-tick-per-frame animation assembled from a small set of repeated 8×8 source patches, placed in local 8×8 cells at X positions 0/8/16 and Y positions 0/8. It does not by itself identify what the rendered patch means; that requires the absent checkmark.png pixels or a runtime screenshot.
+Thus the YAS metadata specifies a 15-step one-tick-per-frame animation assembled from a small set of repeated 8×8 source patches, placed in local 8×8 cells at X positions 0/8/16 and Y positions 0/8. The bitmap pixels can now be recovered from the companion png.zip; confirming the visible semantic meaning still requires decoding/inspecting that image and validating the native placement at runtime.
 
 ### Timing nuance — when the first counter increment occurs
 
