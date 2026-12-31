@@ -7683,7 +7683,8 @@ public:
                 mapRuntime_.armyRoute(static_cast<std::size_t>(*teleporterArmy));
             if (teleporter == nullptr ||
                 teleporter->ownerStateIndex != pending.stateIndex ||
-                teleporter->sourceBaseIndex != *sourceBaseIndex ||
+                (pending.teleporterSourceBaseIndex.has_value() &&
+                 teleporter->sourceBaseIndex != *sourceBaseIndex) ||
                 teleporter->nextBaseIndex != pending.baseIndex ||
                 teleporter->soldierCount <= 0) {
                 mapRuntime_ = previousMap;
