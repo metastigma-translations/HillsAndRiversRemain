@@ -8651,17 +8651,17 @@ bool testNativeComputerUseItemEarlierTargetBranchesAndPriority() {
                     && draft.branches[0].itemId == 18
                     && draft.branches[0].inventorySlot == 1
                     && draft.branches[0].candidateBaseIndex == 0
-                    && draft.branches[0].targetBaseIndex == 1
+                    && draft.branches[0].targetBaseIndex == 0
                     && draft.branches[0].randomDrawConsumed
                     && draft.branches[1].decision ==
                         engine::ComputerUseItemTargetBranchDecision::blocked_by_prior_selection
                     && draft.branches[2].decision ==
                         engine::ComputerUseItemTargetBranchDecision::blocked_by_prior_selection
                     && selectedSlot == std::optional<std::int32_t>{1}
-                    && selectedTarget == std::optional<std::int32_t>{1}
+                    && selectedTarget == std::optional<std::int32_t>{0}
                     && blockedTeleporter.decision ==
                         engine::ComputerUseItemTeleporterDecision::selection_override_active,
-                "AI category 8 replaces category 9, writes neighbor-slot-0 target and blocks later Shield/Bomb/Teleporter lookups")) {
+                "AI category 8 replaces category 9, writes the selected owned base and blocks later Shield/Bomb/Teleporter lookups")) {
         return false;
     }
 
@@ -8734,6 +8734,93 @@ bool testNativeComputerUseItemEarlierTargetBranchesAndPriority() {
                       && bombSlot == std::optional<std::int32_t>{0}
                       && bombTarget == std::optional<std::int32_t>{2},
                   "AI Bomb selects the strongest hostile adjacent base after its Random(30) gate and writes the directional target");
+}
+
+bool testNativeComputerUseItemHoldArmyCountAcceleratedBranch() {
+    using namespace game::state_data_native_snapshot_detail;
+
+    const auto configure = [](
+        engine::GameEngineRuntime& runtime,
+        bool holdEffectActive) {
+        auto states = makeComputerInroadStateDataSnapshot();
+        for (std::size_t state = 0; state < game::kStateCount; ++state) {
+            writeInt32LE(states[state],
+                kComputerItemSelectionSlotOverrideOffset, -1);
+            writeInt32LE(states[state], kComputerItemCooldownOffset, 0);
+            for (std::size_t slot = 0;
+                 slot < game::kItemInventorySlotCount; ++slot) {
+                writeInt32LE(states[state],
+                    kItemInventorySlotsOffset + slot * sizeof(std::int32_t), -1);
+            }
+        }
+        writeInt32LE(states[1], kItemInventorySlotsOffset, 14);
+        if (holdEffectActive) {
+            writeInt32LE(states[1],
+                kEffectCountersOffset + 4u * sizeof(std::int32_t), 2);
+        }
+
+        auto armies = emptyNativeArmySnapshot();
+        // Exactly twenty moving armies belong to State1.
+        for (std::size_t slot = 0; slot < 20; ++slot) {
+            armies[slot][0] = 1;
+            armies[slot][7] = 0; // ARMY_DATA +0x1C >= 0
+        }
+        // A stopped State1 army is excluded by GetArmy.
+        armies[20][0] = 1;
+        armies[20][7] = -3;
+        // A moving army owned by another state is also excluded.
+        armies[21][0] = 2;
+        armies[21][7] = 4;
+
+        return runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                game::NativeStateDataSnapshotStatus::success
+            && runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies);
+    };
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    runtime.seedGameLocalRandom(0u);
+    if (!expect(configure(runtime, false),
+                "accelerated Hold fixture restores typed inventory and all 30 ARMY_DATA rows")) {
+        return false;
+    }
+    const auto accelerated =
+        runtime.runNativeComputerUseItemHoldArmyCountPreselection(1);
+    const auto selectedSlot = runtime.mapRuntime().stateDataRuntime()
+        .nativeComputerItemSelectionSlotOverride(1);
+    if (!expect(static_cast<bool>(accelerated)
+                    && accelerated.decision ==
+                        engine::ComputerUseItemHoldArmyCountDecision::selected
+                    && accelerated.itemId == 14
+                    && accelerated.inventorySlot == 0
+                    && accelerated.armyCount == 20
+                    && accelerated.randomThreshold == 100
+                    && accelerated.randomDrawConsumed
+                    && accelerated.selectedSlotWritten
+                    && selectedSlot == std::optional<std::int32_t>{0},
+                "accelerated Hold uses Random(100) < 5*GetArmy(state), counting only matching-owner armies with nonnegative movement")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime activeEffectRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    activeEffectRuntime.seedGameLocalRandom(0u);
+    if (!expect(configure(activeEffectRuntime, true),
+                "active-Hold fixture restores the positive +0x4C effect counter")) {
+        return false;
+    }
+    const auto activeEffect =
+        activeEffectRuntime.runNativeComputerUseItemHoldArmyCountPreselection(1);
+    const auto untouchedSlot =
+        activeEffectRuntime.mapRuntime().stateDataRuntime()
+            .nativeComputerItemSelectionSlotOverride(1);
+    return expect(static_cast<bool>(activeEffect)
+                      && activeEffect.decision ==
+                          engine::ComputerUseItemHoldArmyCountDecision::effect_active
+                      && !activeEffect.randomDrawConsumed
+                      && !activeEffect.selectedSlotWritten
+                      && untouchedSlot == std::optional<std::int32_t>{-1},
+                  "accelerated Hold skips GetItemIndex and Random when STATE_DATA +0x4C is already active");
 }
 
 bool testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold() {
@@ -9628,6 +9715,7 @@ int main() {
         && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
         && testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14()
         && testNativeComputerUseItemEarlierTargetBranchesAndPriority()
+        && testNativeComputerUseItemHoldArmyCountAcceleratedBranch()
         && testNativeIsTeleportDestinationPredicates()
         && testNativeIsItemUseAvailabilityPredicates()
         && testNativeComputerUseItemCombatBonusSelectionAndStrictThreshold()
@@ -9636,5 +9724,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 137 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 138 GameEngineRuntime test groups\n";
 }
