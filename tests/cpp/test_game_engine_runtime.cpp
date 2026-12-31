@@ -8388,6 +8388,10 @@ bool testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14() {
     runtime.sallyModeRuntimeState().restoreRawFields(
         game::SallyModeRawFields{0, 0u, 0, -1, -1});
 
+    // Native updateComputer's parameterless selection pass runs before
+    // per-state ComputerUseItem(state,accumulator) writes +0x18/+0x1C/+0x20.
+    const auto selectionBeforeTarget =
+        runtime.runNativeComputerUseItemSelectionPass();
     const auto teleporterSelection =
         runtime.runNativeComputerUseItemTeleporterPreselection(
             1, battle::NativeBattleSlice::armv7);
@@ -8408,7 +8412,10 @@ bool testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14() {
         runtime.mapRuntime().baseDispatchPool(0, 1);
     const auto* allocated = runtime.mapRuntime().armyRoute(0);
     const auto rawArmy = runtime.mapRuntime().armyRecordRawWords(0);
-    if (!expect(static_cast<bool>(teleporterSelection)
+    if (!expect(static_cast<bool>(selectionBeforeTarget)
+                    && selectionBeforeTarget.candidateCount == 0
+                    && !selectionBeforeTarget.itemApplicationPending
+                    && static_cast<bool>(teleporterSelection)
                     && teleporterSelection.decision ==
                         engine::ComputerUseItemTeleporterDecision::selected
                     && teleporterSelection.sourceBaseIndex == 0
