@@ -8,8 +8,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -36,7 +39,11 @@ enum class YasParseError {
     negative_texture_reference_count,
     truncated_frame_references,
     invalid_texture_record_reference,
-    unconsumed_frame_data
+    unconsumed_frame_data,
+    file_size_unavailable,
+    file_open_failed,
+    file_too_large,
+    file_read_failed
 };
 
 struct YasTextureRecord {
@@ -424,5 +431,44 @@ private:
     bool playing_{false};
     bool visible_{false};
 };
+
+
+// Disk-backed entry point for the SDL host. The size limit prevents a bad
+// resource path from turning a malformed asset into an unbounded allocation.
+[[nodiscard]] inline YasParseResult loadYasAnimationFile(
+    const std::filesystem::path& path,
+    std::size_t maximumFileSize = 32u * 1024u * 1024u) {
+    std::error_code fileSizeError;
+    const std::uintmax_t fileSize =
+        std::filesystem::file_size(path, fileSizeError);
+    if (fileSizeError) {
+        return yas_detail::fail(
+            YasParseError::file_size_unavailable, 0u);
+    }
+    if (fileSize > static_cast<std::uintmax_t>(maximumFileSize) ||
+        fileSize > static_cast<std::uintmax_t>(
+            std::numeric_limits<std::size_t>::max())) {
+        return yas_detail::fail(YasParseError::file_too_large, 0u);
+    }
+
+    std::ifstream input(path, std::ios::binary);
+    if (!input.is_open()) {
+        return yas_detail::fail(YasParseError::file_open_failed, 0u);
+    }
+
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(fileSize));
+    if (!bytes.empty()) {
+        input.read(
+            reinterpret_cast<char*>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+        if (!input || input.gcount() !=
+                static_cast<std::streamsize>(bytes.size())) {
+            return yas_detail::fail(
+                YasParseError::file_read_failed,
+                static_cast<std::size_t>(input.gcount()));
+        }
+    }
+    return parseYasAnimation(bytes);
+}
 
 } // namespace hills_and_rivers::resources
