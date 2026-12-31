@@ -516,6 +516,7 @@ jobs:
           test_native_teleporter_animation
           test_native_cannon_animation
           test_native_bomb_animation
+          test_native_deferred_map_tap
           --parallel 2
       - name: Run Windows SDL3 and EventText tests
         run: ctest --test-dir build-${{ matrix.architecture }} -C Release --output-on-failure
