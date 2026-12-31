@@ -94,7 +94,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             manifest = MODULE.prepare_free_map_resources(app, output)
 
             # dat.zip: 2 files; yas.zip: 7; png.zip: 3; English: 8.
-            self.assertEqual(len(manifest["archives_extracted"]), 4)
+            self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 4)
             self.assertEqual(manifest["extracted_file_count"], 20)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(
