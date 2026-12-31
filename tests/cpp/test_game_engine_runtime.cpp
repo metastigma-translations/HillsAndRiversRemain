@@ -7949,6 +7949,15 @@ bool testGameEngineManualTeleporterSelectionUseAndArrival() {
 
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
+    const auto& constructorSally = runtime.sallyModeRuntimeState().rawFields();
+    if (!expect(constructorSally.provisionalArmyIndex ==
+                        std::optional<std::int32_t>{-1}
+                    && constructorSally.teleporterArmyIndex ==
+                        std::optional<std::int32_t>{-1},
+                "Game constructor seeds both native temporary army indices to -1")) {
+        return false;
+    }
+
     auto bases = makeComputerInroadBaseDataSnapshot(0u, 20, 1, 100);
     auto states = makeComputerInroadStateDataSnapshot();
     auto armies = emptyNativeArmySnapshot();
@@ -7987,7 +7996,8 @@ bool testGameEngineManualTeleporterSelectionUseAndArrival() {
                     && begin.itemCategory == 6
                     && begin.baseIndex == 0
                     && runtime.state().processSelector == 16,
-                "category6 item routes the active positive-pending Sally send to process16")) {
+                "category6 item routes the active positive-pending Sally send to process16 (status " +
+                    std::to_string(static_cast<int>(begin.status)) + ")")) {
         return false;
     }
 
