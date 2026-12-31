@@ -9819,7 +9819,7 @@ bool testNativeCannonBombardResolvesCasualtiesAndConsumesPendingTarget() {
         && expect(target != nullptr
                   && target->soldierCounts[1] ==
                       std::optional<std::int32_t>{details.targetSoldiersAfter}
-                  && target->dispatchPool[1] ==
+                  && runtime.mapRuntime().baseDispatchPool(1, 1) ==
                       std::optional<std::int32_t>{
                           20 - details.targetGarrisonLoss},
                   "Cannon hits debit both the target garrison and dispatch pool")
@@ -9892,7 +9892,7 @@ bool testNativeCannonBombardSpillsCasualtiesIntoActiveSallyArmy() {
         && expect(target != nullptr
                   && target->soldierCounts[0] ==
                       std::optional<std::int32_t>{1}
-                  && target->dispatchPool[0] ==
+                  && runtime.mapRuntime().baseDispatchPool(1, 0) ==
                       std::optional<std::int32_t>{1},
                   "Sally base and dispatch pool retain their native minimum of one")
         && expect(armyAfter.has_value()
@@ -9968,13 +9968,13 @@ bool testNativeCannonBombardAppliesEnteredUnionPartnerLosses() {
                   && target->soldierCounts[1] ==
                       std::optional<std::int32_t>{
                           20 - details.targetGarrisonLoss}
-                  && target->dispatchPool[1] ==
+                  && runtime.mapRuntime().baseDispatchPool(1, 1) ==
                       std::optional<std::int32_t>{
                           20 - details.targetGarrisonLoss}
                   && target->soldierCounts[2] ==
                       std::optional<std::int32_t>{
                           30 - details.alliedGarrisonLosses[2]}
-                  && target->dispatchPool[2] ==
+                  && runtime.mapRuntime().baseDispatchPool(1, 2) ==
                       std::optional<std::int32_t>{
                           30 - details.alliedGarrisonLosses[2]},
                   "target-owner and entered allied garrisons and dispatch pools are all debited")
