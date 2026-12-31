@@ -6582,6 +6582,13 @@ public:
     // new value is >30: the effect therefore begins on update pass 31. Item
     // consumption follows the exact +0xABBC/active-state predicate before the
     // UseItem EventCheck and category effect.
+    [[nodiscard]] bool cancelPendingNativeItemUse() noexcept {
+        if (!pendingNativeItemUse_.has_value()) return false;
+        pendingNativeItemUse_.reset();
+        (void)setProcessSelector(9);
+        return true;
+    }
+
     [[nodiscard]] NativeItemUsedPassResult advanceNativeItemUsedPass(
         const script::ScriptEventPredicateHost& eventHost) {
         NativeItemUsedPassResult result{};
