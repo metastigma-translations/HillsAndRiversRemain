@@ -9754,6 +9754,235 @@ bool testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator() {
 }
 
 
+bool testNativeCannonBombardResolvesCasualtiesAndConsumesPendingTarget() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot();
+    // Source Cannon 0 targets enemy base 1.
+    writeSignedByte(bases[0], kTypeIndexOffset, 4);
+    writeSignedByte(bases[0], kOwnerStateIndexOffset, 0);
+    writeInt32LE(bases[0], kCannonTargetOffset, 1);
+    writeInt32LE(bases[1], kTypeIndexOffset, 1);
+    writeSignedByte(bases[1], kOwnerStateIndexOffset, 1);
+    writeInt32LE(bases[1], kSoldierCountsOffset + 1u * 4u, 20);
+    writeInt32LE(bases[1], kDispatchPoolOffset + 1u * 4u, 20);
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    auto states = makeComputerInroadStateDataSnapshot();
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "Cannon bombard fixture imports complete BASE/STATE/ARMY snapshots")) {
+        return false;
+    }
+
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x0Fu;
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        -1, static_cast<std::uint8_t>(0), 0, -1, -1
+    });
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{0, 0}},
+        -1
+    });
+    runtime.seedGameLocalRandom(5489u);
+
+    const auto resolved = runtime.runNativeCannonBombardResolvePass(
+        battle::NativeBattleSlice::armv7);
+    const auto* source = runtime.mapRuntime().baseRuntime().base(0);
+    const auto* target = runtime.mapRuntime().baseRuntime().base(1);
+    const auto counters = runtime.bombItemRuntimeState().rawFields().lossCounters;
+    const auto& details = resolved.targets[0];
+
+    return expect(static_cast<bool>(resolved)
+                  && resolved.pendingTargetCount == 1u
+                  && resolved.resolvedTargetCount == 1u
+                  && resolved.totalRandomDraws == 5u
+                  && details.sampleCount == 5
+                  && details.attackChancePercent == 40
+                  && details.hitCount > 0
+                  && details.targetGarrisonLoss == details.hitCount
+                  && details.targetSoldiersAfter ==
+                      details.targetSoldiersBefore - details.hitCount,
+                  "native bombard resolves five Game-RNG trials using GetUpParam chance and applies the hit count")
+        && expect(source != nullptr
+                  && source->cannonTargetIndex28 ==
+                      std::optional<std::int32_t>{-1}
+                  && details.targetCleared,
+                  "BombardFunc consumes the pending Cannon BASE_DATA +0x28 target")
+        && expect(target != nullptr
+                  && target->soldierCounts[1] ==
+                      std::optional<std::int32_t>{details.targetSoldiersAfter}
+                  && target->dispatchPool[1] ==
+                      std::optional<std::int32_t>{
+                          20 - details.targetGarrisonLoss},
+                  "Cannon hits debit both the target garrison and dispatch pool")
+        && expect(counters.has_value()
+                  && (*counters)[0] == details.targetGarrisonLoss
+                  && (*counters)[1] == 0,
+                  "active Cannon owner loss is accumulated in Game +0xA808");
+}
+
+bool testNativeCannonBombardSpillsCasualtiesIntoActiveSallyArmy() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot();
+    // The enemy Cannon targets an active-state Sally Base with only two
+    // garrison soldiers and one soldier in the provisional ARMY_DATA row.
+    writeSignedByte(bases[2], kTypeIndexOffset, 4);
+    writeSignedByte(bases[2], kOwnerStateIndexOffset, 1);
+    writeInt32LE(bases[2], kCannonTargetOffset, 1);
+    writeSignedByte(bases[1], kTypeIndexOffset, 1);
+    writeSignedByte(bases[1], kOwnerStateIndexOffset, 0);
+    writeInt32LE(bases[1], kSoldierCountsOffset, 2);
+    writeInt32LE(bases[1], kDispatchPoolOffset, 2);
+
+    auto armies = emptyNativeArmySnapshot();
+    armies[0][0] = 0;
+    armies[0][2] = 1;
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    auto states = makeComputerInroadStateDataSnapshot();
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies),
+                "Sally Cannon fixture imports the active army and both base snapshots")) {
+        return false;
+    }
+
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x0Fu;
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        1, static_cast<std::uint8_t>(1), 0, 0, -1
+    });
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{0, 0}},
+        0
+    });
+    runtime.seedGameLocalRandom(5489u);
+
+    const auto resolved = runtime.runNativeCannonBombardResolvePass(
+        battle::NativeBattleSlice::armv7);
+    const auto* target = runtime.mapRuntime().baseRuntime().base(1);
+    const auto armyAfter = runtime.mapRuntime().armyRecordRawWords(0u);
+    const auto& sally = runtime.sallyModeRuntimeState().rawFields();
+    const auto counters = runtime.bombItemRuntimeState().rawFields().lossCounters;
+    const auto& details = resolved.targets[0];
+
+    return expect(static_cast<bool>(resolved)
+                  && resolved.resolvedTargetCount == 1u
+                  && details.targetWasSallyBase
+                  && details.hitCount > 0
+                  && details.targetGarrisonLoss == 1
+                  && details.targetSallyArmyLoss ==
+                      details.hitCount - 1
+                  && details.sallyArmyInitialized,
+                  "Cannon casualties spill past the last standing Sally garrison soldier into its provisional army")
+        && expect(target != nullptr
+                  && target->soldierCounts[0] ==
+                      std::optional<std::int32_t>{1}
+                  && target->dispatchPool[0] ==
+                      std::optional<std::int32_t>{1},
+                  "Sally base and dispatch pool retain their native minimum of one")
+        && expect(armyAfter.has_value()
+                  && (*armyAfter)[0] == -1
+                  && (*armyAfter)[2] == 0
+                  && sally.modeFlag == std::optional<std::uint8_t>{0}
+                  && sally.provisionalArmyIndex ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
+                      std::optional<std::int32_t>{-1},
+                  "empty provisional Sally army receives ArmyInit cleanup and clears its Game match marker")
+        && expect(counters.has_value()
+                  && (*counters)[1] == details.targetSoldiersBefore -
+                      details.targetSoldiersAfter,
+                  "active defender loss counter includes both the garrison and Sally army casualties");
+}
+
+bool testNativeCannonBombardAppliesEnteredUnionPartnerLosses() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot();
+    writeSignedByte(bases[0], kTypeIndexOffset, 4);
+    writeSignedByte(bases[0], kOwnerStateIndexOffset, 0);
+    writeInt32LE(bases[0], kCannonTargetOffset, 1);
+    writeSignedByte(bases[1], kTypeIndexOffset, 1);
+    writeSignedByte(bases[1], kOwnerStateIndexOffset, 1);
+    writeInt32LE(bases[1], kSoldierCountsOffset + 1u * 4u, 20);
+    writeInt32LE(bases[1], kDispatchPoolOffset + 1u * 4u, 20);
+    writeInt32LE(bases[1], kSoldierCountsOffset + 2u * 4u, 30);
+    writeInt32LE(bases[1], kDispatchPoolOffset + 2u * 4u, 30);
+
+    auto states = makeComputerInroadStateDataSnapshot();
+    writeInt32LE(states[2], kTeamIndexOffset, 1);
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "union Cannon fixture imports both target factions and full army table")) {
+        return false;
+    }
+
+    runtime.state().activeStateIndexA7E8 = 2;
+    runtime.state().enteredStateMaskA7EC = 0x07u;
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        -1, static_cast<std::uint8_t>(0), 2, -1, -1
+    });
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{0, 0}},
+        -1
+    });
+    runtime.seedGameLocalRandom(5489u);
+
+    const auto resolved = runtime.runNativeCannonBombardResolvePass(
+        battle::NativeBattleSlice::armv7);
+    const auto* target = runtime.mapRuntime().baseRuntime().base(1);
+    const auto& details = resolved.targets[0];
+    const auto counters = runtime.bombItemRuntimeState().rawFields().lossCounters;
+
+    return expect(static_cast<bool>(resolved)
+                  && resolved.resolvedTargetCount == 1u
+                  && details.hitCount > 0
+                  && details.alliedGarrisonLosses[2] == details.hitCount
+                  && details.alliedStateCount == 1u,
+                  "Cannon bombard applies the same hit count to an entered target-owner union partner")
+        && expect(target != nullptr
+                  && target->soldierCounts[1] ==
+                      std::optional<std::int32_t>{
+                          20 - details.targetGarrisonLoss}
+                  && target->dispatchPool[1] ==
+                      std::optional<std::int32_t>{
+                          20 - details.targetGarrisonLoss}
+                  && target->soldierCounts[2] ==
+                      std::optional<std::int32_t>{
+                          30 - details.alliedGarrisonLosses[2]}
+                  && target->dispatchPool[2] ==
+                      std::optional<std::int32_t>{
+                          30 - details.alliedGarrisonLosses[2]},
+                  "target-owner and entered allied garrisons and dispatch pools are all debited")
+        && expect(counters.has_value()
+                  && (*counters)[1] == details.alliedGarrisonLosses[2],
+                  "active union partner losses increment Game +0xA80C");
+}
+
 bool testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates() {
     using namespace game::base_data_native_snapshot_detail;
 
@@ -9998,6 +10227,9 @@ int main() {
         && testNativeComputerInroadScoresAndDispatchesOneArmy()
         && testNativeComputerInroadHonorsTargetFlagsAndAttackAccumulator()
         && testNativeCannonTargetMaskAndTurnEndPass()
+        && testNativeCannonBombardResolvesCasualtiesAndConsumesPendingTarget()
+        && testNativeCannonBombardSpillsCasualtiesIntoActiveSallyArmy()
+        && testNativeCannonBombardAppliesEnteredUnionPartnerLosses()
         && testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates()
         && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
         && testNativeFreeMapItemWeightTableIs12By30AndBoundsChecked()
@@ -10028,5 +10260,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 140 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 143 GameEngineRuntime test groups\n";
 }
