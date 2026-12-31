@@ -2,6 +2,7 @@
 
 #include "../resources/yas_animation_resource.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
