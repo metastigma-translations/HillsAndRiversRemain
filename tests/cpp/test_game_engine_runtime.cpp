@@ -8094,6 +8094,103 @@ bool testGameEngineManualTeleporterSelectionUseAndArrival() {
                   "process14 arrival starts the neutral-base battle, ArmyInit-cleans the temporary row and returns to process9");
 }
 
+bool testGameEngineManualTeleporterWithoutSallyUsesProcess15Prompt() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    const auto configure = [](
+        engine::GameEngineRuntime& runtime) {
+        auto bases = makeComputerInroadBaseDataSnapshot(0u, 20, 1, 100);
+        auto states = makeComputerInroadStateDataSnapshot();
+        auto armies = emptyNativeArmySnapshot();
+        for (auto& row : states) {
+            for (std::size_t slot = 0;
+                 slot < game::kItemInventorySlotCount; ++slot) {
+                writeInt32LE(
+                    row, kItemInventorySlotsOffset + slot * sizeof(std::int32_t),
+                    -1);
+            }
+        }
+        writeInt32LE(states[0], kItemInventorySlotsOffset, 6);
+        if (runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) !=
+                game::NativeBaseDataSnapshotStatus::success ||
+            runtime.mapRuntime().restoreNativeStateDataSnapshot(states) !=
+                game::NativeStateDataSnapshotStatus::success ||
+            !runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies)) {
+            return false;
+        }
+        runtime.state().activeStateIndexA7E8 = 0;
+        runtime.state().dialogModeA87C = 0;
+        if (runtime.setProcessSelector(9) !=
+            engine::ProcessSelectorStatus::success) {
+            return false;
+        }
+        script::ScriptEventRuntimeSnapshot events{};
+        runtime.restoreNativeScriptEventSnapshot(events);
+        return true;
+    };
+
+    engine::GameEngineRuntime noSally(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(noSally),
+                "non-Sally Teleporter fixture imports complete native snapshots")) {
+        return false;
+    }
+    noSally.sallyModeRuntimeState().restoreRawFields({
+        0, static_cast<std::uint8_t>(0), 0, -1, -1
+    });
+
+    const auto prompt = noSally.beginNativeTeleporterDestinationSelection(0, 0);
+    const auto inventoryAfterPrompt =
+        noSally.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    if (!expect(static_cast<bool>(prompt)
+                    && prompt.itemId == 6
+                    && prompt.itemCategory == 6
+                    && noSally.state().processSelector == 15
+                    && noSally.state().dialogModeA87C ==
+                        std::optional<std::int32_t>{8}
+                    && !noSally.pendingNativeItemUse().has_value()
+                    && inventoryAfterPrompt.has_value()
+                    && (*inventoryAfterPrompt)[0][0] == 6,
+                "without Sally mode, category6 displays mode8 in process15 without consuming or preparing an army")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime zeroPending(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(configure(zeroPending),
+                "zero-pending Sally Teleporter fixture imports native snapshots")) {
+        return false;
+    }
+    zeroPending.sallyModeRuntimeState().restoreRawFields({
+        0, static_cast<std::uint8_t>(0), 0, -1, -1
+    });
+    const auto provisional = zeroPending.beginManualArmySend(0);
+    if (!expect(static_cast<bool>(provisional),
+                "zero-pending route creates the provisional Sally army slot")) {
+        return false;
+    }
+
+    const auto cancelledPrompt =
+        zeroPending.beginNativeTeleporterDestinationSelection(0, 0);
+    const auto& sallyAfterCancel =
+        zeroPending.sallyModeRuntimeState().rawFields();
+    const auto inventoryAfterCancel =
+        zeroPending.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    return expect(static_cast<bool>(cancelledPrompt)
+                  && zeroPending.state().processSelector == 15
+                  && zeroPending.state().dialogModeA87C ==
+                      std::optional<std::int32_t>{8}
+                  && sallyAfterCancel.provisionalArmyIndex ==
+                      std::optional<std::int32_t>{-1}
+                  && sallyAfterCancel.teleporterArmyIndex ==
+                      std::optional<std::int32_t>{-1}
+                  && !zeroPending.pendingNativeItemUse().has_value()
+                  && inventoryAfterCancel.has_value()
+                  && (*inventoryAfterCancel)[0][0] == 6,
+                  "nonpositive pending amount rolls back Sally and takes the same process15 prompt without consuming the item");
+}
+
 bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
     using namespace game::base_data_native_snapshot_detail;
     using namespace game::state_data_native_snapshot_detail;
@@ -9747,6 +9844,7 @@ int main() {
         && testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot()
         && testGameEngineItemUsedRetainsActiveInventoryForTeleporterArmy()
         && testGameEngineManualTeleporterSelectionUseAndArrival()
+        && testGameEngineManualTeleporterWithoutSallyUsesProcess15Prompt()
         && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
         && testNativeComputerTeleporterOwnsItsArmyAndUsesProcess13ThenProcess14()
         && testNativeComputerUseItemEarlierTargetBranchesAndPriority()
@@ -9759,5 +9857,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 138 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 139 GameEngineRuntime test groups\n";
 }
