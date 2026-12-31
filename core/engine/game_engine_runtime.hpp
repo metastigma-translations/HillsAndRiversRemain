@@ -7196,7 +7196,63 @@ public:
             return result;
         }
 
-        if (result.itemCategory == 4) {
+        if (result.itemCategory == 6) {
+            const auto& sally = sallyModeRuntimeState_.rawFields();
+            if (!teleporterArmy.has_value() || *teleporterArmy < 0 ||
+                !sally.selectedBaseIndex.has_value() ||
+                !sally.provisionalArmyIndex.has_value() ||
+                *sally.provisionalArmyIndex != -1 ||
+                !state_.itemUseTargetBaseA888.has_value() ||
+                *state_.itemUseTargetBaseA888 != pending.baseIndex) {
+                mapRuntime_ = previousMap;
+                if (previousScriptSnapshot.has_value()) {
+                    restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+                }
+                bombItemRuntimeState_.restoreRawFields(previousBombFields);
+                result.status =
+                    NativeItemUsedPassStatus::teleporter_state_unavailable;
+                return result;
+            }
+            const auto* teleporter =
+                mapRuntime_.armyRoute(static_cast<std::size_t>(*teleporterArmy));
+            if (teleporter == nullptr ||
+                teleporter->ownerStateIndex != pending.stateIndex ||
+                teleporter->nextBaseIndex != pending.baseIndex ||
+                teleporter->soldierCount <= 0) {
+                mapRuntime_ = previousMap;
+                if (previousScriptSnapshot.has_value()) {
+                    restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+                }
+                bombItemRuntimeState_.restoreRawFields(previousBombFields);
+                result.status =
+                    NativeItemUsedPassStatus::teleporter_state_unavailable;
+                return result;
+            }
+
+            result.teleporterEffect = NativeTeleporterEffectRequest{
+                pending.itemId,
+                pending.inventorySlot,
+                pending.stateIndex,
+                *sally.selectedBaseIndex,
+                pending.baseIndex,
+                *teleporterArmy,
+                teleporter->soldierCount
+            };
+            pendingNativeItemUse_.reset();
+            if (setProcessSelector(14) != ProcessSelectorStatus::success) {
+                mapRuntime_ = previousMap;
+                if (previousScriptSnapshot.has_value()) {
+                    restoreNativeScriptEventSnapshot(*previousScriptSnapshot);
+                }
+                bombItemRuntimeState_.restoreRawFields(previousBombFields);
+                result.teleporterEffect.reset();
+                result.status =
+                    NativeItemUsedPassStatus::teleporter_state_unavailable;
+                return result;
+            }
+            result.status = NativeItemUsedPassStatus::completed;
+            return result;
+        } else if (result.itemCategory == 4) {
             const auto holdEffect = game::applyNativeHoldItemUse(
                 mapRuntime_, pending.stateIndex, pending.itemId);
             result.holdEffect = holdEffect;
