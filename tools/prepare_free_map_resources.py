@@ -666,7 +666,7 @@ def prepare_free_map_resources(
     }
 
     (output_directory / "resource_manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     instructions = (
@@ -696,7 +696,7 @@ def prepare_free_map_resources(
         "See resource_manifest.json for source inputs and loose output files.\n"
     )
     (output_directory / "RUN_VIEWER.txt").write_text(
-        instructions, encoding="utf-8", newline="\\n"
+        instructions, encoding="utf-8", newline="\n"
     )
     write_viewer_batch(output_directory)
     return manifest
