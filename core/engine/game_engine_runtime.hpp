@@ -4336,15 +4336,11 @@ public:
             return result;
         }
         result.sourcePower = *sourcePower;
-        result.sourcePowerHalf = (result.sourcePower + 1) / 2;
+        result.sourcePowerHalf =
+            battle::battle_math_detail::wrapAdd(result.sourcePower, 1) / 2;
 
         const auto enteredMask = state_.enteredStateMaskA7EC;
         const auto ruinedStates = state_.ruinStateFlagsA810;
-        if (!enteredMask.has_value() || !ruinedStates.has_value()) {
-            result.status =
-                ComputerUseItemTeleporterStatus::battle_power_unavailable;
-            return result;
-        }
 
         const auto getTotalSoldier = [this](
             std::int32_t baseIndex,
@@ -4458,7 +4454,8 @@ public:
                 *base->battleAttackerStateIndex;
             if (attackerState == -1) continue;
             if (attackerState < 0 ||
-                attackerState >= static_cast<std::int32_t>(game::kStateCount)) {
+                attackerState >= static_cast<std::int32_t>(game::kStateCount) ||
+                !enteredMask.has_value() || !ruinedStates.has_value()) {
                 result.status =
                     ComputerUseItemTeleporterStatus::battle_power_unavailable;
                 return result;
