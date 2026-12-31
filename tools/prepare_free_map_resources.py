@@ -41,7 +41,15 @@ YAS_FILES = (
     "e_jiwa_001.yas",
     "e_jien_001.yas",
 )
-PNG_FILES = ("cannon_001.png", "effect_001.png", "effect_003.png")
+PNG_FILES = (
+    "cannon_001.png",
+    "effect_001.png",
+    "effect_002.png",
+    "effect_003.png",
+    "effect_004.png",
+    "base_flash.png",
+    "sound_seekbar.png",
+)
 M4A_FILES = (
     "title.m4a",
     "menu.m4a",
@@ -382,6 +390,42 @@ def catalogued_audio_files(source_app_directory: Path) -> tuple[str, ...]:
     return AUDIO_FILES
 
 
+
+
+def catalogued_required_png_files(source_app_directory: Path) -> tuple[str, ...]:
+    # Only the required root PNGs are checked here; the original game has
+    # hundreds of other PNG resources outside this bounded Free Map playtest.
+    repository_root = source_app_directory.parent.parent
+    catalog_path = repository_root / "file_catalog.csv"
+    if not catalog_path.is_file():
+        raise ValueError(
+            f"repository root file_catalog.csv is missing: {catalog_path}"
+        )
+
+    app_relative_path = source_app_directory.relative_to(repository_root).as_posix()
+    found: set[str] = set()
+    with catalog_path.open("r", encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if row.get("type") != "file":
+                continue
+            relative_path = row.get("relative_path", "")
+            if not relative_path:
+                continue
+            path = PurePosixPath(relative_path)
+            if path.parent.as_posix() != app_relative_path:
+                continue
+            if path.suffix.lower() == ".png":
+                found.add(path.name)
+
+    missing = sorted(set(PNG_FILES) - found)
+    if missing:
+        raise ValueError(
+            "file_catalog.csv required native PNG inventory is incomplete "
+            f"(missing={missing})"
+        )
+    return PNG_FILES
+
+
 def stage_pvr_map_tiles(
     source_app_directory: Path,
     output_directory: Path,
@@ -588,6 +632,9 @@ def prepare_free_map_resources(
     audio_files = catalogued_audio_files(source_app_directory)
     if audio_files != AUDIO_FILES:
         raise ValueError("native audio catalog order differs from runtime requirements")
+    png_files = catalogued_required_png_files(source_app_directory)
+    if png_files != PNG_FILES:
+        raise ValueError("native PNG catalog order differs from runtime requirements")
     loose_game_paths = (*REQUIRED_FILES, *map32_tile_files)
     has_complete_loose_game_files = all(
         (source_app_directory / relative).is_file() and

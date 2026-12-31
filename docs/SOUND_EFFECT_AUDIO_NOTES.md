@@ -145,3 +145,17 @@ the source audio can be decoded without claiming audible playback.
 The looping BGM feeder rounds its maximum 64 KiB write size down to a whole
 PCM block-alignment multiple, so multichannel formats do not split a sample
 frame across adjacent SDL stream writes.
+
+
+## Additional native root PNG assets
+
+The current playtest bundle now stages seven root-level PNGs: cannon_001.png,
+effect_001.png, effect_002.png, effect_003.png, effect_004.png,
+base_flash.png and sound_seekbar.png. The latter four additions are ordinary
+files in the expanded app tree and are checked against file_catalog.csv.
+sound_seekbar.png is referenced by three native load/use paths including
+Config::createTexture; Config::createSlider attaches that texture to the
+Control::Slider object. The native slider geometry and event-seekbar drawing
+are still separate renderer integration work. The PNG bytes are unpacked by
+the pre-launch staging helper when the companion repo storage representation
+is the input, but the EXE itself reads only the resulting loose files.

@@ -30,6 +30,10 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             catalog_lines.append(
                 f"file,Payload/国破れて山河.app/{name},{name},.pvr,174900,,,"
             )
+        for name in MODULE.PNG_FILES:
+            catalog_lines.append(
+                f"file,Payload/国破れて山河.app/{name},{name},.png,2048,,,"
+            )
         for name in MODULE.AUDIO_FILES:
             extension = pathlib.Path(name).suffix
             catalog_lines.append(
@@ -123,9 +127,9 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             manifest = MODULE.prepare_free_map_resources(app, output)
 
-            # dat/yas/png/English/m4a/wav storage containers expand to 60 files.
+            # dat/yas/png/English/m4a/wav containers expand to 64 loose files.
             self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 6)
-            self.assertEqual(manifest["extracted_file_count"], 60)
+            self.assertEqual(manifest["extracted_file_count"], 64)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(
                 (output / "map_fr32_0_0.pvr").stat().st_size, 174900
@@ -137,6 +141,12 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
             self.assertEqual((output / "map.dat").read_bytes(), b"map-fixture")
             self.assertEqual((output / "cannon_001.png").read_bytes(), bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"fixture")
+            for name in ("base_flash.png", "effect_002.png", "effect_004.png", "sound_seekbar.png"):
+                self.assertEqual(
+                    (output / name).read_bytes()[:8],
+                    bytes([137, 80, 78, 71, 13, 10, 26, 10]),
+                    f"{name} must be staged as a loose root PNG",
+                )
             self.assertEqual((output / "c_hit_001.yas").read_bytes(), b"YAS\0fixture")
             self.assertEqual(
                 (output / "English.lproj" / "Game.strings").read_bytes(),
@@ -204,7 +214,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             self.assertEqual(manifest["source_mode"], "expanded_game_filesystem")
             self.assertEqual(manifest["repository_storage_containers_expanded"], [])
-            self.assertEqual(len(manifest["loose_game_files_copied"]), 59)
+            self.assertEqual(len(manifest["loose_game_files_copied"]), 63)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
             self.assertEqual(
@@ -213,6 +223,8 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "English.lproj" / "Game.strings").is_file())
             self.assertTrue((output / "title.m4a").is_file())
             self.assertTrue((output / "se_picker.wav").is_file())
+            for name in ("base_flash.png", "effect_002.png", "effect_004.png", "sound_seekbar.png"):
+                self.assertTrue((output / name).is_file(), name)
             self.assertFalse(any(
                 path.name.endswith(".zip") or ".zip." in path.name
                 for path in output.rglob("*")
@@ -286,6 +298,21 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             rows.pop(missing_tile)
             catalog.write_text("\n".join(rows) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "map32 tile inventory"):
+                MODULE.prepare_free_map_resources(app, root / "out")
+
+    def test_catalog_must_include_required_native_root_pngs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            app = self.make_source_app(root)
+            catalog = root / "file_catalog.csv"
+            rows = catalog.read_text(encoding="utf-8").splitlines()
+            missing_png = next(
+                index for index, row in enumerate(rows)
+                if row.endswith("/sound_seekbar.png,sound_seekbar.png,.png,2048,,,")
+            )
+            rows.pop(missing_png)
+            catalog.write_text("\n".join(rows) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "required native PNG inventory"):
                 MODULE.prepare_free_map_resources(app, root / "out")
 
     def test_catalog_must_include_all_native_audio_assets(self):
