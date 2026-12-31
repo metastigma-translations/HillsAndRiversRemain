@@ -7020,6 +7020,187 @@ bool testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory() {
                   "the weighted generation advances exactly the two expected Game-local MT draws");
 }
 
+bool testNativeOrdinaryItemUseCategoriesUpdateCountersAndDurations() {
+    game::MapRouteRuntime runtime(game::MapState{}, 0);
+    const auto firstBattle =
+        game::applyNativeOrdinaryItemUse(runtime, 0, 21);
+    if (!expect(static_cast<bool>(firstBattle)
+                    && firstBattle.itemCategory == 1
+                    && firstBattle.itemTier == 2
+                    && firstBattle.timerAdded == 1200
+                    && firstBattle.effectTimerAfter == 1200,
+                "tier-2 Battle adds 1200 native update-count units to STATE_DATA +0x3D")) {
+        return false;
+    }
+    const auto secondBattle =
+        game::applyNativeOrdinaryItemUse(runtime, 0, 11);
+    const auto offense =
+        game::applyNativeOrdinaryItemUse(runtime, 0, 12);
+    const auto defense =
+        game::applyNativeOrdinaryItemUse(runtime, 0, 23);
+    return expect(static_cast<bool>(secondBattle)
+                      && secondBattle.effectTimerBefore == 1200
+                      && secondBattle.effectTimerAfter == 1800
+                      && secondBattle.itemUseCounterBefore == 14
+                      && secondBattle.itemUseCounterAfter == 15,
+                  "ordinary item reuse increments its native per-category counter and caps the duration at 1800")
+        && expect(static_cast<bool>(offense)
+                      && offense.itemCategory == 2
+                      && offense.effectTimerAfter == 900
+                      && offense.itemUseCounterAfter == 14,
+                  "Offense updates only STATE_DATA +0x44 and its +0x8C usage count")
+        && expect(static_cast<bool>(defense)
+                      && defense.itemCategory == 3
+                      && defense.effectTimerAfter == 1200
+                      && defense.itemUseCounterAfter == 14,
+                  "Defense updates only its native timer and category-use counter")
+        && expect(!game::applyNativeOrdinaryItemUse(runtime, 0, 14)
+                           && game::applyNativeOrdinaryItemUse(runtime, 0, 14).status ==
+                               game::NativeOrdinaryItemUseStatus::unsupported_category,
+                  "Hold/category4 remains outside the connected ordinary-item dispatcher")
+        && expect(runtime.stateDataRuntime().itemUseCounter(0, 1) ==
+                      std::optional<std::int32_t>{15}
+                      && runtime.stateDataRuntime().processPassEffectCounter(0, 1) ==
+                      std::optional<std::int32_t>{1800},
+                  "the portable STATE_DATA owner retains the native usage count and capped duration");
+}
+
+bool testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    auto inventory = game::StateDataItemInventorySnapshot{};
+    for (auto& row : inventory) row.fill(-1);
+    inventory[0][2] = 11; // Battle, tier 1.
+    if (!runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0) ||
+        !runtime.mapRuntime().stateDataRuntime().setItemInventorySnapshot(inventory)) {
+        return false;
+    }
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        0, static_cast<std::uint8_t>(0), 0, -1, -1
+    });
+    script::ScriptEventRuntimeSnapshot scriptSnapshot{};
+    if (!runtime.restoreNativeScriptEventSnapshot(scriptSnapshot)) {
+        return false;
+    }
+
+    const auto begin = runtime.beginNativeItemUse(0, 2, -1);
+    if (!expect(static_cast<bool>(begin)
+                    && begin.itemId == 11
+                    && begin.itemCategory == 1
+                    && begin.generalId == 0
+                    && runtime.state().processSelector == 13,
+                "active player's selected raw inventory slot enters native process 13")) {
+        return false;
+    }
+
+    const script::ScriptEventPredicateHost& noEventHost = []() -> const script::ScriptEventPredicateHost& {
+        class EmptyEventHost final : public script::ScriptEventPredicateHost {
+        public:
+            std::optional<bool> isEventAppearing(
+                std::size_t,
+                const script::ScriptEventDescriptorState&) const override {
+                return std::nullopt;
+            }
+            std::optional<bool> checkOtherEventPredicate(
+                std::size_t,
+                const script::ScriptEventDescriptorState&,
+                const script::ScriptEventCheckRequest&) const override {
+                return std::nullopt;
+            }
+        };
+        static EmptyEventHost host;
+        return host;
+    }();
+
+    for (int passIndex = 0; passIndex < 30; ++passIndex) {
+        const auto pass = runtime.advanceNativeItemUsedPass(noEventHost);
+        if (!expect(pass.status == engine::NativeItemUsedPassStatus::presenting
+                        && pass.updatePassCount == passIndex + 1,
+                    "ItemUsed remains in its presentation stage through update pass 30")) {
+            return false;
+        }
+    }
+    const auto beforeCompletion =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    if (!expect(beforeCompletion.has_value()
+                    && (*beforeCompletion)[0][2] == 11
+                    && runtime.state().processSelector == 13,
+                "the raw item slot and process 13 remain unchanged before the strict >30 completion gate")) {
+        return false;
+    }
+
+    const auto completed = runtime.advanceNativeItemUsedPass(noEventHost);
+    const auto after = runtime.mapRuntime().stateDataRuntime()
+        .copyItemInventorySnapshot();
+    return expect(completed.status ==
+                      engine::NativeItemUsedPassStatus::completed
+                      && completed.updatePassCount == 31
+                      && completed.eventCheck.has_value()
+                      && completed.eventCheck->status ==
+                          script::ScriptEventCheckStatus::not_found,
+                  "the 31st update pass runs EventCheck(4,0,itemID,0) and completes the ItemUsed stage")
+        && expect(after.has_value() && (*after)[0][2] == -1,
+                  "the native +0xABBC==-1 path consumes the original raw inventory slot")
+        && expect(runtime.mapRuntime().stateDataRuntime().itemUseCounter(0, 1) ==
+                      std::optional<std::int32_t>{14}
+                      && runtime.mapRuntime().stateDataRuntime()
+                             .processPassEffectCounter(0, 1) ==
+                      std::optional<std::int32_t>{900},
+                  "UseItem increments category1's constructor-seeded 13 counter and applies tier-1 Battle for 900")
+        && expect(runtime.state().processSelector == 9
+                      && !runtime.pendingNativeItemUse().has_value(),
+                  "successful UseItem returns the Game process selector to gameplay process 9");
+}
+
+bool testGameEngineItemUsedRetainsActiveInventoryForTeleporterArmy() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    auto inventory = game::StateDataItemInventorySnapshot{};
+    for (auto& row : inventory) row.fill(-1);
+    inventory[0][0] = 12; // Offense, tier 1.
+    if (!runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0) ||
+        !runtime.mapRuntime().stateDataRuntime().setItemInventorySnapshot(inventory)) {
+        return false;
+    }
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        0, static_cast<std::uint8_t>(1), 0, -1, 4
+    });
+    script::ScriptEventRuntimeSnapshot scriptSnapshot{};
+    if (!runtime.restoreNativeScriptEventSnapshot(scriptSnapshot)) return false;
+
+    const auto begin = runtime.beginNativeItemUse(0, 0, -1);
+    class EmptyEventHost final : public script::ScriptEventPredicateHost {
+    public:
+        std::optional<bool> isEventAppearing(
+            std::size_t,
+            const script::ScriptEventDescriptorState&) const override {
+            return std::nullopt;
+        }
+        std::optional<bool> checkOtherEventPredicate(
+            std::size_t,
+            const script::ScriptEventDescriptorState&,
+            const script::ScriptEventCheckRequest&) const override {
+            return std::nullopt;
+        }
+    } eventHost;
+    if (!begin) return false;
+    engine::NativeItemUsedPassResult result{};
+    for (int passIndex = 0; passIndex < 31; ++passIndex) {
+        result = runtime.advanceNativeItemUsedPass(eventHost);
+        if (!result && result.status !=
+                engine::NativeItemUsedPassStatus::presenting) {
+            return false;
+        }
+    }
+    const auto after =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    return expect(result.status == engine::NativeItemUsedPassStatus::completed
+                      && after.has_value()
+                      && (*after)[0][0] == 12,
+                  "when +0xABBC is nonnegative and the item state is active, native updateItemUsed leaves the raw inventory slot intact");
+}
+
 bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
     using namespace game::base_data_native_snapshot_detail;
     using namespace game::state_data_native_snapshot_detail;
@@ -8031,6 +8212,9 @@ int main() {
         && testNativeFreeMapItemWeightTableIs12By30AndBoundsChecked()
         && testNativeFreeMapItemInventoryUsesWeightedSelectionWithoutReplacement()
         && testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory()
+        && testNativeOrdinaryItemUseCategoriesUpdateCountersAndDurations()
+        && testGameEngineItemUsedCompletesOnPass31AndConsumesRawSlot()
+        && testGameEngineItemUsedRetainsActiveInventoryForTeleporterArmy()
         && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
         && testNativeIsTeleportDestinationPredicates()
         && testNativeIsItemUseAvailabilityPredicates()
@@ -8040,5 +8224,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 121 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 124 GameEngineRuntime test groups\n";
 }
