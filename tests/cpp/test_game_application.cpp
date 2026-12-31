@@ -2901,9 +2901,9 @@ bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
                 "native bgmPlayScript returns zero so ScriptFunc advances normally")
         || !expect(host.lastRequestedBgmTrack() == std::optional<std::int32_t>{2},
                    "Map32 event 0's BGM command preserves its signed track-2 request")
-        || !expect(host.statusText().find("audio backend is not connected") !=
+        || !expect(host.statusText().find("could not start") !=
                        std::string::npos,
-                   "the viewer reports that the track was requested but no audio backend played it")) {
+                   "the host records the native track request when no SDL audio device is attached")) {
         return false;
     }
 
@@ -2925,9 +2925,13 @@ bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
     return expect(gatedOn.has_value() && *gatedOn == 0
                       && host.lastRequestedBgmTrack() == std::optional<std::int32_t>{3},
                   "bgmFadeScript gate1 forwards signed byte+3 as a BGM request")
-        && expect(host.statusText().find("no fade envelope exists") !=
+        && expect(host.statusText().find("native handler has no fade envelope") !=
                       std::string::npos,
-                  "the adapter does not invent a fade envelope or claim audio playback");
+                  "the adapter preserves the native no-fade semantics when audio is unavailable")
+        && expect(host.executeCommand(
+                      1, 26, 33u, std::vector<std::uint8_t>{33u}, snapshot) == 0
+                      && !host.lastRequestedBgmTrack().has_value(),
+                  "stopBgmScript clears the selected track and returns synchronously");
 }
 
 } // namespace
