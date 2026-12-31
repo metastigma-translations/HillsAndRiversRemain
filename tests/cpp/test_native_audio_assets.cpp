@@ -11,7 +11,7 @@
 
 int main(int argc, char** argv) {
     if (argc != 2) {
-        std::cerr << "usage: test_native_audio_assets <loose-game-resource-root>\\n";
+        std::cerr << "usage: test_native_audio_assets <loose-game-resource-root>\n";
         return 2;
     }
 
@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
         Uint32 pcmLength = 0u;
         if (!SDL_LoadWAV(utf8Path.c_str(), &spec, &pcm, &pcmLength)) {
             std::cerr << "SDL_LoadWAV failed for " << utf8Path << ": "
-                      << SDL_GetError() << '\\n';
+                      << SDL_GetError() << '\n';
             return 1;
         }
         const bool valid = pcm != nullptr && pcmLength > 0u &&
@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
         SDL_free(pcm);
         if (!valid) {
             std::cerr << "WAV contains no playable sample data: "
-                      << utf8Path << '\\n';
+                      << utf8Path << '\n';
             return 1;
         }
     }
@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
     std::string error;
     if (!decoder.initialize(error)) {
         std::cerr << "Media Foundation initialization failed: "
-                  << error << '\\n';
+                  << error << '\n';
         return 1;
     }
 
@@ -56,24 +56,24 @@ int main(int argc, char** argv) {
         DecodedM4aPcm decoded{};
         if (!decoder.decode(root / filename, decoded, error)) {
             std::cerr << "M4A decode failed for " << filename
-                      << ": " << error << '\\n';
+                      << ": " << error << '\n';
             decoder.shutdown();
             return 1;
         }
         if (decoded.bytes.empty() || decoded.format.freq <= 0 ||
             decoded.format.channels <= 0) {
             std::cerr << "M4A decoder returned empty PCM for "
-                      << filename << '\\n';
+                      << filename << '\n';
             decoder.shutdown();
             return 1;
         }
         std::cout << filename << ": "
                   << decoded.format.freq << " Hz, "
                   << decoded.format.channels << " channels, "
-                  << decoded.bytes.size() << " decoded bytes\\n";
+                  << decoded.bytes.size() << " decoded bytes\n";
     }
 
     decoder.shutdown();
-    std::cout << "All 30 native WAV effects and 10 M4A tracks loaded/decoded.\\n";
+    std::cout << "All 30 native WAV effects and 10 M4A tracks loaded/decoded.\n";
     return 0;
 }
