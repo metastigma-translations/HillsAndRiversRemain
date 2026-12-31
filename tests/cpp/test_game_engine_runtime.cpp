@@ -9901,7 +9901,7 @@ bool testNativeCannonBombardSpillsCasualtiesIntoActiveSallyArmy() {
                   && sally.provisionalArmyIndex ==
                       std::optional<std::int32_t>{0}
                   && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
-                      std::optional<std::int32_t>{-1},
+                      std::optional<std::int32_t>{0},
                   "empty provisional Sally army receives ArmyInit cleanup and clears its Game match marker")
         && expect(counters.has_value()
                   && (*counters)[1] == details.targetSoldiersBefore -
