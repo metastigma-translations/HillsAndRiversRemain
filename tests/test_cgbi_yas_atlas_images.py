@@ -27,6 +27,30 @@ def png_chunk(kind: bytes, payload: bytes) -> bytes:
     )
 
 
+
+def make_cgbi_png(width: int, height: int, premultiplied_rgba: bytes) -> bytes:
+    stride = width * 4
+    if len(premultiplied_rgba) != stride * height:
+        raise ValueError("unexpected premultiplied RGBA fixture size")
+    filtered = bytearray()
+    for y in range(height):
+        filtered.append(0)
+        row = premultiplied_rgba[y * stride : (y + 1) * stride]
+        for offset in range(0, stride, 4):
+            red, green, blue, alpha = row[offset : offset + 4]
+            filtered.extend((blue, green, red, alpha))
+    compressor = zlib.compressobj(level=9, wbits=-15)
+    compressed = compressor.compress(bytes(filtered)) + compressor.flush()
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + png_chunk(b"CgBI", b"\x00\x00\x00\x00")
+        + png_chunk(b"IHDR", ihdr)
+        + png_chunk(b"IDAT", compressed)
+        + png_chunk(b"IEND", b"")
+    )
+
+
 def make_standard_png(width: int, height: int, rgba: bytes) -> bytes:
     stride = width * 4
     if len(rgba) != stride * height:
@@ -75,6 +99,41 @@ class YasAtlasImageGeneratorTests(unittest.TestCase):
         self.assertIn('{"cannon_001.png", 2, 1, kCannon001Rgba.data()', generated)
         self.assertIn('{"effect_001.png", 0, 0, nullptr, 0u}', generated)
         self.assertEqual(len(expected_premultiplied), 8)
+
+
+    def test_cgbi_atlas_is_embedded_without_unpremultiplying(self):
+        premultiplied = bytes((40, 20, 10, 128, 9, 17, 25, 255))
+        with tempfile.TemporaryDirectory() as temporary:
+            source = pathlib.Path(temporary) / "atlases"
+            source.mkdir()
+            (source / "cannon_001.png").write_bytes(
+                make_cgbi_png(2, 1, premultiplied)
+            )
+            output = pathlib.Path(temporary) / "yas_atlas_images.hpp"
+            MODULE.generate_header(source, output)
+            generated = output.read_text(encoding="utf-8")
+
+        self.assertIn("0x28, 0x14, 0x0A, 0x80", generated)
+        self.assertIn("0x09, 0x11, 0x19, 0xFF", generated)
+
+    def test_original_companion_repository_atlases_are_checked_in_and_decodable(self):
+        resource_dir = ROOT / "resources" / "sdl3" / "yas_atlases"
+        expected = {
+            "cannon_001.png": (256, 128),
+            "effect_001.png": (512, 256),
+            "effect_003.png": (512, 256),
+        }
+        for filename, dimensions in expected.items():
+            path = resource_dir / filename
+            self.assertTrue(path.is_file(), f"missing original atlas {filename}")
+            width, height, pixels = MODULE.decode_cgbi_rgba(
+                path,
+                allow_standard_png=True,
+                expected_dimensions=None,
+                premultiplied_output=True,
+            )
+            self.assertEqual((width, height), dimensions, filename)
+            self.assertEqual(len(pixels), width * height * 4, filename)
 
     def test_malformed_present_atlas_fails_generation(self):
         with tempfile.TemporaryDirectory() as temporary:

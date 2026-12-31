@@ -25,6 +25,7 @@
 #include "event_text_button_images.hpp"
 #include "event_text_window_image.hpp"
 #include "event_text_face_images.hpp"
+#include "yas_atlas_images.hpp"
 #include "windows_event_text_rasterizer.hpp"
 
 #include "../../core/events/event_text_pointer_gesture.hpp"
@@ -531,9 +532,8 @@ public:
 
 
     // getAnimationFileName(6/12/13) resolves the native inbound/move/outbound
-    // Teleporter resources. These YAS files are installed beside freemap.dat.
-    // The effect_001/effect_003 atlases are checked separately. While they
-    // are absent, drawMap projects the active YAS frame geometry instead.
+    // Teleporter resources. Their original effect_001/effect_003 atlases are
+    // embedded by the SDL3 build from the companion files repository.
     [[nodiscard]] bool loadNativeTeleporterAnimationResources(
         const std::filesystem::path& resourceDirectory) {
         teleporterAnimationSequence_.reset();
@@ -581,8 +581,9 @@ public:
                 for (const std::string& textureName : animation.textureNames) {
                     if (textureName.empty()) continue;
                     std::error_code existsError;
-                    const bool exists = std::filesystem::exists(
-                        resourceDirectory / textureName, existsError);
+                    const bool exists = hasEmbeddedYasAtlas(textureName) ||
+                        std::filesystem::exists(
+                            resourceDirectory / textureName, existsError);
                     if (!exists || existsError) {
                         if (std::find(
                                 teleporterAnimationMissingAtlases_.begin(),
@@ -619,15 +620,15 @@ public:
                 "; SDL projects the active YAS frame geometry until its atlas is available.";
         } else {
             teleporterAnimationResourceStatus_ +=
-                " Effect atlases are present; sprite decoding is not connected.";
+                " Original effect atlases are embedded for textured SDL frames.";
         }
         return true;
     }
 
 
     // The mode-0 Game-owned CannonAnimation uses target -> shot -> hit.
-    // These YAS files are siblings of freemap.dat. The referenced cannon_001
-    // atlas is checked independently; it is absent from the trimmed bundle.
+    // These YAS files are siblings of freemap.dat. cannon_001.png is embedded
+    // from the original companion resource repository by the SDL3 build.
     [[nodiscard]] bool loadNativeCannonAnimationResources(
         const std::filesystem::path& resourceDirectory) {
         cannonAnimationSequence_.reset();
@@ -674,9 +675,10 @@ public:
             for (const std::string& textureName : animation->textureNames) {
                 if (textureName.empty()) continue;
                 std::error_code existsError;
-                if (!std::filesystem::exists(
-                        resourceDirectory / textureName, existsError) ||
-                    existsError) {
+                if (!hasEmbeddedYasAtlas(textureName) &&
+                    (!std::filesystem::exists(
+                         resourceDirectory / textureName, existsError) ||
+                     existsError)) {
                     if (std::find(
                             cannonAnimationMissingAtlases_.begin(),
                             cannonAnimationMissingAtlases_.end(),
@@ -706,7 +708,7 @@ public:
                 "; SDL projects native YAS frame geometry until the cannon atlas is available.";
         } else {
             cannonAnimationResourceStatus_ +=
-                " Atlas present; SDL currently projects YAS frame geometry.";
+                " Original cannon atlas is embedded for textured SDL frames.";
         }
         return true;
     }
@@ -753,9 +755,10 @@ public:
             for (const std::string& textureName : animation->textureNames) {
                 if (textureName.empty()) continue;
                 std::error_code existsError;
-                if (!std::filesystem::exists(
-                        resourceDirectory / textureName, existsError) ||
-                    existsError) {
+                if (!hasEmbeddedYasAtlas(textureName) &&
+                    (!std::filesystem::exists(
+                         resourceDirectory / textureName, existsError) ||
+                     existsError)) {
                     if (std::find(
                             lavaCannonAnimationMissingAtlases_.begin(),
                             lavaCannonAnimationMissingAtlases_.end(),
@@ -817,9 +820,10 @@ public:
         for (const std::string& textureName : bombHitYas_->textureNames) {
             if (textureName.empty()) continue;
             std::error_code existsError;
-            if (!std::filesystem::exists(
-                    resourceDirectory / textureName, existsError) ||
-                existsError) {
+            if (!hasEmbeddedYasAtlas(textureName) &&
+                (!std::filesystem::exists(
+                     resourceDirectory / textureName, existsError) ||
+                 existsError)) {
                 if (std::find(
                         bombAnimationMissingAtlases_.begin(),
                         bombAnimationMissingAtlases_.end(),
@@ -844,7 +848,7 @@ public:
                 "; SDL projects c_hit_001 texture-record geometry while its atlas is missing.";
         } else {
             bombAnimationResourceStatus_ +=
-                " Atlas present; PNG-to-SDL frame rendering remains open.";
+                " Original cannon atlas is embedded for textured SDL frames.";
         }
         return true;
     }
@@ -936,6 +940,10 @@ public:
             destroyRenderer();
             return false;
         }
+        yasAtlasTextureError_.clear();
+        if (!createYasAtlasTextures()) {
+            yasAtlasTextureError_ = SDL_GetError();
+        }
         lastRendererError_.clear();
         return true;
     }
@@ -956,6 +964,12 @@ public:
             eventTextWindowTexture_ = nullptr;
         }
         for (SDL_Texture*& texture : eventTextFaceTextures_) {
+            if (texture != nullptr) {
+                SDL_DestroyTexture(texture);
+                texture = nullptr;
+            }
+        }
+        for (SDL_Texture*& texture : yasAtlasTextures_) {
             if (texture != nullptr) {
                 SDL_DestroyTexture(texture);
                 texture = nullptr;
@@ -3154,6 +3168,62 @@ private:
         return true;
     }
 
+    [[nodiscard]] static std::optional<std::size_t> yasAtlasImageIndex(
+        std::string_view textureName) noexcept {
+        for (std::size_t index = 0;
+             index < assets::kYasAtlasImages.size(); ++index) {
+            const assets::YasAtlasImageView& image =
+                assets::kYasAtlasImages[index];
+            if (image.name != nullptr && textureName == image.name &&
+                image.width > 0 && image.height > 0 &&
+                image.rgba != nullptr &&
+                image.byteCount == static_cast<std::size_t>(image.width) *
+                    static_cast<std::size_t>(image.height) * 4u) {
+                return index;
+            }
+        }
+        return std::nullopt;
+    }
+
+    [[nodiscard]] static bool hasEmbeddedYasAtlas(
+        std::string_view textureName) noexcept {
+        return yasAtlasImageIndex(textureName).has_value();
+    }
+
+    [[nodiscard]] bool createYasAtlasTextures() {
+        if (renderer_ == nullptr) return false;
+        bool success = true;
+        for (std::size_t index = 0;
+             index < assets::kYasAtlasImages.size(); ++index) {
+            const assets::YasAtlasImageView& image =
+                assets::kYasAtlasImages[index];
+            if (image.rgba == nullptr) continue;
+            if (image.width <= 0 || image.height <= 0 ||
+                image.byteCount != static_cast<std::size_t>(image.width) *
+                    static_cast<std::size_t>(image.height) * 4u) {
+                success = false;
+                continue;
+            }
+            SDL_Texture* texture = SDL_CreateTexture(
+                renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+                image.width, image.height);
+            if (texture == nullptr) {
+                success = false;
+                continue;
+            }
+            if (!SDL_UpdateTexture(
+                    texture, nullptr, image.rgba, image.width * 4) ||
+                !SDL_SetTextureBlendMode(
+                    texture, SDL_BLENDMODE_BLEND_PREMULTIPLIED)) {
+                SDL_DestroyTexture(texture);
+                success = false;
+                continue;
+            }
+            yasAtlasTextures_[index] = texture;
+        }
+        return success;
+    }
+
     [[nodiscard]] static std::int32_t signedCommandByte(
         std::uint8_t value) noexcept {
         return value < 0x80u
@@ -5077,6 +5147,110 @@ private:
         return drewGeometry;
     }
 
+    [[nodiscard]] bool drawYasFrameTextured(
+        const resources::YasFrameDrawPlan& plan,
+        int width, int height) {
+        if (renderer_ == nullptr || !plan || plan.commands.empty()) {
+            return false;
+        }
+
+        std::vector<std::size_t> atlasIndices;
+        atlasIndices.reserve(plan.commands.size());
+        for (const resources::YasFrameDrawCommand& command : plan.commands) {
+            const auto atlasIndex = yasAtlasImageIndex(command.textureName);
+            if (!atlasIndex || yasAtlasTextures_[*atlasIndex] == nullptr ||
+                command.destinationWidth <= 0 ||
+                command.destinationHeight <= 0 ||
+                command.sourceX < 0 || command.sourceY < 0 ||
+                command.sourceWidth <= 0 || command.sourceHeight <= 0) {
+                return false;
+            }
+            const assets::YasAtlasImageView& image =
+                assets::kYasAtlasImages[*atlasIndex];
+            const std::int64_t sourceRight =
+                static_cast<std::int64_t>(command.sourceX) +
+                static_cast<std::int64_t>(command.sourceWidth);
+            const std::int64_t sourceBottom =
+                static_cast<std::int64_t>(command.sourceY) +
+                static_cast<std::int64_t>(command.sourceHeight);
+            if (sourceRight > image.width || sourceBottom > image.height) {
+                return false;
+            }
+            atlasIndices.push_back(*atlasIndex);
+        }
+
+        static constexpr int kTriangleIndices[6]{0, 1, 2, 0, 2, 3};
+        bool drewAny = false;
+        for (std::size_t commandIndex = 0;
+             commandIndex < plan.commands.size(); ++commandIndex) {
+            const resources::YasFrameDrawCommand& command =
+                plan.commands[commandIndex];
+            const std::size_t atlasIndex = atlasIndices[commandIndex];
+            const assets::YasAtlasImageView& image =
+                assets::kYasAtlasImages[atlasIndex];
+            SDL_Texture* texture = yasAtlasTextures_[atlasIndex];
+
+            const ScreenPoint topLeft = toScreen(
+                command.destinationX, command.destinationY, width, height);
+            const ScreenPoint bottomRight = toScreen(
+                command.destinationX +
+                    static_cast<float>(command.destinationWidth),
+                command.destinationY +
+                    static_cast<float>(command.destinationHeight),
+                width, height);
+
+            float uLeft = static_cast<float>(command.sourceX) /
+                static_cast<float>(image.width);
+            float uRight = static_cast<float>(
+                command.sourceX + command.sourceWidth) /
+                static_cast<float>(image.width);
+            float vTop = static_cast<float>(command.sourceY) /
+                static_cast<float>(image.height);
+            float vBottom = static_cast<float>(
+                command.sourceY + command.sourceHeight) /
+                static_cast<float>(image.height);
+            if (command.flipHorizontal) std::swap(uLeft, uRight);
+            if (command.flipVertical) std::swap(vTop, vBottom);
+
+            const float modulation =
+                static_cast<float>(command.modulation) / 255.0F;
+            const SDL_FColor color{
+                modulation, modulation, modulation, modulation
+            };
+            SDL_Vertex vertices[4]{};
+            vertices[0].position = {topLeft.x, topLeft.y};
+            vertices[0].color = color;
+            vertices[0].tex_coord = {uLeft, vTop};
+            vertices[1].position = {bottomRight.x, topLeft.y};
+            vertices[1].color = color;
+            vertices[1].tex_coord = {uRight, vTop};
+            vertices[2].position = {bottomRight.x, bottomRight.y};
+            vertices[2].color = color;
+            vertices[2].tex_coord = {uRight, vBottom};
+            vertices[3].position = {topLeft.x, bottomRight.y};
+            vertices[3].color = color;
+            vertices[3].tex_coord = {uLeft, vBottom};
+
+            if (!SDL_RenderGeometry(
+                    renderer_, texture, vertices, 4,
+                    kTriangleIndices, 6)) {
+                yasAtlasTextureError_ = SDL_GetError();
+                break;
+            }
+            drewAny = true;
+        }
+        return drewAny;
+    }
+
+    [[nodiscard]] bool drawYasFrame(
+        const resources::YasFrameDrawPlan& plan,
+        Uint8 fallbackRed, Uint8 fallbackGreen, Uint8 fallbackBlue,
+        int width, int height) {
+        if (drawYasFrameTextured(plan, width, height)) return true;
+        return drawYasFrameGeometry(
+            plan, fallbackRed, fallbackGreen, fallbackBlue, width, height);
+    }
+
     void drawMap() {
         const auto* map = mapRuntime();
         if (map == nullptr || renderer_ == nullptr) return;
@@ -5262,7 +5436,7 @@ private:
                 const auto animationState = bombAnimationSequence_.snapshot();
                 const auto drawPlan = resources::buildYasFrameDrawPlan(
                     *bombHitYas_, animationState.frameIndex, origins);
-                drewFrameGeometry = drawYasFrameGeometry(
+                drewFrameGeometry = drawYasFrame(
                     drawPlan, 255, 168, 72, width, height);
             }
 
@@ -5334,7 +5508,7 @@ private:
                     }
                     const auto drawPlan = resources::buildYasFrameDrawPlan(
                         *currentYas, animation.frameIndex, origins);
-                    drewCannonFrameGeometry = drawYasFrameGeometry(
+                    drewCannonFrameGeometry = drawYasFrame(
                         drawPlan, 250, 116, 88, width, height);
                 }
             }
@@ -5450,7 +5624,7 @@ private:
                             }};
                         const auto drawPlan = resources::buildYasFrameDrawPlan(
                             *currentYas, animation.frameIndex, origins);
-                        drewTeleporterFrameGeometry = drawYasFrameGeometry(
+                        drewTeleporterFrameGeometry = drawYasFrame(
                             drawPlan, 112, 218, 241, width, height);
                     }
                 } else {
@@ -6143,6 +6317,8 @@ private:
     SDL_Texture* logButtonTexture_{nullptr};
     SDL_Texture* eventTextWindowTexture_{nullptr};
     std::array<SDL_Texture*, assets::kEventTextFaceCount> eventTextFaceTextures_{};
+    std::array<SDL_Texture*, assets::kYasAtlasImages.size()> yasAtlasTextures_{};
+    std::string yasAtlasTextureError_{};
     std::vector<EventTextRasterTexture> eventTextRasterTextures_{};
     std::string lastRendererError_{};
     std::string lastRuntimeAttachError_{};

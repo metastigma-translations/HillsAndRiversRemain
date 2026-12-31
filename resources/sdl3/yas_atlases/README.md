@@ -1,17 +1,20 @@
-# Optional original YAS texture atlases
+# Original YAS texture atlases
 
-Place the original, unmodified atlas PNGs in this directory when they become
-available:
+These are the original, unmodified Apple CgBI PNG resources extracted from the
+companion repository:
 
-- `cannon_001.png`
-- `effect_001.png`
-- `effect_003.png`
+- `cannon_001.png` — 256×128, 28,094 bytes
+- `effect_001.png` — 512×256, 187,889 bytes
+- `effect_003.png` — 512×256, 104,153 bytes
 
-The SDL3 build decodes either Apple CgBI or standard non-interlaced RGBA8 PNG
-at build time and embeds premultiplied RGBA pixels into the viewer. No Python
-or SDL_image runtime dependency is introduced.
+Source archive:
+`metastigma-translations/HillsAndRiversRemainFiles`
+`Payload/国破れて山河.app/png.zip`
+Git blob SHA: `32581eab5b526cce1eecb74fd90f6beaa45815f0`
 
-The supplied reduced game archive contains the corresponding YAS animation
-files but not these three PNG atlases. Do not substitute unrelated or
-reconstructed artwork. With an atlas missing, its generated resource view is
-empty and the SDL renderer keeps drawing the frame's YAS destination geometry.
+The SDL3 build decodes the original CgBI premultiplied-BGRA stream to
+premultiplied RGBA and embeds it at build time. The Windows executable has no
+Python or SDL_image runtime dependency. Textured YAS frames use the native
+premultiplied blend mode, source atlas rectangles, signed U/V flips, and the
+per-record RGBA modulation byte. If an atlas cannot be uploaded by the
+renderer, the existing YAS geometry fallback remains available.
