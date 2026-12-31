@@ -172,10 +172,17 @@ public:
         }
 
         scale_ = nextScale;
-        scroll_ = {
+        const NativeMapViewPosition unboundedScroll{
             anchor_.x + focusView->x,
             anchor_.y + focusView->y
         };
+        const auto clampedScroll = nativeClampMapViewScroll(
+            mapIndex_, scale_, unboundedScroll);
+        if (!clampedScroll.has_value()) {
+            cancel();
+            return std::nullopt;
+        }
+        scroll_ = *clampedScroll;
         if ((direction_ < 0 && scale_ <= 0.5F) ||
             (direction_ > 0 && scale_ >= 1.0F)) {
             endpointFlagA688_ = direction_ < 0 ? 1u : 0u;
