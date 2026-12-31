@@ -179,7 +179,7 @@ int main() {
         && testDecodesFullMap32MipChain()
         && testRejectsTruncatedAndInvalidPvr()
         && testLoadsPvrFromDisk()
-        && testNativeStageDimensionsDriveMapTileCrop();
+        && testNativeStageDimensionsAndTileCropping();
     if (!passed) return 1;
     std::cout << "[PASS] 5 PVR image and map-dimension test groups\n";
 }
