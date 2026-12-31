@@ -1,44 +1,98 @@
 # Windows Free Map playtest setup
 
-The companion repository \`metastigma-translations/HillsAndRiversRemainFiles\`
-contains the original iOS app resources. The app resources are stored in four
-ZIP files under:
+## Original source layout
 
-\`Payload/国破れて山河.app/\`
+The companion repository metastigma-translations/HillsAndRiversRemainFiles stores the original iOS bundle as a real Git tree. The compressed source files are physically located inside:
 
-- \`dat.zip\` — \`freemap.dat\`, \`map.dat\`, and the other native data tables.
-- \`yas.zip\` — 74 shared native YAS animations, including Cannon/Bomb and
-  Teleporter sequences.
-- \`png.zip\` — shared CgBI/PNG texture atlases, including
-  \`cannon_001.png\`, \`effect_001.png\`, and \`effect_003.png\`.
-- \`English.lproj.zip\` — the original \`English.lproj\` directory, including
-  \`Game.strings\`, Free Map dialogue/localization, and stage assets.
+**Payload/国破れて山河.app/**
 
-## Prepare the folder
+The current GitHub tree contains (among other bundle files):
 
-Clone both repositories, then run this from the code repository using Python
-3.10 or newer:
+- dat.zip
+- yas.zip
+- png.zip
+- English.lproj.zip
+- French.lproj.zip, German.lproj.zip, Japanese.lproj.zip
+- Spanish.lproj.7z
+- m4a.zip, wav.zip
+- pvr.zip.001 through pvr.zip.004
+
+The user's file_catalog.csv describes the fully extracted local directory tree, not the physical GitHub repository tree. Do not use its file rows as proof that those individual files are Git blobs.
+
+## Prepare the Windows viewer's resource folder
+
+Clone both repositories as sibling folders. From the code repository, run with Python 3.10 or newer:
 
 \`\`\`powershell
 py tools\prepare_free_map_resources.py --app-dir "..\HillsAndRiversRemainFiles\Payload\国破れて山河.app" --output-dir "..\HRR-FreeMapResources"
 \`\`\`
 
-The script verifies the four source archives, safely extracts their entries,
-checks the mandatory Free Map/YAS/atlas/localization files, and writes
-\`resource_manifest.json\` plus \`RUN_VIEWER.txt\`. It refuses to overwrite an
-existing output by default; add \`--overwrite\` when deliberately refreshing it.
+The script reads dat.zip, yas.zip, png.zip and English.lproj.zip from that exact .app directory. It extracts each archive into the output resource root while preserving every member's internal path:
 
-## Launch the current SDL3 viewer
+- A root-level member such as freemap.dat or c_hit_001.yas becomes a file directly in HRR-FreeMapResources.
+- A member such as English.lproj/Game.strings becomes HRR-FreeMapResources\English.lproj\Game.strings.
 
-Build or download the Windows x86/x64 viewer from the implementation PR, then
-run it with a section index from 0 through 39:
+No paths are flattened. The script records source ZIP hashes, extracted paths, CRCs and required-resource hashes in resource_manifest.json. It refuses to overwrite an existing output by default; add --overwrite when deliberately refreshing the extracted copy.
 
-\`\`\`powershell
-.\hnr_sdl3_free_map_viewer.exe "..\HRR-FreeMapResources\freemap.dat" 31 "..\HRR-FreeMapResources\English.lproj"
+## Put the Windows EXE beside the resources
+
+Download the Windows Win32/x86 or x64 hnr_sdl3_free_map_viewer.exe artifact from the active implementation PR's successful CI run. Copy that EXE into HRR-FreeMapResources, beside freemap.dat.
+
+The resulting runtime folder is:
+
+\`\`\`text
+HRR-FreeMapResources\
+  hnr_sdl3_free_map_viewer.exe
+  freemap.dat
+  map.dat
+  stage.dat
+  c_tar_001.yas
+  c_sho_001.yas
+  c_hit_001.yas
+  c_hit_002.yas
+  e_sodo_001.yas
+  e_jiwa_001.yas
+  e_jien_001.yas
+  cannon_001.png
+  effect_001.png
+  effect_003.png
+  English.lproj\
+    Game.strings
+    CommonSentence.strings
+    ...
+  RUN_VIEWER.bat
+  RUN_VIEWER.txt
+  resource_manifest.json
 \`\`\`
 
-The value \`31\` is only an example section index; select the map section you
-intend to test. The YAS/PNG assets are placed beside \`freemap.dat\`, while the
-language directory is supplied as the optional third positional argument.
-This is the current Free Map playtest viewer, not a complete release of every
-original game scene or progression screen.
+## Launch and path resolution
+
+Double-click RUN_VIEWER.bat. It starts section 31 by default. To choose another section, run RUN_VIEWER.bat 32.
+
+The batch file uses %~dp0, disables delayed expansion, and launches the EXE without passing a data-file path. The viewer calls SDL_GetBasePath() and resolves freemap.dat, the shared YAS files and English.lproj relative to the **directory containing the EXE**. It therefore does not depend on the current working directory used by Explorer, a shortcut, PowerShell or the batch file.
+
+The viewer can also be started explicitly:
+
+\`\`\`powershell
+.\hnr_sdl3_free_map_viewer.exe --section 31
+\`\`\`
+
+For a resource folder separate from the EXE:
+
+\`\`\`powershell
+.\hnr_sdl3_free_map_viewer.exe --resources "D:\HRR-FreeMapResources" --section 31
+\`\`\`
+
+The old explicit-file command form remains supported for compatibility:
+
+\`\`\`powershell
+.\hnr_sdl3_free_map_viewer.exe "D:\HRR-FreeMapResources\freemap.dat" 31 "D:\HRR-FreeMapResources\English.lproj"
+\`\`\`
+
+The value 31 is only a playtest example; valid Free Map section indices are 0 through 39.
+
+## Source assets not yet connected to this viewer
+
+The original PVR, audio and other-language archives are present in the companion repository. This preparation step does not unpack them because the current SDL viewer has not yet connected PVR map-tile rendering, audio playback or non-English localization. Their omission from this staging folder does **not** mean those source resources are absent.
+
+This is the current Free Map playtest viewer, not a claim that every original scene, map-background rendering path, audio path or platform presentation is complete.

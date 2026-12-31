@@ -2396,11 +2396,11 @@ Therefore `wholebody_damon.png` is consumed as the localized NSString value retu
 
 **Confirmed:**
 - V6 supplies table `o_`, keys `CommonSentence`, `MoveHead`, `40`, and nonempty fallback `wholebody_damon.png`.
-- The supplied reduced .app inventory contains no `o_.strings` or `o_.lproj`; the file `English.lproj/CommonSentence.strings` is not the table passed by this method.
+- The user's full extracted file_catalog.csv also contains no o_.strings or o_.lproj anywhere in the shipped app tree; English.lproj/CommonSentence.strings is not the table passed by this method.
 - All three returned NSString values are passed directly into `Texture::createText(NSString*,12,0,Rgb const&)` and the shared NSString rasterizer, not `Texture::load`.
 - All three destination Textures belong to TutorialStatus +0xAC[0..2] and are drawn in fixed slot order by `drawSections()`.
 
-**Inferred for the supplied reduced bundle under ordinary NSBundle lookup behavior:** since the requested table/key pairs are not present in the extracted bundle, each lookup returns the supplied nonempty `value:` fallback. Consequently all three V6 section-label Textures contain the same rendered text `wholebody_damon.png`. This is a deterministic consequence of the documented API contract and the extracted resource inventory, but not a live-device capture.
+**Inferred for the full extracted app bundle under ordinary NSBundle lookup behavior:** since the requested table/key pairs are not present anywhere in the complete file_catalog.csv inventory, each lookup returns the supplied nonempty value: fallback. Consequently all three V6 section-label Textures contain the same rendered text `wholebody_damon.png`. This is a deterministic consequence of the documented API contract and the extracted resource inventory, but not a live-device capture.
 
 Apple documents that `localizedString(forKey:value:table:)` returns `value` when the key is not found and the fallback value is nonnil/nonempty: https://developer.apple.com/documentation/foundation/bundle/localizedstring%28forkey%3Avalue%3Atable%3A%29 (checked 2026-12-10). Apple also documents the `NSShowNonLocalizedStrings` user-default exception: when enabled, the lookup logs and capitalizes the key instead. The executable/archive inspection has not established that this user default is enabled or disabled on any device; preserve that as a runtime condition, not as a reason to silently replace the key/table data.
 
@@ -2487,7 +2487,7 @@ The only getText callers are the three slots in TutorialStatus::createTexture; n
 
 ## TutorialStatus image Texture::load failure path — no graceful missing-resource fallback — 2026-12-10
 
-This traces the two filenames used by TutorialStatus: Texture +0x00 loads window_tutorial_01.png and Texture +0x48 loads checkmark.png. Both files are present in the companion repository's original png.zip (ZIP-LZMA entries: window_tutorial_01.png 4,287 bytes; checkmark.png 3,407 bytes). The reduced app checkout did not contain them as loose files; whether the original app's startup extraction exposes them at the exact NSBundle lookup path remains unverified.
+This traces the two filenames used by TutorialStatus: Texture +0x00 loads window_tutorial_01.png and Texture +0x48 loads checkmark.png. Both files are present in the companion repository's original png.zip (ZIP-LZMA entries: window_tutorial_01.png 4,287 bytes; checkmark.png 3,407 bytes). The full extracted catalogue confirms both as root-level files beside the archives: Payload/国破れて山河.app/window_tutorial_01.png and Payload/国破れて山河.app/checkmark.png. This matches the main-bundle root lookup used by Texture::load; only the earlier reduced checkout failed to materialize them as loose files. The Windows TutorialStatus renderer has not yet loaded/drawn this pair, so that is a port-integration gap rather than missing original art.
 
 ### Texture::load always disposes the prior GL texture first
 
@@ -2617,7 +2617,7 @@ With a non-null +0x64 pointer, draw binds and filters that exact supplied Textur
 
 **Inferred conditionally:** the YAS records themselves do not trigger a second independent read of `checkmark.png` when used by TutorialStatus. The image is still required earlier when TutorialStatus::createTexture loads its shared member Texture +0x48 from `checkmark.png` via the ordinary Texture::load path. If that PNG is genuinely absent from the runtime bundle, the earlier Texture::load failure path remains decisive; the presence of checkmark.yas cannot replace the missing bitmap.
 
-**Open:** `checkmark.png` is present in the companion png.zip, but the SDL tutorial renderer has not yet embedded/drawn this asset or validated its native lookup path. No device runtime capture is available.
+**Confirmed:** checkmark.png is present at the original app-bundle root in the full extracted catalogue, matching the native main-bundle lookup location. **Open:** the SDL TutorialStatus renderer has not yet loaded/drawn this asset. No device runtime capture is available.
 
 ## TutorialStatus shared checkmark Texture ownership and Animation lifetime — 2026-12-10
 

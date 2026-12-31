@@ -2,7 +2,11 @@
 
 ## Archive inventory
 
-The retained universal Mach-O contains the PVR loader and concrete resource-name templates. The materialized app bundle ZIP contains 171 PNG files, 87 YAS files, 61 strings files, five DAT files and the executable, but no .pvr/.pvrtc payloads. This is a property of the deliberately trimmed research archive, not evidence that the game never uses PVR: the executable formats resource names ending in .pvr and calls the loader.
+The retained universal Mach-O contains the PVR loader and concrete resource-name templates. The full companion source repository metastigma-translations/HillsAndRiversRemainFiles stores the original iOS app resources under Payload/国破れて山河.app/. Its GitHub tree contains the split PVR archive pvr.zip.001 through pvr.zip.004 beside dat.zip, yas.zip and png.zip.
+
+The user's file_catalog.csv is an inventory of the fully extracted local tree, not the physical GitHub tree. It records **683 .pvr files (119,456,700 bytes)** directly under Payload/国破れて山河.app/ after extraction. Therefore the full original resource corpus does contain PVR payloads. Earlier statements that the materialized ZIP had no PVR files refer only to a separate, deliberately reduced Library archive used during the initial parser investigation; they must not be generalized to the companion source repository.
+
+The PVR file inventory is confirmed by the user's extracted catalogue. A production PVR byte fixture has not yet been fetched and parsed in this code branch, so do not claim byte-for-byte validation of the 683 original payloads until that test is performed.
 
 Retained resource-name templates include:
 - map_st%d_special_bases.pvr

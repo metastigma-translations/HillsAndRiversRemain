@@ -62,6 +62,15 @@ This file is mandatory for every implementation and resumed session in this repo
 
 The concise status/handoff files are navigation and current-state records, not replacements for the detailed technical notes. Do not duplicate long technical analyses into them.
 
+## Source tree and Windows runtime path discipline
+
+- Always inspect both the physical GitHub tree and the user's extracted file_catalog.csv; they describe different representations. A CSV row for freemap.dat or map_fr11_0_0.pvr proves it exists in the extracted local tree, not that GitHub stores an individual blob at that path.
+- The companion repository intentionally stores large resource families in ZIP archives under Payload/国破れて山河.app/. Before declaring a resource absent or choosing an output path, inspect the archive names and member paths.
+- Extract each archive into the directory containing that ZIP and preserve every member's internal relative path. Root-level files become siblings of the ZIP; a member such as English.lproj/Game.strings becomes a file under the sibling English.lproj directory. Never flatten archive paths or invent a common wrapper directory.
+- The original extensionless Payload/国破れて山河.app/国破れて山河 is the iOS Mach-O executable, not the Windows application. The Windows SDL viewer is a separate hnr_sdl3_free_map_viewer.exe.
+- The Windows viewer's default resource root is the directory containing the EXE (SDL_GetBasePath), not the process current working directory. Launch scripts must use %~dp0, quote paths, and disable CMD delayed expansion so spaces, Cyrillic and ! in parent paths are preserved.
+- Any optional explicit resource path must be resolved intentionally and tested separately. Do not write run instructions that only work because the shell happens to be in the repository or resource directory.
+
 ## Evidence and correction discipline
 
 - The executable/archive is the authority for native behavior. A statement in an earlier assistant message or an existing document is a lead to verify, not proof by itself.
