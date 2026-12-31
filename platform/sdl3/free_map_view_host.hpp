@@ -577,9 +577,13 @@ public:
         return routePreviewDirection_ >= 0;
     }
 
-    // GameEngineHost: the map-view executable has no production script/dialog,
-    // start-animation, texture or process-9 owner yet. Those callbacks remain
-    // inert rather than claiming that an unavailable native service completed.
+    // GameEngineHost: the map-view executable has no production
+    // map-texture/start-animation lifecycle or external EventCtrl driver.
+    // These callbacks remain inert; GamePlay process9 is now composed by the
+    // explicit GamePlayProcess9Host below.
+    void loadMapTexture() override {}
+    void updateStartAnimation() override {}
+    void eventCtrl() override {}
     void updateFlagAnimation() override {}
     [[nodiscard]] bool updateDialog() override {
         if (runtime_ != nullptr && messageVisible_) {
