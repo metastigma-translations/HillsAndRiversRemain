@@ -2463,8 +2463,18 @@ public:
 
     void cancelTransientInput() override {
         // The native UIKit cancellation path and explicit cancelArmy() remain
-        // distinct. A lost SDL focus cancels only the in-progress Sally gauge.
+        // distinct. A lost SDL focus cancels only transient pointer/selection
+        // gestures; it does not fabricate a gameplay army rollback.
         cancelEventTextPointer();
+        if (teleporterProcess15Tap_.isAwaitingPoint()) {
+            teleporterProcess15Tap_.cancel();
+            if (runtime_ != nullptr) {
+                runtime_->state().dialogModeA87C = 0;
+                (void)runtime_->setProcessSelector(9);
+            }
+            statusText_ =
+                "Deferred process-15 map tap cancelled after input focus loss.";
+        }
         if (manualSendActive_ && runtime_ != nullptr) {
             (void)runtime_->cancelManualArmySend();
             manualSendActive_ = false;
