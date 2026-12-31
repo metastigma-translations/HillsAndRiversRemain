@@ -400,3 +400,9 @@ The synchronous manual-send path is now cross-checked against the 20 Game-local 
 \`SetArmyMove\` does call \`Game::EventCheck\`, but the wrapper delegates to \`Script::EventCheck\`; a matched event tail-branches to \`ReserveScript\` and is queued. It does not call \`ScriptFunc/EventCtrl\` synchronously. Later Script processing is on the separate update path and uses the Script-owned RNG object, not the Game-local object.
 
 This is a static direct-call/direct-callee result, not a runtime timing result. It closes the current input-to-Game-RNG census; it does not establish subsequent update draws, device touch/timer interleaving, callback frequency, or native RNG seed/state.
+
+## SDL process15 adaptive deferred-tap checkpoint — 2026-12-31
+
+The host now represents the native Game +0xA6A8 counter using the preceding Manager +0x138 FPS sample. NativeDeferredMapTap::updateOneNativeTick() increments exactly once per admitted process15 update and dispatches the stored point only when the incremented counter is strictly greater than FPS * 8 / 30. A second release is classified as a double tap only while the existing counter is strictly below that threshold; equality is not a double tap. Both comparison boundaries and 60/30/1 FPS examples are covered by native regression tests.
+
+The process15 acknowledgement mouse_button_up / touch_up is consumed by the still-visible TextWindow branch and never reaches the newly armed map-tap collector. Only a later, separate release is considered. A double tap starts the native zoom cursor: direction is -1 when scale >0.75, otherwise +1; each eligible process update changes scale by 0.1 and clamps at 0.5/1.0. The SDL graph projection keeps the tap's world focus anchored while applying those scale steps. This does not claim complete Game::zoom() parity: the original setScrollLimit() bounds and full generic singleTapEnd() selection/dispatch effects remain distinct implementation work.
