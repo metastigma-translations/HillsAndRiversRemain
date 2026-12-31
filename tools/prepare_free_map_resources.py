@@ -493,7 +493,7 @@ def prepare_free_map_resources(
                 f"{generated_path} already exists; use --overwrite to replace it"
             )
 
-    archive_manifest: list[dict[str, Any]] = []
+    repository_container_manifest: list[dict[str, Any]] = []
     extracted_files: list[dict[str, Any]] = []
     for archive_name in ARCHIVE_NAMES:
         archive_path = repository_payload_directory / archive_name
@@ -543,7 +543,7 @@ def prepare_free_map_resources(
             "freemap.dat and shared YAS files are at that root; English.lproj "
             "is a child directory."
         ),
-        "archives_extracted": archive_manifest,
+        "repository_storage_containers_expanded": archive_manifest,
         "extracted_file_count": len(extracted_files),
         "extracted_files": extracted_files,
         "pvr_map_tiles": pvr_map_tiles,
@@ -633,7 +633,7 @@ def main() -> int:
 
     print(
         f"Expanded {manifest['extracted_file_count']} loose files from "
-        f"{len(manifest['archives_extracted'])} repository storage containers "
+        f"{len(manifest['repository_storage_containers_expanded'])} repository storage containers "
         f"and staged {len(manifest['pvr_map_tiles'])} loose PVR files into "
         f"{args.output_dir.resolve()}"
     )
