@@ -670,30 +670,30 @@ def prepare_free_map_resources(
         encoding="utf-8",
     )
     instructions = (
-        "Hills and Rivers Remain — Windows Free Map resources\\n\\n"
-        (
+        "Hills and Rivers Remain — Windows Free Map resources\n\n"
+        + (
             "Input was the already-expanded game filesystem. Loose files were "
-            "copied directly; no repository storage ZIPs were needed.\\n\\n"
+            "copied directly; no repository storage ZIPs were needed.\n\n"
             if source_mode == "expanded_game_filesystem"
             else
-            "ZIP containers exist only in the companion GitHub repository as a\\n"
-            "storage workaround. They are not part of the original game filesystem.\\n"
-            "This step expands their members into loose files in this runtime folder;\\n"
-            "the game executable never reads a ZIP archive.\\n\\n"
+            "ZIP containers exist only in the companion GitHub repository as a\n"
+            "storage workaround. They are not part of the original game filesystem.\n"
+            "This step expands their members into loose files in this runtime folder;\n"
+            "the game executable never reads a ZIP archive.\n\n"
         )
-        "LAUNCH:\\n"
-        "1. Copy hnr_sdl3_free_map_viewer.exe (Win32/x86 or x64) into this folder.\\n"
-        "2. Double-click RUN_VIEWER.bat. It opens section 31 by default.\\n"
-        "3. This bundle currently contains map32 terrain for section 31.\\n\\n"
-        "The viewer finds freemap.dat and shared YAS files beside its own EXE,\\n"
-        "and English.lproj below that directory. It does not depend on the\\n"
-        "working directory from which Windows starts the process. The BAT file\\n"
-        "uses %~dp0 and disables delayed expansion to preserve paths with spaces,\\n"
-        "Cyrillic characters and exclamation marks.\\n\\n"
-        "The viewer opens the sixteen loose map32 .pvr files directly.\\n"
-        "It does not read repository ZIP containers.\\n\\n"
-        "Audio and other-language resources are not expanded yet.\\n"
-        "See resource_manifest.json for source inputs and loose output files.\\n"
+        + "LAUNCH:\n"
+        "1. Copy hnr_sdl3_free_map_viewer.exe (Win32/x86 or x64) into this folder.\n"
+        "2. Double-click RUN_VIEWER.bat. It opens section 31 by default.\n"
+        "3. This bundle currently contains map32 terrain for section 31.\n\n"
+        "The viewer finds freemap.dat and shared YAS files beside its own EXE,\n"
+        "and English.lproj below that directory. It does not depend on the\n"
+        "working directory from which Windows starts the process. The BAT file\n"
+        "uses %~dp0 and disables delayed expansion to preserve paths with spaces,\n"
+        "Cyrillic characters and exclamation marks.\n\n"
+        "The viewer opens the sixteen loose map32 .pvr files directly.\n"
+        "It does not read repository ZIP containers.\n\n"
+        "Audio and other-language resources are not expanded yet.\n"
+        "See resource_manifest.json for source inputs and loose output files.\n"
     )
     (output_directory / "RUN_VIEWER.txt").write_text(
         instructions, encoding="utf-8", newline="\\n"
