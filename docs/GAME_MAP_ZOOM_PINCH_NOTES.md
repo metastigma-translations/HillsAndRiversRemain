@@ -119,7 +119,16 @@ Paired entries: `doubleTapEnd()` ARMv7 `0x13A54–0x13A84`, ARMv6 `0x144B8–0x1
 - X: `Game +0xA648` between `Game +0xA668` and `Game +0xA670`;
 - Y: `Game +0xA64C` between `Game +0xA66C` and `Game +0xA674`.
 
-`setScrollLimit(scale)` recomputes the bound fields in `Game +0xA658..+0xA674` from the current stage/map and scale. The full projection formula is not inferred from the bounds alone.
+`setScrollLimit(scale)` computes the four fields consumed by `limitScroll()` from the selected StageMatrix indices and the stage-specific scroll tables. With (q=1-scale), the native ARMv6/ARMv7 expressions are:
+
+```text
+Game +0xA668 = -1.2 * q
+Game +0xA66C = q
+Game +0xA670 = getStageScrollMaxX() + getStageScrollOffsetMaxX() * q
+Game +0xA674 = getStageScrollMaxY() - getStageScrollOffsetMaxY() * q
+```
+
+The SDL/native projection now implements these exact clamp bounds in `nativeMapViewScrollLimits()`; `nativeClampMapViewScroll()` applies the independent X/Y clamps. `NativeMapViewZoomCursor` performs focus anchoring first and then clamps the resulting normalized scroll on every update, matching the `Game::zoom → setScrollLimit → limitScroll` order. The auxiliary normalization fields in `+0xA658..+0xA664` are not currently exposed as a complete Game state projection; the four values consumed by `limitScroll()` are implemented and tested.
 
 `Game::scroll(current,previous)` applies the pair's point difference scaled by the native divisor `200.0` to `Game +0xA648/+0xA64C`, then calls `limitScroll()`. Its return value reports whether either resulting coordinate actually changed after clamping. This is the ordinary one-touch pan path, not pinch scaling.
 
@@ -132,6 +141,15 @@ Function entries:
 | `Game::limitScroll()` | `0xE8A4` | `0xF220` |
 | `Game::scroll(CGPoint const&, CGPoint const&)` | `0xE9B4` | `0xF330` |
 | `Game::worldToViewPos(float, Vector2 const&) const` | `0xF2C0` | `0xFC74` |
+
+
+## 4.1 Native scroll bounds connected to the SDL zoom owner — 2026-12-31
+
+Both slices agree on the four clamp stores. ARMv7 `Game::setScrollLimit(float)` starts at `0xF1B0`; ARMv6 starts at `0xFB5C`. The current runtime owns the stage matrix index plus the `StageScrollMaxX/Y` and `StageScrollOffsetMaxX/Y` values. Those existing tables supply all four operands without deriving a generic centered-camera rectangle.
+
+The portable helper now exposes `NativeMapScrollLimits`, `nativeMapViewScrollLimits(mapIndex,scale)` and `nativeClampMapViewScroll(mapIndex,scale,scroll)`. The process15 double-tap cursor computes the anchored `worldToViewPos` pair and applies the exact `limitScroll()` clamp at the new scale before returning `A648/A64C`. Focused tests assert map31's scale-0.5 bounds, invalid-input rejection, both-axis clamping and the order of focus anchor followed by clamp.
+
+The SDL renderer still projects the native normalized scroll to its own Free Map graph rectangle. This checkpoint does not claim that the full EAGL point-to-screen transform or all auxiliary Game fields `+0xA658..+0xA664` are fully ported.
 
 ## 5. Initial camera and zoom state
 
