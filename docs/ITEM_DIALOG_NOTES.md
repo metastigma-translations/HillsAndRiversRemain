@@ -133,6 +133,12 @@ After mode 8 is dismissed, process 15 uses the other branch of `updateSelectItem
 
 When manual Sally mode was active but the pending-send amount was non-positive, `cancelArmy()` has already rolled back the provisional army before the prompt appeared. When manual mode was inactive, no army rollback is needed. Do not equate this fallback with the process-16 successful destination path.
 
+### SDL implementation checkpoint — process15 fallback
+
+GameEngineRuntime::beginNativeTeleporterDestinationSelection() now branches on the owned Sally flag and source pending-send amount. With Sally inactive it enters process15/dialog8 without creating a pending item-use transaction or consuming the inventory slot. With Sally active but a nonpositive pending amount it applies the existing cancelManualArmySend() rollback, which restores the source garrison, clears the pending-send amount, performs the native partial ArmyInit writes to ARMY_DATA +0/+4/+8, and clears only the Sally mode byte +0xA698; the raw provisional handle +0xABB8 remains as written by that native cancellation path. Both branches enter the same dismiss-only process15 prompt. Regression coverage verifies item retention and the exact partial reset.
+
+The SDL host now registers process15 separately from process16. Dismissing a process15 prompt returns to process9 and never exposes destination selection; dismissing the process16 prompt continues to the existing destination picker. Escape from process15 also returns to process9 without cancelling an unrelated Sally transaction. The port does not yet carry the native deferred touch point through the process15 singleTapEnd() follow-through, so this is the correct dismiss-only/no-destination behavior, not a claim of full native tap-dispatch parity.
+
 ## 5. ARMv6/ARMv7 agreement and remaining unknowns
 
 Both slices agree on:
