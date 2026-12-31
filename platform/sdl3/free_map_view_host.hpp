@@ -3767,18 +3767,24 @@ private:
             mapIndex, scale, *current, deltaNativeX, deltaNativeY);
         if (!result.has_value()) return false;
 
-        runtime_->state().mapViewPositionA648 = result->scroll.x;
-        runtime_->state().mapViewPositionA64C = result->scroll.y;
         if (!result->changed) return false;
-
         const auto worldCenter = game::nativeMapViewToWorldPosition(
             mapIndex, scale, result->scroll.x, result->scroll.y);
         if (!worldCenter.has_value()) return false;
 
         constexpr float viewerWorldCenterX = (272.0F + 1712.0F) * 0.5F;
         constexpr float viewerWorldCenterY = (192.0F + 1488.0F) * 0.5F;
-        cameraOffsetX_ = viewerWorldCenterX - worldCenter->x;
-        cameraOffsetY_ = viewerWorldCenterY - worldCenter->y;
+        const float nextCameraOffsetX = viewerWorldCenterX - worldCenter->x;
+        const float nextCameraOffsetY = viewerWorldCenterY - worldCenter->y;
+        if (!std::isfinite(nextCameraOffsetX) ||
+            !std::isfinite(nextCameraOffsetY)) {
+            return false;
+        }
+
+        runtime_->state().mapViewPositionA648 = result->scroll.x;
+        runtime_->state().mapViewPositionA64C = result->scroll.y;
+        cameraOffsetX_ = nextCameraOffsetX;
+        cameraOffsetY_ = nextCameraOffsetY;
         targetCameraOffsetX_ = cameraOffsetX_;
         targetCameraOffsetY_ = cameraOffsetY_;
         mapScrollActive_ = false;
@@ -3799,20 +3805,6 @@ private:
         if (!outputPoint.has_value()) return;
         (void)game;
         selectAt(outputPoint->x, outputPoint->y);
-    }
-
-    void queueGameplayMapTap(NativeMapPointerPoint point) {
-        const float threshold = managerFpsA138_ * 8.0F / 30.0F;
-        const auto captured = gameplayMapTap_.capture(
-            point.x, point.y, threshold);
-        if (captured.status ==
-            game::NativeDeferredMapTapCaptureStatus::double_tap) {
-            const auto outputPoint = nativePointToOutputPoint(point);
-            if (outputPoint.has_value()) {
-                (void)beginNativeDoubleTapZoom(
-                    outputPoint->x, outputPoint->y);
-            }
-        }
     }
 
     struct MapProjectionGeometry {
