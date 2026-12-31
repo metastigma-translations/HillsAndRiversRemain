@@ -18,7 +18,8 @@ inline constexpr std::size_t kStateDataSuspendBlockBytes =
     kStateDataSuspendBlockWordCount * sizeof(std::int32_t);
 
 struct StateDataRuntimeRecord {
-    // STATE_DATA +0x00. Seeded only by the SetRegulation override bit.
+    // STATE_DATA +0x00. Free Map initState seeds the row index; a later
+    // SetRegulation +0x04 override replaces it. Other paths remain unknown.
     std::optional<std::int32_t> teamIndex{};
     // STATE_DATA +0x04. The map section always provides one signed byte per state.
     std::optional<std::int32_t> mainHeadBaseIndex{};
@@ -62,9 +63,10 @@ enum class StateDataRuntimeStatus {
 };
 
 // Narrow four-state projection of STATE_DATA fields used by ownership,
-// head-selection, process-pass timers +0x3C[0..4], and logical-turn Bomb/
-// Field-HQ timers +0x3C[7..8]. All other words/elements remain opaque and are
-// retained only through an exact packed suspend record.
+// AI item selection (+0x18/+0x1C/+0x24), head selection, process-pass timers
+// +0x3C[0..4], and logical-turn Bomb/Field-HQ timers +0x3C[7..8]. All other
+// words/elements remain opaque and are retained only through exact raw or
+// packed suspend records.
 class StateDataRuntime {
 public:
     using Storage = std::array<StateDataRuntimeRecord,kStateCount>;
@@ -167,9 +169,10 @@ public:
         return record->processPassEffectCounters[slot];
     }
 
-    // Restore one exact 40-word record from suspendLoad. The seven projected
-    // fields are seeded from their native offsets; the complete packed record
-    // is retained so every other word can be copied back unchanged.
+    // Restore one exact 40-word record from suspendLoad. Serialized scalar
+    // fields, including AI cooldown +0x24, are seeded from their native
+    // offsets. The omitted +0x18/+0x1C gap retains constructor/initState
+    // sentinels. The complete packed record preserves every other word.
     [[nodiscard]] StateDataRuntimeStatus restoreSuspendRecord(
         std::int32_t stateIndex,
         const StateDataSuspendRecord& packedRecord) noexcept {
@@ -235,7 +238,8 @@ public:
 
     // Export is deliberately unavailable for MapState-only records: the
     // runtime does not know the unprojected packed words and must not invent them.
-    // For restored records, the seven scalar and five process-pass timer values overlay.
+    // For restored records, all projected scalars, including +0x24 cooldown,
+    // and the five process-pass timer values overlay.
     [[nodiscard]] StateDataRuntimeStatus exportSuspendRecord(
         std::int32_t stateIndex,
         StateDataSuspendRecord& output) const noexcept {
