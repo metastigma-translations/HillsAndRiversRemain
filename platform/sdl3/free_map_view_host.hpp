@@ -131,6 +131,7 @@ public:
                 return false;
             }
             freeMapInventoryInitialized_ = true;
+            lastGeneratedItemCount_ = inventory.totalItemsGenerated;
             if (!scheduleFreeMapStartScript()) return false;
         } else {
             participantSetupVisible_ = true;
@@ -1478,6 +1479,7 @@ private:
                     return;
                 }
                 freeMapInventoryInitialized_ = true;
+                lastGeneratedItemCount_ = inventory.totalItemsGenerated;
             }
             if (!scheduleFreeMapStartScript()) {
                 participantSetupVisible_ = true;
@@ -1491,13 +1493,7 @@ private:
             std::snprintf(maskText, sizeof(maskText),
                 "Free Map started with participant mask 0x%02X; %d item(s) generated.",
                 static_cast<unsigned int>(participantSetupMask_),
-                static_cast<int>(
-                    runtime_->mapRuntime().stateDataRuntime()
-                        .copyItemInventorySnapshot().has_value()
-                        ? runtime_->state().freeMapInitialItemCountA82C.value_or(0) *
-                              static_cast<std::int32_t>(
-                                  std::popcount(participantSetupMask_))
-                        : 0));
+                static_cast<int>(lastGeneratedItemCount_));
             statusText_ = maskText;
         }
     }
@@ -3825,6 +3821,7 @@ private:
     std::int32_t participantSetupGeneralState_{0};
     bool participantSetupVisible_{false};
     bool freeMapInventoryInitialized_{false};
+    std::int32_t lastGeneratedItemCount_{0};
     engine::GameEngineRuntime* runtime_{nullptr};
     resources::EventTextLocalizationCatalog eventTextLocalization_{};
     resources::ItemLocalizationCatalog itemLocalization_{};
