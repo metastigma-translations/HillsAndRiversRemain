@@ -51,14 +51,16 @@ The battle-capture Sound(4) request is Manager index 4, therefore se_05.wav;
 the previous temporary Windows MessageBeep has been removed. ItemDrop's
 returned SoundEffect index is also sent to the same playback host.
 
-## Not yet implemented
+## Remaining audio fidelity work
 
-- Background music files are .m4a and still require an audio decoder/streaming
-  path; opcode 30/31 requests remain recorded but do not claim playback.
-- The original CommonConfig SE-volume float is not yet applied to SDL stream
-  gain; new streams currently use SDL's default gain.
-- Actual sound quality and sample compatibility still need a Windows run with
-  the complete loose app directory.
+- The Windows settings preference read/write path and settings UI that update
+  the native shared volume are not connected yet; the current value is the
+  recovered native constructor default of 0.5.
+- The AAC/M4A decoder's compatibility with the ten original tracks, actual
+  output-device playback and exact loop boundary still require a Windows
+  run using the complete original loose app directory. The Actions smoke test
+  compiles on both architectures but runs only when the optional companion
+  repository token is configured.
 
 
 ## Native BGM track order
@@ -92,10 +94,10 @@ inventing a fade envelope; opcode33 stops playback. Files are read directly
 from the game resource root beside the EXE. This implementation has no
 ZIP/archive access and no subdirectory probing.
 
-The CommonConfig BGM volume float is not yet applied to SDL stream gain.
-The Windows AAC decoder, original file timing/loop boundary and real
-playback still require verification using the loose original .m4a assets.
-Non-Windows SDL builds retain a nonfatal unsupported M4A decoder status.
+The recovered CommonConfig shared 0.5 gain is applied to the BGM stream,
+matching the SE stream. Original file decoding, output-device playback and
+loop-boundary parity still require verification using the original loose
+.m4a assets. Non-Windows SDL builds retain a nonfatal unsupported M4A status.
 
 
 ## CommonConfig shared audio volume
@@ -136,3 +138,10 @@ files through SDL_LoadWAV and decodes each of the ten M4A tracks through the
 same Windows Media Foundation adapter used at runtime. It does not open an
 audio playback device, so the test is suitable for the CI runner and verifies
 the source audio can be decoded without claiming audible playback.
+
+
+## PCM queue frame alignment
+
+The looping BGM feeder rounds its maximum 64 KiB write size down to a whole
+PCM block-alignment multiple, so multichannel formats do not split a sample
+frame across adjacent SDL stream writes.

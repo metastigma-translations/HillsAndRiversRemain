@@ -304,6 +304,11 @@ private:
 
         constexpr std::size_t kQueuedAudioSeconds = 4u;
         constexpr std::size_t kChunkBytes = 64u * 1024u;
+        // Keep every input write on a complete PCM frame boundary. This
+        // matters for multichannel tracks whose block alignment does not
+        // divide 64 KiB evenly.
+        const std::size_t alignedChunkBytes =
+            kChunkBytes - (kChunkBytes % frameBytes);
         const std::size_t targetQueuedBytes =
             bytesPerSecond * kQueuedAudioSeconds;
         int queued = SDL_GetAudioStreamQueued(bgmStream_);
@@ -315,7 +320,7 @@ private:
             if (bgmPcmOffset_ >= bgmPcm_.size()) bgmPcmOffset_ = 0u;
             const std::size_t remaining = bgmPcm_.size() - bgmPcmOffset_;
             const std::size_t amount = std::min({
-                remaining, kChunkBytes,
+                remaining, alignedChunkBytes,
                 targetQueuedBytes - static_cast<std::size_t>(queued)});
             if (amount == 0u ||
                 amount > static_cast<std::size_t>(
