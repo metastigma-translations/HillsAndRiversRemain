@@ -618,6 +618,50 @@ struct ComputerUseItemCombatBonusResult {
     }
 };
 
+enum class ComputerUseItemHoldArmyCountStatus {
+    success,
+    invalid_state_index,
+    state_data_unavailable,
+    effect_timer_unavailable,
+    army_snapshot_unavailable,
+    game_random_unavailable,
+    selected_slot_write_failed
+};
+
+enum class ComputerUseItemHoldArmyCountDecision {
+    none,
+    effect_active,
+    no_hold_item,
+    selection_override_active,
+    cooldown_active,
+    random_threshold_rejected,
+    selected
+};
+
+struct ComputerUseItemHoldArmyCountResult {
+    ComputerUseItemHoldArmyCountStatus status{
+        ComputerUseItemHoldArmyCountStatus::success};
+    ComputerUseItemHoldArmyCountDecision decision{
+        ComputerUseItemHoldArmyCountDecision::none};
+    std::int32_t stateIndex{-1};
+    std::int32_t holdEffectCounter{0};
+    std::int32_t itemId{-1};
+    std::int32_t inventorySlot{-1};
+    std::int32_t armyCount{0};
+    std::int32_t randomThreshold{0};
+    std::int32_t randomRoll{-1};
+    game::NativeGetItemIndexStatus itemLookupStatus{
+        game::NativeGetItemIndexStatus::native_state_data_unavailable};
+    game::NativeGetItemIndexStatus finalLookupStatus{
+        game::NativeGetItemIndexStatus::native_state_data_unavailable};
+    bool randomDrawConsumed{false};
+    bool selectedSlotWritten{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ComputerUseItemHoldArmyCountStatus::success;
+    }
+};
+
 enum class ComputerUseItemHoldStatus {
     success,
     invalid_state_index,
@@ -1245,6 +1289,7 @@ struct ComputerArmyStateUpdateResult {
     std::optional<ComputerRetreatResult> retreat{};
     std::optional<ComputerUseItemHoldResult> holdPreselection{};
     std::optional<ComputerUseItemCombatBonusResult> combatBonus{};
+    std::optional<ComputerUseItemHoldArmyCountResult> holdArmyCountPreselection{};
     std::optional<ComputerUseItemTargetSelectionPassResult> targetItems{};
     std::optional<ComputerUseItemTeleporterResult> teleporterSelection{};
 };
@@ -3822,7 +3867,19 @@ public:
                         stateResult.stateIndex,
                         stateResult.inroad->accumulatedAttackGarrison);
 
-                // Native order after the category-3/2/1 bonus: category
+                // The second category-4 branch follows categories 3/2/1:
+                // Random(100) < 5*GetArmy(state) when Hold's effect timer is 0.
+                stateResult.holdArmyCountPreselection =
+                    runNativeComputerUseItemHoldArmyCountPreselection(
+                        stateResult.stateIndex);
+                if (!*stateResult.holdArmyCountPreselection) {
+                    result.status =
+                        ComputerArmyUpdateStatus::computer_item_preselection_failed;
+                    result.failedStateIndex = stateResult.stateIndex;
+                    return result;
+                }
+
+                // Native order after the accelerated category-4 branch: category
                 // 9/8 target selection, Shield, Bomb, then Teleporter.
                 stateResult.targetItems =
                     runNativeComputerUseItemTargetPreselection(
@@ -4301,6 +4358,117 @@ public:
             return result;
         }
         result.slotOverrideWritten = true;
+        return result;
+    }
+
+    // Native accelerated category-4 Hold branch at ARMv7 0x1A82C:
+    // when the Hold effect counter is zero, a remaining Hold item is selected
+    // with probability min(100, 5*GetArmy(state)); GetArmy counts only rows
+    // whose owner matches the state and whose movement progress is nonnegative.
+    [[nodiscard]] ComputerUseItemHoldArmyCountResult
+    runNativeComputerUseItemHoldArmyCountPreselection(
+        std::int32_t stateIndex) {
+        ComputerUseItemHoldArmyCountResult result{};
+        result.stateIndex = stateIndex;
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            result.status =
+                ComputerUseItemHoldArmyCountStatus::invalid_state_index;
+            return result;
+        }
+
+        auto& stateData = mapRuntime_.stateDataRuntime();
+        const auto holdCounter =
+            stateData.processPassEffectCounter(stateIndex, 4u);
+        if (!holdCounter.has_value()) {
+            result.status =
+                ComputerUseItemHoldArmyCountStatus::effect_timer_unavailable;
+            return result;
+        }
+        result.holdEffectCounter = *holdCounter;
+        if (*holdCounter != 0) {
+            result.decision =
+                ComputerUseItemHoldArmyCountDecision::effect_active;
+            return result;
+        }
+
+        const auto item = game::getNativeItemIndex(
+            mapRuntime_, stateIndex, 4);
+        result.itemLookupStatus = item.status;
+        if (!item) {
+            if (item.status ==
+                game::NativeGetItemIndexStatus::selected_slot_override_active) {
+                result.decision =
+                    ComputerUseItemHoldArmyCountDecision::selection_override_active;
+            } else if (item.status ==
+                game::NativeGetItemIndexStatus::cooldown_active) {
+                result.decision =
+                    ComputerUseItemHoldArmyCountDecision::cooldown_active;
+            } else if (item.status ==
+                game::NativeGetItemIndexStatus::item_not_found) {
+                result.decision =
+                    ComputerUseItemHoldArmyCountDecision::no_hold_item;
+            } else {
+                result.status =
+                    ComputerUseItemHoldArmyCountStatus::state_data_unavailable;
+            }
+            return result;
+        }
+        result.itemId = item.storedItemId;
+        result.inventorySlot = item.inventorySlot;
+
+        // Native GetArmy is a full 30-row scan. Require the exact backing
+        // table before consuming its preceding Random(100) draw.
+        if (!mapRuntime_.hasCompleteNativeArmyDataSnapshot()) {
+            result.status =
+                ComputerUseItemHoldArmyCountStatus::army_snapshot_unavailable;
+            return result;
+        }
+        for (std::size_t armySlot = 0;
+             armySlot < game::kNativeArmyDataRecordCount;
+             ++armySlot) {
+            const game::ArmyRouteState* army =
+                mapRuntime_.armyRoute(armySlot);
+            if (army == nullptr) {
+                result.status =
+                    ComputerUseItemHoldArmyCountStatus::army_snapshot_unavailable;
+                return result;
+            }
+            if (army->ownerStateIndex == stateIndex &&
+                army->movementProgress.rawValue() >= 0) {
+                ++result.armyCount;
+            }
+        }
+
+        const auto roll = gameLocalRandomValue(100);
+        if (!roll.has_value()) {
+            result.status =
+                ComputerUseItemHoldArmyCountStatus::game_random_unavailable;
+            return result;
+        }
+        result.randomRoll = *roll;
+        result.randomDrawConsumed = true;
+        result.randomThreshold = result.armyCount * 5;
+        if (*roll >= result.randomThreshold) {
+            result.decision =
+                ComputerUseItemHoldArmyCountDecision::random_threshold_rejected;
+            return result;
+        }
+
+        // Match the native second GetItemIndex call and its raw +0x18 store.
+        const auto finalItem = game::getNativeItemIndex(
+            mapRuntime_, stateIndex, result.itemId);
+        result.finalLookupStatus = finalItem.status;
+        const std::int32_t selectedSlot = finalItem
+            ? finalItem.inventorySlot : -1;
+        if (!stateData.setNativeComputerItemSelectionSlotOverride(
+                stateIndex, selectedSlot)) {
+            result.status =
+                ComputerUseItemHoldArmyCountStatus::selected_slot_write_failed;
+            return result;
+        }
+        result.selectedSlotWritten = true;
+        result.decision = ComputerUseItemHoldArmyCountDecision::selected;
         return result;
     }
 
