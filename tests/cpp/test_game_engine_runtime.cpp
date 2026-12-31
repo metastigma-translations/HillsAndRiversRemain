@@ -9909,6 +9909,104 @@ bool testNativeCannonBombardSpillsCasualtiesIntoActiveSallyArmy() {
                   "active defender loss counter includes both the garrison and Sally army casualties");
 }
 
+bool testNativeCannonBombardHandlesSallyBaseOwnedByAlliedState() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot();
+    // Cannon state 2 attacks state 1's base. The active state 0 belongs to
+    // state 1's team and has selected this allied-owned base as its Sally base.
+    writeSignedByte(bases[2], kTypeIndexOffset, 4);
+    writeSignedByte(bases[2], kOwnerStateIndexOffset, 2);
+    writeInt32LE(bases[2], kCannonTargetOffset, 1);
+
+    writeSignedByte(bases[1], kTypeIndexOffset, 1);
+    writeSignedByte(bases[1], kOwnerStateIndexOffset, 1);
+    writeInt32LE(bases[1], kSoldierCountsOffset, 4);
+    writeInt32LE(bases[1], kSoldierCountsOffset + 1u * 4u, 2);
+    writeInt32LE(bases[1], kDispatchPoolOffset, 4);
+    writeInt32LE(bases[1], kDispatchPoolOffset + 1u * 4u, 2);
+
+    auto states = makeComputerInroadStateDataSnapshot();
+    writeInt32LE(states[1], kTeamIndexOffset, 0);
+
+    auto armies = emptyNativeArmySnapshot();
+    armies[0][0] = 0;
+    armies[0][2] = 3;
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies),
+                "allied-owner Sally Cannon fixture imports complete native snapshots")) {
+        return false;
+    }
+
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x07u;
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        1, static_cast<std::uint8_t>(1), 0, 0, -1
+    });
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{0, 0}},
+        0
+    });
+
+    const auto resolved = game::runNativeCannonBombardResolvePass(
+        runtime.mapRuntime(),
+        runtime.state().enteredStateMaskA7EC,
+        runtime.state().activeStateIndexA7E8,
+        runtime.sallyModeRuntimeState(),
+        runtime.bombItemRuntimeState(),
+        battle::NativeBattleSlice::armv7,
+        [](std::int32_t bound) -> std::optional<std::int32_t> {
+            return bound > 0 ? std::optional<std::int32_t>{0}
+                             : std::optional<std::int32_t>{0};
+        });
+    const auto* target = runtime.mapRuntime().baseRuntime().base(1);
+    const auto armyAfter = runtime.mapRuntime().armyRecordRawWords(0u);
+    const auto& sally = runtime.sallyModeRuntimeState().rawFields();
+    const auto counters = runtime.bombItemRuntimeState().rawFields().lossCounters;
+    const auto& details = resolved.targets[0];
+
+    return expect(static_cast<bool>(resolved)
+                  && resolved.resolvedTargetCount == 1u
+                  && details.targetWasSallyBase
+                  && details.sampleCount == 5
+                  && details.hitCount == 5
+                  && details.targetGarrisonLoss == 1
+                  && details.targetSallyArmyLoss == 3
+                  && details.sallyArmyInitialized
+                  && details.alliedGarrisonLosses[0] == 4u,
+                  "Sally soldiers are counted for an allied-owned target and the active union slot receives its own minimum-zero loss path")
+        && expect(target != nullptr
+                  && target->soldierCounts[0] ==
+                      std::optional<std::int32_t>{0}
+                  && target->soldierCounts[1] ==
+                      std::optional<std::int32_t>{1}
+                  && runtime.mapRuntime().baseDispatchPool(1, 0) ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.mapRuntime().baseDispatchPool(1, 1) ==
+                      std::optional<std::int32_t>{1},
+                  "active allied Sally dispatch pool is recomposed from zero garrison plus ArmyInit-zeroed army")
+        && expect(armyAfter.has_value()
+                  && (*armyAfter)[0] == -1
+                  && (*armyAfter)[1] == -1
+                  && (*armyAfter)[2] == 0
+                  && sally.modeFlag == std::optional<std::uint8_t>{0}
+                  && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
+                      std::optional<std::int32_t>{0},
+                  "allied-owned Sally ArmyInit clears only the Sally flag and retains Game A800")
+        && expect(counters.has_value()
+                  && (*counters)[0] == 0
+                  && (*counters)[1] == 4,
+                  "A80C adds the active physical union garrison loss, not the owner-slot-plus-army aggregate");
+}
+
 bool testNativeCannonBombardAppliesEnteredUnionPartnerLosses() {
     using namespace game::base_data_native_snapshot_detail;
     using namespace game::state_data_native_snapshot_detail;
@@ -10300,6 +10398,7 @@ int main() {
         && testNativeCannonBombardResolvesCasualtiesAndConsumesPendingTarget()
         && testNativeCannonBombardSpillsCasualtiesIntoActiveSallyArmy()
         && testNativeCannonBombardAppliesEnteredUnionPartnerLosses()
+        && testNativeCannonBombardHandlesSallyBaseOwnedByAlliedState()
         && testNativeCannonBombardFailureRestoresRngAndLeavesPendingTargetsUntouched()
         && testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates()
         && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
@@ -10331,5 +10430,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 144 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 145 GameEngineRuntime test groups\n";
 }
