@@ -125,6 +125,7 @@ bool testNativeLavaCannonModeOneUsesShotHitAndOriginalArguments() {
     const auto shot = makeClip({1, 1, 1, 1, 1, 1, 1});
     const auto hit = makeClip({
         1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
         1, 1, 1, 1, 1, 1, 1, 1, 1
     });
     const auto hitPoint11 = nativeLavaCannonHitPoint(1, 1);
