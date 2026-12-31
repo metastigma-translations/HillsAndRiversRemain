@@ -1,0 +1,141 @@
+#include "../../core/game/native_map_view_transform.hpp"
+#include "../../core/resources/pvr_texture_image.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace hills_and_rivers::resources;
+
+namespace {
+
+bool expect(bool condition, const char* message) {
+    if (!condition) std::cerr << "[FAIL] " << message << '\n';
+    return condition;
+}
+
+void writeLe32(std::vector<std::uint8_t>& bytes,
+               std::size_t offset, std::uint32_t value) {
+    for (std::size_t i = 0; i < 4u; ++i) {
+        bytes[offset + i] = static_cast<std::uint8_t>(
+            (value >> (i * 8u)) & 0xFFu);
+    }
+}
+
+std::vector<std::uint8_t> makePvr(std::uint8_t format) {
+    constexpr std::uint32_t width = 512u;
+    constexpr std::uint32_t height = 512u;
+    const std::uint32_t payloadBytes =
+        format == 24u ? (width * height / 4u) : (width * height / 2u);
+    std::vector<std::uint8_t> bytes(
+        kPvrV2HeaderSize + payloadBytes, 0u);
+    writeLe32(bytes, 0x04u, height);
+    writeLe32(bytes, 0x08u, width);
+    bytes[0x10u] = format;
+    writeLe32(bytes, 0x14u, payloadBytes);
+    writeLe32(bytes, 0x2Cu, kPvrV2Magic);
+    return bytes;
+}
+
+bool testDecodesPvrtc2And4BppToRgba8888() {
+    const auto twoBppBytes = makePvr(24u);
+    const auto fourBppBytes = makePvr(25u);
+    const auto twoBpp = decodePvrTextureImage(
+        twoBppBytes.data(), twoBppBytes.size());
+    const auto fourBpp = decodePvrTextureImage(
+        fourBppBytes.data(), fourBppBytes.size());
+
+    return expect(static_cast<bool>(twoBpp),
+                  "PVRTC 2bpp fixture decodes")
+        && expect(static_cast<bool>(fourBpp),
+                  "PVRTC 4bpp fixture decodes")
+        && expect(twoBpp.image.width == 512u &&
+                  twoBpp.image.height == 512u &&
+                  twoBpp.image.rgba.size() == 512u * 512u * 4u,
+                  "2bpp output is a full RGBA8888 image")
+        && expect(fourBpp.image.width == 512u &&
+                  fourBpp.image.height == 512u &&
+                  fourBpp.image.rgba.size() == 512u * 512u * 4u,
+                  "4bpp output is a full RGBA8888 image");
+}
+
+bool testRejectsTruncatedAndInvalidPvr() {
+    auto truncated = makePvr(25u);
+    truncated.resize(40u);
+    const auto shortHeader = decodePvrTextureImage(
+        truncated.data(), truncated.size());
+
+    auto invalid = makePvr(25u);
+    invalid[0x2Cu] = 'X';
+    const auto badMagic = decodePvrTextureImage(
+        invalid.data(), invalid.size());
+
+    return expect(shortHeader.error == PvrTextureImageError::invalid_pvr,
+                  "truncated PVR header is rejected")
+        && expect(badMagic.error == PvrTextureImageError::invalid_pvr,
+                  "invalid PVR magic is rejected")
+        && expect(decodePvrTextureImage(nullptr, 0u).error ==
+                      PvrTextureImageError::null_input,
+                  "null image data is rejected");
+}
+
+bool testLoadsPvrFromDisk() {
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path() /
+        "hrr_pvr_texture_image_test.pvr";
+    std::error_code removeError;
+    std::filesystem::remove(path, removeError);
+    const auto bytes = makePvr(25u);
+    {
+        std::ofstream output(path, std::ios::binary);
+        if (!output.is_open()) {
+            return expect(false, "temporary PVR fixture can be created");
+        }
+        output.write(reinterpret_cast<const char*>(bytes.data()),
+                     static_cast<std::streamsize>(bytes.size()));
+        if (!output) {
+            std::filesystem::remove(path, removeError);
+            return expect(false, "temporary PVR fixture is written");
+        }
+    }
+
+    const auto loaded = loadPvrTextureImage(path);
+    const auto tooLarge = loadPvrTextureImage(path, 64u);
+    std::filesystem::remove(path, removeError);
+
+    return expect(static_cast<bool>(loaded) &&
+                  loaded.image.rgba.size() == 512u * 512u * 4u,
+                  "disk loader reads and decodes a bounded PVR")
+        && expect(tooLarge.error == PvrTextureImageError::file_too_large,
+                  "disk loader rejects an over-limit PVR");
+}
+
+bool testNativeStageDimensionsDriveMapTileCrop() {
+    const auto freeMap = hills_and_rivers::game::nativeMapStageDimensions(31);
+    const auto story = hills_and_rivers::game::nativeMapStageDimensions(0);
+    return expect(freeMap.has_value() &&
+                  freeMap->width == 2047 && freeMap->height == 1759,
+                  "Free Map section 31 uses native 2047x1759 bounds")
+        && expect(story.has_value() &&
+                  story->width == 1247 && story->height == 1023,
+                  "Story map dimensions use its native matrix entry")
+        && expect(!hills_and_rivers::game::nativeMapStageDimensions(-1).has_value() &&
+                  !hills_and_rivers::game::nativeMapStageDimensions(40).has_value(),
+                  "invalid scene matrix selectors are rejected");
+}
+
+} // namespace
+
+int main() {
+    const bool passed =
+        testDecodesPvrtc2And4BppToRgba8888()
+        && testRejectsTruncatedAndInvalidPvr()
+        && testLoadsPvrFromDisk()
+        && testNativeStageDimensionsDriveMapTileCrop();
+    if (!passed) return 1;
+    std::cout << "[PASS] 4 PVR image and map-dimension test groups\n";
+}
