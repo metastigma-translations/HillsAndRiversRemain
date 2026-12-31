@@ -5398,23 +5398,23 @@ private:
             if (texture == nullptr) continue;
             const int tileX = static_cast<int>(index % 4u);
             const int tileY = static_cast<int>(index / 4u);
-            const int worldX = tileX * tileSize;
-            const int worldY = tileY * tileSize;
-            if (worldX >= stage->width || worldY >= stage->height) continue;
-            const int visibleWidth = std::min(tileSize, stage->width - worldX);
-            const int visibleHeight = std::min(tileSize, stage->height - worldY);
-            if (visibleWidth <= 0 || visibleHeight <= 0) continue;
+            const auto tile = game::nativeMapTileRegion(
+                *mapIndex, tileX, tileY);
+            if (!tile.has_value()) continue;
 
             const ScreenPoint topLeft =
-                toScreen(static_cast<float>(worldX),
-                         static_cast<float>(worldY), width, height);
+                toScreen(static_cast<float>(tile->worldX),
+                         static_cast<float>(tile->worldY), width, height);
             const ScreenPoint bottomRight =
-                toScreen(static_cast<float>(worldX + visibleWidth),
-                         static_cast<float>(worldY + visibleHeight), width, height);
+                toScreen(static_cast<float>(tile->worldX + tile->visibleWidth),
+                         static_cast<float>(tile->worldY + tile->visibleHeight),
+                         width, height);
             const float uRight =
-                static_cast<float>(visibleWidth) / static_cast<float>(tileSize);
+                static_cast<float>(tile->visibleWidth) /
+                static_cast<float>(tileSize);
             const float vBottom =
-                static_cast<float>(visibleHeight) / static_cast<float>(tileSize);
+                static_cast<float>(tile->visibleHeight) /
+                static_cast<float>(tileSize);
             const SDL_FColor white{1.0F, 1.0F, 1.0F, 1.0F};
             SDL_Vertex vertices[4]{};
             vertices[0].position = {topLeft.x, topLeft.y};
