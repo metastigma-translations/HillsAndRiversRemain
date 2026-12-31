@@ -6921,6 +6921,107 @@ bool testNativeFreeMapItemWeightTableIs12By30AndBoundsChecked() {
                   "Free Map item weight access rejects General and item indices outside native table bounds");
 }
 
+bool testNativeFreeMapItemInventoryUsesWeightedSelectionWithoutReplacement() {
+    using game::NativeFreeMapItemInventoryStatus;
+    std::array<std::optional<std::int32_t>, game::kStateCount> generals{{
+        0, 1, std::nullopt, std::nullopt
+    }};
+    std::vector<std::int32_t> randomBounds;
+    const auto generated = game::generateNativeFreeMapItemInventory(
+        generals, 0x03u, 3,
+        [&randomBounds](std::int32_t bound) -> std::optional<std::int32_t> {
+            randomBounds.push_back(bound);
+            return 0;
+        });
+    if (!expect(static_cast<bool>(generated),
+                "native SetFreeItem succeeds with two entered states and valid General rows")) {
+        return false;
+    }
+
+    const game::StateDataItemInventorySnapshot expected{{
+        {{0, 1, 2, -1, -1}},
+        {{0, 1, 2, -1, -1}},
+        {{-1, -1, -1, -1, -1}},
+        {{-1, -1, -1, -1, -1}}
+    }};
+    return expect(generated.inventory == expected,
+                  "weighted picks write raw candidate IDs into the first slots and leave other slots at -1")
+        && expect(randomBounds == std::vector<std::int32_t>{75, 65, 55, 76, 56, 51},
+                  "each pass calls Game::Random with the residual sum after previously selected weights are zeroed")
+        && expect(generated.randomDrawCounts ==
+                      std::array<std::int32_t, game::kStateCount>{{3, 3, 0, 0}}
+                      && generated.totalRandomDrawCount == 6
+                      && generated.totalItemsGenerated == 6,
+                  "only entered states consume exactly the configured number of weighted draws")
+        && expect(generated.inventory[0][0] != generated.inventory[0][1]
+                      && generated.inventory[0][1] != generated.inventory[0][2]
+                      && generated.inventory[1][0] != generated.inventory[1][1]
+                      && generated.inventory[1][1] != generated.inventory[1][2],
+                  "zeroing selected residual weights prevents duplicate inventory item IDs")
+        && expect(game::nativeDefaultFreeMapInitialItemCount(11u) == 0
+                      && game::nativeDefaultFreeMapInitialItemCount(18u) == 3
+                      && game::nativeDefaultFreeMapInitialItemCount(31u) == 0
+                      && game::nativeDefaultFreeMapInitialItemCount(32u) == 2,
+                  "fresh Free Map defaults include TeamConfig overrides for maps 11, 18 and 31");
+}
+
+bool testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory() {
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    runtime.seedGameLocalRandom(0x12345678u);
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().freeMapInitialItemCountA82C = 2;
+    if (!expect(runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0),
+                "SetFreeItem fixture supplies the player's General ID through the typed STATE_DATA owner")) {
+        return false;
+    }
+
+    battle::NativeMt19937 expectedRandom{0x12345678u};
+    const auto expectedFirstRoll = battle::nativeRandomValue(expectedRandom, 75);
+    if (!expectedFirstRoll.has_value()) return false;
+    const auto firstItem = [&]() {
+        std::int32_t cumulative = 0;
+        for (std::int32_t item = 0; item < 30; ++item) {
+            cumulative += *game::native_free_map_item_detail::itemWeight(0, item);
+            if (*expectedFirstRoll < cumulative) return item;
+        }
+        return -1;
+    }();
+    if (firstItem < 0) return false;
+    const auto selectedWeight =
+        game::native_free_map_item_detail::itemWeight(0, firstItem);
+    if (!selectedWeight.has_value()) return false;
+    const auto expectedSecondRoll = battle::nativeRandomValue(
+        expectedRandom, 75 - *selectedWeight);
+    if (!expectedSecondRoll.has_value()) return false;
+
+    const auto generated = runtime.runNativeFreeMapSetFreeItemPass();
+    const auto inventory =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto actualRandom = runtime.copyGameLocalRandomSnapshot();
+    const auto expectedRandomSnapshot = expectedRandom.snapshot();
+    game::NativeStateDataSnapshot noRawStateData{};
+    return expect(static_cast<bool>(generated)
+                      && generated.randomDrawCounts[0] == 2
+                      && generated.randomRolls[0][0] == *expectedFirstRoll
+                      && generated.randomRolls[0][1] == *expectedSecondRoll,
+                  "Game::SetFreeItem uses Common::Random(total residual weight) for each selected slot")
+        && expect(inventory.has_value()
+                      && (*inventory)[0][0] == firstItem
+                      && (*inventory)[0][1] >= 0
+                      && (*inventory)[0][1] != firstItem
+                      && (*inventory)[0][2] == -1
+                      && (*inventory)[1] ==
+                          game::StateDataItemInventorySlots{{-1, -1, -1, -1, -1}},
+                  "the generated five-slot inventory is available even without a fabricated full STATE_DATA record")
+        && expect(!runtime.mapRuntime().copyNativeStateDataSnapshot(noRawStateData),
+                  "partial SetFreeItem ownership does not claim that the full raw 0xAC STATE_DATA image exists")
+        && expect(actualRandom.has_value()
+                      && actualRandom->words == expectedRandomSnapshot.words
+                      && actualRandom->index == expectedRandomSnapshot.index,
+                  "the weighted generation advances exactly the two expected Game-local MT draws");
+}
+
 bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
     using namespace game::base_data_native_snapshot_detail;
     using namespace game::state_data_native_snapshot_detail;
@@ -7930,6 +8031,8 @@ int main() {
         && testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates()
         && testNativeComputerRetreatEvacuatesThreatenedBaseAndRetainsOneSoldier()
         && testNativeFreeMapItemWeightTableIs12By30AndBoundsChecked()
+        && testNativeFreeMapItemInventoryUsesWeightedSelectionWithoutReplacement()
+        && testNativeFreeMapSetFreeItemUsesOwnedGameRandomAndPartialInventory()
         && testNativeComputerUseItemSelectionPassAndCooldownLifecycle()
         && testNativeIsTeleportDestinationPredicates()
         && testNativeIsItemUseAvailabilityPredicates()
@@ -7939,5 +8042,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 119 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 121 GameEngineRuntime test groups\n";
 }
