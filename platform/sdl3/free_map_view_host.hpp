@@ -120,6 +120,11 @@ public:
         teleporterAnimationSequence_.reset();
         teleporterNativeSequenceActive_ = false;
         teleporterEffectVisible_ = false;
+        teleporterPromptVisible_ = false;
+        teleporterDestinationSelectionVisible_ = false;
+        teleporterPromptReturnsToMap_ = false;
+        teleporterProcess15AwaitingTap_ = false;
+        teleporterProcess15DeferredTap_.reset();
 
         // This host starts a fresh Free Map session. When invoked directly
         // by a test or diagnostic caller, seed the same unmodified native
@@ -353,15 +358,41 @@ public:
         }
         if (!runtime.registerProcessHandler(
                 15,
-                [this](engine::GameEngineRuntime&,
+                [this](engine::GameEngineRuntime& game,
                        engine::GameEngineHost&) {
-                    return teleporterPromptVisible_ &&
-                            teleporterPromptReturnsToMap_
-                        ? engine::ProcessHandlerStatus::completed
-                        : engine::ProcessHandlerStatus::failed;
+                    if (teleporterPromptVisible_ &&
+                        teleporterPromptReturnsToMap_) {
+                        return engine::ProcessHandlerStatus::completed;
+                    }
+                    if (!teleporterProcess15AwaitingTap_) {
+                        return engine::ProcessHandlerStatus::failed;
+                    }
+                    if (!teleporterProcess15DeferredTap_.has_value()) {
+                        return engine::ProcessHandlerStatus::completed;
+                    }
+
+                    const auto point = *teleporterProcess15DeferredTap_;
+                    teleporterProcess15DeferredTap_.reset();
+                    teleporterProcess15AwaitingTap_ = false;
+                    game.state().dialogModeA87C = 0;
+                    if (game.setProcessSelector(9) !=
+                        engine::ProcessSelectorStatus::success) {
+                        statusText_ =
+                            "Process-15 ordinary tap could not return to process 9.";
+                        return engine::ProcessHandlerStatus::failed;
+                    }
+
+                    // This is the ordinary base-map tap path. It intentionally
+                    // does not call the process-16 IsTeleport destination gate.
+                    selectAt(point[0], point[1]);
+                    if (statusText_.empty()) {
+                        statusText_ =
+                            "Process-15 deferred map tap dispatched through ordinary selection.";
+                    }
+                    return engine::ProcessHandlerStatus::completed;
                 })) {
             lastRuntimeAttachError_ =
-                "Failed to register the native Teleporter process-15 prompt handler.";
+                "Failed to register the native Teleporter process-15 deferred tap handler.";
             return false;
         }
         if (!runtime.registerProcessHandler(
@@ -1960,18 +1991,21 @@ public:
                 teleporterPromptVisible_ = false;
                 if (runtime_ != nullptr) {
                     runtime_->state().dialogModeA87C = 0;
-                    if (teleporterPromptReturnsToMap_) {
-                        (void)runtime_->setProcessSelector(9);
-                    }
                 }
                 if (teleporterPromptReturnsToMap_) {
+                    // Native process15 remains active after the dismiss-only
+                    // TextWindow. A later, separate map tap is deferred to
+                    // ordinary singleTapEnd semantics; this acknowledgement
+                    // itself never becomes the deferred point.
                     teleporterPromptReturnsToMap_ = false;
                     teleporterDestinationSelectionVisible_ = false;
+                    teleporterProcess15AwaitingTap_ = true;
+                    teleporterProcess15DeferredTap_.reset();
                     manualSendActive_ = false;
                     selectedArmySlot_ = -1;
                     selectedSoldierCount_ = 0;
                     statusText_ =
-                        "Teleporter requires an active Sally send; the prompt is dismissed and the item remains in inventory.";
+                        "Teleporter prompt dismissed; the next separate map tap will use ordinary process-15 selection. The item remains in inventory.";
                 } else {
                     teleporterDestinationSelectionVisible_ = true;
                     statusText_ =
@@ -1991,11 +2025,48 @@ public:
                 teleporterPromptVisible_ = false;
                 teleporterDestinationSelectionVisible_ = false;
                 teleporterPromptReturnsToMap_ = false;
+                teleporterProcess15AwaitingTap_ = false;
+                teleporterProcess15DeferredTap_.reset();
                 itemUseMenuVisible_ = false;
                 manualSendActive_ = false;
                 selectedArmySlot_ = -1;
                 selectedSoldierCount_ = 0;
                 statusText_ = "Teleporter prompt dismissed; no destination was committed.";
+            }
+            return;
+        }
+        if (teleporterProcess15AwaitingTap_) {
+            if ((event.type == PlatformEventType::mouse_button_down &&
+                 event.code == SDL_BUTTON_LEFT) ||
+                event.type == PlatformEventType::touch_down) {
+                float x = event.x;
+                float y = event.y;
+                if (event.type == PlatformEventType::touch_down) {
+                    int width = 0;
+                    int height = 0;
+                    if (renderer_ == nullptr ||
+                        !SDL_GetRenderOutputSize(renderer_, &width, &height)) {
+                        statusText_ =
+                            "Process-15 tap was not queued: renderer dimensions are unavailable.";
+                        return;
+                    }
+                    x *= static_cast<float>(width);
+                    y *= static_cast<float>(height);
+                }
+                teleporterProcess15DeferredTap_ =
+                    std::array<float, 2>{{x, y}};
+                statusText_ =
+                    "Process-15 map tap queued for the next native update.";
+            } else if (event.type == PlatformEventType::key_down &&
+                       (event.code == SDLK_ESCAPE ||
+                        event.code == SDLK_BACKSPACE)) {
+                if (runtime_ != nullptr) {
+                    (void)runtime_->setProcessSelector(9);
+                    runtime_->state().dialogModeA87C = 0;
+                }
+                teleporterProcess15AwaitingTap_ = false;
+                teleporterProcess15DeferredTap_.reset();
+                statusText_ = "Process-15 deferred map tap cancelled.";
             }
             return;
         }
@@ -2023,6 +2094,8 @@ public:
                 }
                 teleporterDestinationSelectionVisible_ = false;
                 teleporterPromptReturnsToMap_ = false;
+                teleporterProcess15AwaitingTap_ = false;
+                teleporterProcess15DeferredTap_.reset();
                 itemUseMenuVisible_ = false;
                 manualSendActive_ = false;
                 selectedArmySlot_ = -1;
@@ -5311,6 +5384,8 @@ private:
     bool teleporterPromptVisible_{false};
     bool teleporterDestinationSelectionVisible_{false};
     bool teleporterPromptReturnsToMap_{false};
+    bool teleporterProcess15AwaitingTap_{false};
+    std::optional<std::array<float, 2>> teleporterProcess15DeferredTap_{};
     std::int32_t teleporterEffectSourceBase_{-1};
     std::int32_t teleporterEffectDestinationBase_{-1};
     std::int32_t teleporterEffectArmySlot_{-1};
