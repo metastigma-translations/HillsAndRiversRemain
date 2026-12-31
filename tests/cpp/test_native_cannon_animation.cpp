@@ -82,6 +82,44 @@ bool testNativeCannonModeZeroRunsTargetShotHitInOrder() {
                   "completed CannonAnimation remains terminal without extra updates");
 }
 
+bool testNativeCannonModeZeroUsesOriginalFrameCountsAndFortyOneUpdateTicks() {
+    const auto makeAssetClip = [](std::size_t count) {
+        YasAnimationResource clip{};
+        clip.frames.resize(count);
+        for (auto& frame : clip.frames) frame.durationTicks = 1;
+        return clip;
+    };
+    const auto target = makeAssetClip(15u); // c_tar_001.yas
+    const auto shot = makeAssetClip(7u);    // c_sho_001.yas
+    const auto hit = makeAssetClip(19u);    // c_hit_001.yas
+
+    NativeCannonAnimationSequence sequence{};
+    if (!expect(sequence.start(target, shot, hit),
+                "Cannon mode0 starts with the original 15/7/19-frame clips")) {
+        return false;
+    }
+
+    NativeCannonAnimationTick last = NativeCannonAnimationTick::inactive;
+    for (std::size_t tick = 0; tick < 41u; ++tick) {
+        last = sequence.updateOneNativeTick();
+        if (tick + 1u == 15u &&
+            !expect(sequence.phase() == NativeCannonAnimationPhase::shot,
+                    "the target clip consumes exactly 15 native update ticks")) {
+            return false;
+        }
+        if (tick + 1u == 22u &&
+            !expect(sequence.phase() == NativeCannonAnimationPhase::hit,
+                    "the target plus shot clips consume 22 native update ticks")) {
+            return false;
+        }
+    }
+
+    return expect(last == NativeCannonAnimationTick::completed
+                  && sequence.isComplete()
+                  && sequence.snapshot().nativeUpdateTicks == 41u,
+                  "the original target/shot/hit frame counts complete after 41 BombardFunc updates");
+}
+
 bool testNativeCannonModeZeroRejectsMissingChildResources() {
     const auto target = makeClip({1});
     const auto shot = makeClip({});
@@ -124,7 +162,8 @@ int main() {
     const bool passed =
         testNativeCannonModeZeroRunsTargetShotHitInOrder()
         && testNativeCannonModeZeroRejectsMissingChildResources()
+        && testNativeCannonModeZeroUsesOriginalFrameCountsAndFortyOneUpdateTicks()
         && testNativeCannonTextureAvailabilityIsIndependentFromAnimationTiming();
     if (!passed) return 1;
-    std::cout << "[PASS] 3 native Cannon animation test groups\n";
+    std::cout << "[PASS] 4 native Cannon animation test groups\n";
 }
