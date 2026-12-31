@@ -9578,6 +9578,7 @@ bool testNativeCannonTargetMaskAndTurnEndPass() {
                 "Cannon fixture imports the native team and BASE_DATA records")) {
         return false;
     }
+    runtime.seedGameLocalRandom(5489u);
 
     std::int32_t callbackCount = 0;
     std::int32_t callbackBound = 0;
