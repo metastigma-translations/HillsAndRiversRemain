@@ -229,6 +229,27 @@ public:
                         engine::NativeItemUsedPassStatus::completed) {
                         itemUsePresentationVisible_ = false;
                         itemUsePresentationFailed_ = false;
+                        if (pass.teleporterEffect.has_value()) {
+                            const auto& effect = *pass.teleporterEffect;
+                            teleporterEffectSourceBase_ = effect.sourceBaseIndex;
+                            teleporterEffectDestinationBase_ =
+                                effect.destinationBaseIndex;
+                            teleporterEffectArmySlot_ = effect.armySlot;
+                            teleporterEffectSoldierAmount_ = effect.soldierAmount;
+                            teleporterEffectStartMs_ = SDL_GetTicks();
+                            teleporterEffectEndMs_ =
+                                teleporterEffectStartMs_ + 600u;
+                            teleporterEffectVisible_ = true;
+                            statusText_ =
+                                "Teleporter is moving " +
+                                std::to_string(effect.soldierAmount) +
+                                " soldiers from Base " +
+                                std::to_string(effect.sourceBaseIndex) +
+                                " to Base " +
+                                std::to_string(effect.destinationBaseIndex) +
+                                ".";
+                            return engine::ProcessHandlerStatus::completed;
+                        }
                         if (pass.bombEffect.has_value()) {
                             statusText_ =
                                 "Bomb armed at Base " +
@@ -288,6 +309,55 @@ public:
                 })) {
             lastRuntimeAttachError_ =
                 "Failed to register the native ItemUsed process-13 handler.";
+            return false;
+        }
+        if (!runtime.registerProcessHandler(
+                16,
+                [this](engine::GameEngineRuntime&,
+                       engine::GameEngineHost&) {
+                    if (teleporterPromptVisible_ ||
+                        teleporterDestinationSelectionVisible_) {
+                        return engine::ProcessHandlerStatus::completed;
+                    }
+                    return engine::ProcessHandlerStatus::failed;
+                })) {
+            lastRuntimeAttachError_ =
+                "Failed to register the native Teleporter destination-selection process-16 handler.";
+            return false;
+        }
+        if (!runtime.registerProcessHandler(
+                14,
+                [this](engine::GameEngineRuntime& game,
+                       engine::GameEngineHost&) {
+                    if (!teleporterEffectVisible_) {
+                        return engine::ProcessHandlerStatus::failed;
+                    }
+                    if (SDL_GetTicks() < teleporterEffectEndMs_) {
+                        return engine::ProcessHandlerStatus::completed;
+                    }
+                    const auto arrival = game.resolveNativeTeleporterArrival();
+                    if (!arrival) {
+                        statusText_ =
+                            "Teleporter arrival is blocked (runtime status " +
+                            std::to_string(static_cast<int>(arrival.status)) +
+                            "); the temporary army remains pending.";
+                        return engine::ProcessHandlerStatus::failed;
+                    }
+                    teleporterEffectVisible_ = false;
+                    statusText_ = arrival.status ==
+                            engine::NativeTeleporterArrivalStatus::success_merged
+                        ? "Teleporter arrived and merged " +
+                            std::to_string(arrival.soldierAmount) +
+                            " soldiers at Base " +
+                            std::to_string(arrival.destinationBaseIndex) + "."
+                        : "Teleporter arrived at Base " +
+                            std::to_string(arrival.destinationBaseIndex) +
+                            "; SetBattle started with " +
+                            std::to_string(arrival.soldierAmount) + " soldiers.";
+                    return engine::ProcessHandlerStatus::completed;
+                })) {
+            lastRuntimeAttachError_ =
+                "Failed to register the Teleporter ItemEffect process-14 handler.";
             return false;
         }
         lastRuntimeAttachError_.clear();
