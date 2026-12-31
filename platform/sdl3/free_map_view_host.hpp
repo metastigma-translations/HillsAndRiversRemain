@@ -2462,25 +2462,16 @@ public:
     }
 
     void cancelTransientInput() override {
-        // The native UIKit cancellation path and explicit cancelArmy() remain
-        // distinct. A lost SDL focus cancels only transient pointer/selection
-        // gestures; it does not fabricate a gameplay army rollback.
+        // Game::touchCancel in processes 9/15 clears transient pointer/tap
+        // state only. It deliberately does not call cancelArmy() or roll back
+        // the Game +0xA698 Sally send / provisional ARMY_DATA row.
         cancelEventTextPointer();
         if (teleporterProcess15Tap_.isAwaitingPoint()) {
-            teleporterProcess15Tap_.cancel();
-            if (runtime_ != nullptr) {
-                runtime_->state().dialogModeA87C = 0;
-                (void)runtime_->setProcessSelector(9);
-            }
+            // Keep process15 alive and ready for the next physical release;
+            // begin() clears the cancelled point and its elapsed counter.
+            teleporterProcess15Tap_.begin();
             statusText_ =
-                "Deferred process-15 map tap cancelled after input focus loss.";
-        }
-        if (manualSendActive_ && runtime_ != nullptr) {
-            (void)runtime_->cancelManualArmySend();
-            manualSendActive_ = false;
-            selectedArmySlot_ = -1;
-            selectedSoldierCount_ = 0;
-            statusText_ = "Army selection cancelled.";
+                "Process-15 touch cancelled; the map-tap window is ready again.";
         }
     }
 
