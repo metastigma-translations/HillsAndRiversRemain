@@ -1819,7 +1819,8 @@ public:
                 if (!audio_.playBackgroundMusic(track)) {
                     statusText_ = "bgmFadeScript track " +
                         std::string(resources::nativeBackgroundMusicFilename(track)) +
-                        ".m4a could not start: " + audio_.lastError();
+                        ".m4a could not start: " + audio_.lastError() +
+                        "; native handler has no fade envelope.";
                 } else {
                     statusText_ = "bgmFadeScript playing " +
                         std::string(resources::nativeBackgroundMusicFilename(track)) +
