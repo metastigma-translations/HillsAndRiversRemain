@@ -14,6 +14,7 @@
 #include "../game/field_hq_item_use_runtime.hpp"
 #include "../game/bomb_item_use_runtime.hpp"
 #include "../game/battle_func_movement_pass.hpp"
+#include "../game/native_cannon_target_runtime.hpp"
 #include "../game/army_arrival_runtime.hpp"
 #include "../battle/native_mt19937.hpp"
 #include "../game/battle_runtime.hpp"
@@ -6168,6 +6169,35 @@ public:
         return (*gameLocalRandomEngine_)();
     }
 
+    [[nodiscard]] game::NativeCannonTargetResult
+    runNativeGetBombardTarget(std::int32_t sourceBaseIndex) {
+        return game::nativeGetBombardTarget(
+            mapRuntime_,
+            sourceBaseIndex,
+            [this](std::int32_t bound) {
+                return gameLocalRandomValue(bound);
+            });
+    }
+
+    // Scene::Game::turnEndBombard scans all 100 BASE_DATA rows in ascending
+    // order (the native implementation unrolls this as four consecutive
+    // records per iteration). Only raw type-4 Cannon rows use +0x24/+0x28.
+    [[nodiscard]] game::NativeCannonTurnEndResult
+    runNativeCannonTurnEndTargetPass() {
+        lastNativeCannonTurnEndResult_ =
+            game::runNativeCannonTurnEndTargetPass(
+                mapRuntime_,
+                [this](std::int32_t bound) {
+                    return gameLocalRandomValue(bound);
+                });
+        return *lastNativeCannonTurnEndResult_;
+    }
+
+    [[nodiscard]] const std::optional<game::NativeCannonTurnEndResult>&
+    lastNativeCannonTurnEndResult() const noexcept {
+        return lastNativeCannonTurnEndResult_;
+    }
+
     // Native Scene::Game::SetFreeItem(state) clears the five raw inventory
     // slots, skips non-entered states, then performs Game +0xA82C weighted
     // selections from the selected General's exact 30-entry row. Selected
@@ -9082,6 +9112,8 @@ private:
     // This is the process-local Game::Common::Rand object, not a Game field.
     // applyNativeGameStart(false/true) deliberately leaves it untouched.
     std::optional<battle::NativeMt19937> gameLocalRandomEngine_{};
+    std::optional<game::NativeCannonTurnEndResult>
+        lastNativeCannonTurnEndResult_{};
     game::MapRouteRuntime mapRuntime_;
     game::OverrideMapRuntime overrideMapRuntime_{};
     game::OverrideMapRewriteRuntime overrideMapRewriteRuntime_{};
