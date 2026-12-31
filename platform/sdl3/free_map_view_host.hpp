@@ -107,6 +107,9 @@ public:
         gamePlayCallbackFailed_ = false;
         bombAnimationActive_ = false;
         bombAnimationTargetCount_ = 0;
+        cannonBombardTargets_.clear();
+        cannonBombardPresentationActive_ = false;
+        cannonBombardPresentationUntilMs_ = 0u;
         teleporterAnimationSequence_.reset();
         teleporterNativeSequenceActive_ = false;
         teleporterEffectVisible_ = false;
@@ -989,9 +992,11 @@ public:
     }
 
     void bombardFunc() override {
-        // Native GetBombardTarget/AttackAnimation is still pending. The
-        // logical turn-end callback reports this limitation when it actually
-        // visits the Cannon phase; do not overwrite gameplay status every frame.
+        if (cannonBombardPresentationActive_ &&
+            SDL_GetTicks() >= cannonBombardPresentationUntilMs_) {
+            cannonBombardPresentationActive_ = false;
+            cannonBombardTargets_.clear();
+        }
     }
 
     void writeScriptTimerValue(std::int32_t value) override {
@@ -1045,14 +1050,49 @@ public:
         bombAnimationUntilMs_ = SDL_GetTicks() + 450u;
     }
 
-    void turnEndBombard(game::MapRouteRuntime&) override {
-        // Native GetBombardTarget is still outstanding. Do not invent a
-        // cannon target; keep all other logical-turn effects active and report
-        // the missing Cannon-specific behavior on maps that contain one.
-        if (hasCannonBase()) {
-            statusText_ =
-                "Logical turn advanced; Cannon targeting remains unavailable.";
+    void turnEndBombard(game::MapRouteRuntime& mapRuntime) override {
+        cannonBombardTargets_.clear();
+        std::size_t cannonCount = 0u;
+        std::size_t selectedCount = 0u;
+        for (std::size_t sourceIndex = 0;
+             sourceIndex < game::kBaseCount; ++sourceIndex) {
+            const auto* source = mapRuntime.baseRuntime().base(
+                static_cast<std::int32_t>(sourceIndex));
+            if (source == nullptr || source->baseTypeIndex != 4) continue;
+            ++cannonCount;
+            if (!source->cannonTargetIndex28.has_value() ||
+                *source->cannonTargetIndex28 < 0 ||
+                *source->cannonTargetIndex28 >=
+                    static_cast<std::int32_t>(game::kBaseCount)) {
+                continue;
+            }
+            const std::int32_t targetIndex = *source->cannonTargetIndex28;
+            const auto* target = mapRuntime.baseRuntime().base(targetIndex);
+            if (target == nullptr) continue;
+            const auto sourcePosition = mapRuntime.baseNativePosition(
+                static_cast<std::int32_t>(sourceIndex));
+            const auto targetPosition =
+                mapRuntime.baseNativePosition(targetIndex);
+            if (!sourcePosition.has_value() ||
+                !targetPosition.has_value()) {
+                continue;
+            }
+            cannonBombardTargets_.push_back({
+                static_cast<std::int32_t>(sourceIndex), targetIndex
+            });
+            ++selectedCount;
         }
+
+        cannonBombardPresentationActive_ = selectedCount != 0u;
+        cannonBombardPresentationUntilMs_ = cannonBombardPresentationActive_
+            ? SDL_GetTicks() + 450u : 0u;
+        if (cannonCount == 0u) return;
+
+        statusText_ =
+            "Cannon target pass: " + std::to_string(cannonCount) +
+            " Cannon(s), " + std::to_string(selectedCount) +
+            " target(s) selected. SDL lines are target previews; "
+            "BombardFunc soldier-loss resolution is still open.";
     }
 
     void popupSetIn(
@@ -4213,6 +4253,38 @@ private:
             }
         }
 
+        // Cannon GetBombardTarget results are represented as source-to-target
+        // geometry until BombardFunc's native damage/AttackAnimation owner is
+        // connected. No soldier counts are changed by this presentation.
+        if (cannonBombardPresentationActive_) {
+            (void)SDL_SetRenderDrawColor(renderer_, 250, 116, 88, 255);
+            for (const auto& targetPair : cannonBombardTargets_) {
+                const auto sourcePosition = map->baseNativePosition(
+                    targetPair.sourceBaseIndex);
+                const auto targetPosition = map->baseNativePosition(
+                    targetPair.targetBaseIndex);
+                if (!sourcePosition.has_value() ||
+                    !targetPosition.has_value()) {
+                    continue;
+                }
+                const ScreenPoint source = toScreen(
+                    *sourcePosition, width, height);
+                const ScreenPoint target = toScreen(
+                    *targetPosition, width, height);
+                (void)SDL_RenderLine(
+                    renderer_, source.x, source.y, target.x, target.y);
+                const SDL_FRect ring{
+                    target.x - 15.0F, target.y - 15.0F, 30.0F, 30.0F
+                };
+                (void)SDL_RenderRect(renderer_, &ring);
+                char cannonLabel[16]{};
+                std::snprintf(
+                    cannonLabel, sizeof(cannonLabel), "C:%02d",
+                    targetPair.sourceBaseIndex);
+                drawText(target.x + 16.0F, target.y - 6.0F, cannonLabel);
+            }
+        }
+
         if (teleporterEffectVisible_ &&
             teleporterEffectSourceBase_ >= 0 &&
             teleporterEffectDestinationBase_ >= 0) {
@@ -4950,6 +5022,13 @@ private:
     std::size_t bombAnimationTargetCount_{0u};
     bool bombAnimationActive_{false};
     Uint64 bombAnimationUntilMs_{0u};
+    struct CannonTargetPair {
+        std::int32_t sourceBaseIndex{-1};
+        std::int32_t targetBaseIndex{-1};
+    };
+    std::vector<CannonTargetPair> cannonBombardTargets_{};
+    bool cannonBombardPresentationActive_{false};
+    Uint64 cannonBombardPresentationUntilMs_{0u};
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
     std::vector<std::int32_t> queuedBgmRequests_{};
     std::int32_t itemGetId_{-1};
