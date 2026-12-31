@@ -2163,9 +2163,9 @@ public:
             if ((event.type == PlatformEventType::key_down &&
                  (event.code == SDLK_RETURN || event.code == SDLK_KP_ENTER ||
                   event.code == SDLK_SPACE)) ||
-                (event.type == PlatformEventType::mouse_button_down &&
+                (event.type == PlatformEventType::mouse_button_up &&
                  event.code == SDL_BUTTON_LEFT) ||
-                event.type == PlatformEventType::touch_down) {
+                event.type == PlatformEventType::touch_up) {
                 // Native modes 8/9 are dismiss-only TextWindows. The
                 // acknowledgement tap never doubles as a map/destination tap.
                 teleporterPromptVisible_ = false;
