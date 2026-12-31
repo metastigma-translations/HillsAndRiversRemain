@@ -2329,6 +2329,7 @@ bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
         return false;
     }
     runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().dialogExceptionValue = 1;
     runtime.state().activeStateIndexA7E8 = 0;
     runtime.state().difficultyIndexA7F0 = 0;
     runtime.state().turnCountA7F8 = 0;
