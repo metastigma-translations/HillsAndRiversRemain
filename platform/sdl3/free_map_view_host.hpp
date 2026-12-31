@@ -264,20 +264,20 @@ public:
                         itemUsePresentationFailed_ = false;
                         if (pass.bombEffect.has_value()) {
                             statusText_ =
-                                "Bomb armed at Base " +
+                                "Bomb state armed at Base " +
                                 std::to_string(pass.bombEffect->targetBaseIndex) +
                                 " for " +
                                 std::to_string(pass.bombEffect->logicalTurnsAdded) +
-                                " faction turns; turnEnd schedules its animation.";
+                                " turns; SDL TurnEndFunc countdown is not connected yet.";
                         } else if (pass.fieldHqEffect.has_value()) {
                             statusText_ =
-                                "Field HQ set at Base " +
+                                "Field HQ state set at Base " +
                                 std::to_string(
                                     pass.fieldHqEffect->targetBaseIndex) +
                                 " for " +
                                 std::to_string(
                                     pass.fieldHqEffect->logicalTurnsAdded) +
-                                " logical turns; turnEnd applies reinforcement.";
+                                " turns; SDL turn-end reinforcement is not connected yet.";
                         } else if (pass.holdEffect.has_value()) {
                             statusText_ =
                                 "Hold extended " +
@@ -1575,7 +1575,7 @@ private:
         drawText(panel.x + 20.0F, panel.y + panel.h - 42.0F,
             "Up/Down: select raw slot   Enter: use   Escape: close");
         drawText(panel.x + 20.0F, panel.y + panel.h - 24.0F,
-            "Ready: Speed/Battle/Offense/Defense/Hold/Shield/Bomb/Field HQ/Draft.");
+            "Connected: Speed/Battle/Offense/Defense/Hold/Shield/Draft. Bomb/HQ state only.");
     }
 
     void drawItemUsedPresentation(int width, int height) {
