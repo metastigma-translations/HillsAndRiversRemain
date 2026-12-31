@@ -134,18 +134,41 @@ bool testLoadsPvrFromDisk() {
                   "disk loader rejects an over-limit PVR");
 }
 
-bool testNativeStageDimensionsDriveMapTileCrop() {
+bool testNativeStageDimensionsAndTileCropping() {
     const auto freeMap = hills_and_rivers::game::nativeMapStageDimensions(31);
     const auto story = hills_and_rivers::game::nativeMapStageDimensions(0);
+    const auto rightBottom =
+        hills_and_rivers::game::nativeMapTileRegion(31, 3, 3);
+    const auto rightEdge =
+        hills_and_rivers::game::nativeMapTileRegion(31, 3, 0);
+    const auto bottomEdge =
+        hills_and_rivers::game::nativeMapTileRegion(31, 0, 3);
+    const auto outside =
+        hills_and_rivers::game::nativeMapTileRegion(31, 4, 0);
     return expect(freeMap.has_value() &&
                   freeMap->width == 2047 && freeMap->height == 1759,
                   "Free Map section 31 uses native 2047x1759 bounds")
         && expect(story.has_value() &&
                   story->width == 1247 && story->height == 1023,
                   "Story map dimensions use its native matrix entry")
-        && expect(!hills_and_rivers::game::nativeMapStageDimensions(-1).has_value() &&
+        && expect(rightBottom.has_value() &&
+                  rightBottom->worldX == 1536 &&
+                  rightBottom->worldY == 1536 &&
+                  rightBottom->visibleWidth == 511 &&
+                  rightBottom->visibleHeight == 223,
+                  "map32 bottom-right tile is clipped to 511x223")
+        && expect(rightEdge.has_value() &&
+                  rightEdge->visibleWidth == 511 &&
+                  rightEdge->visibleHeight == 512,
+                  "map32 right column is clipped horizontally")
+        && expect(bottomEdge.has_value() &&
+                  bottomEdge->visibleWidth == 512 &&
+                  bottomEdge->visibleHeight == 223,
+                  "map32 bottom row is clipped vertically")
+        && expect(!outside.has_value() &&
+                  !hills_and_rivers::game::nativeMapStageDimensions(-1).has_value() &&
                   !hills_and_rivers::game::nativeMapStageDimensions(40).has_value(),
-                  "invalid scene matrix selectors are rejected");
+                  "out-of-grid tiles and invalid scene selectors are rejected");
 }
 
 } // namespace
