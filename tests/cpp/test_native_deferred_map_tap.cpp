@@ -149,6 +149,36 @@ bool testProcess15RejectsInvalidPointsAndCanRearm() {
                   "Escape/focus-loss cancellation clears waiting, queued point and elapsed counter");
 }
 
+bool testNativeMapViewPanUsesNativeOneTwoHundredthPointDelta() {
+    const auto moved = nativeApplyMapScrollDelta(
+        31, 0.5F, NativeMapViewPosition{-1.5F, 2.0F}, 40.0F, -20.0F);
+    return expect(moved.has_value() && moved->changed,
+                  "one-touch pan changes the native camera inside the map bounds")
+        && expect(std::fabs(moved->scroll.x - (-1.3F)) < 0.0001F
+                  && std::fabs(moved->scroll.y - 1.9F) < 0.0001F,
+                  "Game::scroll adds current-minus-previous screen points divided by 200");
+}
+
+bool testNativeMapViewPanReturnsFalseAtClampedEdges() {
+    const auto limits = nativeMapViewScrollLimits(31, 0.5F);
+    if (!expect(limits.has_value(),
+                "map31 has pan clamp bounds")) {
+        return false;
+    }
+    const auto unchanged = nativeApplyMapScrollDelta(
+        31, 0.5F,
+        NativeMapViewPosition{limits->upperX, limits->lowerY},
+        80.0F, -40.0F);
+    return expect(unchanged.has_value() && !unchanged->changed
+                  && std::fabs(unchanged->scroll.x - limits->upperX) < 0.0001F
+                  && std::fabs(unchanged->scroll.y - limits->lowerY) < 0.0001F,
+                  "Game::scroll returns false when limitScroll cancels both outward deltas")
+        && expect(!nativeApplyMapScrollDelta(
+                      31, 0.5F, NativeMapViewPosition{-1.0F, 2.0F},
+                      std::numeric_limits<float>::quiet_NaN(), 0.0F).has_value(),
+                  "non-finite touch movement is rejected atomically");
+}
+
 bool testNativeMapViewSetScrollLimitUsesStageSpecificBounds() {
     const auto limits = nativeMapViewScrollLimits(31, 0.5F);
     if (!expect(limits.has_value(),
@@ -362,11 +392,13 @@ int main() {
         && testProcess15ThresholdBoundaryDoesNotCountAsDoubleTap()
         && testProcess15RejectsInvalidPointsAndCanRearm()
         && testNativeDoubleTapZoomUsesDirectionAndTenPercentTicks()
+        && testNativeMapViewPanUsesNativeOneTwoHundredthPointDelta()
+        && testNativeMapViewPanReturnsFalseAtClampedEdges()
         && testNativeMapViewSetScrollLimitUsesStageSpecificBounds()
         && testNativeMapViewLimitScrollClampsBothCoordinates()
         && testNativeMapViewZoomAppliesSetScrollLimitAfterAnchor()
         && testNativeMapViewZoomUsesFocusAnchorAndNativeScrollTransform()
         && testNativeMapViewZoomDownSetsNativeEndpointFlag();
     if (!passed) return 1;
-    std::cout << "[PASS] 11 native process15 deferred-tap/zoom test groups\n";
+    std::cout << "[PASS] 13 native process15 deferred-tap/zoom test groups\n";
 }
