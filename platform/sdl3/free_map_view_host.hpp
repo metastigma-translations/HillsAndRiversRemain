@@ -3839,8 +3839,14 @@ private:
         }
 
         if (nearestBase == selectedBase_) {
-            targetBase_ = -1;
-            routePreviewDirection_ = -1;
+            if (manualSendActive_) {
+                clearSelection();
+                statusText_ =
+                    "No valid destination was selected; the native Sally send was cancelled.";
+            } else {
+                targetBase_ = -1;
+                routePreviewDirection_ = -1;
+            }
             return;
         }
 
@@ -3860,6 +3866,13 @@ private:
                 statusText_ =
                     "Road selected, but no native Sally send is active for this source.";
             }
+        } else if (manualSendActive_) {
+            // The native isSelectDestBase failure path calls cancelArmy();
+            // do not leave the provisional Sally row reserved after a tap
+            // that cannot produce a legal neighboring destination.
+            clearSelection();
+            statusText_ =
+                "No valid connected destination; the native Sally send was cancelled.";
         } else {
             statusText_ = "The selected bases are not directly connected.";
         }
