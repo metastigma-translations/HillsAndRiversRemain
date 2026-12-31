@@ -60,9 +60,9 @@
 
 namespace hills_and_rivers::platform::sdl3 {
 
-// Concrete SDL3 presentation/input owner for the first native Free Map view.
-// It deliberately renders the decoded BASE_DATA graph, not fabricated terrain
-// or interpolated army positions. The engine remains the owner of map state.
+// Concrete SDL3 presentation/input owner for the native Free Map view.
+// It renders original PVRTC terrain tiles beneath the live BASE_DATA graph,
+// with the engine remaining the owner of map, base, and army state.
 class FreeMapViewHost final : public engine::GameEngineHost,
                               public engine::GamePlayProcess9Host,
                               public engine::ManagerRuntimeHost,
