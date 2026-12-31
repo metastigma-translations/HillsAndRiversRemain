@@ -842,7 +842,7 @@ public:
             }
             bombAnimationResourceStatus_ +=
                 "; SDL projects c_hit_001 texture-record geometry while its atlas is missing.";
-        }
+        } else {
             bombAnimationResourceStatus_ +=
                 " Atlas present; PNG-to-SDL frame rendering remains open.";
         }
