@@ -811,18 +811,18 @@ public:
             if (!animation.has_value()) return;
         }
 
-        const auto& castRequest =
+        const auto& itemEffectRequest =
             runtime_->nativeItemEffectPresentationRequest();
-        if (castRequest.has_value() &&
-            castRequest->generation != lastNativeItemEffectPresentationGeneration_) {
+        if (itemEffectRequest.has_value() &&
+            itemEffectRequest->generation != lastNativeItemEffectPresentationGeneration_) {
             const resources::YasAnimationResource* selectorAnimation = nullptr;
-            switch (castRequest->selector) {
+            switch (itemEffectRequest->selector) {
             case 1:
             case 2:
             case 3:
             case 4:
                 selectorAnimation = &*nativeItemUseYas_[
-                    static_cast<std::size_t>(castRequest->selector - 1)];
+                    static_cast<std::size_t>(itemEffectRequest->selector - 1)];
                 break;
             case 10:
                 selectorAnimation = &*nativeHoldYas_;
@@ -848,18 +848,18 @@ public:
             // Game::UseItem. Do not normalize its tier or substitute another
             // clip when a selector has no confirmed YAS asset in this host.
             if (selectorAnimation != nullptr) {
-                auto castPositions =
+                auto itemPositions =
                     game::collectNativeOwnedBaseItemEffectPositions(
-                        runtime_->mapRuntime(), castRequest->stateIndex);
-                if (castPositions) {
-                    if (castPositions.origins.empty()) {
+                        runtime_->mapRuntime(), itemEffectRequest->stateIndex);
+                if (itemPositions) {
+                    if (itemPositions.origins.empty()) {
                         genericItemEffectAnimation_.setOrigins({});
                         activeNativeItemEffectSelector_ = -1;
                     } else {
                         (void)genericItemEffectAnimation_.start(
-                            *selectorAnimation, std::move(castPositions.origins),
+                            *selectorAnimation, std::move(itemPositions.origins),
                             resources::YasPlaybackMode::play_once_and_hide);
-                        activeNativeItemEffectSelector_ = castRequest->selector;
+                        activeNativeItemEffectSelector_ = itemEffectRequest->selector;
                     }
                 } else {
                     genericItemEffectAnimation_.setOrigins({});
@@ -870,7 +870,7 @@ public:
                 activeNativeItemEffectSelector_ = -1;
             }
             lastNativeItemEffectPresentationGeneration_ =
-                castRequest->generation;
+                itemEffectRequest->generation;
         }
         if (genericItemEffectAnimation_.snapshot().active) {
             (void)genericItemEffectAnimation_.updateOneNativeTick();
