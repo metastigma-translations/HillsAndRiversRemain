@@ -105,7 +105,7 @@ void drawTitleHelpText(
     std::size_t cursor = 0u;
 
     while (cursor < value.size() && lineCount < lines.size()) {
-        const std::size_t paragraphEnd = value.find_first_of("\\r\\n", cursor);
+        const std::size_t paragraphEnd = value.find_first_of("\r\n", cursor);
         const std::size_t end = paragraphEnd == std::string_view::npos
             ? value.size() : paragraphEnd;
         std::size_t wordCursor = cursor;
@@ -113,14 +113,14 @@ void drawTitleHelpText(
 
         while (wordCursor < end) {
             while (wordCursor < end &&
-                   (value[wordCursor] == ' ' || value[wordCursor] == '\\t')) {
+                   (value[wordCursor] == ' ' || value[wordCursor] == '\t')) {
                 ++wordCursor;
             }
             if (wordCursor >= end) break;
 
             std::size_t wordEnd = wordCursor;
             while (wordEnd < end &&
-                   value[wordEnd] != ' ' && value[wordEnd] != '\\t') {
+                   value[wordEnd] != ' ' && value[wordEnd] != '\t') {
                 ++wordEnd;
             }
             const std::string_view word = value.substr(
@@ -141,8 +141,8 @@ void drawTitleHelpText(
         }
         if (paragraphEnd == std::string_view::npos) break;
         cursor = paragraphEnd + 1u;
-        if (value[paragraphEnd] == '\\r' &&
-            cursor < value.size() && value[cursor] == '\\n') {
+        if (value[paragraphEnd] == '\r' &&
+            cursor < value.size() && value[cursor] == '\n') {
             ++cursor;
         }
     }

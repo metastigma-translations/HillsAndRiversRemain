@@ -12,7 +12,7 @@ using hills_and_rivers::resources::BinaryPlistStringTableStatus;
 namespace {
 
 bool expect(bool value, const char* message) {
-    if (!value) std::cerr << "[FAIL] " << message << '\\n';
+    if (!value) std::cerr << "[FAIL] " << message << '\n';
     return value;
 }
 
@@ -81,7 +81,7 @@ int main() {
         testNativeTitleModeIdsResolveTheOriginalHelpKeys()
         && testLocalizedHelpTextLoadsAndFollowsTheSelectedMode();
     if (passed) {
-        std::cout << "All title menu help text tests passed\\n";
+        std::cout << "All title menu help text tests passed\n";
     }
     return passed ? 0 : 1;
 }
