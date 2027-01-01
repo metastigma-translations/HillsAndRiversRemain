@@ -611,7 +611,7 @@ std::optional<TitleSelection> runTitleMenu(
                 storyActionUnavailableOpen)
                     ? SDL_FRect{250.0F, 180.0F, 220.0F, 110.0F}
                     : SDL_FRect{258.0F, 124.0F, 212.0F, 180.0F};
-        if (storyMenuOpen) {
+        if (storyMenuOpen && !storyActionUnavailableOpen) {
             // StoryMenu::draw() uses the scene-wide Base fade; do not put a
             // small opaque card over its three source-atlas button rows.
             const SDL_FRect fullCanvas{0.0F, 0.0F, 480.0F, 320.0F};
@@ -631,6 +631,12 @@ std::optional<TitleSelection> runTitleMenu(
             drawMenuButton(renderer, generalButtons[1], ">", false, true);
             drawMenuButton(renderer, generalButtons[2], "START", true, true);
             drawMenuButton(renderer, generalButtons[3], "BACK", false, true);
+        } else if (storyActionUnavailableOpen) {
+            drawCenteredText(renderer, 360.0F, 199.0F,
+                storyUnavailableIsResume ? "RESUME" : "LOAD DATA");
+            drawCenteredText(renderer, 360.0F, 224.0F,
+                "Windows Story save data is not connected yet.");
+            drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
         } else if (storyMenuOpen) {
             // Native StoryMenu::createButton loads load_button.png. Its
             // 256x512 atlas contains Load data / New / Resume, each with
@@ -659,12 +665,6 @@ std::optional<TitleSelection> runTitleMenu(
                 "OPEN FREE MAP", submenuSelected == 0, true);
             drawMenuButton(renderer, submenuButtons[1],
                 "BACK", submenuSelected == 1, true);
-        } else if (storyActionUnavailableOpen) {
-            drawCenteredText(renderer, 360.0F, 199.0F,
-                storyUnavailableIsResume ? "RESUME" : "LOAD DATA");
-            drawCenteredText(renderer, 360.0F, 224.0F,
-                "Windows Story save data is not connected yet.");
-            drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
         } else if (tutorialUnavailableOpen) {
             drawCenteredText(renderer, 360.0F, 199.0F, "TUTORIAL");
             drawCenteredText(renderer, 360.0F, 224.0F,
