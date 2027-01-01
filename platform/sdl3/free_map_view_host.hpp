@@ -34,6 +34,7 @@
 #include "../../core/events/event_face_texture_rect.hpp"
 #include "game_application_host.hpp"
 #include "sdl3_application.hpp"
+#include "sdl3_png_texture.hpp"
 #include "sdl3_audio_host.hpp"
 #include "audio_volume_preference_store.hpp"
 #include "event_text_button_images.hpp"
@@ -924,35 +925,23 @@ public:
             // live in English.lproj, while title_mov.yas references the
             // original root-level title_back/title_cha/title_fog sheets.
             // Resolve the localized directory first, then the app root.
-            std::filesystem::path bmpPath =
+            std::filesystem::path pngPath =
                 englishLprojDirectory / relative;
-            bmpPath.replace_extension(".bmp");
             std::error_code fileError;
-            if (!std::filesystem::is_regular_file(bmpPath, fileError)) {
-                bmpPath = englishLprojDirectory.parent_path() / relative;
-                bmpPath.replace_extension(".bmp");
+            if (!std::filesystem::is_regular_file(pngPath, fileError)) {
+                pngPath = englishLprojDirectory.parent_path() / relative;
             }
-            const std::string utf8Path = bmpPath.u8string();
-            SDL_Surface* surface = SDL_LoadBMP(utf8Path.c_str());
-            if (surface == nullptr) {
-                yasAtlasTextureError_ = bmpPath.u8string() +
-                    " could not be loaded from English.lproj or the app root: " +
-                    SDL_GetError();
+            auto loaded = loadSdlPngTexture(
+                renderer_, pngPath, SDL_SCALEMODE_LINEAR);
+            if (!loaded) {
+                yasAtlasTextureError_ = loaded.error;
                 return false;
             }
 
             RuntimeYasAtlasTexture atlas{};
-            atlas.width = surface->w;
-            atlas.height = surface->h;
-            atlas.texture = SDL_CreateTextureFromSurface(renderer_, surface);
-            SDL_DestroySurface(surface);
-            if (atlas.texture == nullptr) {
-                yasAtlasTextureError_ = bmpPath.u8string() +
-                    " could not be uploaded: " + SDL_GetError();
-                return false;
-            }
-            (void)SDL_SetTextureBlendMode(atlas.texture, SDL_BLENDMODE_BLEND);
-            (void)SDL_SetTextureScaleMode(atlas.texture, SDL_SCALEMODE_LINEAR);
+            atlas.width = loaded.width;
+            atlas.height = loaded.height;
+            atlas.texture = loaded.texture;
             runtimeYasAtlasTextures_.emplace(textureName, atlas);
         }
         yasAtlasTextureError_.clear();
@@ -1160,9 +1149,8 @@ public:
         return mapTextureStatus_;
     }
 
-    // The resource preparation tool converts the original CgBI/PNG images to
-    // 32-bit alpha BMPs. SDL's built-in BMP loader keeps the executable free
-    // of SDL_image and runtime PNG dependencies.
+    // Read the original standard PNG sprites directly from the loose game
+    // resource tree. No generated bitmap sidecars are required.
     [[nodiscard]] bool loadNativeGameplaySprites(
         const std::filesystem::path& resourceDirectory) {
         clearGameplaySpriteTextures();
@@ -1175,39 +1163,28 @@ public:
         const auto loadTexture = [&](const char* filename,
                                      SDL_Texture*& destination) {
             const auto path = resourceDirectory / filename;
-            const std::string utf8Path = path.u8string();
-            SDL_Surface* surface = SDL_LoadBMP(utf8Path.c_str());
-            if (surface == nullptr) {
-                gameplaySpriteStatus_ = std::string(filename) +
-                    " could not be loaded: " + SDL_GetError();
+            auto loaded = loadSdlPngTexture(
+                renderer_, path, SDL_SCALEMODE_NEAREST);
+            if (!loaded) {
+                gameplaySpriteStatus_ = loaded.error;
                 return false;
             }
-            SDL_Texture* texture =
-                SDL_CreateTextureFromSurface(renderer_, surface);
-            SDL_DestroySurface(surface);
-            if (texture == nullptr) {
-                gameplaySpriteStatus_ = std::string(filename) +
-                    " could not be uploaded: " + SDL_GetError();
-                return false;
-            }
-            (void)SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-            (void)SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
-            destination = texture;
+            destination = loaded.texture;
             return true;
         };
 
-        if (!loadTexture("base.bmp", baseNeutralTexture_)) {
+        if (!loadTexture("base.png", baseNeutralTexture_)) {
             const std::string failure = gameplaySpriteStatus_;
             clearGameplaySpriteTextures();
             gameplaySpriteStatus_ = failure;
             return false;
         }
         constexpr std::array<const char*, 4> baseFiles{{
-            "base_r.bmp", "base_b.bmp", "base_y.bmp", "base_p.bmp"
+            "base_r.png", "base_b.png", "base_y.png", "base_p.png"
         }};
         constexpr std::array<const char*, 4> infantryFiles{{
-            "heisi_m_r.bmp", "heisi_m_b.bmp",
-            "heisi_m_y.bmp", "heisi_m_p.bmp"
+            "heisi_m_r.png", "heisi_m_b.png",
+            "heisi_m_y.png", "heisi_m_p.png"
         }};
         for (std::size_t state = 0; state < baseOwnerTextures_.size(); ++state) {
             if (!loadTexture(baseFiles[state], baseOwnerTextures_[state]) ||

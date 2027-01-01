@@ -16,7 +16,6 @@ import hashlib
 import json
 import shutil
 import stat
-import struct
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -82,10 +81,6 @@ GAMEPLAY_SPRITE_PNG_FILES = (
     "heisi_m_y.png",
     "heisi_m_p.png",
 )
-GAMEPLAY_SPRITE_BMP_FILES = tuple(
-    str(Path(name).with_suffix(".bmp")) for name in GAMEPLAY_SPRITE_PNG_FILES
-)
-
 # Actual title/menu art used by the primary Story entry flow. The English
 # localization directory is part of the original loose app filesystem.
 STORY_TITLE_PNG_FILES = (
@@ -116,17 +111,11 @@ STORY_TITLE_PNG_FILES = (
     "English.lproj/menu_button_top.png",
     "English.lproj/b_start_001.png",
 )
-STORY_TITLE_BMP_FILES = tuple(
-    str(Path(name).with_suffix(".bmp")) for name in STORY_TITLE_PNG_FILES
-)
 STORY_STAGE_YAS_FILES = tuple(
     f"English.lproj/stage{index:02d}.yas" for index in range(1, 11)
 )
 STORY_STAGE_PNG_FILES = tuple(
     f"English.lproj/stage{index:02d}_01.png" for index in range(1, 11)
-)
-STORY_STAGE_BMP_FILES = tuple(
-    str(Path(name).with_suffix(".bmp")) for name in STORY_STAGE_PNG_FILES
 )
 STORY_STAGE_FILES = (
     "map.dat",
@@ -206,8 +195,6 @@ REQUIRED_FILES = (
 GENERATED_NAMES = (
     "resource_manifest.json", "RUN_GAME.txt", "RUN_GAME.bat",
     "RUN_VIEWER.txt", "RUN_VIEWER.bat",
-    *GAMEPLAY_SPRITE_BMP_FILES, *STORY_TITLE_BMP_FILES,
-    *STORY_STAGE_BMP_FILES
 )
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
@@ -345,85 +332,6 @@ def extract_archive(
                 "crc32": f"{info.CRC:08x}",
             })
     return extracted
-
-
-def _decode_gameplay_sprite_png(path: Path) -> tuple[int, int, bytes]:
-    try:
-        from generate_cgbi_event_text_buttons import decode_cgbi_rgba
-    except ModuleNotFoundError:
-        from tools.generate_cgbi_event_text_buttons import decode_cgbi_rgba
-
-    return decode_cgbi_rgba(
-        path,
-        allow_standard_png=True,
-        expected_dimensions=None,
-        premultiplied_output=False,
-    )
-
-
-def write_bmp32_rgba(path: Path, width: int, height: int, rgba: bytes) -> None:
-    if width <= 0 or height <= 0 or width * height > 16_777_216:
-        raise ValueError(f"{path}: invalid or oversized sprite dimensions {width}x{height}")
-    expected_bytes = width * height * 4
-    if len(rgba) != expected_bytes:
-        raise ValueError(
-            f"{path}: RGBA byte count {len(rgba)} does not match {expected_bytes}"
-        )
-
-    # BITMAPV4HEADER + BI_BITFIELDS preserves the PNG alpha channel. Pixels are
-    # stored bottom-up as BGRA; the SDL BMP loader can then create a blended
-    # texture without SDL_image or a runtime PNG decoder.
-    pixel_data = bytearray()
-    stride = width * 4
-    for y in range(height - 1, -1, -1):
-        row = rgba[y * stride:(y + 1) * stride]
-        for offset in range(0, len(row), 4):
-            red, green, blue, alpha = row[offset:offset + 4]
-            pixel_data.extend((blue, green, red, alpha))
-
-    dib_header = struct.pack(
-        "<IiiHHIIiiII",
-        108, width, height, 1, 32, 3, len(pixel_data),
-        2835, 2835, 0, 0,
-    )
-    dib_header += struct.pack(
-        "<IIIII",
-        0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000,
-        0x73524742,  # LCS_sRGB
-    )
-    dib_header += bytes(36)  # CIEXYZTRIPLE endpoints
-    dib_header += struct.pack("<III", 0, 0, 0)  # gamma RGB
-    if len(dib_header) != 108:
-        raise AssertionError("BITMAPV4HEADER must be exactly 108 bytes")
-
-    pixel_offset = 14 + len(dib_header)
-    file_header = struct.pack(
-        "<2sIHHI", b"BM", pixel_offset + len(pixel_data), 0, 0, pixel_offset
-    )
-    path.write_bytes(file_header + dib_header + pixel_data)
-
-
-def convert_gameplay_sprite_pngs_to_bmp(
-    resource_root: Path,
-) -> list[dict[str, Any]]:
-    generated: list[dict[str, Any]] = []
-    for png_name, bmp_name in (
-        *zip(GAMEPLAY_SPRITE_PNG_FILES, GAMEPLAY_SPRITE_BMP_FILES),
-        *zip(STORY_TITLE_PNG_FILES, STORY_TITLE_BMP_FILES),
-        *zip(STORY_STAGE_PNG_FILES, STORY_STAGE_BMP_FILES),
-    ):
-        source = resource_root / png_name
-        width, height, rgba = _decode_gameplay_sprite_png(source)
-        target = resource_root / bmp_name
-        write_bmp32_rgba(target, width, height, rgba)
-        generated.append({
-            "source_png": png_name,
-            "runtime_bmp": bmp_name,
-            "width": width,
-            "height": height,
-            "size_bytes": target.stat().st_size,
-        })
-    return generated
 
 
 def validate_prepared_resources(output_root: Path) -> None:
@@ -1026,9 +934,6 @@ def prepare_free_map_resources(
         )
 
     validate_prepared_resources(output_directory)
-    derived_sprite_bitmaps = convert_gameplay_sprite_pngs_to_bmp(
-        output_directory
-    )
     for relative in (*map32_tile_files, *story_tile_files):
         staged_path = output_directory / relative
         if not staged_path.is_file():
@@ -1067,11 +972,9 @@ def prepare_free_map_resources(
         "loose_game_files_copied": loose_game_files_copied,
         "pvr_map_tiles": pvr_map_tiles,
         "story_pvr_tiles": story_pvr_tiles,
-        "derived_gameplay_sprite_bitmaps": derived_sprite_bitmaps,
         "loose_runtime_file_count": (
             len(extracted_files) + len(loose_game_files_copied)
             + len(pvr_map_tiles) + len(story_pvr_tiles)
-            + len(derived_sprite_bitmaps)
         ),
         "required_files": list(required_files),
         "required_file_sha256": required_hashes,
@@ -1124,11 +1027,9 @@ def prepare_free_map_resources(
         "working directory from which Windows starts the process. The BAT file\n"
         "uses %~dp0 and disables delayed expansion to preserve paths with spaces,\n"
         "Cyrillic characters and exclamation marks.\n\n"
-        "The Free Map viewer opens the sixteen loose map32 .pvr files directly.\n"
-        "Gameplay and title PNGs are decoded by this preparation tool into transparent\n"
-        "32-bit BMP textures because the SDL3 applications have no SDL_image dependency.\n"
-        "The executable reads those derived BMP files beside itself.\n"
-        "It does not read repository ZIP containers.\n\n"
+        "The game reads the original standard PNG files directly from the loose\n"
+        "game filesystem beside its executable; no BMP sidecars or image conversion\n"
+        "are needed at runtime. The executable does not read repository ZIP containers.\n\n"
         "All 40 native audio assets (10 M4A tracks and 30 WAV effects) are\n"
         "expanded as loose files beside the EXE. The viewer reads them directly.\n"
         "Other-language resources are not expanded yet.\n"
@@ -1193,7 +1094,7 @@ def main() -> int:
             f"storage containers and staged {len(manifest['pvr_map_tiles'])} "
             f"loose PVR files into {args.output_dir.resolve()}"
         )
-    print("Copy hnr_sdl3_free_map_viewer.exe into that folder, then run RUN_VIEWER.bat.")
+    print("Place hnr_sdl3_game.exe beside the original loose game resources and launch it.")
     return 0
 
 

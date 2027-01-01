@@ -1,5 +1,6 @@
 #include "../../platform/sdl3/game_application.hpp"
 #include "../../platform/sdl3/free_map_view_host.hpp"
+#include "../../platform/sdl3/sdl3_png_texture.hpp"
 #include "../../core/game/free_map_item_inventory_runtime.hpp"
 
 #include <SDL3/SDL.h>
@@ -47,26 +48,20 @@ struct MenuTexture {
     }
 };
 
-bool loadBmpTexture(
+bool loadPngTexture(
     SDL_Renderer* renderer,
     const std::filesystem::path& path,
     MenuTexture& output) {
     output.destroy();
-    const std::string utf8 = path.u8string();
-    SDL_Surface* surface = SDL_LoadBMP(utf8.c_str());
-    if (surface == nullptr) return false;
-
-    output.width = surface->w;
-    output.height = surface->h;
-    output.texture = SDL_CreateTextureFromSurface(renderer, surface);
-    SDL_DestroySurface(surface);
-    if (output.texture == nullptr) {
-        output.width = 0;
-        output.height = 0;
+    auto loaded = hills_and_rivers::platform::sdl3::loadSdlPngTexture(
+        renderer, path, SDL_SCALEMODE_LINEAR);
+    if (!loaded) {
+        std::fprintf(stderr, "%s\\n", loaded.error.c_str());
         return false;
     }
-    (void)SDL_SetTextureBlendMode(output.texture, SDL_BLENDMODE_BLEND);
-    (void)SDL_SetTextureScaleMode(output.texture, SDL_SCALEMODE_LINEAR);
+    output.width = loaded.width;
+    output.height = loaded.height;
+    output.texture = loaded.texture;
     return true;
 }
 
@@ -171,24 +166,24 @@ bool loadTitleAssets(
     const std::filesystem::path& resourceRoot,
     TitleAssets& assets) {
     const auto english = resourceRoot / "English.lproj";
-    const bool logo = loadBmpTexture(
-        renderer, resourceRoot / "logo.bmp", assets.logo);
-    const bool copyright = loadBmpTexture(
-        renderer, resourceRoot / "copyright.bmp", assets.copyright);
-    const bool cursor = loadBmpTexture(
-        renderer, resourceRoot / "title_cursor_001.bmp", assets.cursor);
-    const bool helpFrame = loadBmpTexture(
-        renderer, resourceRoot / "title_help_frame.bmp", assets.helpFrame);
-    const bool storyLoadButton = loadBmpTexture(
-        renderer, english / "load_button.bmp", assets.storyLoadButton);
-    const bool mode001 = loadBmpTexture(
-        renderer, english / "title_mode_select_001.bmp",
+    const bool logo = loadPngTexture
+        renderer, resourceRoot / "logo.png", assets.logo);
+    const bool copyright = loadPngTexture
+        renderer, resourceRoot / "copyright.png", assets.copyright);
+    const bool cursor = loadPngTexture
+        renderer, resourceRoot / "title_cursor_001.png", assets.cursor);
+    const bool helpFrame = loadPngTexture
+        renderer, resourceRoot / "title_help_frame.png", assets.helpFrame);
+    const bool storyLoadButton = loadPngTexture
+        renderer, english / "load_button.png", assets.storyLoadButton);
+    const bool mode001 = loadPngTexture
+        renderer, english / "title_mode_select_001.png",
         assets.modeSelect001);
-    const bool mode002 = loadBmpTexture(
-        renderer, english / "title_mode_select_002.bmp",
+    const bool mode002 = loadPngTexture
+        renderer, english / "title_mode_select_002.png",
         assets.modeSelect002);
-    const bool mode004 = loadBmpTexture(
-        renderer, english / "title_mode_select_004.bmp",
+    const bool mode004 = loadPngTexture
+        renderer, english / "title_mode_select_004.png",
         assets.modeSelect004);
     return logo && copyright && cursor && helpFrame && storyLoadButton &&
         mode001 && mode002 && mode004;

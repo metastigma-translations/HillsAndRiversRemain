@@ -221,40 +221,13 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                 (output / "English.lproj" / "title_mode_select_001.png").read_bytes()[:8],
                 bytes([137, 80, 78, 71, 13, 10, 26, 10]),
             )
-            self.assertTrue((output / "copyright.bmp").is_file())
-            self.assertTrue((output / "logo.bmp").is_file())
-            for name in (
-                "English.lproj/load_button.bmp",
-                "English.lproj/freemap_back_button.bmp",
-                "English.lproj/freemap_no_button.bmp",
-                "English.lproj/freemap_ok_button.bmp",
-                "English.lproj/freemap_yes_button.bmp",
-            ):
-                self.assertTrue((output / name).is_file(), name)
-            load_button_bmp = (
-                output / "English.lproj" / "load_button.bmp"
-            ).read_bytes()
-            self.assertEqual(int.from_bytes(
-                load_button_bmp[18:22], "little", signed=True
-            ), 256)
-            self.assertEqual(int.from_bytes(
-                load_button_bmp[22:26], "little", signed=True
-            ), 512)
-            self.assertTrue((output / "title_back_001.bmp").is_file())
-            for name in (
-                "title_cha_001.bmp", "title_black_white.bmp",
-                "title_black_bg.bmp", "title_fog.bmp",
-            ):
-                self.assertTrue((output / name).is_file(), name)
-            self.assertTrue(
-                (output / "English.lproj" / "title_name_001.bmp").is_file()
+            self.assertEqual(
+                (output / "English.lproj" / "load_button.png").read_bytes()[:8],
+                bytes([137, 80, 78, 71, 13, 10, 26, 10]),
             )
-            self.assertTrue((output / "English.lproj" / "title_mode_select_001.bmp").is_file())
             self.assertTrue((output / "English.lproj" / "title_lite.yas").is_file())
             self.assertTrue((output / "English.lproj" / "stage01.yas").is_file())
             self.assertTrue((output / "English.lproj" / "stage10.yas").is_file())
-            self.assertTrue((output / "English.lproj" / "stage01_01.bmp").is_file())
-            self.assertTrue((output / "English.lproj" / "stage10_01.bmp").is_file())
             self.assertEqual(
                 (output / "English.lproj" / "stage01.yas").read_bytes(),
                 b"YAS\x00title-fixture",
@@ -263,19 +236,6 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                 (output / "cannon_001.png").read_bytes()[:8],
                 bytes([137, 80, 78, 71, 13, 10, 26, 10]),
             )
-            self.assertEqual(
-                len(manifest["derived_gameplay_sprite_bitmaps"]),
-                len(MODULE.GAMEPLAY_SPRITE_BMP_FILES) +
-                len(MODULE.STORY_TITLE_BMP_FILES) +
-                len(MODULE.STORY_STAGE_BMP_FILES),
-            )
-            for name in MODULE.GAMEPLAY_SPRITE_BMP_FILES:
-                bitmap = (output / name).read_bytes()
-                self.assertEqual(bitmap[:2], b"BM")
-                self.assertEqual(int.from_bytes(bitmap[14:18], "little"), 108)
-                self.assertEqual(int.from_bytes(bitmap[28:30], "little"), 32)
-                self.assertEqual(int.from_bytes(bitmap[30:34], "little"), 3)
-                self.assertEqual(bitmap[-4:], bytes((45, 90, 180, 128)))
             for name in ("base_flash.png", "effect_002.png", "effect_003.png", "effect_004.png", "sound_seekbar.png"):
                 self.assertEqual(
                     (output / name).read_bytes()[:8],
@@ -379,31 +339,22 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "stage.dat").is_file())
             self.assertTrue((output / "English.lproj" / "Introduction.strings").is_file())
             self.assertTrue((output / "English.lproj" / "StoryTxt00.strings").is_file())
-            self.assertTrue((output / "title_back_001.bmp").is_file())
-            for name in (
-                "title_cha_001.bmp", "title_black_white.bmp",
-                "title_black_bg.bmp", "title_fog.bmp",
-            ):
-                self.assertTrue((output / name).is_file(), name)
-            self.assertTrue(
-                (output / "English.lproj" / "title_name_001.bmp").is_file()
-            )
-            self.assertTrue((output / "English.lproj" / "title_mode_select_001.bmp").is_file())
             self.assertTrue((output / "English.lproj" / "title_lite.yas").is_file())
             self.assertTrue((output / "English.lproj" / "stage01.yas").is_file())
             self.assertTrue((output / "English.lproj" / "stage10.yas").is_file())
-            self.assertTrue((output / "English.lproj" / "stage01_01.bmp").is_file())
-            self.assertTrue((output / "English.lproj" / "stage10_01.bmp").is_file())
             self.assertTrue((output / "title.m4a").is_file())
             self.assertTrue((output / "se_picker.wav").is_file())
-            for name in MODULE.GAMEPLAY_SPRITE_BMP_FILES:
-                self.assertTrue((output / name).is_file(), name)
             for name in ("e_hors_001.yas", "e_merc_001.yas", "e_jiin_001.yas", "e_stco_001.yas", "e_bloc_002.yas"):
                 self.assertEqual((output / name).read_bytes(), b"YAS\0fixture")
             for name in ("base_flash.png", "effect_002.png", "effect_003.png", "effect_004.png", "sound_seekbar.png"):
                 self.assertTrue((output / name).is_file(), name)
             self.assertFalse(any(
                 path.name.endswith(".zip") or ".zip." in path.name
+                for path in output.rglob("*")
+                if path.is_file()
+            ))
+            self.assertFalse(any(
+                path.suffix.lower() == ".bmp"
                 for path in output.rglob("*")
                 if path.is_file()
             ))
