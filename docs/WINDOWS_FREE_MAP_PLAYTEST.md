@@ -94,6 +94,10 @@ NaN pair. The native inventory has five slots, so the accepted range is 0–5. T
 
 The selected values are written to the Game difficulty field (+0xA7F0) and SetFreeItem count (+0xA82C) before inventory generation and the Free Map startup script.
 
+## Full-inventory capture rewards
+
+When a capture produces a reward while all five active-state item slots are occupied, the viewer now shows the ItemGet card, followed by the full-inventory message. Dismiss the warning to open the five-slot replacement panel. Select the slot with Up/Down or keys 1–5, then press Enter to replace it; Escape keeps the old items. The same flow is available by mouse/touch. A confirmed replacement changes only that selected slot; cancelling leaves all five original items intact. This is local offline inventory behavior; online `sendStateData()` is not implemented.
+
 ## Source assets not yet connected to this viewer
 
 The original PVR, audio and other-language archives are present in the companion repository. This preparation step does not unpack them because the current SDL viewer has not yet connected PVR map-tile rendering, audio playback or non-English localization. Their omission from this staging folder does **not** mean those source resources are absent.
