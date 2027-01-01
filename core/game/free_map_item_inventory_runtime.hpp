@@ -20,9 +20,9 @@ inline constexpr std::int32_t kNativeFreeMapDefaultDifficultyIndex = 1;
 
 // These are the unmodified new-game defaults preselected by the SDL
 // StageConfig screen after TeamConfig::gameStart's FixCondition override:
- // ordinary maps retain StageConfig's fallback 2; maps 11/18/31 are
- // overridden to 0/3/0 respectively. The UI may replace the count before
- // SetFreeItem consumes it.
+// ordinary maps retain StageConfig's fallback 2; maps 11/18/31 are
+// overridden to 0/3/0 respectively. The UI may replace the count before
+// SetFreeItem consumes it.
 [[nodiscard]] constexpr std::int32_t nativeDefaultFreeMapInitialItemCount(
     std::size_t mapId) noexcept {
     switch (mapId) {
