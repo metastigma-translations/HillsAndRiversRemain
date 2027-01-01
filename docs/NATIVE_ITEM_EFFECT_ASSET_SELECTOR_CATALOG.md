@@ -32,7 +32,7 @@ Implementation:
 - tests/cpp/test_native_item_effect_asset_catalog.cpp checks all 13 valid selectors, missing selector 7, and atlas mismatch rejection.
 - The Windows SDL3 workflow explicitly builds and runs this regression target.
 
-This catalog does not claim that every ItemEffect category is already connected to the live SDL process/render loop. In particular, the original Hold and Shield visual-position collection and their separate ItemEffect lifecycle still need an engine-owned presentation handoff before they can be rendered without inventing state.
+This catalog documents the confirmed asset selectors and the currently integrated live SDL presentation paths. It does not claim that every ItemEffect category (for example selectors 0–5, 8 and 9) is already wired into the live gameplay renderer.
 
 ## Hold and Shield live presentation — 2027-01-01
 
