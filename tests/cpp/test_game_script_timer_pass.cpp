@@ -212,7 +212,7 @@ bool testScriptFuncEndPromotesQueueHeadAndShiftsFifoEntries() {
                   "successive ScriptFuncEnd calls preserve native FIFO order");
 }
 
-bool testScriptEventQueueFullRequiresNativeFallbackWithoutOverwrite() {
+bool testScriptEventQueueFullUsesNativeDirectActivationFallback() {
     script::ScriptEventQueueSnapshot snapshot{};
     snapshot.activeEventIndex = 33;
     snapshot.commandCursor = 6;
@@ -226,13 +226,16 @@ bool testScriptEventQueueFullRequiresNativeFallbackWithoutOverwrite() {
     const auto result = queue.reserveScript(999);
     const auto after = queue.copyState();
     return expect(result.status ==
-                      script::ScriptEventQueueStatus::queue_full_fallback_required,
-                  "full sixteen-slot queue reports the separately implemented native fallback")
-        && expect(after.activeEventIndex == snapshot.activeEventIndex
-                      && after.pendingEventIndices == snapshot.pendingEventIndices
-                      && after.commandCursor == snapshot.commandCursor
-                      && after.operationState == snapshot.operationState,
-                  "queue-full handling never overwrites an occupied active or pending entry");
+                      script::ScriptEventQueueStatus::activated_queue_full_fallback
+                      && result.queueFullFallbackUsed,
+                  "full sixteen-slot queue reports the native direct-activation fallback")
+        && expect(after.activeEventIndex == 999
+                      && after.commandCursor == std::optional<std::int32_t>{0}
+                      && after.operationState == -1
+                      && after.skipTarget11C == -1,
+                  "fallback replaces the active script and resets the native Script cursor/state")
+        && expect(after.pendingEventIndices == snapshot.pendingEventIndices,
+                  "fallback leaves every one of the sixteen pending indices untouched");
 }
 
 bool testScriptEventResetClearsOnlyConfirmedStackFields() {
@@ -529,7 +532,7 @@ int main() {
         && testNativeSigned32ArithmeticWrapIsPreserved()
         && testScriptEventQueueActivatesThenUsesFirstFreeNativeSlot()
         && testScriptFuncEndPromotesQueueHeadAndShiftsFifoEntries()
-        && testScriptEventQueueFullRequiresNativeFallbackWithoutOverwrite()
+        && testScriptEventQueueFullUsesNativeDirectActivationFallback()
         && testScriptEventResetClearsOnlyConfirmedStackFields()
         && testEventCheckScansFromIndexZeroAndContinuesAfterTimerPredicateMiss()
         && testEventCheckOneShotMutationOccursBeforeWinnerSuppression()
