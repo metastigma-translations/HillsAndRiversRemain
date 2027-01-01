@@ -45,3 +45,11 @@ The SDL host now loads the two original YAS resources from the loose EXE resourc
 Resource staging now includes `e_jiin_001.yas` (Teleporter inbound), `e_stco_001.yas` (Hold), and `e_bloc_002.yas` (Shield), alongside `effect_003.png`. Both the already-expanded game tree and companion-repository storage representation produce these as ordinary loose files beside the Windows EXE; the runtime EXE does not open ZIP containers.
 
 The implementation is integrated into the PR branch, but the current Windows x86/x64 CI run is still queued; a successful compile/runtime test is not claimed until that run completes.
+
+## Selector-1 Battle cast presentation — 2027-01-01
+
+ARMv7 `Game::UseItem` passes selector 1 through `ItemEffect::play(int)`. That overload starts mode 1 (`play_once_and_hide`), and the native YAS selector table resolves it to `e_cast_001.yas` / `effect_004.png`. The generic selector-1 position vector is built by scanning BASE_DATA in native row order, selecting records whose owner field `+0x04` equals the acting state, and appending each raw `+0x84/+0x88` origin.
+
+The runtime now publishes a generation-tagged selector-1 presentation request after the 31st ItemUsed update for a category-1 Battle item. The SDL host consumes that request, projects the matching BASE_DATA origin list, plays the original cast YAS once across all origins with one shared cursor, then hides it on native completion. The source rectangles, destination rectangles, signed UV flips, modulation and per-frame timing remain owned by the YAS records. A regression in `test_game_engine_runtime.cpp` checks the selector/state/generation request, and the position tests check multiple owned-base origins and their raw positions.
+
+The Windows loose-resource staging now includes `e_cast_001.yas` alongside `effect_004.png`; it is copied from the expanded app tree or expanded from companion storage as a loose root file. The EXE continues to read ordinary resources beside itself and does not open ZIP containers.
