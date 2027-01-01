@@ -2232,6 +2232,125 @@ bool testFactoryPreservesResourceAndMapIdErrors() {
                   "missing freemap.dat returns an explicit resource error");
 }
 
+bool testFreeMapViewHostStageConfigGatesInventoryAndStartup() {
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    runtime.state().difficultyIndexA7F0 = 1;
+
+    script::ScriptEventRuntimeSnapshot scriptEvents{};
+    scriptEvents.queue.activeEventIndex = 0;
+    scriptEvents.queue.commandCursor = 0;
+    scriptEvents.queue.operationState = -1;
+    scriptEvents.queue.deferredStartIndex = 1;
+    scriptEvents.queue.scriptFuncContinuationGateB48 = 0;
+    runtime.restoreNativeScriptEventSnapshot(scriptEvents);
+
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.enableStageConfigScreen(),
+                "the standalone viewer can opt into StageConfig before attach")
+        || !expect(host.attachRuntime(runtime),
+                   "the StageConfig-enabled Free Map host attaches")
+        || !expect(host.stageConfigVisible()
+                       && !host.participantSetupVisible()
+                       && host.scriptIsRunning()
+                       && runtime.state().difficultyIndexA7F0 ==
+                           std::optional<std::int32_t>{1}
+                       && runtime.state().freeMapInitialItemCountA82C ==
+                           std::optional<std::int32_t>{2},
+                   "fresh StageConfig opens with native defaults and gates startup")) {
+        return false;
+    }
+
+    const auto inventoryBefore =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto queueBefore = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(inventoryBefore.has_value()
+                    && std::all_of(
+                        inventoryBefore->begin(), inventoryBefore->end(),
+                        [](const auto& row) {
+                            return std::all_of(
+                                row.begin(), row.end(),
+                                [](std::int32_t item) { return item == -1; });
+                        }),
+                "the unconfirmed StageConfig has not generated any items")
+        || !expect(queueBefore.has_value()
+                    && queueBefore->queue.deferredStartIndex == 1
+                    && queueBefore->queue.pendingEventIndices[0] == -1
+                    && queueBefore->queue.scriptFuncContinuationGateB48 == 0,
+                   "the startup event queue remains untouched until StageConfig confirmation")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent easier{};
+    easier.type = platform::sdl3::PlatformEventType::key_down;
+    easier.code = SDLK_LEFT;
+    host.onPlatformEvent(easier);
+
+    platform::sdl3::PlatformEvent fewerItems{};
+    fewerItems.type = platform::sdl3::PlatformEventType::key_down;
+    fewerItems.code = SDLK_DOWN;
+    host.onPlatformEvent(fewerItems);
+
+    if (!expect(host.stageConfigVisible()
+                    && runtime.state().difficultyIndexA7F0 ==
+                        std::optional<std::int32_t>{1}
+                    && runtime.state().freeMapInitialItemCountA82C ==
+                        std::optional<std::int32_t>{2},
+                "adjustments remain staged and do not mutate the Game before confirmation")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent confirmStage{};
+    confirmStage.type = platform::sdl3::PlatformEventType::key_down;
+    confirmStage.code = SDLK_RETURN;
+    host.onPlatformEvent(confirmStage);
+
+    if (!expect(!host.stageConfigVisible()
+                    && host.participantSetupVisible()
+                    && runtime.state().difficultyIndexA7F0 ==
+                        std::optional<std::int32_t>{0}
+                    && runtime.state().freeMapInitialItemCountA82C ==
+                        std::optional<std::int32_t>{1},
+                "StageConfig confirmation commits the selected difficulty and item count")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent chooseGeneral{};
+    chooseGeneral.type = platform::sdl3::PlatformEventType::key_down;
+    chooseGeneral.code = SDLK_UP;
+    host.onPlatformEvent(chooseGeneral);
+
+    platform::sdl3::PlatformEvent start{};
+    start.type = platform::sdl3::PlatformEventType::key_down;
+    start.code = SDLK_RETURN;
+    host.onPlatformEvent(start);
+
+    const auto finalInventory =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto finalQueue = runtime.copyNativeScriptEventSnapshot();
+    const game::StateDataItemInventorySlots emptyRow{{
+        -1, -1, -1, -1, -1
+    }};
+    return expect(!host.participantSetupVisible(),
+                  "participant confirmation closes the General picker")
+        && expect(finalInventory.has_value()
+                      && (*finalInventory)[0][0] >= 0
+                      && (*finalInventory)[0][0] < 30
+                      && (*finalInventory)[0][1] == -1
+                      && (*finalInventory)[0][2] == -1
+                      && (*finalInventory)[0][3] == -1
+                      && (*finalInventory)[0][4] == -1
+                      && (*finalInventory)[1] == emptyRow
+                      && (*finalInventory)[2] == emptyRow
+                      && (*finalInventory)[3] == emptyRow,
+                  "the selected one-item StageConfig count reaches the native SetFreeItem pass")
+        && expect(finalQueue.has_value()
+                      && finalQueue->queue.pendingEventIndices[0] == 1
+                      && finalQueue->queue.deferredStartIndex == -1
+                      && finalQueue->queue.scriptFuncContinuationGateB48 == 1,
+                  "RunStartScript runs only after StageConfig and participant confirmation");
+}
+
 bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
@@ -3153,6 +3272,7 @@ int main() {
         && testFactoryRejectsMalformedSaveDataSkipBeforeEventDataInit()
         && testFactoryRejectsInvalidNativeBaseDataSnapshot()
         && testFactoryPreservesResourceAndMapIdErrors()
+        && testFreeMapViewHostStageConfigGatesInventoryAndStartup()
         && testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine()
         && testFreeMapViewHostAcceptsOnlyFourParticipantBits()
         && testFreeMapViewHostOffersOnlyMapSpecificGeneralPieces()
