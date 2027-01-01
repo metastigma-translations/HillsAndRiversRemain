@@ -2227,12 +2227,20 @@ bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
         battle::NativeBattleSlice::armv7, false, host);
     const bool phasePendingAfterFirst =
         runtime.hasPendingProcess9SetGameEndPhase();
-    if (!expect(first.status == engine::GamePlayProcess9Status::game_end_failed
-                    && first.logicalTurnEndCalled
-                    && first.computerUpdateCalled
-                    && phasePendingAfterFirst
-                    && !runtime.hasPendingSetGameEndEventCheck(),
-                "missing A810 stops at SetGameEnd but records a process-9 phase continuation")) {
+    const bool statusIsGameEndFailure = expect(
+        first.status == engine::GamePlayProcess9Status::game_end_failed,
+        "missing-A810 first frame must fail specifically in SetGameEnd");
+    const bool logicalTurnEndRan = expect(first.logicalTurnEndCalled,
+        "missing-A810 fixture must complete the preceding logical turnEnd");
+    const bool computerUpdateRan = expect(first.computerUpdateCalled,
+        "missing-A810 fixture must complete the preceding Computer update");
+    const bool retryPhaseSaved = expect(phasePendingAfterFirst,
+        "failed SetGameEnd must persist process-9 continuation phase");
+    const bool noSelectorContinuation = expect(
+        !runtime.hasPendingSetGameEndEventCheck(),
+        "missing A810 must fail before an individual EventCheck selector is pending");
+    if (!statusIsGameEndFailure || !logicalTurnEndRan || !computerUpdateRan ||
+        !retryPhaseSaved || !noSelectorContinuation) {
         return false;
     }
 
