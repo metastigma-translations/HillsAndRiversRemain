@@ -115,7 +115,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                 *MODULE.STORY_STAGE_YAS_FILES,
             ):
                 archive.writestr(
-                    "English.lproj/" + name,
+                    name if "/" in name else "English.lproj/" + name,
                     b"YAS\\x00title-fixture",
                 )
 
