@@ -644,6 +644,25 @@ GameApplicationCreateResult GameApplication::createFromStoryFiles(
 
     auto& runtime = application->gameRuntime();
     auto& state = runtime.state();
+    auto& runtimeStateData = runtime.mapRuntime().stateDataRuntime();
+    if (!runtimeStateData.setGeneralIndex(0, playerGeneralId)) {
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
+    for (std::size_t stateIndex = 1u;
+         stateIndex < game::kStateCount;
+         ++stateIndex) {
+        const std::int32_t nativeGeneral =
+            stageRecord->selectors[stateIndex - 1u].generalIndex;
+        if (!runtimeStateData.setGeneralIndex(
+                static_cast<std::int32_t>(stateIndex), nativeGeneral)) {
+            result.error =
+                GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+            return result;
+        }
+    }
+
     state.dialogExceptionValue = 0; // Scene::Game::startStoryGame selector.
     state.activeStateIndexA7E8 = 0;
     state.processSelector = 0;      // IntroductionText is the Story entry process.
@@ -665,9 +684,6 @@ GameApplicationCreateResult GameApplication::createFromStoryFiles(
     (void)runtime.bombItemRuntimeState().setLossCounters(
         std::array<std::int32_t, 2>{{0, 0}});
     runtime.restoreNativeScriptEventSnapshot(scriptEvents.snapshot);
-    runtime.restoreNativeScriptEventSnapshot(
-        initializedEvents.processedDescriptorCount > 0u
-            ? scriptEvents.snapshot : scriptEvents.snapshot);
 
     result.application = std::move(application);
     result.error = GameApplicationCreateError::none;
