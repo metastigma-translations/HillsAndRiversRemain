@@ -4090,7 +4090,7 @@ private:
             "Starting items per entered state (0-5): " +
                 std::to_string(stageConfigSelection_.initialItemCount));
         drawText(panel.x + 22.0F, panel.y + 154.0F,
-            "Arrows: adjust values. Enter / Space: continue.");
+            "Left/Right: difficulty; Up/Down: item count; Enter continues.");
         drawText(panel.x + 22.0F, panel.y + 180.0F,
             "Mouse / touch: +/- and this line to continue.");
         for (std::size_t index = 0; index < controls.size(); ++index) {
