@@ -286,6 +286,14 @@ if(HNR_BUILD_SDL3_PLATFORM)
             PRIVATE -Wall -Wextra -Werror -pedantic)
     endif()
 
+    add_executable(test_game_engine_runtime
+        tests/cpp/test_game_engine_runtime.cpp)
+    target_compile_features(test_game_engine_runtime PRIVATE cxx_std_17)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_game_engine_runtime
+            PRIVATE -Wall -Wextra -Werror -pedantic)
+    endif()
+
     add_executable(test_native_base_hit_test
         tests/cpp/test_native_base_hit_test.cpp)
     target_compile_features(test_native_base_hit_test PRIVATE cxx_std_17)
@@ -376,6 +384,7 @@ if(HNR_BUILD_SDL3_PLATFORM)
         COMMAND test_native_item_effect_animation)
     add_test(NAME native-item-effect-positions
         COMMAND test_native_item_effect_positions)
+    add_test(NAME game-engine-runtime COMMAND test_game_engine_runtime)
     add_test(NAME native-base-hit-test
         COMMAND test_native_base_hit_test)
     add_test(NAME pvr-texture-image COMMAND test_pvr_texture_image)
