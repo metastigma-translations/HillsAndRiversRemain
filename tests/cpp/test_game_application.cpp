@@ -3050,9 +3050,17 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
                 "Free Map host attaches after its explicit active-player mask is supplied")) {
         return false;
     }
-    // attachRuntime seeds the Game-local stream from the host's time-based seed;
-    // restore the deterministic regression seed after attachment.
-    runtime.seedGameLocalRandom(5489u);
+    // attachRuntime seeds the Game-local stream from the host's time-based seed.
+    // Reinstall the full active inventory after startup setup, which may call
+    // SetFreeItem for the entered player.
+    game::StateDataItemInventorySnapshot fullStateInventory{};
+    for (auto& row : fullStateInventory) row.fill(-1);
+    fullStateInventory[0] = fullInventory;
+    if (!expect(runtime.mapRuntime().stateDataRuntime().setItemInventorySnapshot(
+                    fullStateInventory),
+                "the full five-item inventory is restored after startup setup")) {
+        return false;
+    }
     if (!expect(host.selectBaseByIndex(11),
                 "the active battle base can be selected without a renderer")) {
         return false;
@@ -3079,6 +3087,9 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
     platform::sdl3::PlatformEvent settle{};
     settle.type = platform::sdl3::PlatformEventType::key_down;
     settle.code = SDLK_C;
+    // Give ItemDrop a deterministic first Random(255)=230 after the battle
+    // round so its threshold231 fixture selects tier0.
+    runtime.seedGameLocalRandom(5489u);
     host.onPlatformEvent(settle);
 
     const bool capturedStatus =
