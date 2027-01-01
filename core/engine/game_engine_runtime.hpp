@@ -1113,6 +1113,10 @@ public:
     virtual ~GameEngineHost() = default;
 
     virtual void updateFlagAnimation() = 0;
+    // Game::updateItemEffect is an independent per-Game-update owner. The
+    // platform presentation adapter advances the borrowed Hold/Shield YAS
+    // cursors here; the engine remains authoritative for BASE/STATE/ARMY data.
+    virtual void updateNativeItemEffectPresentation() {}
     // Mirrors updateDialog(): true means the native routine requested an early return.
     virtual bool updateDialog() = 0;
     virtual void loadMapTexture() = 0;
@@ -7742,6 +7746,7 @@ public:
         }
 
         host.updateFlagAnimation();
+        host.updateNativeItemEffectPresentation();
 
         if (host.updateDialog() && state_.dialogExceptionValue != 5) {
             return {SceneUpdateDisposition::dialog_blocked,
