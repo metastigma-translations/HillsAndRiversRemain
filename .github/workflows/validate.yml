@@ -553,7 +553,7 @@ jobs:
           test_game_engine_runtime
           test_native_base_hit_test
           test_native_audio_assets test_native_deferred_map_tap
-          test_script_yes_no_choice
+          test_event_name_id_lookup test_script_yes_no_choice
           --parallel 2
       - name: Run Windows SDL3 and EventText tests
         run: ctest --test-dir build-${{ matrix.architecture }} -C Release --output-on-failure
