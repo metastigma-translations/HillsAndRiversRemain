@@ -624,6 +624,8 @@ jobs:
             "English.lproj/stage10.yas",
             "English.lproj/stage01_01.bmp",
             "English.lproj/stage10_01.bmp",
+            "English.lproj/stage01_01.bmp",
+            "English.lproj/stage10_01.bmp",
             "RUN_GAME.bat",
             "RUN_GAME.txt",
             "map_st00_0_0.pvr",
