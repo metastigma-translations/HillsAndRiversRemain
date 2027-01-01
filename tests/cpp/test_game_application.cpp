@@ -1466,7 +1466,7 @@ bool testStoryFactoryLoadsMapStageAndSchedulesOpeningEvents() {
     std::vector<std::string> calls;
     RecordingServices platformServices(calls);
     RecordingManagerHost managerHost(calls);
-    RecordingGameHost gameHost;
+    RecordingGameHost gameHost(calls);
 
     auto created = platform::sdl3::GameApplication::createFromStoryFiles(
         mapFile.path, stageFile.path, 0u, 7, 4, 0u,
