@@ -1493,6 +1493,12 @@ bool testStoryFactoryLoadsMapStageAndSchedulesOpeningEvents() {
                   "Story map.dat and stage.dat resources load independently of Free Map")
         && expect(mapRuntime.map().actualMapId == 0,
                   "the first Story stage selects map.dat section zero")
+        && expect(runtime.state().ruinStateFlagsA810 ==
+                      std::optional<std::array<bool, 4>>{
+                          std::array<bool, 4>{{false, false, false, false}}},
+                  "fresh Story GameStart(false) initializes all four ruin flags")
+        && expect(!runtime.state().enteredStateMaskA7EC.has_value(),
+                  "Story does not inherit the unrelated Free Map participant mask")
         && expect(runtime.state().dialogExceptionValue ==
                       std::optional<std::int32_t>{0}
                   && runtime.state().activeStateIndexA7E8 ==
