@@ -5765,6 +5765,28 @@ private:
         return true;
     }
 
+    void updatePendingBgmStatus(
+        std::int32_t track, bool started) noexcept {
+        try {
+            const std::string pending =
+                "BGM " + std::to_string(track) +
+                " is pending until SDL audio is available.";
+            const std::size_t position = statusText_.find(pending);
+            if (position == std::string::npos) return;
+
+            std::string replacement;
+            if (started) {
+                replacement = "BGM " + std::to_string(track) + " is playing.";
+            } else {
+                replacement = "BGM " + std::to_string(track) +
+                    " could not start: " + lastBgmPlaybackError_ + ".";
+            }
+            statusText_.replace(position, pending.size(), replacement);
+        } catch (...) {
+            // Status text is presentation-only; never interrupt the game loop.
+        }
+    }
+
     [[nodiscard]] bool tryStartPendingBgmPlayback() noexcept {
         if (!pendingBgmPlaybackTrack_.has_value()) return true;
         if (!audio_.ready()) return false;
@@ -5784,6 +5806,7 @@ private:
                 lastBgmPlaybackError_ = audio_.lastError();
                 lastStartedBgmTrack_.reset();
                 pendingBgmPlaybackTrack_.reset();
+                updatePendingBgmStatus(track, false);
                 return false;
             }
         } catch (...) {
@@ -5801,6 +5824,7 @@ private:
         lastStartedBgmTrack_ = track;
         pendingBgmPlaybackTrack_.reset();
         lastBgmPlaybackError_.clear();
+        updatePendingBgmStatus(track, true);
         return true;
     }
 
