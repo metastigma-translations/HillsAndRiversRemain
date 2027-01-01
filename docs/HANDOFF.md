@@ -3167,3 +3167,32 @@ checkpoint is marked CI-verified.
 The no-op `GamePlayPostLavaHost::updateWarInfo()` is now connected to the confirmed native message lookup. Fresh Free Map attaches with Game +0xA7F4 selector100, matching GameStart(false). `Script::winInfoScript` opcode14 stores its unsigned byte into the same selector projection and triggers a refresh. The host resolves `(Game+0xA7E4, Game+0xA7E0, Game+0xA7F4)` through `resolveEventTextMessage()` and the existing Event::Data vector / English localization catalog; the initial Map32 tuple is `(1,32,100) -> (tableSelector=0, resourceKey=70)`. The visible overlay uses the loaded `Game.strings` value instead of inventing a requirement caption. It intentionally does not claim native WarInfo texture geometry or `WarInfo::getText` formatting. Unknown vectors, empty rows and missing localization remain hidden/fail-closed.
 
 The Event name/message lookup test now also covers the exact Map32 initial selector, empty-vector behavior and unsupported map/mode cases. It is registered in CMake/CTest and included in Windows x86/x64 builds. The work remains on `implementation/battlefunc-movement-pass`; no main changes or runtime archive access were introduced. Verify Actions for the latest commit before treating this slice as passing.
+
+
+
+## Free Map StageConfig before participant setup — 2027-01-01
+
+The standalone Windows SDL viewer now opts into a StageConfig screen before
+participant/General setup. The host does not run SetFreeItem or queue the
+startup script while this screen is visible. Confirming the selection commits
+Game +0xA7F0 (difficulty index) and Game +0xA82C (initial item count), then
+continues through the existing participant/General selection and native
+inventory/start-script path. Embedding hosts and tests keep the previous
+direct-start behavior unless they explicitly call
+`enableStageConfigScreen()`.
+
+The controls use only grounded native bounds: difficulty index 0–4 (fresh
+default 1), and starting items 0–5 (the five native STATE_DATA inventory
+slots). Initial item defaults remain map-specific: ordinary maps 2, map IDs
+11/31 zero, map ID18 three. The panel supports Left/Right for difficulty,
+Up/Down for item count, Enter/Space to continue, and mouse/touch on the
+`-`/`+` controls and the continuation row. It displays numeric difficulty
+indices rather than inventing difficulty names.
+
+Added `core/game/native_free_map_stage_config.hpp` and five regression groups
+for fresh-map defaults, difficulty boundaries, inventory-slot bounds,
+invalid-value rejection and zero-delta behavior. The test is registered in
+CMake/CTest and included in native progression plus Windows x86/x64 builds.
+The current CI run must pass before this checkpoint is considered verified.
+The runtime still loads loose files from the resource root and does not open
+ZIP archives.
