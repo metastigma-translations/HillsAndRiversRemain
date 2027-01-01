@@ -248,6 +248,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                     bytes([137, 80, 78, 71, 13, 10, 26, 10]),
                     f"{name} must be staged as a loose root PNG",
                 )
+            self.assertEqual((output / "title_mov.yas").read_bytes(), b"YAS\0fixture")
             self.assertEqual((output / "c_hit_001.yas").read_bytes(), b"YAS\0fixture")
             for name in ("e_hors_001.yas", "e_merc_001.yas", "e_cast_001.yas", "e_atta_001.yas", "e_defe_001.yas", "e_stin_001.yas", "e_jiin_001.yas", "e_stco_001.yas", "e_bloc_002.yas"):
                 self.assertEqual((output / name).read_bytes(), b"YAS\0fixture")
