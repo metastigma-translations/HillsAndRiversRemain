@@ -2287,7 +2287,9 @@ public:
                 return std::nullopt;
             }
             if (lastRequestedBgmTrack_ == track &&
-                audio_.backgroundMusicPlaying()) return 0;
+                audio_.backgroundMusicPlaying() &&
+                audio_.backgroundMusicTrack() ==
+                    std::optional<std::int32_t>{track}) return 0;
 
             pendingBgmPlaybackTrack_.reset();
             lastRequestedBgmTrack_ = track;
@@ -2349,7 +2351,9 @@ public:
                 return std::nullopt;
             }
             if (lastRequestedBgmTrack_ != track ||
-                !audio_.backgroundMusicPlaying()) {
+                !audio_.backgroundMusicPlaying() ||
+                audio_.backgroundMusicTrack() !=
+                    std::optional<std::int32_t>{track}) {
                 pendingBgmPlaybackTrack_.reset();
                 lastRequestedBgmTrack_ = track;
                 if (!audio_.playBackgroundMusic(track)) {
@@ -5766,8 +5770,9 @@ private:
         if (!audio_.ready()) return false;
 
         const std::int32_t track = *pendingBgmPlaybackTrack_;
-        if (audio_.backgroundMusicTrack() ==
-            std::optional<std::int32_t>{track}) {
+        if (audio_.backgroundMusicPlaying() &&
+            audio_.backgroundMusicTrack() ==
+                std::optional<std::int32_t>{track}) {
             lastStartedBgmTrack_ = track;
             pendingBgmPlaybackTrack_.reset();
             lastBgmPlaybackError_.clear();
@@ -5987,8 +5992,9 @@ private:
                 statusText_ = "SetBaseUser returned a BGM request without a track index.";
                 return;
             }
-            // Enqueue the native request for a future audio backend. This is
-            // a real host-side queue dispatch, not a claim that audio played.
+            // Preserve the native SetBaseUser BGM request and start it through
+            // SDL immediately when ready; updateAudio retries while the device
+            // is not yet available.
             settlementBgmTrack = *phaseThree.bgm.bgmIndex;
             bgmRequestDispatched =
                 queueBgmPlaybackRequest(*settlementBgmTrack);
