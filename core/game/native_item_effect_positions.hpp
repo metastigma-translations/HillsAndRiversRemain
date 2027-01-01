@@ -26,16 +26,16 @@ struct NativeItemEffectPositionResult {
     NativeItemEffectPositionStatus status{
         NativeItemEffectPositionStatus::success};
     std::vector<resources::YasAnimationDrawOrigin> origins{};
-    std::size_t skippedStationaryArmies{0u};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == NativeItemEffectPositionStatus::success;
     }
 };
 
-// Game::getHoldPositions checks each of the four STATE_DATA Hold timers,
-// then obtains the native GetArmyPoint for each active moving army belonging
-// to a held state. Stationary rows are not GetArmyPoint route positions.
+// Game::getHoldPositions walks ARMY_DATA in row order, ignores only owner -1,
+// checks that owner's STATE_DATA Hold timer, then calls native GetArmyPoint.
+// It does not gate on the soldier-count word; an owned row with an unusable
+// route fails closed rather than being silently omitted.
 [[nodiscard]] inline NativeItemEffectPositionResult
 collectNativeHoldEffectPositions(
     const MapRouteRuntime& runtime) {
@@ -64,20 +64,20 @@ collectNativeHoldEffectPositions(
             result.origins.clear();
             return result;
         }
+        if (army->ownerStateIndex == -1) continue;
         if (army->ownerStateIndex < 0 ||
-            army->ownerStateIndex >= static_cast<std::int32_t>(kStateCount) ||
-            !heldStates[static_cast<std::size_t>(army->ownerStateIndex)] ||
-            army->soldierCount <= 0) {
+            army->ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status = NativeItemEffectPositionStatus::hold_timer_unavailable;
+            result.origins.clear();
+            return result;
+        }
+        if (!heldStates[static_cast<std::size_t>(army->ownerStateIndex)]) {
             continue;
         }
 
-        // Game::getHoldPositions asks GetArmyPoint only for an active route.
-        // An army whose route sentinel is absent has no marching visual point.
-        if (army->sourceBaseIndex < 0 || army->nextBaseIndex < 0) {
-            ++result.skippedStationaryArmies;
-            continue;
-        }
-
+        // Match the native unconditional GetArmyPoint call for each owned
+        // army row under Hold. Missing route fields are an unavailable native
+        // position, not evidence that the row should be silently skipped.
         const NativeArmyPointResult point = runtime.nativeArmyPoint(slot);
         if (!point) {
             result.status = NativeItemEffectPositionStatus::army_position_unavailable;
