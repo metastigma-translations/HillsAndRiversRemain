@@ -28,12 +28,12 @@ def make_standard_png_rgba(rgba: bytes, width: int = 1, height: int = 1) -> byte
     if len(rgba) != width * height * 4:
         raise ValueError("unexpected RGBA fixture size")
     filtered = b"".join(
-        b"\\x00" + rgba[row * width * 4:(row + 1) * width * 4]
+        b"\x00" + rgba[row * width * 4:(row + 1) * width * 4]
         for row in range(height)
     )
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
     return (
-        b"\\x89PNG\\r\\n\\x1a\\n"
+        b"\x89PNG\r\n\x1a\n"
         + png_chunk(b"IHDR", ihdr)
         + png_chunk(b"IDAT", zlib.compress(filtered, 9))
         + png_chunk(b"IEND", b"")
@@ -152,7 +152,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             manifest = MODULE.prepare_free_map_resources(app, output)
 
-            # dat/yas/png/English/m4a/wav containers expand to 73 loose files.
+            # dat/yas/png/English/m4a/wav containers expand to 82 loose files.
             self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 6)
             self.assertEqual(manifest["extracted_file_count"], 82)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
