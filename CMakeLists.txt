@@ -268,6 +268,15 @@ if(HNR_BUILD_SDL3_PLATFORM)
             PRIVATE -Wall -Wextra -Werror -pedantic)
     endif()
 
+    add_executable(test_native_item_effect_animation
+        tests/cpp/test_native_item_effect_animation.cpp)
+    target_compile_features(test_native_item_effect_animation
+        PRIVATE cxx_std_17)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_native_item_effect_animation
+            PRIVATE -Wall -Wextra -Werror -pedantic)
+    endif()
+
     add_executable(test_yas_animation_resource
         tests/cpp/test_yas_animation_resource.cpp)
     target_compile_features(test_yas_animation_resource PRIVATE cxx_std_17)
@@ -346,6 +355,8 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_test(NAME yas-animation-resource COMMAND test_yas_animation_resource)
     add_test(NAME native-item-effect-asset-catalog
         COMMAND test_native_item_effect_asset_catalog)
+    add_test(NAME native-item-effect-animation
+        COMMAND test_native_item_effect_animation)
     add_test(NAME pvr-texture-image COMMAND test_pvr_texture_image)
     add_test(NAME native-teleporter-animation COMMAND test_native_teleporter_animation)
     add_test(NAME native-cannon-animation COMMAND test_native_cannon_animation)
