@@ -917,14 +917,24 @@ public:
                 }
             }
 
+            // YAS stores only an atlas filename. Most gameplay/story atlases
+            // live in English.lproj, while title_mov.yas references the
+            // original root-level title_back/title_cha/title_fog sheets.
+            // Resolve the localized directory first, then the app root.
             std::filesystem::path bmpPath =
                 englishLprojDirectory / relative;
             bmpPath.replace_extension(".bmp");
+            std::error_code fileError;
+            if (!std::filesystem::is_regular_file(bmpPath, fileError)) {
+                bmpPath = englishLprojDirectory.parent_path() / relative;
+                bmpPath.replace_extension(".bmp");
+            }
             const std::string utf8Path = bmpPath.u8string();
             SDL_Surface* surface = SDL_LoadBMP(utf8Path.c_str());
             if (surface == nullptr) {
                 yasAtlasTextureError_ = bmpPath.u8string() +
-                    " could not be loaded: " + SDL_GetError();
+                    " could not be loaded from English.lproj or the app root: " +
+                    SDL_GetError();
                 return false;
             }
 
@@ -944,6 +954,81 @@ public:
         }
         yasAtlasTextureError_.clear();
         return true;
+    }
+
+    // The title movie is a real native YAS animation in the app root.
+    // Its root-level atlases and English.lproj title-name atlas are resolved
+    // by loadRuntimeYasAtlasTextures() using the original loose-file layout.
+    [[nodiscard]] bool loadTitleAnimation(
+        const std::filesystem::path& resourceDirectory) {
+        titleAnimation_.reset();
+        titleAnimationCursor_ = {};
+        titleAnimationStatus_.clear();
+        if (renderer_ == nullptr) {
+            titleAnimationStatus_ =
+                "title_mov.yas requires an attached SDL renderer.";
+            return false;
+        }
+
+        const auto loaded = resources::loadYasAnimationFile(
+            resourceDirectory / "title_mov.yas");
+        if (!loaded || !loaded.resource.has_value()) {
+            titleAnimationStatus_ =
+                "title_mov.yas failed to parse (error=" +
+                std::to_string(static_cast<int>(loaded.error)) + ").";
+            return false;
+        }
+        clearRuntimeYasAtlasTextures();
+        if (!loadRuntimeYasAtlasTextures(
+                resourceDirectory / "English.lproj", *loaded.resource)) {
+            titleAnimationStatus_ =
+                "title_mov.yas atlas loading failed: " +
+                yasAtlasTextureError_;
+            return false;
+        }
+        titleAnimation_ = *loaded.resource;
+        if (!titleAnimationCursor_.start(
+                *titleAnimation_, resources::YasPlaybackMode::loop)) {
+            titleAnimation_.reset();
+            titleAnimationStatus_ =
+                "title_mov.yas has no playable frames.";
+            return false;
+        }
+        titleAnimationStatus_ =
+            "title_mov.yas and all referenced original atlases loaded.";
+        return true;
+    }
+
+    void advanceTitleAnimation() noexcept {
+        if (titleAnimation_.has_value() &&
+            titleAnimationCursor_.isPlaying()) {
+            (void)titleAnimationCursor_.updateOneNativeTick();
+        }
+    }
+
+    [[nodiscard]] bool drawTitleAnimationFrame(
+        int logicalWidth = 480,
+        int logicalHeight = 320) {
+        if (renderer_ == nullptr || !titleAnimation_.has_value() ||
+            !titleAnimationCursor_.visible() ||
+            logicalWidth <= 0 || logicalHeight <= 0) {
+            return false;
+        }
+        const std::vector<resources::YasAnimationDrawOrigin> origins{{
+            0.0F, 0.0F
+        }};
+        const auto plan = resources::buildYasFrameDrawPlan(
+            *titleAnimation_, titleAnimationCursor_.frameIndex(), origins);
+        return drawYasFrameTextured(
+            plan, logicalWidth, logicalHeight, true);
+    }
+
+    [[nodiscard]] const std::string& titleAnimationStatus() const noexcept {
+        return titleAnimationStatus_;
+    }
+
+    [[nodiscard]] SDL_Renderer* renderer() const noexcept {
+        return renderer_;
     }
 
     [[nodiscard]] resources::BinaryPlistStringTableStatus
@@ -7280,7 +7365,8 @@ private:
 
     [[nodiscard]] bool drawYasFrameTextured(
         const resources::YasFrameDrawPlan& plan,
-        int width, int height) {
+        int width, int height,
+        bool nativeCanvas = false) {
         if (renderer_ == nullptr || !plan || plan.commands.empty()) {
             return false;
         }
@@ -7350,14 +7436,26 @@ private:
                 plan.commands[commandIndex];
             SDL_Texture* texture = source.texture;
 
-            const ScreenPoint topLeft = toScreen(
-                command.destinationX, command.destinationY, width, height);
-            const ScreenPoint bottomRight = toScreen(
-                command.destinationX +
-                    static_cast<float>(command.destinationWidth),
-                command.destinationY +
-                    static_cast<float>(command.destinationHeight),
-                width, height);
+            const ScreenPoint topLeft = nativeCanvas
+                ? ScreenPoint{
+                    command.destinationX, command.destinationY
+                }
+                : toScreen(
+                    command.destinationX, command.destinationY,
+                    width, height);
+            const ScreenPoint bottomRight = nativeCanvas
+                ? ScreenPoint{
+                    command.destinationX +
+                        static_cast<float>(command.destinationWidth),
+                    command.destinationY +
+                        static_cast<float>(command.destinationHeight)
+                }
+                : toScreen(
+                    command.destinationX +
+                        static_cast<float>(command.destinationWidth),
+                    command.destinationY +
+                        static_cast<float>(command.destinationHeight),
+                    width, height);
 
             float uLeft = static_cast<float>(command.sourceX) /
                 static_cast<float>(source.width);
@@ -9271,6 +9369,9 @@ private:
     bool stageConfigScreenEnabled_{false};
     bool stageConfigVisible_{false};
     bool storyMode_{false};
+    std::optional<resources::YasAnimationResource> titleAnimation_{};
+    resources::YasAnimationCursor titleAnimationCursor_{};
+    std::string titleAnimationStatus_{};
     bool storyIntroAcknowledged_{false};
     bool storyIntroductionLoaded_{false};
     resources::BinaryPlistStringTable storyIntroductionText_{};
