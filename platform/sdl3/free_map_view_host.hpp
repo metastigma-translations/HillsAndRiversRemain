@@ -86,6 +86,13 @@ public:
 
     [[nodiscard]] bool attachRuntime(engine::GameEngineRuntime& runtime) {
         runtime_ = &runtime;
+        // GameStart(false) builds the initial Free Map win-requirements text
+        // with selector100. Preserve an already restored selector.
+        if (!runtime.state().rawWordA7F4.has_value()) {
+            runtime.state().rawWordA7F4 = 100;
+        }
+        warInfoLookupKey_.reset();
+        warInfoText_.clear();
         selectVisible_ = false;
         selectedScriptChoiceIndex_ = 0;
         pendingScriptChoiceIndex_.reset();
@@ -536,8 +543,11 @@ public:
     loadEnglishLocalization(
         const std::filesystem::path& englishLprojDirectory,
         std::int32_t mapIndex) {
-        return eventTextLocalization_.loadEnglishDirectory(
+        const auto report = eventTextLocalization_.loadEnglishDirectory(
             englishLprojDirectory, mapIndex);
+        warInfoLookupKey_.reset();
+        updateWarInfo();
+        return report;
     }
 
     [[nodiscard]] resources::ItemLocalizationLoadReport
@@ -1926,7 +1936,31 @@ public:
         return bombAnimationActive_;
     }
 
-    void updateWarInfo() override {}
+    void updateWarInfo() override {
+        if (runtime_ == nullptr) {
+            warInfoLookupKey_.reset();
+            warInfoText_.clear();
+            return;
+        }
+        const auto& game = runtime_->state();
+        if (!game.mapIndexA7E0.has_value() || !game.rawWordA7F4.has_value()) {
+            warInfoLookupKey_.reset();
+            warInfoText_.clear();
+            return;
+        }
+        const std::array<std::int32_t, 3> key{{
+            game.dialogExceptionValue, *game.mapIndexA7E0, *game.rawWordA7F4
+        }};
+        if (warInfoLookupKey_.has_value() && *warInfoLookupKey_ == key) return;
+        warInfoLookupKey_ = key;
+        const auto resolution = events::resolveEventTextMessage(
+            key[0], key[1], key[2], eventTextLocalization_);
+        if (resolution.resolved() && resolution.localizedText.value.has_value()) {
+            warInfoText_ = std::string(*resolution.localizedText.value);
+        } else {
+            warInfoText_.clear();
+        }
+    }
 
     [[nodiscard]] bool hasCannonBase() const noexcept {
         if (runtime_ == nullptr) return false;
@@ -2008,7 +2042,7 @@ public:
         const std::vector<std::uint8_t>& nativeCommandBytes,
         script::ScriptEventRuntimeSnapshot& snapshot) override {
         if (opcode == 36u || opcode == 33u || opcode == 32u || opcode == 31u ||
-            opcode == 30u || opcode == 24u || opcode == 18u) {
+            opcode == 30u || opcode == 24u || opcode == 18u || opcode == 14u) {
             if (!snapshot.queue.commandCursor.has_value() ||
                 *snapshot.queue.commandCursor != commandIndex ||
                 commandIndex == std::numeric_limits<std::int32_t>::max()) {
@@ -2037,6 +2071,21 @@ public:
             selectVisible_ = true;
             statusText_ =
                 "Script choice pending: select Choice 1 or Choice 2.";
+            return 0;
+        }
+
+        if (opcode == 14u) {
+            // Script::winInfoScript stores its unsigned selector in Game +0xA7F4
+            // and rebuilds WarInfo from Event::Map::getMessageId(mode,map,index).
+            if (nativeCommandBytes.size() < 2u ||
+                nativeCommandBytes[0] != 14u || runtime_ == nullptr) {
+                statusText_ = "Malformed or detached native winInfoScript command.";
+                return std::nullopt;
+            }
+            runtime_->state().rawWordA7F4 =
+                static_cast<std::int32_t>(nativeCommandBytes[1]);
+            warInfoLookupKey_.reset();
+            updateWarInfo();
             return 0;
         }
 
@@ -6925,8 +6974,30 @@ private:
             drawParticipantSetup(width, height);
         }
         drawAudioSettingsPanel(width, height);
+        drawWarInfoPanel(width, height);
         drawScriptYesNoPanel(width, height);
         (void)SDL_RenderPresent(renderer_);
+    }
+
+    void drawWarInfoPanel(int width, int height) {
+        if (renderer_ == nullptr || warInfoText_.empty() || selectVisible_) return;
+        const float screenWidth = static_cast<float>(std::max(1, width));
+        const float panelWidth = std::min(
+            340.0F, std::max(160.0F, screenWidth - 36.0F));
+        constexpr float panelHeight = 104.0F;
+        const SDL_FRect panel{
+            std::max(18.0F, screenWidth - panelWidth - 18.0F),
+            52.0F, panelWidth, panelHeight
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 10, 17, 26, 226);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 92, 142, 168, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 236, 242, 247, 255);
+        drawText(panel.x + 14.0F, panel.y + 12.0F, "Win requirements");
+        (void)drawWrappedText(
+            warInfoText_, panel.x + 14.0F, panel.y + 34.0F,
+            panel.w - 28.0F, 4u);
     }
 
     void drawScriptYesNoPanel(int width, int height) {
@@ -7750,6 +7821,8 @@ private:
     std::optional<std::int32_t> eventTextFrameLastMapIndex_{};
     std::optional<std::int32_t> eventTextFrameLastModeSelector_{};
     bool eventTextFrameContextInitialized_{false};
+    std::optional<std::array<std::int32_t, 3>> warInfoLookupKey_{};
+    std::string warInfoText_{};
     bool selectVisible_{false};
     std::int32_t selectedScriptChoiceIndex_{0};
     std::optional<std::int32_t> pendingScriptChoiceIndex_{};
