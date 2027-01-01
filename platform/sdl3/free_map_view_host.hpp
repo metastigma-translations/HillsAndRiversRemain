@@ -897,7 +897,10 @@ public:
         const std::filesystem::path& englishLprojDirectory,
         const resources::YasAnimationResource& animation) {
         for (const std::string& textureName : animation.textureNames) {
-            if (yasAtlasImageIndex(textureName).has_value() ||
+            // YAS reserves empty name slot 0 as a null sentinel. The native
+            // title_mov.yas has no texture records referencing that slot.
+            if (textureName.empty() ||
+                yasAtlasImageIndex(textureName).has_value() ||
                 runtimeYasAtlasTextures_.find(textureName) !=
                     runtimeYasAtlasTextures_.end()) {
                 continue;
@@ -1936,6 +1939,9 @@ public:
         cancelEventTextPointer();
         clearEventTextRasterTextures();
         clearGameplaySpriteTextures();
+        clearRuntimeYasAtlasTextures();
+        titleAnimation_.reset();
+        titleAnimationCursor_ = {};
         if (skipButtonTexture_ != nullptr) {
             SDL_DestroyTexture(skipButtonTexture_);
             skipButtonTexture_ = nullptr;
