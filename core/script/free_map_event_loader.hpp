@@ -97,7 +97,8 @@ struct ScriptEventMapInitResult {
     const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices = nullptr,
     const ScriptEventBasePredicateInputs* basePredicateInputs = nullptr,
     const game::StateDataItemInventorySnapshot* itemInventories = nullptr,
-    const ScriptExpressionVariableInputs* expressionVariables = nullptr) {
+    const ScriptExpressionVariableInputs* expressionVariables = nullptr,
+    std::optional<std::int32_t> dialogExceptionValue = std::nullopt) {
     ScriptEventMapInitResult result{};
     ScriptEventRuntimeSnapshot candidate = snapshot;
 
@@ -185,7 +186,8 @@ struct ScriptEventMapInitResult {
             const std::int32_t eventIndex = static_cast<std::int32_t>(index);
             if (eventType == 0) {
                 const ScriptEventQueueResult reserved =
-                    queue.reserveScript(eventIndex);
+                    queue.reserveScript(eventIndex, dialogExceptionValue,
+                                        appearanceHost);
                 if (reserved.status ==
                     ScriptEventQueueStatus::activated_queue_full_fallback) {
                     ++result.queueFullFallbacks;

@@ -1064,6 +1064,27 @@ bool testEventDataInitUsesNativeFallbackWhenQueueFillsDuringMapLoad() {
                   "direct activation of event 17 retains events 1 through 16 in the native pending queue");
 }
 
+bool testEventDataInitQueueFallbackWritesTutorialB44ForNativeModeTwo() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    for (std::size_t index = 0; index < 18; ++index) {
+        auto type0 = script::ScriptEventDescriptorRaw{};
+        type0[1] = 0;
+        type0[6] = 0;
+        snapshot.descriptorTable.descriptors.push_back(type0);
+    }
+
+    const auto initialized = script::initializeFreeMapScriptEvents(
+        snapshot, nullptr, std::nullopt, nullptr, nullptr, nullptr, nullptr, 2);
+    return expect(static_cast<bool>(initialized)
+                    && initialized.queueFullFallbacks == 1
+                    && snapshot.queue.activeEventIndex == 17
+                    && snapshot.queue.tutorialEventIndexB44 == 17,
+                "mode-2 EventDataInit uses direct activation and preserves the native +0xB44 event index")
+        && expect(snapshot.queue.pendingEventIndices.front() == 1
+                    && snapshot.queue.pendingEventIndices.back() == 16,
+                "the Tutorial EventDataInit fallback preserves the sixteen queued event indices");
+}
+
 bool testReserveScriptTutorialQueueFullSidePathMatchesNativeMessageTable() {
     const auto makeFullQueue = []() {
         script::ScriptEventQueueRuntime queue{};
@@ -1531,6 +1552,7 @@ int main() {
         && testEventDataInitConditionalQueueFullUsesNativeFallbackAndRemainsAtomicForUnknowns()
         && testEventDataInitRejectsConditionalAppearanceAtomically()
         && testEventDataInitUsesNativeFallbackWhenQueueFillsDuringMapLoad()
+        && testEventDataInitQueueFallbackWritesTutorialB44ForNativeModeTwo()
         && testReserveScriptTutorialQueueFullSidePathMatchesNativeMessageTable()
         && testReserveScriptTutorialMessageCallbackRunsBeforeDirectActivation()
         && testScriptSkipUsesExactTargetAndNativeCallOrder()
@@ -1544,6 +1566,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 45 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 46 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }

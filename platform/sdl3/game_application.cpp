@@ -308,6 +308,9 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
                 static_cast<std::int32_t>(base->baseTypeIndex);
         }
     }
+    // GameStart(false) sets the Free Map mode selector before EventDataInit.
+    // The EventDataInit queue overflow path shares the same ReserveScript owner.
+    application->gameRuntime().state().dialogExceptionValue = 1;
     const script::ScriptEventMapInitResult initializedEvents =
         script::initializeFreeMapScriptEvents(
             scriptEvents.snapshot, gameHost.scriptEventPredicateHost(),
@@ -315,7 +318,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
             &basePredicateInputs,
             initialItemInventories.has_value()
                 ? &*initialItemInventories : nullptr,
-            &initialExpressionVariables);
+            &initialExpressionVariables,
+            application->gameRuntime().state().dialogExceptionValue);
     result.scriptEventInitError = initializedEvents.error;
     if (!initializedEvents) {
         result.error = GameApplicationCreateError::script_event_init_failed;
@@ -370,7 +374,7 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // This factory creates the native Free Map mode, whose Game +0xA7E4
     // selector is exactly 1; the generic GameEngineRuntime default remains
     // separate for Story/other launch paths.
-    application->gameRuntime().state().dialogExceptionValue = 1;
+
     // FreeModeData/StageConfig construct the selected level as index1
     // (Normal). The standalone viewer presents the numeric StageConfig
     // selector after this factory returns and before inventory generation.
