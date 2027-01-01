@@ -2176,8 +2176,9 @@ bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
     }
 
     runtime.state().processSelector = 9;
-    runtime.state().processSelector = 9;
     runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
     runtime.state().stateLoopGateA850 = -1;
     runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
     runtime.state().scriptTimerValueA714 = 9;
@@ -2212,6 +2213,11 @@ bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
             selector7[19] = 0;
             events.descriptorTable.descriptors = {selector4, selector7};
             retry.runtime->restoreNativeScriptEventSnapshot(events);
+        } else {
+            // TurnEndFunc needs valid ruin flags for the preceding native
+            // process-9 prefix. Make A810 unavailable only at SetGameEnd,
+            // then publish it again on the continuation frame.
+            retry.runtime->state().ruinStateFlagsA810.reset();
         }
         return static_cast<bool>(
             retry.runtime->runNativeSetGameEndPass(*retry.predicateHost));
