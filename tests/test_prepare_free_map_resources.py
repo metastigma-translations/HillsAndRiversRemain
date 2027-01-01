@@ -315,7 +315,11 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertEqual(manifest["repository_storage_containers_expanded"], [])
             self.assertEqual(len(manifest["loose_game_files_copied"]), 113)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
+            self.assertEqual(len(manifest["story_pvr_tiles"]), 16)
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
+            self.assertEqual(
+                (output / "map_st00_0_0.pvr").stat().st_size, 174900
+            )
             self.assertEqual(
                 (output / "map_fr32_0_0.pvr").stat().st_size, 174900
             )
