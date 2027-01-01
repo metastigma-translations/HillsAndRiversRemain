@@ -358,6 +358,14 @@ if(HNR_BUILD_SDL3_PLATFORM)
             PRIVATE gdi32)
     endif()
 
+    add_executable(test_story_resources
+        tests/cpp/test_story_resources.cpp)
+    target_compile_features(test_story_resources PRIVATE cxx_std_17)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_story_resources PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     add_executable(test_native_free_map_stage_config
         tests/cpp/test_native_free_map_stage_config.cpp)
     target_compile_features(test_native_free_map_stage_config PRIVATE cxx_std_17)
@@ -407,6 +415,7 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_test(NAME sdl3-save-data-skip-file-store COMMAND test_sdl3_save_data_skip_file_store)
     add_test(NAME script-event-text-runtime COMMAND test_script_event_text_runtime)
     add_test(NAME script-yes-no-choice COMMAND test_script_yes_no_choice)
+    add_test(NAME story-map-stage-resources COMMAND test_story_resources)
     add_test(NAME native-free-map-stage-config
         COMMAND test_native_free_map_stage_config)
     add_test(NAME native-item-drop-replacement
