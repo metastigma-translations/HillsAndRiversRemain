@@ -21,7 +21,7 @@ public:
     [[nodiscard]] bool start(
         const resources::YasAnimationResource& resource,
         std::vector<resources::YasAnimationDrawOrigin> origins,
-        resources::YasPlaybackMode mode = resources::YasPlaybackMode::loop) noexcept {
+        resources::YasPlaybackMode mode = resources::YasPlaybackMode::loop) {
         resource_ = &resource;
         playbackMode_ = mode;
         origins_ = std::move(origins);
@@ -35,7 +35,7 @@ public:
     // animation clock. Keep the current frame while the set of affected
     // objects changes; an empty native list closes this visual owner.
     void setOrigins(
-        std::vector<resources::YasAnimationDrawOrigin> origins) noexcept {
+        std::vector<resources::YasAnimationDrawOrigin> origins) {
         origins_ = std::move(origins);
         if (origins_.empty()) {
             cursor_.stop();
