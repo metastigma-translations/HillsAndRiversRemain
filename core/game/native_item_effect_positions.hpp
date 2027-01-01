@@ -98,7 +98,7 @@ collectNativeShieldEffectPositions(
     for (std::size_t index = 0; index < kBaseCount; ++index) {
         const BaseRuntimeRecord* base =
             runtime.baseRuntime().base(static_cast<std::int32_t>(index));
-        if (base == nullptr || !base->occupied()) continue;
+        if (base == nullptr) continue;
         if (!base->shieldDuration30.has_value()) {
             result.status =
                 NativeItemEffectPositionStatus::shield_duration_unavailable;
