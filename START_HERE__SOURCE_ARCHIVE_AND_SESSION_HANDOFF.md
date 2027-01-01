@@ -27,8 +27,8 @@ This file is retained for compatibility with older sessions. The canonical proje
 1. Read `docs/WORKING_RULES.md`.
 2. Read `docs/RESEARCH_STATUS.md`.
 3. Read `docs/HANDOFF.md` and resume at its single next bounded task.
-4. Check the current `main` HEAD; do not restart already completed analyses.
-5. Apply the mandatory loop: first confirmed fact → technical note + status + handoff → commit → verify → continue.
+4. Check both the current `main` HEAD and the active PR-branch HEAD. Keep implementation changes on `implementation/battlefunc-movement-pass`; do not edit, merge or rebase `main` unless explicitly directed.
+5. Apply the implementation-first loop: smallest gameplay gap → connected runtime behavior → regression tests → Windows x86/x64 verification → handoff → continue. Research only when a specific implementation gap is blocked by missing native evidence.
 
 ## Canonical project records
 
