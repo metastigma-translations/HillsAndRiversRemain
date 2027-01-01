@@ -117,9 +117,9 @@ collectNativeShieldEffectPositions(
 
 
 //
-// The ARMv7 Game::UseItem generic ItemEffect branch for selectors 1..4
-// appends BASE_DATA +0x84/+0x88 for each row whose owner +0x04 matches the
-// acting state. It does not substitute a base-center or army route point.
+// ARMv7 Game::UseItem selectors 0..4 build a vector by scanning BASE_DATA
+// in row order and appending +0x84/+0x88 for every row whose owner +0x04
+// matches the acting state. These origins are not base centers or army points.
 [[nodiscard]] inline NativeItemEffectPositionResult
 collectNativeOwnedBaseItemEffectPositions(
     const MapRouteRuntime& runtime,
