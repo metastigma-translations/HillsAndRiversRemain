@@ -215,6 +215,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "copyright.bmp").is_file())
             self.assertTrue((output / "logo.bmp").is_file())
             for name in (
+                "English.lproj/load_button.bmp",
                 "English.lproj/freemap_back_button.bmp",
                 "English.lproj/freemap_no_button.bmp",
                 "English.lproj/freemap_ok_button.bmp",
