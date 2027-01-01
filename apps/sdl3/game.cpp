@@ -439,7 +439,7 @@ bool runStory(
             hills_and_rivers::resources::EventTextTableLoadStatus::loaded ||
         !localization.charaLoaded()) {
         std::fprintf(stderr,
-            "Story localization is incomplete (Game=%d, CommonSentence=%d, StoryTxt00=%d, Chara=%d).\\n",
+            "Story localization is incomplete (Game=%d, CommonSentence=%d, StoryTxt00=%d, Chara=%d).\n",
             static_cast<int>(localization.game),
             static_cast<int>(localization.commonSentence),
             static_cast<int>(localization.storyText),
@@ -464,26 +464,36 @@ bool runStory(
         application.shutdown();
         return false;
     }
+    const auto shutdownStoryApplication = [&]() {
+        gameHost.destroyRenderer();
+        gameHost.shutdownAudio();
+        application.shutdown();
+    };
     if (!gameHost.loadStoryStageAnimation(resourceRoot, 0u)) {
         std::fprintf(stderr, "Story stage01 animation unavailable: %s\n",
             gameHost.storyAnimationResourceStatus().c_str());
+        shutdownStoryApplication();
         return false;
     }
     if (!gameHost.loadStoryStartAnimation(resourceRoot)) {
         std::fprintf(stderr, "Story start animation unavailable: %s\n",
             gameHost.storyAnimationResourceStatus().c_str());
+        shutdownStoryApplication();
         return false;
     }
     if (!gameHost.loadNativeGameplaySprites(resourceRoot)) {
         std::fprintf(stderr, "Story base/infantry sprites unavailable: %s\n",
             gameHost.gameplaySpriteStatus().c_str());
+        shutdownStoryApplication();
+        return false;
     }
     if (!gameHost.loadNativeMapTextures()) {
         std::fprintf(stderr, "Story map_st terrain tiles unavailable: %s\n",
             gameHost.mapTextureStatus().c_str());
-    } else {
-        std::fprintf(stdout, "%s\n", gameHost.mapTextureStatus().c_str());
+        shutdownStoryApplication();
+        return false;
     }
+    std::fprintf(stdout, "%s\n", gameHost.mapTextureStatus().c_str());
 
     while (application.iterate()) {
         gameHost.updateAudio();
