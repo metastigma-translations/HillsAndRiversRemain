@@ -437,9 +437,9 @@ std::optional<TitleSelection> runTitleMenu(
                 }
 
                 if (key == SDLK_UP || key == SDLK_LEFT) {
-                    selected = (selected + 5) % 6;
+                    selected = (selected + 7) % 8;
                 } else if (key == SDLK_DOWN || key == SDLK_RIGHT) {
-                    selected = (selected + 1) % 6;
+                    selected = (selected + 1) % 8;
                 } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER ||
                            key == SDLK_SPACE) {
                     switch (selected) {
@@ -547,8 +547,11 @@ std::optional<TitleSelection> runTitleMenu(
                 : (explainOpen || optionOpen)
                     ? SDL_FRect{250.0F, 180.0F, 220.0F, 110.0F}
                     : SDL_FRect{258.0F, 124.0F, 212.0F, 180.0F};
-        (void)SDL_SetRenderDrawColor(renderer, 8, 11, 18, 188);
-        (void)SDL_RenderFillRect(renderer, &panel);
+        if (generalPicker || storyMenuOpen || freeMenuOpen ||
+            explainOpen || optionOpen) {
+            (void)SDL_SetRenderDrawColor(renderer, 8, 11, 18, 188);
+            (void)SDL_RenderFillRect(renderer, &panel);
+        }
 
         if (generalPicker) {
             drawCenteredText(renderer, 240.0F, 194.0F, "STORY — NEW GAME");
