@@ -21,8 +21,8 @@ using hills_and_rivers::platform::sdl3::GameApplication;
 using hills_and_rivers::platform::sdl3::GameApplicationCreateError;
 using hills_and_rivers::platform::sdl3::ApplicationConfig;
 
-constexpr int kWindowWidth = 1200;
-constexpr int kWindowHeight = 900;
+constexpr int kWindowWidth = 960;
+constexpr int kWindowHeight = 640;
 constexpr std::int32_t kStorySceneId = 4;
 constexpr std::size_t kStoryStageCount = 10;
 // The native Story factory accepts the twelve confirmed General IDs
@@ -133,16 +133,28 @@ void drawMenuButton(
 }
 
 struct TitleAssets {
-    MenuTexture background{};
-    MenuTexture title{};
     MenuTexture button{};
     MenuTexture cursor{};
+    MenuTexture logo{};
+    MenuTexture copyright{};
+    MenuTexture modeSelect001{};
+    MenuTexture modeSelect002{};
+    MenuTexture modeSelect004{};
+    MenuTexture helpFrame{};
+    MenuTexture nameLite{};
+    MenuTexture startButton{};
 
     void destroy() noexcept {
-        background.destroy();
-        title.destroy();
         button.destroy();
         cursor.destroy();
+        logo.destroy();
+        copyright.destroy();
+        modeSelect001.destroy();
+        modeSelect002.destroy();
+        modeSelect004.destroy();
+        helpFrame.destroy();
+        nameLite.destroy();
+        startButton.destroy();
     }
 };
 
@@ -150,19 +162,32 @@ bool loadTitleAssets(
     SDL_Renderer* renderer,
     const std::filesystem::path& resourceRoot,
     TitleAssets& assets) {
-    const bool background = loadBmpTexture(
-        renderer, resourceRoot / "title_back_001.bmp", assets.background);
-    const bool title = loadBmpTexture(
-        renderer,
-        resourceRoot / "English.lproj" / "title_name_001.bmp",
-        assets.title);
-    const bool button = loadBmpTexture(
-        renderer,
-        resourceRoot / "English.lproj" / "menu_button_top.bmp",
-        assets.button);
+    const auto english = resourceRoot / "English.lproj";
+    const bool logo = loadBmpTexture(
+        renderer, resourceRoot / "logo.bmp", assets.logo);
+    const bool copyright = loadBmpTexture(
+        renderer, resourceRoot / "copyright.bmp", assets.copyright);
     const bool cursor = loadBmpTexture(
         renderer, resourceRoot / "title_cursor_001.bmp", assets.cursor);
-    return background && title && button && cursor;
+    const bool button = loadBmpTexture(
+        renderer, english / "menu_button_top.bmp", assets.button);
+    const bool mode001 = loadBmpTexture(
+        renderer, english / "title_mode_select_001.bmp",
+        assets.modeSelect001);
+    const bool mode002 = loadBmpTexture(
+        renderer, english / "title_mode_select_002.bmp",
+        assets.modeSelect002);
+    const bool mode004 = loadBmpTexture(
+        renderer, english / "title_mode_select_004.bmp",
+        assets.modeSelect004);
+    const bool help = loadBmpTexture(
+        renderer, resourceRoot / "title_help_frame.bmp", assets.helpFrame);
+    const bool nameLite = loadBmpTexture(
+        renderer, english / "title_name_lite_001.bmp", assets.nameLite);
+    const bool start = loadBmpTexture(
+        renderer, english / "b_start_001.bmp", assets.startButton);
+    return logo && copyright && cursor && button && mode001 &&
+        mode002 && mode004 && help && nameLite && start;
 }
 
 enum class MenuAction {
@@ -195,37 +220,140 @@ std::optional<TitleSelection> runTitleMenu(
         SDL_Quit();
         return std::nullopt;
     }
-    SDL_Renderer* renderer = SDL_CreateRenderer(window, nullptr);
-    if (renderer == nullptr) {
-        std::fprintf(stderr, "Title renderer creation failed: %s\n", SDL_GetError());
+
+    // The title window now uses the same native 480x320 logical canvas as
+    // title_mov.yas. FreeMapViewHost owns the SDL renderer and native YAS
+    // texture path instead of creating a separate debug-only renderer.
+    FreeMapViewHost titleHost;
+    if (!titleHost.attachWindow(window)) {
+        std::fprintf(stderr, "Title renderer creation failed: %s\n",
+            titleHost.lastRendererError().c_str());
         SDL_DestroyWindow(window);
         SDL_Quit();
         return std::nullopt;
     }
-    (void)SDL_SetRenderVSync(renderer, 1);
-
-    TitleAssets assets{};
-    const bool assetsLoaded = loadTitleAssets(renderer, resourceRoot, assets);
-    if (!assetsLoaded) {
-        std::fprintf(stderr,
-            "One or more original title images could not be loaded: %s\n",
+    SDL_Renderer* renderer = titleHost.renderer();
+    if (renderer == nullptr ||
+        !SDL_SetRenderLogicalPresentation(
+            renderer, 480, 320, SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
+        std::fprintf(stderr, "Title logical canvas setup failed: %s\n",
             SDL_GetError());
+        titleHost.destroyRenderer();
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return std::nullopt;
     }
 
-    constexpr std::array<SDL_FRect, 4> buttons{{
-        {420.0F, 490.0F, 360.0F, 54.0F},
-        {420.0F, 554.0F, 360.0F, 54.0F},
-        {420.0F, 618.0F, 360.0F, 54.0F},
-        {420.0F, 682.0F, 360.0F, 54.0F}
-    }};
-    constexpr std::array<std::string_view, 4> labels{{
-        "NEW STORY", "CONTINUE", "FREE MAP", "EXIT"
-    }};
-    int selected = 0;
+    TitleAssets assets{};
+    if (!loadTitleAssets(renderer, resourceRoot, assets)) {
+        std::fprintf(stderr,
+            "Original Boot/Title artwork could not be loaded: %s\n",
+            SDL_GetError());
+        assets.destroy();
+        titleHost.destroyRenderer();
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return std::nullopt;
+    }
+    if (!titleHost.loadTitleAnimation(resourceRoot)) {
+        std::fprintf(stderr, "Original title animation failed: %s\n",
+            titleHost.titleAnimationStatus().c_str());
+        assets.destroy();
+        titleHost.destroyRenderer();
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return std::nullopt;
+    }
+
+    std::optional<TitleSelection> result;
     bool running = true;
+
+    // Scene::Boot draws the original logo/copyright textures before it asks
+    // Manager to switch to Scene::Title. Keep this as a separate scene phase;
+    // it is not part of the title menu or the Story bootstrap.
+    for (int tick = 0; tick < 48 && running; ++tick) {
+        SDL_Event event{};
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_EVENT_QUIT) {
+                running = false;
+                result = TitleSelection{MenuAction::exit, 0};
+            }
+        }
+        if (!running) break;
+
+        const Uint8 fade = tick < 18
+            ? static_cast<Uint8>(std::min(255, tick * 15))
+            : (tick >= 38
+                ? static_cast<Uint8>(std::max(0, 255 - (tick - 38) * 25))
+                : static_cast<Uint8>(255));
+        (void)SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        (void)SDL_RenderClear(renderer);
+
+        const float logoScale = std::min({
+            1.0F,
+            340.0F / static_cast<float>(std::max(1, assets.logo.width)),
+            170.0F / static_cast<float>(std::max(1, assets.logo.height))
+        });
+        const float logoWidth = static_cast<float>(assets.logo.width) * logoScale;
+        const float logoHeight = static_cast<float>(assets.logo.height) * logoScale;
+        drawTexture(renderer, assets.logo,
+            SDL_FRect{
+                (480.0F - logoWidth) * 0.5F,
+                112.0F - logoHeight * 0.5F,
+                logoWidth, logoHeight
+            },
+            fade);
+        const float copyrightWidth = static_cast<float>(assets.copyright.width);
+        const float copyrightHeight = static_cast<float>(assets.copyright.height);
+        drawTexture(renderer, assets.copyright,
+            SDL_FRect{
+                (480.0F - copyrightWidth) * 0.5F,
+                292.0F - copyrightHeight,
+                copyrightWidth, copyrightHeight
+            },
+            fade);
+        SDL_RenderPresent(renderer);
+        SDL_Delay(33);
+    }
+
+    // The original Title owns TitlePicker, StoryMenu and FreeMenu as separate
+    // children. Keep those states separate here instead of presenting New
+    // Story/Continue/Free Map/Exit as four invented top-level buttons.
+    constexpr std::array<SDL_FRect, 6> mainButtons{{
+        {270.0F, 137.0F, 194.0F, 24.0F},
+        {270.0F, 164.0F, 194.0F, 24.0F},
+        {270.0F, 191.0F, 194.0F, 24.0F},
+        {270.0F, 218.0F, 194.0F, 24.0F},
+        {270.0F, 245.0F, 194.0F, 24.0F},
+        {270.0F, 272.0F, 194.0F, 24.0F}
+    }};
+    constexpr std::array<std::string_view, 6> mainLabels{{
+        "EXPLAIN MODE", "STORY", "FREE", "RESUME", "NETWORK", "OPTION"
+    }};
+    constexpr std::array<SDL_FRect, 3> submenuButtons{{
+        {288.0F, 190.0F, 176.0F, 26.0F},
+        {288.0F, 222.0F, 176.0F, 26.0F},
+        {288.0F, 254.0F, 176.0F, 26.0F}
+    }};
+    constexpr std::array<std::string_view, 3> submenuLabels{{
+        "NEW GAME", "CONTINUE", "BACK"
+    }};
+    constexpr std::array<SDL_FRect, 4> generalButtons{{
+        {174.0F, 215.0F, 40.0F, 28.0F},
+        {266.0F, 215.0F, 40.0F, 28.0F},
+        {174.0F, 249.0F, 132.0F, 28.0F},
+        {194.0F, 281.0F, 92.0F, 24.0F}
+    }};
+
+    int selected = 1; // Story is the native primary campaign entry.
+    int submenuSelected = 0;
+    bool storyMenuOpen = false;
+    bool freeMenuOpen = false;
+    bool explainOpen = false;
+    bool optionOpen = false;
     bool generalPicker = false;
     std::int32_t generalId = 0;
-    std::optional<TitleSelection> result;
+    Uint64 nextAnimationTick = SDL_GetTicks();
 
     while (running) {
         SDL_Event event{};
@@ -240,6 +368,7 @@ std::optional<TitleSelection> runTitleMenu(
                 if (generalPicker) {
                     if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE) {
                         generalPicker = false;
+                        storyMenuOpen = true;
                     } else if (key == SDLK_UP || key == SDLK_LEFT) {
                         generalId = (generalId + kGeneralCount - 1) % kGeneralCount;
                     } else if (key == SDLK_DOWN || key == SDLK_RIGHT) {
@@ -252,20 +381,70 @@ std::optional<TitleSelection> runTitleMenu(
                     continue;
                 }
 
+                if (explainOpen || optionOpen) {
+                    if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE ||
+                        key == SDLK_RETURN || key == SDLK_SPACE) {
+                        explainOpen = false;
+                        optionOpen = false;
+                    }
+                    continue;
+                }
+
+                if (storyMenuOpen || freeMenuOpen) {
+                    if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE) {
+                        storyMenuOpen = false;
+                        freeMenuOpen = false;
+                        submenuSelected = 0;
+                    } else if (key == SDLK_UP || key == SDLK_LEFT) {
+                        submenuSelected = (submenuSelected + 2) % 3;
+                    } else if (key == SDLK_DOWN || key == SDLK_RIGHT) {
+                        submenuSelected = (submenuSelected + 1) % 3;
+                    } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER ||
+                               key == SDLK_SPACE) {
+                        if (submenuSelected == 0) {
+                            if (storyMenuOpen) {
+                                generalPicker = true;
+                                storyMenuOpen = false;
+                            } else {
+                                result = TitleSelection{
+                                    MenuAction::freeMap, generalId
+                                };
+                                running = false;
+                            }
+                        } else if (submenuSelected == 2) {
+                            storyMenuOpen = false;
+                            freeMenuOpen = false;
+                        }
+                    }
+                    continue;
+                }
+
                 if (key == SDLK_UP || key == SDLK_LEFT) {
-                    selected = (selected + 3) % 4;
+                    selected = (selected + 5) % 6;
                 } else if (key == SDLK_DOWN || key == SDLK_RIGHT) {
-                    selected = (selected + 1) % 4;
+                    selected = (selected + 1) % 6;
                 } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER ||
                            key == SDLK_SPACE) {
-                    if (selected == 0) {
-                        generalPicker = true;
-                    } else if (selected == 2) {
-                        result = TitleSelection{MenuAction::freeMap, generalId};
-                        running = false;
-                    } else if (selected == 3) {
-                        result = TitleSelection{MenuAction::exit, generalId};
-                        running = false;
+                    switch (selected) {
+                    case 0:
+                        explainOpen = true;
+                        break;
+                    case 1:
+                        storyMenuOpen = true;
+                        submenuSelected = 0;
+                        break;
+                    case 2:
+                        freeMenuOpen = true;
+                        submenuSelected = 0;
+                        break;
+                    case 5:
+                        optionOpen = true;
+                        break;
+                    default:
+                        // Resume is not exposed until the Windows save path is
+                        // connected; Network is unavailable without its native
+                        // service. Neither is silently redirected to New Story.
+                        break;
                     }
                 } else if (key == SDLK_ESCAPE) {
                     result = TitleSelection{MenuAction::exit, generalId};
@@ -275,36 +454,60 @@ std::optional<TitleSelection> runTitleMenu(
 
             if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
                 event.button.button == SDL_BUTTON_LEFT) {
-                const float x = event.button.x;
-                const float y = event.button.y;
+                const float x = event.button.x * 0.5F;
+                const float y = event.button.y * 0.5F;
                 if (generalPicker) {
-                    const SDL_FRect previous{420.0F, 590.0F, 90.0F, 56.0F};
-                    const SDL_FRect next{690.0F, 590.0F, 90.0F, 56.0F};
-                    const SDL_FRect start{420.0F, 672.0F, 360.0F, 56.0F};
-                    const SDL_FRect back{420.0F, 742.0F, 360.0F, 40.0F};
-                    if (pointInside(x, y, previous)) {
+                    if (pointInside(x, y, generalButtons[0])) {
                         generalId = (generalId + kGeneralCount - 1) % kGeneralCount;
-                    } else if (pointInside(x, y, next)) {
+                    } else if (pointInside(x, y, generalButtons[1])) {
                         generalId = (generalId + 1) % kGeneralCount;
-                    } else if (pointInside(x, y, start)) {
+                    } else if (pointInside(x, y, generalButtons[2])) {
                         result = TitleSelection{MenuAction::story, generalId};
                         running = false;
-                    } else if (pointInside(x, y, back)) {
+                    } else if (pointInside(x, y, generalButtons[3])) {
                         generalPicker = false;
+                        storyMenuOpen = true;
                     }
                     continue;
                 }
-                for (std::size_t index = 0; index < buttons.size(); ++index) {
-                    if (!pointInside(x, y, buttons[index])) continue;
-                    selected = static_cast<int>(index);
-                    if (index == 0u) generalPicker = true;
-                    else if (index == 2u) {
-                        result = TitleSelection{MenuAction::freeMap, generalId};
-                        running = false;
-                    } else if (index == 3u) {
-                        result = TitleSelection{MenuAction::exit, generalId};
-                        running = false;
+                if (explainOpen || optionOpen) {
+                    explainOpen = false;
+                    optionOpen = false;
+                    continue;
+                }
+                if (storyMenuOpen || freeMenuOpen) {
+                    for (std::size_t index = 0; index < submenuButtons.size(); ++index) {
+                        if (!pointInside(x, y, submenuButtons[index])) continue;
+                        submenuSelected = static_cast<int>(index);
+                        if (index == 0u) {
+                            if (storyMenuOpen) {
+                                generalPicker = true;
+                                storyMenuOpen = false;
+                            } else {
+                                result = TitleSelection{
+                                    MenuAction::freeMap, generalId
+                                };
+                                running = false;
+                            }
+                        } else if (index == 2u) {
+                            storyMenuOpen = false;
+                            freeMenuOpen = false;
+                        }
+                        break;
                     }
+                    continue;
+                }
+                for (std::size_t index = 0; index < mainButtons.size(); ++index) {
+                    if (!pointInside(x, y, mainButtons[index])) continue;
+                    selected = static_cast<int>(index);
+                    if (index == 0u) explainOpen = true;
+                    else if (index == 1u) {
+                        storyMenuOpen = true;
+                        submenuSelected = 0;
+                    } else if (index == 2u) {
+                        freeMenuOpen = true;
+                        submenuSelected = 0;
+                    } else if (index == 5u) optionOpen = true;
                     break;
                 }
             }
@@ -312,80 +515,86 @@ std::optional<TitleSelection> runTitleMenu(
 
         if (!running) break;
 
-        int width = 0;
-        int height = 0;
-        (void)SDL_GetRenderOutputSize(renderer, &width, &height);
-        (void)SDL_SetRenderDrawColor(renderer, 7, 12, 21, 255);
+        const Uint64 now = SDL_GetTicks();
+        while (now >= nextAnimationTick) {
+            titleHost.advanceTitleAnimation();
+            nextAnimationTick += 33u;
+        }
+        (void)SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         (void)SDL_RenderClear(renderer);
-        if (assets.background.texture != nullptr) {
-            drawTexture(renderer, assets.background,
-                SDL_FRect{0.0F, 0.0F,
-                    static_cast<float>(width), static_cast<float>(height)});
-        }
-        if (assets.title.texture != nullptr) {
-            const float targetWidth = std::min(
-                570.0F, static_cast<float>(width) * 0.52F);
-            const float ratio = static_cast<float>(assets.title.height) /
-                static_cast<float>(std::max(1, assets.title.width));
-            const float targetHeight = targetWidth * ratio;
-            drawTexture(renderer, assets.title, SDL_FRect{
-                (static_cast<float>(width) - targetWidth) * 0.5F,
-                100.0F, targetWidth, targetHeight
-            });
-        }
+        (void)titleHost.drawTitleAnimationFrame(480, 320);
 
-        if (!generalPicker) {
-            const SDL_FRect panel{390.0F, 466.0F, 420.0F, 292.0F};
-            (void)SDL_SetRenderDrawColor(renderer, 7, 12, 21, 188);
-            (void)SDL_RenderFillRect(renderer, &panel);
-            for (std::size_t index = 0; index < buttons.size(); ++index) {
+        const SDL_FRect panel = generalPicker
+            ? SDL_FRect{145.0F, 184.0F, 190.0F, 126.0F}
+            : (storyMenuOpen || freeMenuOpen)
+                ? SDL_FRect{265.0F, 180.0F, 205.0F, 110.0F}
+                : (explainOpen || optionOpen)
+                    ? SDL_FRect{250.0F, 180.0F, 220.0F, 110.0F}
+                    : SDL_FRect{258.0F, 124.0F, 212.0F, 180.0F};
+        (void)SDL_SetRenderDrawColor(renderer, 8, 11, 18, 188);
+        (void)SDL_RenderFillRect(renderer, &panel);
+
+        if (generalPicker) {
+            drawCenteredText(renderer, 240.0F, 194.0F, "STORY — NEW GAME");
+            drawCenteredText(renderer, 240.0F, 204.0F,
+                "General: " + std::to_string(generalId));
+            drawMenuButton(renderer, generalButtons[0], "<", false, true,
+                &assets.button);
+            drawMenuButton(renderer, generalButtons[1], ">", false, true,
+                &assets.button);
+            drawMenuButton(renderer, generalButtons[2], "START", true, true,
+                &assets.button);
+            drawMenuButton(renderer, generalButtons[3], "BACK", false, true,
+                &assets.button);
+        } else if (storyMenuOpen || freeMenuOpen) {
+            drawCenteredText(renderer, 368.0F, 186.0F,
+                storyMenuOpen ? "STORY" : "FREE");
+            for (std::size_t index = 0; index < submenuButtons.size(); ++index) {
                 const bool enabled = index != 1u;
                 drawMenuButton(
-                    renderer, buttons[index], labels[index],
+                    renderer, submenuButtons[index], submenuLabels[index],
+                    submenuSelected == static_cast<int>(index), enabled,
+                    &assets.button);
+            }
+            if (assets.cursor.texture != nullptr) {
+                const SDL_FRect cursorRect{
+                    submenuButtons[static_cast<std::size_t>(submenuSelected)].x - 14.0F,
+                    submenuButtons[static_cast<std::size_t>(submenuSelected)].y + 3.0F,
+                    10.0F, 18.0F
+                };
+                drawTexture(renderer, assets.cursor, cursorRect);
+            }
+        } else if (explainOpen || optionOpen) {
+            drawCenteredText(renderer, 360.0F, 199.0F,
+                explainOpen ? "EXPLAIN MODE" : "OPTION");
+            drawCenteredText(renderer, 360.0F, 224.0F,
+                explainOpen ? "Game rules and controls" :
+                    "Windows option controls are not connected");
+            drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
+        } else {
+            for (std::size_t index = 0; index < mainButtons.size(); ++index) {
+                const bool enabled = index != 3u && index != 4u;
+                drawMenuButton(
+                    renderer, mainButtons[index], mainLabels[index],
                     selected == static_cast<int>(index), enabled,
                     &assets.button);
             }
             if (assets.cursor.texture != nullptr) {
                 const SDL_FRect cursorRect{
-                    buttons[static_cast<std::size_t>(selected)].x - 34.0F,
-                    buttons[static_cast<std::size_t>(selected)].y + 8.0F,
-                    22.0F, 38.0F
+                    mainButtons[static_cast<std::size_t>(selected)].x - 14.0F,
+                    mainButtons[static_cast<std::size_t>(selected)].y + 3.0F,
+                    10.0F, 18.0F
                 };
                 drawTexture(renderer, assets.cursor, cursorRect);
             }
-            drawCenteredText(
-                renderer, static_cast<float>(width) * 0.5F, 816.0F,
-                "Hills and Rivers Remain — Windows");
-        } else {
-            const SDL_FRect panel{350.0F, 470.0F, 500.0F, 360.0F};
-            (void)SDL_SetRenderDrawColor(renderer, 7, 12, 21, 228);
-            (void)SDL_RenderFillRect(renderer, &panel);
-            (void)SDL_SetRenderDrawColor(renderer, 218, 198, 155, 255);
-            (void)SDL_RenderRect(renderer, &panel);
-            drawCenteredText(renderer, 600.0F, 510.0F, "NEW STORY");
-            drawCenteredText(renderer, 600.0F, 550.0F,
-                "Select the General for State 1");
-            drawMenuButton(renderer,
-                SDL_FRect{420.0F, 590.0F, 90.0F, 56.0F},
-                "<", false, true, &assets.button);
-            drawMenuButton(renderer,
-                SDL_FRect{690.0F, 590.0F, 90.0F, 56.0F},
-                ">", false, true, &assets.button);
-            drawCenteredText(renderer, 600.0F, 614.0F,
-                "General ID: " + std::to_string(generalId));
-            drawMenuButton(renderer,
-                SDL_FRect{420.0F, 672.0F, 360.0F, 56.0F},
-                "START STORY", true, true, &assets.button);
-            drawMenuButton(renderer,
-                SDL_FRect{420.0F, 742.0F, 360.0F, 40.0F},
-                "BACK", false, true, &assets.button);
         }
+
         SDL_RenderPresent(renderer);
-        SDL_Delay(8);
+        SDL_Delay(4);
     }
 
     assets.destroy();
-    SDL_DestroyRenderer(renderer);
+    titleHost.destroyRenderer();
     SDL_DestroyWindow(window);
     SDL_Quit();
     return result;
