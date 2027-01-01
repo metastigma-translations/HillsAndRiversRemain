@@ -1,8 +1,8 @@
 #pragma once
 
 // Native Game::getHoldPositions / getShieldPositions projections.
-// Hold positions are moving armies belonging to a state whose Hold timer is
-// active. Shield positions are BASE_DATA records with +0x30 > 0.
+// Hold positions are owned ARMY_DATA rows whose owner's Hold timer is active,
+// including stationary rows. Shield positions are BASE_DATA records with +0x30 > 0.
 #include "map_route_runtime.hpp"
 #include "../resources/yas_frame_draw_plan.hpp"
 
