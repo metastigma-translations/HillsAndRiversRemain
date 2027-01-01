@@ -127,7 +127,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             manifest = MODULE.prepare_free_map_resources(app, output)
 
-            # dat/yas/png/English/m4a/wav containers expand to 64 loose files.
+            # dat/yas/png/English/m4a/wav containers expand to 67 loose files.
             self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 6)
             self.assertEqual(manifest["extracted_file_count"], 67)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
@@ -226,7 +226,9 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "English.lproj" / "Game.strings").is_file())
             self.assertTrue((output / "title.m4a").is_file())
             self.assertTrue((output / "se_picker.wav").is_file())
-            for name in ("base_flash.png", "effect_002.png", "effect_004.png", "sound_seekbar.png"):
+            for name in ("e_jiin_001.yas", "e_stco_001.yas", "e_bloc_002.yas"):
+                self.assertEqual((output / name).read_bytes(), b"YAS\\0fixture")
+            for name in ("base_flash.png", "effect_002.png", "effect_003.png", "effect_004.png", "sound_seekbar.png"):
                 self.assertTrue((output / name).is_file(), name)
             self.assertFalse(any(
                 path.name.endswith(".zip") or ".zip." in path.name
