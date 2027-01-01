@@ -446,12 +446,12 @@ bool runStory(
         return false;
     }
     if (!gameHost.loadStoryStageAnimation(resourceRoot, 0u)) {
-        std::fprintf(stderr, "Story stage01 animation unavailable: %s\\n",
+        std::fprintf(stderr, "Story stage01 animation unavailable: %s\n",
             gameHost.storyAnimationResourceStatus().c_str());
         return false;
     }
     if (!gameHost.loadStoryStartAnimation(resourceRoot)) {
-        std::fprintf(stderr, "Story start animation unavailable: %s\\n",
+        std::fprintf(stderr, "Story start animation unavailable: %s\n",
             gameHost.storyAnimationResourceStatus().c_str());
         return false;
     }
