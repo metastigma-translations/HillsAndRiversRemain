@@ -24,7 +24,7 @@ struct PngImageResult {
     }
 };
 
-// Decodes a standard PNG (not Apple CgBI) into straight-alpha RGBA8.
+// Decodes standard PNG data into straight-alpha RGBA8 pixels.
 [[nodiscard]] PngImageResult decodePngImage(
     const std::uint8_t* bytes,
     std::size_t byteCount);
