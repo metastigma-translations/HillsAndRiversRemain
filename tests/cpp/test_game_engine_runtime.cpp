@@ -2126,6 +2126,53 @@ bool testProcess9ResumesAtSetGameEndWithoutRepeatingTurnEndPrefix() {
                   "successful resumed EventCheck pair clears its sidecar continuation");
 }
 
+bool testProcess9RejectsSuccessfulHostWithPendingSetGameEndContinuation() {
+    using namespace game::base_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot(0u, 0, 1, 100);
+    auto states = makeComputerInroadStateDataSnapshot();
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "pending SetGameEnd guard fixture imports complete state/base/army data")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    RecordingGameEngineScriptEventHost predicateHost;
+    const auto pending = runtime.runNativeSetGameEndPass(predicateHost);
+    if (!expect(!static_cast<bool>(pending)
+                    && pending.status ==
+                        engine::NativeSetGameEndStatus::event_check_failed
+                    && runtime.hasPendingSetGameEndEventCheck(),
+                "missing Script event data leaves a pending selector before process-9 retry")) {
+        return false;
+    }
+
+    // Deliberately model a faulty adapter: it reports SetGameEnd success but
+    // does not consume the runtime-owned pending EventCheck continuation.
+    RecordingGamePlayProcess9Host lyingHost;
+    lyingHost.gameEndSucceeds = true;
+    const auto result = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv7, false, lyingHost);
+
+    return expect(result.status == engine::GamePlayProcess9Status::game_end_failed
+                    && !result.gameEndTransitionScheduled
+                    && runtime.state().processSelector == 9
+                    && runtime.hasPendingSetGameEndEventCheck(),
+                "the engine rejects host success while the native continuation is still pending")
+        && expect(lyingHost.calls == std::vector<std::string>{"set-game-end"},
+                  "a false-positive SetGameEnd adapter cannot enter Bombard/Lava/WarInfo");
+}
+
 bool testNativeSetGameEndSkipsRuinedStatesAndFailsClosedOnMissingArmyRows() {
     engine::GameEngineRuntime alreadyRuined(
         game::MapState{}, game::kNativeArmyDataRecordCount);
@@ -10979,6 +11026,7 @@ int main() {
         && testNativeSetGameEndStopsAfterSelectorFourQueueFailure()
         && testNativeSetGameEndPendingSelectorSevenDoesNotRequeueSelectorFour()
         && testProcess9ResumesAtSetGameEndWithoutRepeatingTurnEndPrefix()
+        && testProcess9RejectsSuccessfulHostWithPendingSetGameEndContinuation()
         && testNativeSetGameEndSkipsRuinedStatesAndFailsClosedOnMissingArmyRows()
         && testProcess9ShellContinuesAfterNetworkClientTurnEndReturn()
         && testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs()
@@ -11109,5 +11157,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 154 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 155 GameEngineRuntime test groups\n";
 }
