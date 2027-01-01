@@ -172,7 +172,7 @@ bool pointInside(float x, float y, const SDL_FRect& rect) noexcept {
 
 std::optional<TitleSelection> runTitleMenu(
     const std::filesystem::path& resourceRoot) {
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_AUDIO)) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         std::fprintf(stderr, "Title SDL startup failed: %s\n", SDL_GetError());
         return std::nullopt;
     }
