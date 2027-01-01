@@ -120,4 +120,38 @@ collectNativeShieldEffectPositions(
     return result;
 }
 
+
+//
+// The ARMv7 Game::UseItem generic ItemEffect branch for selectors 1..4
+// appends BASE_DATA +0x84/+0x88 for each row whose owner +0x04 matches the
+// acting state. It does not substitute a base-center or army route point.
+[[nodiscard]] inline NativeItemEffectPositionResult
+collectNativeOwnedBaseItemEffectPositions(
+    const MapRouteRuntime& runtime,
+    std::int32_t stateIndex) {
+    NativeItemEffectPositionResult result{};
+    if (stateIndex < 0 ||
+        stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+        result.status = NativeItemEffectPositionStatus::base_position_unavailable;
+        return result;
+    }
+
+    for (std::size_t index = 0; index < kBaseCount; ++index) {
+        const BaseRuntimeRecord* base =
+            runtime.baseRuntime().base(static_cast<std::int32_t>(index));
+        if (base == nullptr || base->ownerStateIndex != stateIndex) continue;
+        if (!base->nativePosition84_88.has_value()) {
+            result.status =
+                NativeItemEffectPositionStatus::base_position_unavailable;
+            result.origins.clear();
+            return result;
+        }
+        result.origins.push_back({
+            base->nativePosition84_88->worldX84,
+            base->nativePosition84_88->worldY88
+        });
+    }
+    return result;
+}
+
 } // namespace hills_and_rivers::game
