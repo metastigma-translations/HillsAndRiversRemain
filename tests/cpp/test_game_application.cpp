@@ -170,7 +170,8 @@ std::vector<std::uint8_t> makeFreeMapSection(
     std::uint8_t conditionThreshold = 0,
     std::uint8_t expressionOperator = 0,
     std::int32_t expressionImmediate = 0,
-    std::uint8_t eventCount = 1) {
+    std::uint8_t eventCount = 1,
+    std::optional<std::uint8_t> secondEventType = std::nullopt) {
     constexpr std::uint8_t extentWidth = 2;
     constexpr std::uint8_t extentHeight = 1;
     constexpr std::size_t spanSize =
@@ -186,7 +187,9 @@ std::vector<std::uint8_t> makeFreeMapSection(
     const auto immediate = static_cast<std::uint32_t>(expressionImmediate);
     for (std::size_t eventIndex = 0; eventIndex < eventCount; ++eventIndex) {
         std::vector<std::uint8_t> eventDescriptor(30u, 0);
-        eventDescriptor[1] = eventType;
+        eventDescriptor[1] =
+            eventIndex == 1u && secondEventType.has_value()
+                ? *secondEventType : eventType;
         eventDescriptor[6] = appearanceCondition;
         eventDescriptor[7] = conditionType;
         eventDescriptor[8] = conditionIndex;
@@ -441,6 +444,49 @@ std::vector<std::uint8_t> makeFreeMapDat(
         std::copy(sections[id].begin(), sections[id].end(),
                   bytes.begin() + static_cast<std::ptrdiff_t>(start));
     }
+    return bytes;
+}
+
+std::vector<std::uint8_t> makeStoryDat() {
+    constexpr std::size_t fixedHeaderSize = 8u;
+    constexpr std::size_t offsetSize = 4u;
+    std::vector<std::vector<std::uint8_t>> sections;
+    sections.reserve(resources::kStoryMapSectionCount);
+    for (std::size_t id = 0; id < resources::kStoryMapSectionCount; ++id) {
+        sections.push_back(makeFreeMapSection(
+            id, false, 0, 0, 0, 0, 0,
+            {{5, 7, 9, 11}}, 0, 0, 0, 2, 1));
+    }
+
+    const std::size_t headerSize =
+        fixedHeaderSize + sections.size() * offsetSize;
+    std::size_t totalSize = headerSize;
+    for (const auto& section : sections) totalSize += section.size();
+    std::vector<std::uint8_t> bytes(totalSize, 0);
+    writeBe16(bytes, 0, 1u);
+    writeBe16(bytes, 2,
+        static_cast<std::uint16_t>(sections.size()));
+    writeBe32(bytes, 4, static_cast<std::uint32_t>(headerSize));
+
+    std::size_t cursor = headerSize;
+    for (std::size_t id = 0; id < sections.size(); ++id) {
+        const std::size_t start = cursor;
+        cursor += sections[id].size();
+        writeBe32(bytes, fixedHeaderSize + id * offsetSize,
+            static_cast<std::uint32_t>(cursor));
+        std::copy(
+            sections[id].begin(), sections[id].end(),
+            bytes.begin() + static_cast<std::ptrdiff_t>(start));
+    }
+    return bytes;
+}
+
+std::vector<std::uint8_t> makeStoryStageDat() {
+    std::vector<std::uint8_t> bytes(
+        resources::kStoryStagePrefixSize + 240u, 0xFFu);
+    bytes[0] = 11u;
+    bytes[1] = 0xFFu;
+    bytes[2] = 21u;
     return bytes;
 }
 
@@ -1401,6 +1447,104 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
 }
 
 
+
+bool testStoryFactoryLoadsMapStageAndSchedulesOpeningEvents() {
+    TempFile mapFile;
+    TempFile stageFile;
+    if (!expect(mapFile.write(makeStoryDat()),
+                "13-section Story map.dat fixture must be written")
+        || !expect(stageFile.write(makeStoryStageDat()),
+                   "ten-row Story stage.dat fixture must be written")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost;
+
+    auto created = platform::sdl3::GameApplication::createFromStoryFiles(
+        mapFile.path, stageFile.path, 0u, 7, 4, 0u,
+        gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Story factory must construct the first campaign stage")) {
+        return false;
+    }
+
+    const auto& runtime = created.application->gameRuntime();
+    const auto& mapRuntime = runtime.mapRuntime();
+    const auto& stateData = mapRuntime.stateDataRuntime();
+    const auto events = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(events.has_value(),
+                "Story factory must retain its initialized Script event snapshot")) {
+        return false;
+    }
+
+    return expect(created.storyMapResourceError ==
+                      resources::StoryMapResourceError::none
+                  && created.storyStageDataError ==
+                      resources::StoryStageDataError::none,
+                  "Story map.dat and stage.dat resources load independently of Free Map")
+        && expect(mapRuntime.map().actualMapId == 0,
+                  "the first Story stage selects map.dat section zero")
+        && expect(runtime.state().dialogExceptionValue ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().activeStateIndexA7E8 ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().mapIndexA7E0 ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().processSelector == 0
+                  && runtime.state().turnCountA7F8 ==
+                      std::optional<std::int32_t>{0},
+                  "fresh Story starts at selector zero, state zero, stage zero and process zero")
+        && expect(stateData.generalIndex(0) ==
+                      std::optional<std::int32_t>{7}
+                  && stateData.generalIndex(1) ==
+                      std::optional<std::int32_t>{11}
+                  && stateData.generalIndex(2) ==
+                      std::optional<std::int32_t>{-1}
+                  && stateData.generalIndex(3) ==
+                      std::optional<std::int32_t>{21},
+                  "player-selected General and three native stage.dat General selectors reach runtime STATE_DATA")
+        && expect(events->descriptorTable.descriptors.size() == 2u
+                  && events->descriptorTable.descriptors[0][1] == 0u
+                  && events->descriptorTable.descriptors[1][1] == 1u,
+                  "first Story section retains its type-0 and type-1 opening descriptors")
+        && expect(events->queue.activeEventIndex == 0
+                  && events->queue.deferredStartIndex == 1,
+                  "Story EventDataInit immediately reserves type-0 and defers type-1 until RunStartScript")
+        && expect(events->nestedCommandsByEvent.size() == 2u
+                  && events->nestedCommandsByEvent[0].size() == 1u
+                  && events->nestedCommandsByEvent[1].empty(),
+                  "both first-section event command vectors survive Story bootstrap");
+}
+
+bool testStoryFactoryRejectsFortySectionFreeMapContainer() {
+    TempFile mapFile;
+    TempFile stageFile;
+    if (!expect(mapFile.write(makeFreeMapDat()),
+                "40-section Free Map fixture must be written")
+        || !expect(stageFile.write(makeStoryStageDat()),
+                   "Story stage.dat fixture must be written")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost;
+    auto created = platform::sdl3::GameApplication::createFromStoryFiles(
+        mapFile.path, stageFile.path, 0u, 7, 4, 0u,
+        gameHost, managerHost, platformServices);
+
+    return expect(!static_cast<bool>(created),
+                  "Story factory must reject the Free Map DAT container")
+        && expect(created.error ==
+                      platform::sdl3::GameApplicationCreateError::resource_load_failed
+                  && created.storyMapResourceError ==
+                      resources::StoryMapResourceError::wrong_story_section_count,
+                  "a 40-section freemap.dat fails with the distinct Story section-count error");
+}
 
 bool testFactoryImportsInitialNativeBaseDataForSubstituteScript() {
     TempFile file;
@@ -3447,6 +3591,8 @@ int main() {
         && testOwnedGameSceneRunsThroughManager()
         && testManagerSceneRemovalIsReportedByTheOwnedBootstrap()
         && testFactoryLoadsAndOwnsInitialFreeMapProjection()
+        && testStoryFactoryLoadsMapStageAndSchedulesOpeningEvents()
+        && testStoryFactoryRejectsFortySectionFreeMapContainer()
         && testFactoryImportsInitialNativeBaseDataForSubstituteScript()
         && testFactoryPassesConditionalAppearanceThroughGameHost()
         && testFactoryUsesStateDataHeadPresenceForConditionType4()
