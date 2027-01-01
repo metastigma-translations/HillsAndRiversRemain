@@ -7753,8 +7753,7 @@ public:
                    status == script::ScriptEventCheckStatus::winner_present;
         };
         const auto runSelector = [&](std::size_t stateIndex,
-                                     std::int32_t selector,
-                                     bool retryingPreviouslyFailedCheck) {
+                                     std::int32_t selector) {
             NativeSetGameEndPendingEventCheck pending{};
             pending.stateIndex = static_cast<std::int32_t>(stateIndex);
             pending.selector = selector;
@@ -7824,13 +7823,12 @@ public:
             stateResult.entered = true;
             stateResult.alreadyRuined = true;
             if (pending.selector == 4 &&
-                !runSelector(stateIndex, 4, true)) {
+                !runSelector(stateIndex, 4)) {
                 return result;
             }
             // If selector 4 was already accepted on an earlier frame, retry
             // only selector 7; never enqueue the successful selector twice.
-            if (!runSelector(
-                    stateIndex, 7, pending.selector == 7)) {
+            if (!runSelector(stateIndex, 7)) {
                 return result;
             }
             firstStateToCheck = stateIndex + 1u;
@@ -7865,11 +7863,11 @@ public:
             ruinFlags[stateIndex] = true;
             ++result.newlyRuinedStateCount;
 
-            if (!runSelector(stateIndex, 4, false)) {
+            if (!runSelector(stateIndex, 4)) {
                 return result;
             }
             // A successful selector 4 advances the continuation to selector 7.
-            if (!runSelector(stateIndex, 7, false)) {
+            if (!runSelector(stateIndex, 7)) {
                 return result;
             }
         }
