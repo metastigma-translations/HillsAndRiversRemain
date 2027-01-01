@@ -416,10 +416,10 @@ int main(int argc, char** argv) {
     }
     if (!gameHost.loadNativeGameplaySprites(resourceDirectory)) {
         std::fprintf(stderr,
-            "Original Free Map base/infantry sprites unavailable; using debug fallback: %s\\n",
+            "Original Free Map base/infantry sprites unavailable; using debug fallback: %s\n",
             gameHost.gameplaySpriteStatus().c_str());
     } else {
-        std::fprintf(stdout, "%s\\n",
+        std::fprintf(stdout, "%s\n",
             gameHost.gameplaySpriteStatus().c_str());
     }
 
