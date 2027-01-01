@@ -33,6 +33,12 @@ REPOSITORY_PVR_ZIP_PARTS = (
 MAP32_TILE_COORDINATES = tuple(
     (x, y) for y in range(4) for x in range(4)
 )
+STORY_TILE_COORDINATES = MAP32_TILE_COORDINATES
+STORY_FIRST_STAGE_INDEX = 0
+STORY_TILE_FILES = tuple(
+    f"map_st{STORY_FIRST_STAGE_INDEX:02d}_{x}_{y}.pvr"
+    for x, y in STORY_TILE_COORDINATES
+)
 YAS_FILES = (
     "title_mov.yas",
     "c_tar_001.yas",
@@ -169,6 +175,7 @@ ENGLISH_FILES = (
 REQUIRED_FILES = (
     "freemap.dat",
     *STORY_STAGE_FILES,
+    *STORY_TILE_FILES,
     *YAS_FILES,
     *PNG_FILES,
     *GAMEPLAY_SPRITE_PNG_FILES,
@@ -501,6 +508,40 @@ def catalogued_map32_tile_files(source_app_directory: Path) -> tuple[str, ...]:
     )
 
 
+def catalogued_story_tile_files(source_app_directory: Path) -> tuple[str, ...]:
+    repository_root = source_app_directory.parent.parent
+    catalog_path = repository_root / "file_catalog.csv"
+    if not catalog_path.is_file():
+        raise ValueError(
+            f"repository root file_catalog.csv is missing: {catalog_path}"
+        )
+
+    app_relative_path = source_app_directory.relative_to(repository_root).as_posix()
+    found: set[str] = set()
+    with catalog_path.open("r", encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if row.get("type") != "file":
+                continue
+            relative_path = row.get("relative_path", "")
+            if not relative_path:
+                continue
+            path = PurePosixPath(relative_path)
+            if path.parent.as_posix() != app_relative_path:
+                continue
+            if path.name.startswith("map_st00_") and path.suffix.lower() == ".pvr":
+                found.add(path.name)
+
+    expected = set(STORY_TILE_FILES)
+    if found != expected:
+        missing = sorted(expected - found)
+        unexpected = sorted(found - expected)
+        raise ValueError(
+            "file_catalog.csv first Story stage tile inventory does not match "
+            f"the native 4x4 grid (missing={missing}, unexpected={unexpected})"
+        )
+    return STORY_TILE_FILES
+
+
 def catalogued_audio_files(source_app_directory: Path) -> tuple[str, ...]:
     # Use the same authoritative expanded-game catalog as the loose files.
     repository_root = source_app_directory.parent.parent
@@ -805,6 +846,7 @@ def prepare_free_map_resources(
     # the input folder is already expanded or is the companion repository's
     # storage representation.
     map32_tile_files = catalogued_map32_tile_files(source_app_directory)
+    story_tile_files = catalogued_story_tile_files(source_app_directory)
     audio_files = catalogued_audio_files(source_app_directory)
     if audio_files != AUDIO_FILES:
         raise ValueError("native audio catalog order differs from runtime requirements")
@@ -814,7 +856,7 @@ def prepare_free_map_resources(
     )
     if png_files != expected_png_files:
         raise ValueError("native PNG catalog inventory differs from runtime requirements")
-    loose_game_paths = (*REQUIRED_FILES, *map32_tile_files)
+    loose_game_paths = (*REQUIRED_FILES, *map32_tile_files, *story_tile_files)
     has_complete_loose_game_files = all(
         (source_app_directory / relative).is_file() and
         not (source_app_directory / relative).is_symlink()
@@ -833,9 +875,15 @@ def prepare_free_map_resources(
         not (source_app_directory / relative).is_symlink()
         for relative in map32_tile_files
     )
+    has_loose_story_tiles = all(
+        (source_app_directory / relative).is_file() and
+        not (source_app_directory / relative).is_symlink()
+        for relative in story_tile_files
+    )
     if not has_complete_loose_game_files and not (
         has_repository_storage_containers and
-        (has_repository_pvr_storage_parts or has_loose_map32_tiles)
+        (has_repository_pvr_storage_parts or
+         (has_loose_map32_tiles and has_loose_story_tiles))
     ):
         missing_loose_files = [
             relative for relative in loose_game_paths
@@ -895,6 +943,12 @@ def prepare_free_map_resources(
             map32_tile_files,
             overwrite=overwrite
         )
+        story_pvr_tiles = stage_pvr_map_tiles(
+            source_app_directory,
+            output_directory,
+            story_tile_files,
+            overwrite=overwrite
+        )
     else:
         # Validate all container members and output paths before extracting.
         seen_paths: set[str] = set()
@@ -935,17 +989,23 @@ def prepare_free_map_resources(
             map32_tile_files,
             overwrite=overwrite
         )
+        story_pvr_tiles = stage_pvr_map_tiles(
+            source_app_directory,
+            output_directory,
+            story_tile_files,
+            overwrite=overwrite
+        )
 
     validate_prepared_resources(output_directory)
     derived_sprite_bitmaps = convert_gameplay_sprite_pngs_to_bmp(
         output_directory
     )
-    for relative in map32_tile_files:
+    for relative in (*map32_tile_files, *story_tile_files):
         staged_path = output_directory / relative
         if not staged_path.is_file():
             raise ValueError(f"loose runtime PVR tile was not staged: {relative}")
 
-    required_files = (*REQUIRED_FILES, *map32_tile_files)
+    required_files = (*REQUIRED_FILES, *map32_tile_files, *story_tile_files)
     required_hashes = {
         relative: sha256_file(output_directory / relative)
         for relative in required_files
@@ -977,10 +1037,12 @@ def prepare_free_map_resources(
         "extracted_files": extracted_files,
         "loose_game_files_copied": loose_game_files_copied,
         "pvr_map_tiles": pvr_map_tiles,
+        "story_pvr_tiles": story_pvr_tiles,
         "derived_gameplay_sprite_bitmaps": derived_sprite_bitmaps,
         "loose_runtime_file_count": (
             len(extracted_files) + len(loose_game_files_copied)
-            + len(pvr_map_tiles) + len(derived_sprite_bitmaps)
+            + len(pvr_map_tiles) + len(story_pvr_tiles)
+            + len(derived_sprite_bitmaps)
         ),
         "required_files": list(required_files),
         "required_file_sha256": required_hashes,
