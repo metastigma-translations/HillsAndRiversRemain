@@ -134,7 +134,7 @@ public:
     // native direct-activation fallback and retains the queued sixteen words.
     [[nodiscard]] ScriptRunStartResult runStartScript(
         std::optional<std::int32_t> dialogExceptionValue = std::nullopt,
-        ScriptTutorialMessageHost* tutorialHost = nullptr) noexcept {
+        const ScriptTutorialMessageHost* tutorialHost = nullptr) noexcept {
         ScriptRunStartResult result{};
         const std::int32_t deferredIndex = state_.deferredStartIndex;
         if (deferredIndex == -1) {
@@ -188,7 +188,7 @@ public:
     [[nodiscard]] ScriptEventQueueResult reserveScript(
         std::int32_t eventIndex,
         std::optional<std::int32_t> dialogExceptionValue = std::nullopt,
-        ScriptTutorialMessageHost* tutorialHost = nullptr) noexcept {
+        const ScriptTutorialMessageHost* tutorialHost = nullptr) noexcept {
         ScriptEventQueueResult result{};
         result.eventIndex = eventIndex;
         if (eventIndex < 0) {

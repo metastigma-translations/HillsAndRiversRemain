@@ -7122,7 +7122,7 @@ public:
     // state. No nested command is executed here; EventCtrl remains external.
     [[nodiscard]] std::optional<script::ScriptRunStartResult>
     runNativeScriptStart(
-        script::ScriptTutorialMessageHost* tutorialHost = nullptr) {
+        const script::ScriptTutorialMessageHost* tutorialHost = nullptr) {
         if (!scriptEventSnapshot_.has_value()) {
             return std::nullopt;
         }
