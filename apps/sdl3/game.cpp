@@ -149,6 +149,7 @@ struct TitleAssets {
     MenuTexture logo{};
     MenuTexture copyright{};
     MenuTexture helpFrame{};
+    MenuTexture storyBackButton{};
     MenuTexture modeSelect001{};
     MenuTexture modeSelect002{};
     MenuTexture modeSelect004{};
@@ -158,6 +159,7 @@ struct TitleAssets {
         logo.destroy();
         copyright.destroy();
         helpFrame.destroy();
+        storyBackButton.destroy();
         modeSelect001.destroy();
         modeSelect002.destroy();
         modeSelect004.destroy();
@@ -177,6 +179,9 @@ bool loadTitleAssets(
         renderer, resourceRoot / "title_cursor_001.bmp", assets.cursor);
     const bool helpFrame = loadBmpTexture(
         renderer, resourceRoot / "title_help_frame.bmp", assets.helpFrame);
+    const bool storyBackButton = loadBmpTexture(
+        renderer, english / "freemap_back_button.bmp",
+        assets.storyBackButton);
     const bool mode001 = loadBmpTexture(
         renderer, english / "title_mode_select_001.bmp",
         assets.modeSelect001);
@@ -186,7 +191,7 @@ bool loadTitleAssets(
     const bool mode004 = loadBmpTexture(
         renderer, english / "title_mode_select_004.bmp",
         assets.modeSelect004);
-    return logo && copyright && cursor && helpFrame &&
+    return logo && copyright && cursor && helpFrame && storyBackButton &&
         mode001 && mode002 && mode004;
 }
 
@@ -575,8 +580,12 @@ std::optional<TitleSelection> runTitleMenu(
                 renderer, assets.modeSelect004,
                 SDL_FRect{0.0F, 0.0F, 256.0F, 64.0F},
                 nativeStartButton);
-            drawMenuButton(renderer, submenuButtons[1], "BACK",
-                submenuSelected == 1, true);
+            // StoryMenu's original button texture is the 256x64
+            // freemap_back_button atlas. Its native child-button placement
+            // and selected-state UV are not fully ported yet; keep the
+            // temporary handoff hit target but use the real original art.
+            drawTexture(renderer, assets.storyBackButton,
+                submenuButtons[1]);
         } else if (tutorialUnavailableOpen) {
             drawCenteredText(renderer, 360.0F, 199.0F, "TUTORIAL");
             drawCenteredText(renderer, 360.0F, 224.0F,
