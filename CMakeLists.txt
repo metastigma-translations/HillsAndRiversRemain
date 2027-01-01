@@ -1,5 +1,17 @@
 cmake_minimum_required(VERSION 3.21)
+
+# Use the modern CMake MSVC runtime selection model. The policy must be set
+# before project() enables the MSVC compiler.
+cmake_policy(SET CMP0091 NEW)
 project(HillsAndRiversRemain LANGUAGES C CXX)
+
+# Ship Windows executables without a separate Visual C++ Redistributable
+# install. This also applies to SDL3 fetched below, so all static libraries
+# use the same CRT and do not introduce /MD vs /MT link mismatches.
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY
+        "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
