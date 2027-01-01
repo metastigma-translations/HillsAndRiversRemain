@@ -3939,46 +3939,68 @@ private:
             " (0-5). Left/Right: difficulty; Up/Down: items; Enter: continue.";
     }
 
-    void handleStageConfigEvent(const PlatformEvent& event) {
-        if (event.type != PlatformEventType::key_down || event.repeat) return;
+    [[nodiscard]] static SDL_FRect stageConfigPanelRect(
+        int width, int height) noexcept {
+        const float panelWidth = std::min(
+            560.0F, std::max(240.0F, static_cast<float>(width) - 32.0F));
+        constexpr float panelHeight = 220.0F;
+        return SDL_FRect{
+            (static_cast<float>(width) - panelWidth) * 0.5F,
+            (static_cast<float>(height) - panelHeight) * 0.5F,
+            panelWidth, panelHeight
+        };
+    }
 
+    [[nodiscard]] static std::array<SDL_FRect, 4>
+    stageConfigControlRects(int width, int height) noexcept {
+        const SDL_FRect panel = stageConfigPanelRect(width, height);
+        const float left = panel.x + panel.w - 118.0F;
+        const float right = panel.x + panel.w - 70.0F;
+        return {{
+            SDL_FRect{left, panel.y + 58.0F, 36.0F, 28.0F},
+            SDL_FRect{right, panel.y + 58.0F, 36.0F, 28.0F},
+            SDL_FRect{left, panel.y + 96.0F, 36.0F, 28.0F},
+            SDL_FRect{right, panel.y + 96.0F, 36.0F, 28.0F}
+        }};
+    }
+
+    void commitStageConfig() {
+        if (runtime_ == nullptr || !stageConfigSelection_.valid()) {
+            statusText_ =
+                "StageConfig cannot be committed: native values are unavailable or invalid.";
+            return;
+        }
+        runtime_->state().difficultyIndexA7F0 =
+            stageConfigSelection_.difficultyIndex;
+        runtime_->state().freeMapInitialItemCountA82C =
+            stageConfigSelection_.initialItemCount;
+        stageConfigVisible_ = false;
+        if (!beginParticipantSetupOrStart()) {
+            // A failed inventory/script startup stays visible in the
+            // participant panel so the user can retry without losing the
+            // chosen StageConfig values or generating duplicate items.
+            participantSetupVisible_ = true;
+        }
+    }
+
+    void applyStageConfigAdjustment(std::int32_t action) {
         bool changed = false;
-        switch (event.code) {
-        case SDLK_LEFT:
+        switch (action) {
+        case 0:
             changed = stageConfigSelection_.adjustDifficulty(-1);
             break;
-        case SDLK_RIGHT:
+        case 1:
             changed = stageConfigSelection_.adjustDifficulty(1);
             break;
-        case SDLK_DOWN:
+        case 2:
             changed = stageConfigSelection_.adjustInitialItemCount(-1);
             break;
-        case SDLK_UP:
+        case 3:
             changed = stageConfigSelection_.adjustInitialItemCount(1);
             break;
-        case SDLK_RETURN:
-        case SDLK_KP_ENTER:
-        case SDLK_SPACE:
-            if (runtime_ == nullptr || !stageConfigSelection_.valid()) {
-                statusText_ = "StageConfig cannot be committed: native values are unavailable or invalid.";
-                return;
-            }
-            runtime_->state().difficultyIndexA7F0 =
-                stageConfigSelection_.difficultyIndex;
-            runtime_->state().freeMapInitialItemCountA82C =
-                stageConfigSelection_.initialItemCount;
-            stageConfigVisible_ = false;
-            if (!beginParticipantSetupOrStart()) {
-                // A failed inventory/script startup stays visible in the
-                // participant panel so the user can retry without losing the
-                // chosen StageConfig values or generating duplicate items.
-                participantSetupVisible_ = true;
-            }
-            return;
         default:
             return;
         }
-
         if (changed) {
             updateStageConfigStatus();
         } else {
@@ -3987,16 +4009,73 @@ private:
         }
     }
 
+    void handleStageConfigEvent(const PlatformEvent& event) {
+        if (event.type == PlatformEventType::key_down) {
+            if (event.repeat) return;
+            switch (event.code) {
+            case SDLK_LEFT:
+                applyStageConfigAdjustment(0);
+                return;
+            case SDLK_RIGHT:
+                applyStageConfigAdjustment(1);
+                return;
+            case SDLK_DOWN:
+                applyStageConfigAdjustment(2);
+                return;
+            case SDLK_UP:
+                applyStageConfigAdjustment(3);
+                return;
+            case SDLK_RETURN:
+            case SDLK_KP_ENTER:
+            case SDLK_SPACE:
+                commitStageConfig();
+                return;
+            default:
+                return;
+            }
+        }
+
+        const bool mouseClick =
+            event.type == PlatformEventType::mouse_button_up &&
+            event.code == SDL_BUTTON_LEFT;
+        const bool touchClick =
+            event.type == PlatformEventType::touch_up;
+        if (!mouseClick && !touchClick) return;
+
+        int width = 0;
+        int height = 0;
+        if (renderer_ == nullptr ||
+            !SDL_GetRenderOutputSize(renderer_, &width, &height)) {
+            return;
+        }
+        const float x = touchClick
+            ? event.x * static_cast<float>(width) : event.x;
+        const float y = touchClick
+            ? event.y * static_cast<float>(height) : event.y;
+        const auto controls = stageConfigControlRects(width, height);
+        for (std::size_t index = 0; index < controls.size(); ++index) {
+            const SDL_FRect& rect = controls[index];
+            if (x >= rect.x && x < rect.x + rect.w &&
+                y >= rect.y && y < rect.y + rect.h) {
+                applyStageConfigAdjustment(static_cast<std::int32_t>(index));
+                return;
+            }
+        }
+        const SDL_FRect panel = stageConfigPanelRect(width, height);
+        const SDL_FRect continueRect{
+            panel.x + 18.0F, panel.y + 172.0F,
+            panel.w - 36.0F, 34.0F
+        };
+        if (x >= continueRect.x && x < continueRect.x + continueRect.w &&
+            y >= continueRect.y && y < continueRect.y + continueRect.h) {
+            commitStageConfig();
+        }
+    }
+
     void drawStageConfigPanel(int width, int height) {
         if (renderer_ == nullptr) return;
-        const float panelWidth = std::min(
-            560.0F, std::max(240.0F, static_cast<float>(width) - 32.0F));
-        constexpr float panelHeight = 220.0F;
-        const SDL_FRect panel{
-            (static_cast<float>(width) - panelWidth) * 0.5F,
-            (static_cast<float>(height) - panelHeight) * 0.5F,
-            panelWidth, panelHeight
-        };
+        const SDL_FRect panel = stageConfigPanelRect(width, height);
+        const auto controls = stageConfigControlRects(width, height);
         (void)SDL_SetRenderDrawColor(renderer_, 9, 15, 25, 248);
         (void)SDL_RenderFillRect(renderer_, &panel);
         (void)SDL_SetRenderDrawColor(renderer_, 184, 197, 215, 255);
@@ -4011,9 +4090,19 @@ private:
             "Starting items per entered state (0-5): " +
                 std::to_string(stageConfigSelection_.initialItemCount));
         drawText(panel.x + 22.0F, panel.y + 154.0F,
-            "Left/Right changes difficulty; Up/Down changes item count.");
+            "Arrows: adjust values. Enter / Space: continue.");
         drawText(panel.x + 22.0F, panel.y + 180.0F,
-            "Enter / Space continues to participant and General setup.");
+            "Mouse / touch: +/- and this line to continue.");
+        for (std::size_t index = 0; index < controls.size(); ++index) {
+            const SDL_FRect& rect = controls[index];
+            (void)SDL_SetRenderDrawColor(renderer_, 36, 58, 76, 255);
+            (void)SDL_RenderFillRect(renderer_, &rect);
+            (void)SDL_SetRenderDrawColor(renderer_, 112, 218, 241, 255);
+            (void)SDL_RenderRect(renderer_, &rect);
+            (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+            drawText(rect.x + 13.0F, rect.y + 6.0F,
+                (index % 2u) == 0u ? "-" : "+");
+        }
     }
 
     [[nodiscard]] bool applyParticipantGeneralSelections() {
