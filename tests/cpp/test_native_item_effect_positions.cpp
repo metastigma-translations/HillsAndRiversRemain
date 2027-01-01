@@ -88,23 +88,37 @@ bool testHoldUsesOnlyActiveHeldStateArmyRoutePoints() {
                   "Hold draw origin uses native GetArmyPoint map coordinates");
 }
 
-bool testHoldFailsClosedWhenOwnedArmyRowHasNoNativeRoute() {
+bool testHoldIncludesStationaryArmyAtItsNativeSourceCenter() {
     auto runtime = makeRuntimeWithNativeArmy();
     (void)runtime.stateDataRuntime().setProcessPassEffectCounter(1, 4u, 20);
+
     auto armies = emptyArmySnapshot();
     armies[0][0] = 1;
-    armies[0][2] = 0;
-    armies[0][3] = 0;
-    armies[0][4] = 0;
-    armies[0][5] = -1;
+    armies[0][1] = -1;
+    armies[0][2] = 0;    // GetHoldPositions does not gate on soldier count.
+    armies[0][3] = 0;    // source base
+    armies[0][4] = 0;    // GetArmyPath source-exit selector
+    armies[0][5] = -1;   // stationary ARMY_DATA has no destination yet
     armies[0][6] = 0;
+    armies[0][7] = -1;   // native inactive/stationary progress sentinel
+    armies[0][8] = 0;
+    armies[0][9] = 1;
     (void)runtime.restoreNativeArmyDataSnapshot(armies);
+
     const auto positions = game::collectNativeHoldEffectPositions(runtime);
-    return expect(!positions &&
-                  positions.status ==
-                      game::NativeItemEffectPositionStatus::army_position_unavailable &&
-                  positions.origins.empty(),
-                  "owned row under Hold follows native GetArmyPoint instead of being silently skipped");
+    if (!expect(static_cast<bool>(positions) && positions.origins.size() == 1u,
+                "native GetHoldPositions includes owned stationary rows when their owner's Hold timer is active")) {
+        return false;
+    }
+
+    const auto expected = runtime.nativeArmyPoint(0u);
+    const auto source = runtime.baseNativePosition(0);
+    return expect(static_cast<bool>(expected) && source.has_value() &&
+                  positions.origins[0].x == expected.point.x &&
+                  positions.origins[0].y == expected.point.y &&
+                  expected.point.x == source->worldX84 + 32.0F &&
+                  expected.point.y == source->worldY88 + 32.0F,
+                  "stationary GetArmyPoint uses the source base center without requiring destination +0x14");
 }
 
 bool testShieldUsesPositiveBaseShieldDurationsAndRawBaseOrigins() {
@@ -170,7 +184,7 @@ bool testMissingArmyImageFailsClosed() {
 
 int main() {
     if (!testHoldUsesOnlyActiveHeldStateArmyRoutePoints() ||
-        !testHoldFailsClosedWhenOwnedArmyRowHasNoNativeRoute() ||
+        !testHoldIncludesStationaryArmyAtItsNativeSourceCenter() ||
         !testShieldUsesPositiveBaseShieldDurationsAndRawBaseOrigins() ||
         !testCastUsesEveryBaseOwnedByTheActingState() ||
         !testMissingArmyImageFailsClosed()) {
