@@ -1305,6 +1305,7 @@ public:
     [[nodiscard]] bool presentNativeItemDrop(
         const engine::NativeItemDropResult& result) {
         if (result.status != engine::NativeItemDropStatus::success ||
+            !result.activeStateMatchKnown ||
             !result.activeOwnerPresentationRequested ||
             result.inventoryStateIndex < 0 ||
             result.inventoryStateIndex >=
@@ -7720,8 +7721,8 @@ private:
                 static_cast<std::int32_t>(game::kStateCount)) {
             statusText_ =
                 "Native ReplaceItem cannot open: the owner's inventory is unavailable.";
-            itemFullMessageVisible_ = false;
-            itemGetInventoryFull_ = false;
+            // Keep the full-inventory warning and pending reward visible.
+            // A missing projection is a retryable presentation failure.
             return false;
         }
 
@@ -7731,8 +7732,8 @@ private:
             if (row[slot] < 0) {
                 statusText_ =
                     "Native ReplaceItem refused: the active inventory is not full.";
-                itemFullMessageVisible_ = false;
-                itemGetInventoryFull_ = false;
+                // Do not discard the pending full-inventory reward if the
+                // imported inventory is inconsistent with Game +0xA880.
                 return false;
             }
             const auto localized = itemLocalization_.lookup(row[slot]);
