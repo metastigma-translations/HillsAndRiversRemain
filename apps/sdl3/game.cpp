@@ -800,7 +800,7 @@ std::optional<TitleSelection> runTitleMenu(
 
             // The public original screenshot shows three central entries;
             // the two outer neighbors are clipped away by the TitlePicker pass.
-            const SDL_Rect nativeMenuClip{214, 141, 244, 96};
+            const SDL_Rect nativeMenuClip{0, 142, 480, 88};
             (void)SDL_SetRenderClipRect(renderer, &nativeMenuClip);
             for (std::size_t row = 0; row < sequence.size(); ++row) {
                 const std::int32_t mode = sequence[row];

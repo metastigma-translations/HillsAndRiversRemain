@@ -105,7 +105,7 @@ bool testFiveRowSequenceAndNativeGeometry() {
     }};
     for (std::size_t i = 0; i < ys.size(); ++i) {
         const auto row = titleMenuRowGeometry(i);
-        if (!expect(row.x == 221.0F && row.y == ys[i],
+        if (!expect(row.x == 226.0F && row.y == ys[i],
                     "title rows use the right-side native menu coordinates")
             || !expect(row.scale == scales[i],
                        "title row uses native far/near/selected scale")

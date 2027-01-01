@@ -68,7 +68,7 @@ struct TitleMenuRow {
     }};
     if (row >= kNativeRowY.size()) return {};
 
-    constexpr float kNativeMenuX = 221.0F;
+    constexpr float kNativeMenuX = 226.0F;
     constexpr float kAtlasWidth = 225.0F;
     constexpr float kAtlasHeight = 40.0F;
     const float scale = kNativeScales[row];
