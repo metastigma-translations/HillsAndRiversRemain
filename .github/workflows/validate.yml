@@ -569,6 +569,7 @@ jobs:
           test_native_audio_assets test_native_deferred_map_tap
           test_event_name_id_lookup test_script_yes_no_choice
           test_native_free_map_stage_config test_native_item_drop_replacement
+          test_story_resources
           --parallel 2
       - name: Run Windows SDL3 and EventText tests
         run: ctest --test-dir build-${{ matrix.architecture }} -C Release --output-on-failure
@@ -610,9 +611,15 @@ jobs:
             "stage.dat",
             "freemap.dat",
             "title_back_001.bmp",
+            "title_cursor_001.bmp",
+            "English.lproj/title_name_001.bmp",
             "English.lproj/title_mode_select_001.bmp",
+            "English.lproj/menu_button_top.bmp",
             "English.lproj/Introduction.strings",
             "English.lproj/StoryTxt00.strings",
+            "English.lproj/StoryTxt09.strings",
+            "English.lproj/title_lite.yas",
+            "English.lproj/b_start_001.yas",
             "RUN_GAME.bat",
             "RUN_GAME.txt",
             "map_fr32_0_0.pvr",
