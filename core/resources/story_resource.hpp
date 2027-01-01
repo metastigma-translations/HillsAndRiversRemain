@@ -101,8 +101,8 @@ public:
             return {};
         }
         std::vector<std::uint8_t> bytes(
-            std::istreambuf_iterator<char>(input),
-            std::istreambuf_iterator<char>());
+            (std::istreambuf_iterator<char>{input}),
+            std::istreambuf_iterator<char>{});
         if (input.bad()) {
             error = StoryStageDataError::file_read_failed;
             return {};
