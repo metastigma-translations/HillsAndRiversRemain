@@ -47,11 +47,11 @@ struct ScriptEventQueueSnapshot {
     // Constructor seeds zero; RunStartScript sets one. ScriptInit and
     // ScriptStackClear do not reset this Script +0xB48 byte.
     std::uint8_t scriptFuncContinuationGateB48{0};
+    // Script +0x114; written by opcode 28 and consumed only while +0x110 == 28.
+    std::optional<std::int32_t> waitRemainder114{};
     // Script +0xB44: written only by ReserveScript's queue-full Tutorial path
     // when Game +0xA7E4 == 2 and the requested index is not 2/7/8/9/10.
     std::optional<std::int32_t> tutorialEventIndexB44{};
-    // Script +0x114; written by opcode 28 and consumed only while +0x110 == 28.
-    std::optional<std::int32_t> waitRemainder114{};
 };
 
 [[nodiscard]] inline bool isScriptSkipable(
@@ -124,8 +124,8 @@ public:
 
     // RunStartScript releases the single deferred +0x118 event through the
     // normal ReserveScript queue. It clears +0x118 and sets +0xB48 to one even
-    // when no deferred event was pending. The queue-full fallback remains
-    // explicit and leaves this snapshot unchanged.
+    // when no deferred event was pending. A full queue uses ReserveScript's
+    // native direct-activation fallback and retains the queued sixteen words.
     [[nodiscard]] ScriptRunStartResult runStartScript(
         std::optional<std::int32_t> dialogExceptionValue = std::nullopt) noexcept {
         ScriptRunStartResult result{};
@@ -1209,8 +1209,6 @@ struct ScriptEventCheckRequest {
     std::int32_t descriptorSelector{}; // signed descriptor +18
     std::int32_t predicateValue{};
     std::int32_t auxiliaryValue{};
-    // Game +0xA7E4, used only by ReserveScript's queue-full Tutorial side path.
-    std::optional<std::int32_t> dialogExceptionValue{};
     std::optional<bool> hasWinner{};
     std::optional<std::int32_t> turnCount{};
     std::optional<std::uint8_t> timerFlags{};
@@ -1219,6 +1217,8 @@ struct ScriptEventCheckRequest {
     std::optional<std::uint32_t> enteredStateMaskA7EC{};
     std::array<std::optional<std::int32_t>, 4> soldierCountByState{};
     std::array<std::optional<std::int32_t>, 4> teamIndexByState{};
+    // Game +0xA7E4, used only by ReserveScript's queue-full Tutorial side path.
+    std::optional<std::int32_t> dialogExceptionValue{};
 };
 
 class ScriptEventPredicateHost {
