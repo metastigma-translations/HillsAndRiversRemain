@@ -46,8 +46,14 @@ bool testOneCursorDrawsAtAllNativeOrigins() {
         return false;
     }
     const auto second = animation.snapshot();
-    return expect(second.active && second.frameIndex == 1u &&
-                  second.origins == origins,
+    const bool sameOrigins = second.origins.size() == origins.size() &&
+        second.origins[0].x == origins[0].x &&
+        second.origins[0].y == origins[0].y &&
+        second.origins[1].x == origins[1].x &&
+        second.origins[1].y == origins[1].y &&
+        second.origins[2].x == origins[2].x &&
+        second.origins[2].y == origins[2].y;
+    return expect(second.active && second.frameIndex == 1u && sameOrigins,
                   "all origins retain the same current frame");
 }
 
@@ -62,8 +68,12 @@ bool testPositionRefreshDoesNotRestartActiveFrame() {
     };
     animation.setOrigins(refreshed);
     const auto snapshot = animation.snapshot();
-    return expect(snapshot.active && snapshot.frameIndex == 1u &&
-                  snapshot.origins == refreshed,
+    const bool sameOrigins = snapshot.origins.size() == refreshed.size() &&
+        snapshot.origins[0].x == refreshed[0].x &&
+        snapshot.origins[0].y == refreshed[0].y &&
+        snapshot.origins[1].x == refreshed[1].x &&
+        snapshot.origins[1].y == refreshed[1].y;
+    return expect(snapshot.active && snapshot.frameIndex == 1u && sameOrigins,
                   "changing native positions preserves the current frame");
 }
 
