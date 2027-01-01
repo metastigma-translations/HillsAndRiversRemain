@@ -1013,16 +1013,16 @@ bool testEventDataInitConditionalQueueFullUsesNativeFallbackAndRemainsAtomicForU
     const auto initialized =
         script::initializeFreeMapScriptEvents(snapshot, &host);
     return expect(static_cast<bool>(initialized)
-                      && initialized.queueFullFallbacks == 2,
-                  "the seventeenth and eighteenth immediate reservations use native direct activation")
+                      && initialized.queueFullFallbacks == 1,
+                  "the eighteenth immediate reservation uses native direct activation after ScriptStackClear")
         && expect(snapshot.queue.activeEventIndex == 17
                       && snapshot.queue.commandCursor == std::optional<std::int32_t>{0}
                       && snapshot.queue.operationState == -1
                       && snapshot.queue.skipTarget11C == -1
-                      && snapshot.queue.pendingEventIndices[0] == 0
-                      && snapshot.queue.pendingEventIndices.back() == 15
+                      && snapshot.queue.pendingEventIndices[0] == 1
+                      && snapshot.queue.pendingEventIndices.back() == 16
                       && host.calls.size() == 18,
-                  "both fallbacks replace the active event and preserve the sixteen queued records");
+                  "the fallback replaces event 0 after the first sixteen queue slots fill, preserving events 1 through 16");
 }
 bool testEventDataInitRejectsConditionalAppearanceAtomically() {
     script::ScriptEventRuntimeSnapshot snapshot{};
