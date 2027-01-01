@@ -827,7 +827,6 @@ public:
     [[nodiscard]] resources::BinaryPlistStringTableStatus
     loadStoryIntroductionText(
         const std::filesystem::path& englishLprojDirectory) {
-        storyIntroductionText_.clear();
         const auto status = storyIntroductionText_.loadFile(
             englishLprojDirectory / "Introduction.strings");
         storyIntroductionLoaded_ =
