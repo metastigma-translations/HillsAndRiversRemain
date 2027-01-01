@@ -731,11 +731,15 @@ public:
             return true;
         };
 
-        // Game::UseItem's generic one-shot branch uses the raw item ID as
-        // ItemEffect selector for categories 1..4.
-        for (std::size_t index = 0; index < nativeItemUseYas_.size(); ++index) {
-            if (!loadSelector(static_cast<std::int32_t>(index) + 1,
-                              nativeItemUseYas_[index])) {
+        // Game::UseItem sends category selectors 0..4 through setPositions;
+        // category selectors 8 and 9 use setPosition on one selected base.
+        constexpr std::array<std::int32_t, 7> oneShotSelectors{{
+            0, 1, 2, 3, 4, 8, 9
+        }};
+        for (const std::int32_t selector : oneShotSelectors) {
+            if (!loadSelector(
+                    selector,
+                    nativeItemUseYas_[static_cast<std::size_t>(selector)])) {
                 return false;
             }
         }
@@ -768,12 +772,8 @@ public:
         nativeItemEffectYasAssetsLoaded_ = true;
 
         nativeItemEffectAnimationResourceStatus_ =
-            "Native generic ItemEffect selectors 1-4 loaded " +
-            std::to_string(nativeItemUseYas_[0]->frames.size()) + "/" +
-            std::to_string(nativeItemUseYas_[1]->frames.size()) + "/" +
-            std::to_string(nativeItemUseYas_[2]->frames.size()) + "/" +
-            std::to_string(nativeItemUseYas_[3]->frames.size()) +
-            " frames; Hold selector 10 loaded " +
+            "Native one-shot ItemEffect selectors 0-4, 8 and 9 loaded; "
+            "Hold selector 10 loaded " +
             std::to_string(nativeHoldYas_->frames.size()) +
             "; Shield selector 11 loaded " +
             std::to_string(nativeShieldYas_->frames.size()) + " frames.";
