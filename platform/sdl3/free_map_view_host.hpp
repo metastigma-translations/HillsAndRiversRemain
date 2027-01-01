@@ -4893,7 +4893,7 @@ private:
             if (begun) {
                 selectedArmySlot_ = begun.armySlot;
                 manualSendActive_ = true;
-                statusText_ = "Source selected. Choose a road, then use Up/Down to select soldiers.";
+                statusText_ = "Source selected. Tap a direction arrow or adjacent base; Up/Down changes the troop count.";
                 (void)runtime_->selectManualArmySendAmount(0);
             } else {
                 statusText_ = "This base cannot start a Sally send in the current Game state.";
@@ -6697,8 +6697,8 @@ private:
             drawText(18.0F, 14.0F, "Hills and Rivers Remain - Free Map");
             drawText(18.0F, 29.0F,
                 automaticBattlesEnabled_
-                    ? "Click base / target   Up/Down: soldiers   Enter: send   U: inventory   F: auto battles ON (1s)   R/C: manual battle controls   1-4: AI state   ESC: cancel"
-                    : "Click base / target   Up/Down: soldiers   Enter: send   U: inventory   F: auto battles OFF   R: battle round   C: settle   1-4: AI state   ESC: cancel");
+                    ? "Tap base / direction arrow   Up/Down: soldiers   Enter: send   U: inventory   F: auto battles ON (1s)   R/C: battle controls   1-4: AI state   ESC: cancel"
+                    : "Tap base / direction arrow   Up/Down: soldiers   Enter: send   U: inventory   F: auto battles OFF   R: battle round   C: settle   1-4: AI state   ESC: cancel");
         }
 
         char selection[256]{};
