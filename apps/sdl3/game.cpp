@@ -585,11 +585,11 @@ std::optional<TitleSelection> runTitleMenu(
                 nativeStartButton);
 
             if (assets.cursor.texture != nullptr) {
+                // TitlePicker::drawCursor's native anchor is (207,171) with
+                // a 35px size parameter. Its per-selection movement state is
+                // still open, so preserve the recovered anchor/scale here.
                 const SDL_FRect cursorRect{
-                    5.0F,
-                    mainButtons[static_cast<std::size_t>(selected)].y + 6.0F,
-                    18.0F,
-                    20.0F
+                    207.0F, 171.0F, 35.0F, 35.0F
                 };
                 drawTexture(renderer, assets.cursor, cursorRect);
             }
