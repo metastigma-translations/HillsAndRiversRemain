@@ -188,7 +188,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             # dat/yas/png/English/m4a/wav containers include Story/title resources.
             self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 6)
-            self.assertEqual(manifest["extracted_file_count"], 140)
+            self.assertEqual(manifest["extracted_file_count"], 141)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(len(manifest["story_pvr_tiles"]), 16)
             self.assertEqual(
@@ -205,6 +205,10 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
             self.assertEqual((output / "map.dat").read_bytes(), b"story-map-fixture")
             self.assertEqual((output / "stage.dat").read_bytes(), b"stage-fixture" * 42)
+            self.assertEqual(
+                (output / "English.lproj" / "ExplainMode.strings").read_bytes(),
+                b"localized:ExplainMode.strings",
+            )
             self.assertEqual(
                 (output / "English.lproj" / "Introduction.strings").read_bytes(),
                 b"localized:Introduction.strings",
@@ -324,7 +328,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             self.assertEqual(manifest["source_mode"], "expanded_game_filesystem")
             self.assertEqual(manifest["repository_storage_containers_expanded"], [])
-            self.assertEqual(len(manifest["loose_game_files_copied"]), 140)
+            self.assertEqual(len(manifest["loose_game_files_copied"]), 141)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(len(manifest["story_pvr_tiles"]), 16)
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
@@ -338,6 +342,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "map.dat").is_file())
             self.assertTrue((output / "stage.dat").is_file())
             self.assertTrue((output / "English.lproj" / "Introduction.strings").is_file())
+            self.assertTrue((output / "English.lproj" / "ExplainMode.strings").is_file())
             self.assertTrue((output / "English.lproj" / "StoryTxt00.strings").is_file())
             self.assertTrue((output / "English.lproj" / "title_lite.yas").is_file())
             self.assertTrue((output / "English.lproj" / "stage01.yas").is_file())

@@ -1,4 +1,5 @@
 #include "../../platform/sdl3/game_application.hpp"
+#include "../../platform/sdl3/title_menu_help_text.hpp"
 #include "../../platform/sdl3/free_map_view_host.hpp"
 #include "../../platform/sdl3/sdl3_png_texture.hpp"
 #include "../../core/game/free_map_item_inventory_runtime.hpp"
@@ -14,10 +15,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace {
 
 using hills_and_rivers::platform::sdl3::FreeMapViewHost;
+using hills_and_rivers::platform::sdl3::TitleMenuHelpText;
+using hills_and_rivers::resources::BinaryPlistStringTableStatus;
 using hills_and_rivers::platform::sdl3::GameApplication;
 using hills_and_rivers::platform::sdl3::GameApplicationCreateError;
 using hills_and_rivers::platform::sdl3::ApplicationConfig;
@@ -88,6 +92,72 @@ void drawTextureRegion(
     (void)SDL_SetTextureAlphaMod(texture.texture, 255);
 }
 
+void drawTitleHelpText(
+    SDL_Renderer* renderer,
+    std::string_view value,
+    const SDL_FRect& frame) {
+    if (renderer == nullptr || value.empty()) return;
+
+    constexpr std::size_t kMaximumColumns = 27u;
+    constexpr std::size_t kMaximumLines = 4u;
+    std::array<std::string, kMaximumLines> lines{};
+    std::size_t lineCount = 0u;
+    std::size_t cursor = 0u;
+
+    while (cursor < value.size() && lineCount < lines.size()) {
+        const std::size_t paragraphEnd = value.find_first_of("\\r\\n", cursor);
+        const std::size_t end = paragraphEnd == std::string_view::npos
+            ? value.size() : paragraphEnd;
+        std::size_t wordCursor = cursor;
+        std::string line;
+
+        while (wordCursor < end) {
+            while (wordCursor < end &&
+                   (value[wordCursor] == ' ' || value[wordCursor] == '\\t')) {
+                ++wordCursor;
+            }
+            if (wordCursor >= end) break;
+
+            std::size_t wordEnd = wordCursor;
+            while (wordEnd < end &&
+                   value[wordEnd] != ' ' && value[wordEnd] != '\\t') {
+                ++wordEnd;
+            }
+            const std::string_view word = value.substr(
+                wordCursor, wordEnd - wordCursor);
+            if (!line.empty() &&
+                line.size() + 1u + word.size() > kMaximumColumns) {
+                lines[lineCount++] = std::move(line);
+                line.clear();
+                if (lineCount == lines.size()) break;
+            }
+            if (!line.empty()) line.push_back(' ');
+            line.append(word);
+            wordCursor = wordEnd;
+        }
+
+        if (lineCount < lines.size() && !line.empty()) {
+            lines[lineCount++] = std::move(line);
+        }
+        if (paragraphEnd == std::string_view::npos) break;
+        cursor = paragraphEnd + 1u;
+        if (value[paragraphEnd] == '\\r' &&
+            cursor < value.size() && value[cursor] == '\\n') {
+            ++cursor;
+        }
+    }
+
+    (void)SDL_SetRenderDrawColor(renderer, 239, 226, 200, 255);
+    for (std::size_t index = 0; index < lineCount; ++index) {
+        const std::string& line = lines[index];
+        (void)SDL_RenderDebugText(
+            renderer,
+            frame.x + 12.0F,
+            frame.y + 12.0F + static_cast<float>(index) * 11.0F,
+            line.c_str());
+    }
+}
+
 void drawCenteredText(
     SDL_Renderer* renderer,
     float centerX,
@@ -144,6 +214,7 @@ struct TitleAssets {
     MenuTexture logo{};
     MenuTexture copyright{};
     MenuTexture helpFrame{};
+    TitleMenuHelpText helpText{};
     MenuTexture storyLoadButton{};
     MenuTexture modeSelect001{};
     MenuTexture modeSelect002{};
@@ -185,8 +256,15 @@ bool loadTitleAssets(
     const bool mode004 = loadPngTexture(
         renderer, english / "title_mode_select_004.png",
         assets.modeSelect004);
+    const bool helpText = assets.helpText.loadFile(
+        english / "ExplainMode.strings") ==
+        BinaryPlistStringTableStatus::success;
+    if (!helpText) {
+        std::fprintf(stderr,
+            "Unable to load English.lproj/ExplainMode.strings for the title menu.\\n");
+    }
     return logo && copyright && cursor && helpFrame && storyLoadButton &&
-        mode001 && mode002 && mode004;
+        mode001 && mode002 && mode004 && helpText;
 }
 
 enum class MenuAction {
@@ -674,9 +752,16 @@ std::optional<TitleSelection> runTitleMenu(
         } else {
             // TitlePicker::drawHelpFrame uses the original right-side frame;
             // it is a separate texture layer behind the Start Game artwork.
+            const SDL_FRect helpFrameRect{
+                214.0F, 240.0F, 244.0F, 64.0F
+            };
             if (assets.helpFrame.texture != nullptr) {
-                drawTexture(renderer, assets.helpFrame,
-                    SDL_FRect{214.0F, 240.0F, 244.0F, 64.0F}, 242);
+                drawTexture(renderer, assets.helpFrame, helpFrameRect, 242);
+            }
+            const std::int32_t selectedMode =
+                nativeModeIds[static_cast<std::size_t>(selected)];
+            if (const auto help = assets.helpText.forMode(selectedMode)) {
+                drawTitleHelpText(renderer, *help, helpFrameRect);
             }
             const int itemCount = static_cast<int>(nativeModeIds.size());
             for (std::size_t rowIndex = 0;
