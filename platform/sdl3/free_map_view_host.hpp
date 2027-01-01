@@ -58,6 +58,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -279,12 +280,18 @@ public:
                     4,
                     [this](engine::GameEngineRuntime& game,
                            engine::GameEngineHost&) {
+                        if (!storyStageAnimation_.has_value()) {
+                            statusText_ = "Story stage YAS is unavailable; refusing to skip its native transition.";
+                            return engine::ProcessHandlerStatus::failed;
+                        }
+                        storyStageAnimationStarted_ = false;
+                        game.state().rawWordA890 = 0;
                         if (game.setProcessSelector(3) !=
                             engine::ProcessSelectorStatus::success) {
                             statusText_ = "Story MapView could not enter stage animation process 3.";
                             return engine::ProcessHandlerStatus::failed;
                         }
-                        statusText_ = "Story stage map ready — continue to the opening event.";
+                        statusText_ = "Story stage animation.";
                         return engine::ProcessHandlerStatus::completed;
                     })) {
                 lastRuntimeAttachError_ = "Could not register Story MapView process 4.";
@@ -294,12 +301,44 @@ public:
                     3,
                     [this](engine::GameEngineRuntime& game,
                            engine::GameEngineHost&) {
-                        if (!storyStageAcknowledged_) {
+                        if (!storyStageAnimation_.has_value()) {
+                            statusText_ = "Story stage animation resource is unavailable.";
+                            return engine::ProcessHandlerStatus::failed;
+                        }
+
+                        std::int32_t nativeCounter =
+                            game.state().rawWordA890.value_or(0);
+                        if (!storyStageAnimationStarted_) {
+                            if (nativeCounter < 4) {
+                                game.state().rawWordA890 = nativeCounter + 1;
+                                return engine::ProcessHandlerStatus::completed;
+                            }
+                            game.state().rawWordA890 = 5;
+                            if (!storyStageAnimationCursor_.start(
+                                    *storyStageAnimation_,
+                                    resources::YasPlaybackMode::play_once_and_hide)) {
+                                statusText_ = "stage01.yas could not start playback.";
+                                return engine::ProcessHandlerStatus::failed;
+                            }
+                            storyStageAnimationStarted_ = true;
                             return engine::ProcessHandlerStatus::completed;
                         }
-                        // Native updateStageAnimation calls RunStartScript at
-                        // its completion tail. The queue stays deferred here;
-                        // EventCtrl dispatches the event on a later update.
+
+                        if (!storyStageAnimationCursor_.isPlayEnd()) {
+                            (void)storyStageAnimationCursor_.updateOneNativeTick();
+                            return engine::ProcessHandlerStatus::completed;
+                        }
+
+                        nativeCounter = game.state().rawWordA890.value_or(0);
+                        if (nativeCounter > 0) {
+                            game.state().rawWordA890 = nativeCounter - 1;
+                            return engine::ProcessHandlerStatus::completed;
+                        }
+
+                        // updateStageAnimation calls RunStartScript only after
+                        // the stage animation has finished and its native
+                        // preparation counter has returned to zero.
+                        storyOpeningEventEnded_ = false;
                         const auto started = game.runNativeScriptStart();
                         if (!started.has_value() || !static_cast<bool>(*started)) {
                             statusText_ = started.has_value()
@@ -322,12 +361,28 @@ public:
                     1,
                     [this](engine::GameEngineRuntime& game,
                            engine::GameEngineHost&) {
+                        if (!storyOpeningEventEnded_) {
+                            return engine::ProcessHandlerStatus::completed;
+                        }
+                        if (!storyStartAnimation_.has_value()) {
+                            statusText_ = "Story b_start_001.yas is unavailable.";
+                            return engine::ProcessHandlerStatus::failed;
+                        }
+                        storyOpeningEventEnded_ = false;
+                        storyStartAnimationStarted_ = false;
+                        if (!storyStartAnimationCursor_.start(
+                                *storyStartAnimation_,
+                                resources::YasPlaybackMode::play_once_and_hide)) {
+                            statusText_ = "b_start_001.yas could not start playback.";
+                            return engine::ProcessHandlerStatus::failed;
+                        }
+                        storyStartAnimationStarted_ = true;
                         if (game.setProcessSelector(8) !=
                             engine::ProcessSelectorStatus::success) {
                             statusText_ = "Story opening event could not enter start-animation process 8.";
                             return engine::ProcessHandlerStatus::failed;
                         }
-                        statusText_ = "Story opening event complete — start animation.";
+                        statusText_ = "Story start animation.";
                         return engine::ProcessHandlerStatus::completed;
                     })) {
                 lastRuntimeAttachError_ = "Could not register Story pre-event process 1.";
@@ -832,6 +887,75 @@ public:
         storyIntroductionLoaded_ =
             status == resources::BinaryPlistStringTableStatus::success;
         return status;
+    }
+
+    [[nodiscard]] bool loadStoryStageAnimation(
+        const std::filesystem::path& resourceDirectory,
+        std::size_t stageIndex) {
+        storyStageAnimation_.reset();
+        storyStageAnimationStarted_ = false;
+        storyStageAnimationCursor_ = {};
+        if (renderer_ == nullptr || stageIndex >= 10u) {
+            storyAnimationResourceStatus_ =
+                "Story stage animation needs an attached renderer and a valid stage index.";
+            return false;
+        }
+        char filename[24]{};
+        std::snprintf(filename, sizeof(filename), "stage%02zu.yas", stageIndex + 1u);
+        const auto loaded = resources::loadYasAnimationFile(
+            resourceDirectory / "English.lproj" / filename);
+        if (!loaded || !loaded.resource.has_value()) {
+            storyAnimationResourceStatus_ =
+                std::string(filename) + " failed to parse (error=" +
+                std::to_string(static_cast<int>(loaded.error)) + ").";
+            return false;
+        }
+        if (!loadRuntimeYasAtlasTextures(
+                resourceDirectory / "English.lproj", *loaded.resource)) {
+            storyAnimationResourceStatus_ =
+                std::string(filename) + " atlas loading failed: " +
+                yasAtlasTextureError_;
+            return false;
+        }
+        storyStageAnimation_ = *loaded.resource;
+        storyAnimationResourceStatus_ =
+            std::string(filename) + " and its original texture atlas loaded.";
+        return true;
+    }
+
+    [[nodiscard]] bool loadStoryStartAnimation(
+        const std::filesystem::path& resourceDirectory) {
+        storyStartAnimation_.reset();
+        storyStartAnimationStarted_ = false;
+        storyStartAnimationCursor_ = {};
+        if (renderer_ == nullptr) {
+            storyAnimationResourceStatus_ =
+                "Story start animation needs an attached renderer.";
+            return false;
+        }
+        const auto loaded = resources::loadYasAnimationFile(
+            resourceDirectory / "English.lproj" / "b_start_001.yas");
+        if (!loaded || !loaded.resource.has_value()) {
+            storyAnimationResourceStatus_ =
+                "b_start_001.yas failed to parse (error=" +
+                std::to_string(static_cast<int>(loaded.error)) + ").";
+            return false;
+        }
+        if (!loadRuntimeYasAtlasTextures(
+                resourceDirectory / "English.lproj", *loaded.resource)) {
+            storyAnimationResourceStatus_ =
+                "b_start_001.yas atlas loading failed: " +
+                yasAtlasTextureError_;
+            return false;
+        }
+        storyStartAnimation_ = *loaded.resource;
+        storyAnimationResourceStatus_ =
+            "b_start_001.yas and its original texture atlas loaded.";
+        return true;
+    }
+
+    [[nodiscard]] const std::string& storyAnimationResourceStatus() const noexcept {
+        return storyAnimationResourceStatus_;
     }
 
     void setMapResourceDirectory(const std::filesystem::path& directory) {
@@ -1910,11 +2034,17 @@ public:
         }
     }
     void updateStartAnimation() override {
-        if (!storyMode_ || !storyStartAnimationAcknowledged_ ||
-            runtime_ == nullptr) {
+        if (!storyMode_ || runtime_ == nullptr ||
+            !storyStartAnimationStarted_ ||
+            !storyStartAnimation_.has_value() ||
+            runtime_->state().processSelector != 8) {
             return;
         }
-        storyStartAnimationAcknowledged_ = false;
+        if (!storyStartAnimationCursor_.isPlayEnd()) {
+            (void)storyStartAnimationCursor_.updateOneNativeTick();
+            return;
+        }
+        storyStartAnimationStarted_ = false;
         if (runtime_->setProcessSelector(9) !=
             engine::ProcessSelectorStatus::success) {
             statusText_ = "Story start animation could not enter gameplay process 9.";
@@ -2932,9 +3062,14 @@ public:
         selectVisible_ = false;
         eventTextFrameContextInitialized_ = false;
         if (runtime_ != nullptr) {
-            // This SDL application returns to the Free Map gameplay loop after
-            // the native script/endEventScene boundary.
-            runtime_->state().processSelector = 9;
+            if (storyMode_) {
+                // In Story, endEventScene is the completion signal consumed
+                // by native process 1; process 9 is entered only after the
+                // original b_start_001 animation finishes in process 8.
+                storyOpeningEventEnded_ = true;
+            } else {
+                runtime_->state().processSelector = 9;
+            }
         }
         statusText_ = "Script event ended.";
     }
@@ -3259,15 +3394,13 @@ public:
                 storyIntroAcknowledged_ = true;
                 return;
             }
-            if (acknowledge && process == 3) {
-                storyStageAcknowledged_ = true;
+            if (process == 0) {
+                if (acknowledge) {
+                    storyIntroAcknowledged_ = true;
+                }
                 return;
             }
-            if (acknowledge && process == 8) {
-                storyStartAnimationAcknowledged_ = true;
-                return;
-            }
-            if (process == 0 || process == 3 || process == 8) {
+            if (process == 3 || process == 8) {
                 if (event.type == PlatformEventType::key_down &&
                     (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE)) {
                     statusText_ = "Story presentation is waiting for Enter or a tap.";
@@ -6957,22 +7090,30 @@ private:
             drawText(panel.x + 22.0F, panel.y + 28.0F,
                 process == 2 ? "STORY — FADE IN" : "STORY — MAP VIEW");
         } else if (process == 3) {
-            drawText(panel.x + 22.0F, panel.y + 22.0F, "STORY — OPENING EVENT");
-            drawText(panel.x + 22.0F, panel.y + 54.0F,
-                "The map's immediate setup event has completed.");
-            drawText(panel.x + 22.0F, panel.y + 74.0F,
-                "Continue to release the deferred opening event.");
-            drawText(panel.x + 22.0F, panel.y + panel.h - 24.0F,
-                "Enter / Space / tap — continue");
+            if (storyStageAnimation_.has_value() &&
+                storyStageAnimationCursor_.visible()) {
+                const std::vector<resources::YasAnimationDrawOrigin> origins{{
+                    623.5F, 511.5F
+                }};
+                const auto plan = resources::buildYasFrameDrawPlan(
+                    *storyStageAnimation_,
+                    storyStageAnimationCursor_.frameIndex(), origins);
+                (void)drawYasFrame(plan, 255, 255, 255, width, height);
+            }
         } else if (process == 1) {
             drawText(panel.x + 22.0F, panel.y + 28.0F,
                 "STORY — RUNNING OPENING EVENT");
         } else if (process == 8) {
-            drawText(panel.x + 22.0F, panel.y + 22.0F, "STORY — START");
-            drawText(panel.x + 22.0F, panel.y + 54.0F,
-                "Opening dialogue has finished. Begin the first turn.");
-            drawText(panel.x + 22.0F, panel.y + panel.h - 24.0F,
-                "Enter / Space / tap — start");
+            if (storyStartAnimation_.has_value() &&
+                storyStartAnimationCursor_.visible()) {
+                const std::vector<resources::YasAnimationDrawOrigin> origins{{
+                    623.5F, 511.5F
+                }};
+                const auto plan = resources::buildYasFrameDrawPlan(
+                    *storyStartAnimation_,
+                    storyStartAnimationCursor_.frameIndex(), origins);
+                (void)drawYasFrame(plan, 255, 255, 255, width, height);
+            }
         }
     }
 
@@ -9048,6 +9189,16 @@ private:
     bool storyStartAnimationAcknowledged_{false};
     bool storyIntroductionLoaded_{false};
     resources::BinaryPlistStringTable storyIntroductionText_{};
+    std::optional<resources::YasAnimationResource> storyStageAnimation_{};
+    std::optional<resources::YasAnimationResource> storyStartAnimation_{};
+    resources::YasAnimationCursor storyStageAnimationCursor_{};
+    resources::YasAnimationCursor storyStartAnimationCursor_{};
+    bool storyStageAnimationStarted_{false};
+    bool storyStartAnimationStarted_{false};
+    bool storyOpeningEventEnded_{false};
+    std::unordered_map<std::string, struct RuntimeYasAtlasTexture>
+        runtimeYasAtlasTextures_{};
+    std::string storyAnimationResourceStatus_{};
     std::uint32_t participantSetupMask_{0x01u};
     std::array<std::int32_t, game::kStateCount>
         participantSetupGeneralIds_{{-1, -1, -1, -1}};
