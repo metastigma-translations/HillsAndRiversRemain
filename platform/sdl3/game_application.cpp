@@ -567,17 +567,35 @@ GameApplicationCreateResult GameApplication::createFromStoryFiles(
     }
     const resources::StoryStageRecord* stageRecord =
         storyStage.stage(storyStageIndex);
+
+    // Story stage.dat stores a five-slot item row alongside each of its
+    // three non-player General selectors. Keep the player row empty until
+    // the native player item-selection flow is connected; do not synthesize
+    // inventory or borrow Free Map's SetFreeItem random generator.
+    game::StateDataItemInventorySnapshot storyInventories{};
+    for (auto& row : storyInventories) row.fill(-1);
     for (std::size_t stateIndex = 1u;
          stateIndex < game::kStateCount;
          ++stateIndex) {
-        const std::int32_t nativeGeneral =
-            stageRecord->selectors[stateIndex - 1u].generalIndex;
+        const resources::StoryStageSelectorData& selector =
+            stageRecord->selectors[stateIndex - 1u];
         if (!initialStateData.setGeneralIndex(
-                static_cast<std::int32_t>(stateIndex), nativeGeneral)) {
+                static_cast<std::int32_t>(stateIndex),
+                selector.generalIndex)) {
             result.error =
                 GameApplicationCreateError::native_state_data_snapshot_restore_failed;
             return result;
         }
+        for (std::size_t slot = 0u;
+             slot < game::kItemInventorySlotCount;
+             ++slot) {
+            storyInventories[stateIndex][slot] = selector.itemValues[slot];
+        }
+    }
+    if (!initialStateData.setItemInventorySnapshot(storyInventories)) {
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
     }
 
     script::ScriptEventMainHeadBaseIndices mainHeadBaseIndices{};
@@ -634,7 +652,7 @@ GameApplicationCreateResult GameApplication::createFromStoryFiles(
     const script::ScriptEventMapInitResult initializedEvents =
         script::initializeFreeMapScriptEvents(
             scriptEvents.snapshot, nullptr, std::nullopt,
-            &mainHeadBaseIndices, &basePredicateInputs, nullptr,
+            &mainHeadBaseIndices, &basePredicateInputs, &storyInventories,
             &expressionVariables, 0);
     result.scriptEventInitError = initializedEvents.error;
     if (!initializedEvents) {
@@ -646,6 +664,11 @@ GameApplicationCreateResult GameApplication::createFromStoryFiles(
     auto& state = runtime.state();
     auto& runtimeStateData = runtime.mapRuntime().stateDataRuntime();
     if (!runtimeStateData.setGeneralIndex(0, playerGeneralId)) {
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
+    if (!runtimeStateData.setItemInventorySnapshot(storyInventories)) {
         result.error =
             GameApplicationCreateError::native_state_data_snapshot_restore_failed;
         return result;
