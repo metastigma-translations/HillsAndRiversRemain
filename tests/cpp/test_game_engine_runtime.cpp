@@ -2232,8 +2232,10 @@ bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
                 && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
                     game::NativeBaseDataSnapshotStatus::success
                 && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
-                    emptyNativeArmySnapshot()),
-                "missing-A810 continuation fixture imports complete state/base/army data")) {
+                    emptyNativeArmySnapshot())
+                && runtime.mapRuntime().stateDataRuntime()
+                       .setProcessPassEffectCounter(0, 0, 1),
+                "missing-A810 continuation fixture imports world arrays and the process-pass timer snapshot")) {
         return false;
     }
 
