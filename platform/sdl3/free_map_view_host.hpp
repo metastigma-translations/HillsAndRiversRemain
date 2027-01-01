@@ -1523,6 +1523,7 @@ public:
 
     void updateAudio() noexcept {
         audio_.updateBackgroundMusic();
+        (void)tryStartPendingBgmPlayback();
     }
 
     void shutdownAudio() noexcept {
@@ -2288,12 +2289,17 @@ public:
             if (lastRequestedBgmTrack_ == track &&
                 audio_.backgroundMusicPlaying()) return 0;
 
+            pendingBgmPlaybackTrack_.reset();
             lastRequestedBgmTrack_ = track;
             if (!audio_.playBackgroundMusic(track)) {
+                lastBgmPlaybackError_ = audio_.lastError();
+                lastStartedBgmTrack_.reset();
                 statusText_ = "Native BGM " +
                     std::string(resources::nativeBackgroundMusicFilename(track)) +
                     ".m4a could not start: " + audio_.lastError();
             } else {
+                lastStartedBgmTrack_ = track;
+                lastBgmPlaybackError_.clear();
                 statusText_ = "Native BGM playing: " +
                     std::string(resources::nativeBackgroundMusicFilename(track)) +
                     ".m4a (looping).";
@@ -2344,13 +2350,18 @@ public:
             }
             if (lastRequestedBgmTrack_ != track ||
                 !audio_.backgroundMusicPlaying()) {
+                pendingBgmPlaybackTrack_.reset();
                 lastRequestedBgmTrack_ = track;
                 if (!audio_.playBackgroundMusic(track)) {
+                    lastBgmPlaybackError_ = audio_.lastError();
+                    lastStartedBgmTrack_.reset();
                     statusText_ = "bgmFadeScript track " +
                         std::string(resources::nativeBackgroundMusicFilename(track)) +
                         ".m4a could not start: " + audio_.lastError() +
                         "; native handler has no fade envelope.";
                 } else {
+                    lastStartedBgmTrack_ = track;
+                    lastBgmPlaybackError_.clear();
                     statusText_ = "bgmFadeScript playing " +
                         std::string(resources::nativeBackgroundMusicFilename(track)) +
                         ".m4a; native handler has no fade envelope.";
@@ -2365,7 +2376,10 @@ public:
                 return std::nullopt;
             }
             audio_.stopBackgroundMusic();
+            pendingBgmPlaybackTrack_.reset();
             lastRequestedBgmTrack_.reset();
+            lastStartedBgmTrack_.reset();
+            lastBgmPlaybackError_.clear();
             statusText_ = "Native BGM stopped.";
             return 0;
         }
@@ -2580,6 +2594,16 @@ public:
     [[nodiscard]] std::optional<std::int32_t>
     lastRequestedBgmTrack() const noexcept {
         return lastRequestedBgmTrack_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    pendingBgmPlaybackTrack() const noexcept {
+        return pendingBgmPlaybackTrack_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    lastStartedBgmTrack() const noexcept {
+        return lastStartedBgmTrack_;
     }
 
     [[nodiscard]] const std::vector<std::int32_t>&
@@ -5722,13 +5746,56 @@ private:
     }
 
     [[nodiscard]] bool queueBgmPlaybackRequest(std::int32_t track) noexcept {
-        if (track < 0) return false;
+        if (track < 0 ||
+            resources::nativeBackgroundMusicFilename(track).empty()) {
+            return false;
+        }
         try {
             queuedBgmRequests_.push_back(track);
         } catch (...) {
             return false;
         }
         lastRequestedBgmTrack_ = track;
+        pendingBgmPlaybackTrack_ = track;
+        (void)tryStartPendingBgmPlayback();
+        return true;
+    }
+
+    [[nodiscard]] bool tryStartPendingBgmPlayback() noexcept {
+        if (!pendingBgmPlaybackTrack_.has_value()) return true;
+        if (!audio_.ready()) return false;
+
+        const std::int32_t track = *pendingBgmPlaybackTrack_;
+        if (audio_.backgroundMusicTrack() ==
+            std::optional<std::int32_t>{track}) {
+            lastStartedBgmTrack_ = track;
+            pendingBgmPlaybackTrack_.reset();
+            lastBgmPlaybackError_.clear();
+            return true;
+        }
+
+        try {
+            if (!audio_.playBackgroundMusic(track)) {
+                lastBgmPlaybackError_ = audio_.lastError();
+                lastStartedBgmTrack_.reset();
+                pendingBgmPlaybackTrack_.reset();
+                return false;
+            }
+        } catch (...) {
+            try {
+                lastBgmPlaybackError_ =
+                    "Unexpected exception while starting native BGM.";
+            } catch (...) {
+                // Preserve the main battle/capture loop even if diagnostics
+                // cannot allocate memory.
+            }
+            pendingBgmPlaybackTrack_.reset();
+            return false;
+        }
+
+        lastStartedBgmTrack_ = track;
+        pendingBgmPlaybackTrack_.reset();
+        lastBgmPlaybackError_.clear();
         return true;
     }
 
@@ -5967,12 +6034,30 @@ private:
         battleSettlementAttemptedBase_.reset();
         const auto* capturedBase =
             runtime_->mapRuntime().baseRuntime().base(selectedBase_);
+        const std::string soundStatus =
+            lastSoundEffectPlaybackError_.empty()
+                ? "Sound(4) played through the native WAV backend."
+                : "Sound(4) playback unavailable: " +
+                    lastSoundEffectPlaybackError_ + ".";
+        std::string bgmStatus = "BGM skipped.";
+        if (settlementBgmTrack.has_value()) {
+            if (pendingBgmPlaybackTrack_ == settlementBgmTrack) {
+                bgmStatus = "BGM " + std::to_string(*settlementBgmTrack) +
+                    " is pending until SDL audio is available.";
+            } else if (lastStartedBgmTrack_ == settlementBgmTrack &&
+                       audio_.backgroundMusicTrack() == settlementBgmTrack) {
+                bgmStatus = "BGM " + std::to_string(*settlementBgmTrack) +
+                    " is playing.";
+            } else {
+                bgmStatus = "BGM " + std::to_string(*settlementBgmTrack) +
+                    " could not start: " +
+                    (lastBgmPlaybackError_.empty()
+                        ? audio_.lastError() : lastBgmPlaybackError_) + ".";
+            }
+        }
         statusText_ = "Base captured by state " +
             std::to_string(capturedBase != nullptr ? capturedBase->ownerStateIndex : -1) +
-            ". Sound is a Windows system cue; BGM request " +
-            (settlementBgmTrack.has_value()
-                ? std::to_string(*settlementBgmTrack) : std::string("skipped")) +
-            " is queued without music playback.";
+            ". " + soundStatus + " " + bgmStatus;
     }
 
     void runSelectedComputerMoveHead() {
@@ -8544,6 +8629,9 @@ private:
     bool cannonYasAssetsLoaded_{false};
     bool cannonNativeSequenceActive_{false};
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
+    std::optional<std::int32_t> pendingBgmPlaybackTrack_{};
+    std::optional<std::int32_t> lastStartedBgmTrack_{};
+    std::string lastBgmPlaybackError_{};
     std::vector<std::int32_t> queuedBgmRequests_{};
     std::int32_t itemGetId_{-1};
     std::int32_t itemGetRewardItemId_{-1};
