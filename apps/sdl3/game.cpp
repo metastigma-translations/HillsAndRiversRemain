@@ -1,5 +1,6 @@
 #include "../../platform/sdl3/game_application.hpp"
 #include "../../platform/sdl3/free_map_view_host.hpp"
+#include "../../core/game/free_map_item_inventory_runtime.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -24,7 +25,11 @@ constexpr int kWindowWidth = 1200;
 constexpr int kWindowHeight = 900;
 constexpr std::int32_t kStorySceneId = 4;
 constexpr std::size_t kStoryStageCount = 10;
-constexpr std::int32_t kGeneralCount = 30;
+// The native Story factory accepts the twelve confirmed General IDs
+// represented by the original General table; keep the picker inside that range.
+constexpr std::int32_t kGeneralCount =
+    static_cast<std::int32_t>(
+        hills_and_rivers::game::native_free_map_item_detail::kGeneralIdCount);
 constexpr std::size_t kArmySlotCount = 30;
 
 struct MenuTexture {
