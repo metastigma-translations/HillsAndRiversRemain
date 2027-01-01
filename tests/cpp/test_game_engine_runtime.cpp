@@ -2223,19 +2223,13 @@ bool testProcess9RejectsSuccessfulHostWithPendingSetGameEndContinuation() {
 bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
     using namespace game::base_data_native_snapshot_detail;
 
-    auto bases = makeComputerInroadBaseDataSnapshot(0u, 0, 1, 100);
-    auto states = makeComputerInroadStateDataSnapshot();
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
-    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
-                    game::NativeStateDataSnapshotStatus::success
-                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
-                    game::NativeBaseDataSnapshotStatus::success
-                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(
                     emptyNativeArmySnapshot())
                 && runtime.mapRuntime().stateDataRuntime()
                        .setProcessPassEffectCounter(0, 0, 1),
-                "missing-A810 continuation fixture imports world arrays and the process-pass timer snapshot")) {
+                "missing-A810 fixture imports the army table and process-pass timer snapshot")) {
         return false;
     }
 
@@ -2273,6 +2267,16 @@ bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
         if (retry.publishMissingInputs) {
             retry.runtime->state().ruinStateFlagsA810 =
                 std::array<bool, game::kStateCount>{{false, false, false, false}};
+            auto states = makeComputerInroadStateDataSnapshot();
+            auto bases = makeComputerInroadBaseDataSnapshot(0u, 0, 1, 100);
+            if (retry.runtime->mapRuntime().restoreNativeStateDataSnapshot(states) !=
+                    game::NativeStateDataSnapshotStatus::success ||
+                retry.runtime->mapRuntime().restoreNativeBaseDataSnapshot(bases) !=
+                    game::NativeBaseDataSnapshotStatus::success ||
+                !retry.runtime->mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot())) {
+                return false;
+            }
             script::ScriptEventRuntimeSnapshot events{};
             events.queue.activeEventIndex = -1;
             events.queue.deferredStartIndex = -1;
