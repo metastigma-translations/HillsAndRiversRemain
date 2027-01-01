@@ -160,9 +160,10 @@ struct GameEngineState {
     std::optional<std::int32_t> activeStateIndexA7E8{};
     // Game +0xA888: base target selected by the native no-argument ComputerUseItem pass.
     std::optional<std::int32_t> itemUseTargetBaseA888{};
-    // These two serialized words are retained as raw values until their
-    // complete semantic/runtime owners are established.
+    // Game +0xA7F4: WinInfo message-vector selector written by opcode14
+    // (winInfoScript). Fresh Free Map GameStart initializes it to 100.
     std::optional<std::int32_t> rawWordA7F4{};
+    // Game +0xA7FC remains a raw serialized word without an assigned owner.
     std::optional<std::int32_t> rawWordA7FC{};
     // Game::GameC2 clears [Game+0xA854, Game+0xA87C); suspend persists this
     // ten-word result-tier history verbatim at fixed-prefix words 37..46.
