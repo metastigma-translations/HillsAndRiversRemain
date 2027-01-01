@@ -215,6 +215,14 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "copyright.bmp").is_file())
             self.assertTrue((output / "logo.bmp").is_file())
             self.assertTrue((output / "title_back_001.bmp").is_file())
+            for name in (
+                "title_cha_001.bmp", "title_black_white.bmp",
+                "title_black_bg.bmp", "title_fog.bmp",
+            ):
+                self.assertTrue((output / name).is_file(), name)
+            self.assertTrue(
+                (output / "English.lproj" / "title_name_001.bmp").is_file()
+            )
             self.assertTrue((output / "English.lproj" / "title_mode_select_001.bmp").is_file())
             self.assertTrue((output / "English.lproj" / "title_lite.yas").is_file())
             self.assertTrue((output / "English.lproj" / "stage01.yas").is_file())
@@ -346,6 +354,14 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "English.lproj" / "Introduction.strings").is_file())
             self.assertTrue((output / "English.lproj" / "StoryTxt00.strings").is_file())
             self.assertTrue((output / "title_back_001.bmp").is_file())
+            for name in (
+                "title_cha_001.bmp", "title_black_white.bmp",
+                "title_black_bg.bmp", "title_fog.bmp",
+            ):
+                self.assertTrue((output / name).is_file(), name)
+            self.assertTrue(
+                (output / "English.lproj" / "title_name_001.bmp").is_file()
+            )
             self.assertTrue((output / "English.lproj" / "title_mode_select_001.bmp").is_file())
             self.assertTrue((output / "English.lproj" / "title_lite.yas").is_file())
             self.assertTrue((output / "English.lproj" / "stage01.yas").is_file())
