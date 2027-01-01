@@ -2176,6 +2176,7 @@ bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
     }
 
     runtime.state().processSelector = 9;
+    runtime.state().processSelector = 9;
     runtime.state().enteredStateMaskA7EC = 0x01u;
     runtime.state().stateLoopGateA850 = -1;
     runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
