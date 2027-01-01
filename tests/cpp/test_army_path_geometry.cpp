@@ -143,18 +143,22 @@ bool testGetArmyPointInterpolatesTargetEntryAndEndsAtBaseCenter() {
                   "progressLimit reaches the target base center");
 }
 
-bool testNegativeProgressReturnsGetArmyPathStart() {
-    const auto army = makeArmy(0, 1, -1);
+bool testNegativeProgressReturnsGetArmyPathStartWithoutDestination() {
+    auto army = makeArmy(0, -1, -1);
+    army.nextBaseIndex = -1;
     const auto path =
-        game::calculateNativeArmyPath(army, sourcePoint, targetPoint);
+        game::calculateNativeArmyPath(army, sourcePoint, sourcePoint);
     const auto point =
-        game::calculateNativeArmyPoint(army, sourcePoint, targetPoint);
+        game::calculateNativeArmyPoint(army, sourcePoint, sourcePoint);
     return expect(static_cast<bool>(path) && static_cast<bool>(point),
-                  "negative progress still resolves the path start point")
-        && expect(near(point.point.x, path.path.startX)
+                  "negative progress resolves the source path without destination +0x14 or chain +0x18")
+        && expect(path.path.segment == game::NativeArmyPathSegment::source_exit
+                      && near(point.point.x, 272.0F)
+                      && near(point.point.y, 192.0F)
+                      && near(point.point.x, path.path.startX)
                       && near(point.point.y, path.path.startY)
                       && near(point.progressFraction, 0.0F),
-                  "GetArmyPoint returns the first GetArmyPath endpoint for negative progress");
+                  "stationary GetArmyPoint returns the source base center");
 }
 
 bool testMapRouteRuntimeResolvesLiveArmyPointFromOwnedRows() {
@@ -195,7 +199,7 @@ bool testInvalidNativeSelectorsAndThresholdsAreRejected() {
     const auto badDirection = game::calculateNativeArmyPoint(
         makeArmy(4, 1, 5), sourcePoint, targetPoint);
     const auto badChain = game::calculateNativeArmyPoint(
-        makeArmy(1, 4, 5), sourcePoint, targetPoint);
+        makeArmy(1, 4, 10), sourcePoint, targetPoint);
     const auto zeroMiddle = game::calculateNativeArmyPoint(
         makeArmy(1, 1, 5, 10, 5), sourcePoint, targetPoint);
     return expect(badDirection.status ==
