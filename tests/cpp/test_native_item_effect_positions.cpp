@@ -1,8 +1,10 @@
 #include "../../core/game/native_item_effect_positions.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <utility>
 
 using namespace hills_and_rivers;
 
