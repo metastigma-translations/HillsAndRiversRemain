@@ -3098,6 +3098,16 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
         host.statusText().find("Base captured by state 0") != std::string::npos;
     const bool itemGetOpened =
         host.itemGetVisible() && host.itemFullMessageVisible() == false;
+    const auto requestedCaptureBgm = host.lastRequestedBgmTrack();
+    const bool captureBgmDeferred =
+        !requestedCaptureBgm.has_value() ||
+        (host.pendingBgmPlaybackTrack() == requestedCaptureBgm &&
+         !host.lastStartedBgmTrack().has_value());
+    host.updateAudio();
+    const bool captureBgmRemainsPending =
+        !requestedCaptureBgm.has_value() ||
+        (host.pendingBgmPlaybackTrack() == requestedCaptureBgm &&
+         !host.lastStartedBgmTrack().has_value());
 
     platform::sdl3::PlatformEvent dismissItemGet{};
     dismissItemGet.type = platform::sdl3::PlatformEventType::key_down;
@@ -3139,6 +3149,8 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
                   "the Windows host reports the completed capture before the ItemGet sequence")
         && expect(itemGetOpened && fullMessageOpened && replaceItemOpened,
                   "the real capture pipeline opens ItemGet, FullItemMessage and ReplaceItem in order")
+        && expect(captureBgmDeferred && captureBgmRemainsPending,
+                  "a captured BGM request stays pending, not falsely marked playing, until SDL audio exists")
         && expect(replacedInventory.has_value()
                       && (*replacedInventory)[0] == expectedItems,
                   "the active capture reward replaces only the selected raw STATE_DATA slot")
@@ -3250,7 +3262,10 @@ bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
                        std::string::npos
                        && host.statusText().find("scenario.m4a") !=
                            std::string::npos,
-                   "the host attempts the native track directly from its loose resource root")) {
+                   "the host attempts the native track directly from its loose resource root")
+        || !expect(!host.pendingBgmPlaybackTrack().has_value() &&
+                       !host.lastStartedBgmTrack().has_value(),
+                   "a failed direct BGM start is neither left pending nor reported as playing")) {
         return false;
     }
 
