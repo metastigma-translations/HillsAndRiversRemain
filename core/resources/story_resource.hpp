@@ -89,6 +89,7 @@ public:
 
         result.trailingData_.assign(
             bytes + kStoryStagePrefixSize, bytes + size);
+        result.valid_ = true;
         return result;
     }
 
@@ -112,11 +113,11 @@ public:
 
     [[nodiscard]] const StoryStageRecord* stage(
         std::size_t index) const noexcept {
-        return index < stages_.size() ? &stages_[index] : nullptr;
+        return valid_ && index < stages_.size() ? &stages_[index] : nullptr;
     }
 
     [[nodiscard]] std::size_t stageCount() const noexcept {
-        return stages_.size();
+        return valid_ ? stages_.size() : 0u;
     }
 
     [[nodiscard]] const std::vector<std::uint8_t>& trailingData() const noexcept {
@@ -133,6 +134,7 @@ private:
 
     std::array<StoryStageRecord, kStoryStageCount> stages_{};
     std::vector<std::uint8_t> trailingData_{};
+    bool valid_{false};
 };
 
 enum class StoryMapResourceError {
