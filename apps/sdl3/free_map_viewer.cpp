@@ -277,6 +277,10 @@ int main(int argc, char** argv) {
     }
 
     FreeMapViewHost gameHost;
+    if (!gameHost.enableStageConfigScreen()) {
+        std::fprintf(stderr, "Could not enable the native Free Map StageConfig step.\\n");
+        return 1;
+    }
     if (options.enteredStateMask.has_value() &&
         !gameHost.setEnteredStateMaskA7EC(*options.enteredStateMask)) {
         std::fprintf(stderr,
