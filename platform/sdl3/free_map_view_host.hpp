@@ -138,6 +138,8 @@ public:
         teleporterNativeSequenceActive_ = false;
         holdItemEffectAnimation_.reset();
         shieldItemEffectAnimation_.reset();
+        castItemEffectAnimation_.reset();
+        lastNativeItemEffectPresentationGeneration_ = 0u;
         teleporterEffectVisible_ = false;
         teleporterPromptVisible_ = false;
         teleporterDestinationSelectionVisible_ = false;
@@ -679,26 +681,30 @@ public:
     }
 
 
-    // Native Game::updateItemEffect uses selector 10 for Hold and 11 for
-    // Shield. Both ItemEffect::play calls use mode 2 (one shared looping
-    // cursor); each YAS frame is expanded at every native position.
+    // Native ItemEffect selector 1 is the one-shot Battle/cast visual
+    // (e_cast_001/effect_004); selectors 10 and 11 are Hold and Shield loops.
     [[nodiscard]] bool loadNativeItemEffectAnimationResources(
         const std::filesystem::path& resourceDirectory) {
         nativeItemEffectYasAssetsLoaded_ = false;
         nativeHoldYas_.reset();
         nativeShieldYas_.reset();
+        nativeCastYas_.reset();
         nativeItemEffectAnimationMissingAtlases_.clear();
         nativeItemEffectAnimationResourceStatus_.clear();
         holdItemEffectAnimation_.reset();
         shieldItemEffectAnimation_.reset();
+        castItemEffectAnimation_.reset();
+        lastNativeItemEffectPresentationGeneration_ = 0u;
 
+        const auto* castAsset =
+            resources::nativeItemEffectAssetForSelector(1);
         const auto* holdAsset =
             resources::nativeItemEffectAssetForSelector(10);
         const auto* shieldAsset =
             resources::nativeItemEffectAssetForSelector(11);
-        if (holdAsset == nullptr || shieldAsset == nullptr) {
+        if (castAsset == nullptr || holdAsset == nullptr || shieldAsset == nullptr) {
             nativeItemEffectAnimationResourceStatus_ =
-                "Native Hold/Shield selector catalog is incomplete.";
+                "Native cast/Hold/Shield selector catalog is incomplete.";
             return false;
         }
 
@@ -738,6 +744,25 @@ public:
             return false;
         }
 
+        const auto cast = resources::loadYasAnimationFile(
+            resourceDirectory / std::string(castAsset->animationFileName));
+        if (!cast) {
+            nativeItemEffectAnimationResourceStatus_ =
+                std::string(castAsset->animationFileName) +
+                " failed to load (YAS status " +
+                std::to_string(static_cast<int>(cast.error)) + ").";
+            return false;
+        }
+        if (!resources::yasAnimationUsesNativeItemEffectAsset(
+                *cast.resource, *castAsset)) {
+            nativeItemEffectAnimationResourceStatus_ =
+                std::string(castAsset->animationFileName) +
+                " does not reference its native " +
+                std::string(castAsset->textureFileName) + " atlas.";
+            return false;
+        }
+
+        nativeCastYas_ = std::move(*cast.resource);
         nativeHoldYas_ = std::move(*hold.resource);
         nativeShieldYas_ = std::move(*shield.resource);
         nativeItemEffectYasAssetsLoaded_ = true;
@@ -758,13 +783,16 @@ public:
                     }
                 }
             };
+        inspectEmbeddedAtlas(*nativeCastYas_);
         inspectEmbeddedAtlas(*nativeHoldYas_);
         inspectEmbeddedAtlas(*nativeShieldYas_);
 
         nativeItemEffectAnimationResourceStatus_ =
-            "Native Hold selector 10 loaded " +
+            "Native cast selector 1 loaded " +
+            std::to_string(nativeCastYas_->frames.size()) +
+            " frames; Hold selector 10 loaded " +
             std::to_string(nativeHoldYas_->frames.size()) +
-            " frames; Shield selector 11 loaded " +
+            "; Shield selector 11 loaded " +
             std::to_string(nativeShieldYas_->frames.size()) + " frames.";
         if (!nativeItemEffectAnimationMissingAtlases_.empty()) {
             nativeItemEffectAnimationResourceStatus_ +=
@@ -779,7 +807,7 @@ public:
                 "; SDL uses the original YAS frame geometry fallback.";
         } else {
             nativeItemEffectAnimationResourceStatus_ +=
-                " Original effect_002/effect_003 atlases are embedded.";
+                " Original effect_002/effect_003/effect_004 atlases are embedded.";
         }
         return true;
     }
@@ -794,8 +822,34 @@ public:
     // remains the only source of active Hold/Shield timers and draw origins.
     void updateNativeItemEffectPresentation() override {
         if (runtime_ == nullptr || !nativeItemEffectYasAssetsLoaded_ ||
-            !nativeHoldYas_.has_value() || !nativeShieldYas_.has_value()) {
+            !nativeCastYas_.has_value() || !nativeHoldYas_.has_value() ||
+            !nativeShieldYas_.has_value()) {
             return;
+        }
+
+        const auto& castRequest =
+            runtime_->nativeItemEffectPresentationRequest();
+        if (castRequest.has_value() &&
+            castRequest->generation != lastNativeItemEffectPresentationGeneration_) {
+            auto castPositions =
+                game::collectNativeOwnedBaseItemEffectPositions(
+                    runtime_->mapRuntime(), castRequest->stateIndex);
+            if (castPositions) {
+                if (castPositions.origins.empty()) {
+                    castItemEffectAnimation_.setOrigins({});
+                } else {
+                    (void)castItemEffectAnimation_.start(
+                        *nativeCastYas_, std::move(castPositions.origins),
+                        resources::YasPlaybackMode::play_once_and_hide);
+                }
+                lastNativeItemEffectPresentationGeneration_ =
+                    castRequest->generation;
+            } else {
+                castItemEffectAnimation_.setOrigins({});
+            }
+        }
+        if (castItemEffectAnimation_.snapshot().active) {
+            (void)castItemEffectAnimation_.updateOneNativeTick();
         }
 
         auto hold = game::collectNativeHoldEffectPositions(
@@ -6369,6 +6423,15 @@ private:
             drawText(hit.x + 18.0F, hit.y - 8.0F, "Lava Cannon");
         }
 
+        // ItemEffect::draw() renders the selector-1 cast frame at every
+        // native owned-base position; play(int) uses play-once-and-hide.
+        const auto cast = castItemEffectAnimation_.snapshot();
+        if (nativeCastYas_.has_value() && cast.active) {
+            const auto plan = resources::buildYasFrameDrawPlan(
+                *nativeCastYas_, cast.frameIndex, cast.origins);
+            (void)drawYasFrame(plan, 255, 255, 255, width, height);
+        }
+
         // ItemEffect::drawHold / drawShield submit one YAS frame at
         // every position in their native vector, sharing one cursor per effect.
         if (nativeHoldYas_.has_value()) {
@@ -7294,10 +7357,13 @@ private:
     std::string teleporterAnimationResourceStatus_{};
     bool teleporterYasAssetsLoaded_{false};
     bool teleporterNativeSequenceActive_{false};
+    std::optional<resources::YasAnimationResource> nativeCastYas_{};
     std::optional<resources::YasAnimationResource> nativeHoldYas_{};
     std::optional<resources::YasAnimationResource> nativeShieldYas_{};
+    game::NativeMultiPositionItemEffectAnimation castItemEffectAnimation_{};
     game::NativeMultiPositionItemEffectAnimation holdItemEffectAnimation_{};
     game::NativeMultiPositionItemEffectAnimation shieldItemEffectAnimation_{};
+    std::uint64_t lastNativeItemEffectPresentationGeneration_{0};
     std::vector<std::string> nativeItemEffectAnimationMissingAtlases_{};
     std::string nativeItemEffectAnimationResourceStatus_{};
     bool nativeItemEffectYasAssetsLoaded_{false};
