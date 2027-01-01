@@ -414,6 +414,15 @@ int main(int argc, char** argv) {
         application.shutdown();
         return 1;
     }
+    if (!gameHost.loadNativeGameplaySprites(resourceDirectory)) {
+        std::fprintf(stderr,
+            "Original Free Map base/infantry sprites unavailable; using debug fallback: %s\\n",
+            gameHost.gameplaySpriteStatus().c_str());
+    } else {
+        std::fprintf(stdout, "%s\\n",
+            gameHost.gameplaySpriteStatus().c_str());
+    }
+
     if (!gameHost.audioReady()) {
         std::fprintf(stderr, "Native WAV playback unavailable: %s\n",
             gameHost.audioStatus().c_str());
