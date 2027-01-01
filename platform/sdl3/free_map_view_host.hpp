@@ -681,8 +681,8 @@ public:
     }
 
 
-    // Native ItemEffect selector 1 is the one-shot Battle/cast visual
-    // (e_cast_001/effect_004); selectors 10 and 11 are Hold and Shield loops.
+    // The native raw selector chooses the one-shot YAS clip; Hold and Shield
+    // also use selectors 10 and 11 through their dedicated loop methods.
     [[nodiscard]] bool loadNativeItemEffectAnimationResources(
         const std::filesystem::path& resourceDirectory) {
         nativeItemEffectYasAssetsLoaded_ = false;
