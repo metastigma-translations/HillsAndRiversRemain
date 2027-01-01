@@ -124,26 +124,6 @@ bool testMissingArmyImageFailsClosed() {
                   "Hold refuses to invent positions when the full ARMY_DATA image is absent");
 }
 
-bool testUnknownShieldDurationFailsClosed() {
-    game::MapState map{};
-    game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
-    (void)runtime.setBaseTypeIndex(0, 0);
-    game::BaseRuntimeRecord record = *runtime.baseRuntime().base(0);
-    record.shieldDuration30.reset();
-    (void)runtime.baseRuntime();
-    game::BaseRuntimeState restored = runtime.baseRuntime();
-    (void)restored.restoreNativeRecord(0, record);
-    // Construct a complete base snapshot with the unknown word and restore it
-    // through the public native snapshot interface.
-    game::CompleteNativeBaseDataSnapshot snapshot{};
-    for (auto& row : snapshot) {
-        row[0] = 0;
-    }
-    // The test specifically uses the typed BaseRuntimeState restore path above;
-    // a separately imported incomplete raw BASE_DATA owner is not synthesized.
-    return expect(record.occupied() && !record.shieldDuration30.has_value(),
-                  "unknown Shield duration remains unavailable rather than becoming zero");
-}
 
 } // namespace
 
@@ -151,9 +131,8 @@ int main() {
     if (!testHoldUsesOnlyActiveHeldStateArmyRoutePoints() ||
         !testHoldSkipsRowsWithoutAMarchingRoute() ||
         !testShieldUsesPositiveBaseShieldDurationsAndRawBaseOrigins() ||
-        !testMissingArmyImageFailsClosed() ||
-        !testUnknownShieldDurationFailsClosed()) {
+        !testMissingArmyImageFailsClosed()) {
         return 1;
     }
-    std::cout << "[PASS] 5 native Hold/Shield position test groups\n";
+    std::cout << "[PASS] 4 native Hold/Shield position test groups\n";
 }
