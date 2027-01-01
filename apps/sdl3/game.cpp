@@ -567,7 +567,8 @@ int main() {
     const std::filesystem::path resourceRoot =
         std::filesystem::u8path(basePath).lexically_normal();
     const auto menu = runTitleMenu(resourceRoot);
-    if (!menu.has_value() || menu->action == MenuAction::exit) return 0;
+    if (!menu.has_value()) return 1;
+    if (menu->action == MenuAction::exit) return 0;
     if (menu->action == MenuAction::story) {
         return runStory(resourceRoot, menu->generalId) ? 0 : 1;
     }
