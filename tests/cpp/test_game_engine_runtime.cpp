@@ -2235,6 +2235,7 @@ bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
 
     runtime.state().processSelector = 9;
     runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().turnCountA7F8 = 7;
     runtime.state().ruinStateFlagsA810 =
         std::array<bool, game::kStateCount>{{false, false, false, false}};
     // A non--1 gate lets the preceding logical turnEnd complete without
