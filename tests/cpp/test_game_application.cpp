@@ -2263,6 +2263,8 @@ bool testFreeMapViewHostFullInventoryReplacementFlow() {
 
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
+    script::ScriptEventRuntimeSnapshot initialScriptEvents{};
+    runtime.restoreNativeScriptEventSnapshot(initialScriptEvents);
     platform::sdl3::FreeMapViewHost host;
     if (!expect(runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0)
                     && host.setEnteredStateMaskA7EC(0x01u),
@@ -2317,6 +2319,8 @@ bool testFreeMapViewHostFullInventoryReplacementFlow() {
 
     engine::GameEngineRuntime cancelRuntime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
+    script::ScriptEventRuntimeSnapshot cancelScriptEvents{};
+    cancelRuntime.restoreNativeScriptEventSnapshot(cancelScriptEvents);
     platform::sdl3::FreeMapViewHost cancelHost;
     if (!expect(cancelRuntime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0)
                     && cancelHost.setEnteredStateMaskA7EC(0x01u),
