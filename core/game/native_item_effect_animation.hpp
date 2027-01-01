@@ -51,7 +51,10 @@ public:
     updateOneNativeTick() noexcept {
         if (!active_) return resources::YasPlaybackUpdate::not_started;
         const auto update = cursor_.updateOneNativeTick();
-        if (update == resources::YasPlaybackUpdate::not_started) {
+        if (update == resources::YasPlaybackUpdate::not_started ||
+            (update == resources::YasPlaybackUpdate::completed &&
+             playbackMode_ ==
+                 resources::YasPlaybackMode::play_once_and_hide)) {
             active_ = false;
             origins_.clear();
         }
