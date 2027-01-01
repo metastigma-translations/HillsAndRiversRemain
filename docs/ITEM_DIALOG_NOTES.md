@@ -158,3 +158,12 @@ Still unresolved:
 - any unusual callers that might invoke UseItem outside the documented player/AI flows.
 
 Do not turn ItemEffect update passes into seconds without the separate timing conversion, and do not collapse the ItemDrop +0xA880 flag into the Teleporter +0x4788 completion byte.
+
+
+### SDL Free Map implementation — active-owner ItemGet / ReplaceItem
+
+The Windows SDL host consumes `NativeBattleCaptureResult::itemDrop` immediately after the capture-side ItemDrop transaction succeeds. Only `activeOwnerPresentationRequested` enters the UI. The host displays the localized ItemGet name and known description; dismissing it checks the returned Game +0xA880 flag. A full inventory advances to a FullItemMessage warning, then to a five-row ReplaceItem panel populated from the active state's raw STATE_DATA inventory slots. The rows display localized names when available and otherwise stable item IDs.
+
+Keyboard Up/Down (or Left/Right) and keys 1–5 select the raw slot. Enter confirms; Escape cancels. Mouse/touch select a row and the explicit Replace/Keep buttons complete the same paths. Confirmation calls `replaceNativeItemDropInventorySlot()`, which requires a full five-slot row, validates the owner/slot/reward, and writes only the chosen raw slot. Cancel does not invoke that helper, so the inventory remains unchanged. Pure helper tests cover slot preservation, full-inventory precondition, invalid input and cancellation; the Windows host integration test additionally drives Map32 base11 capture through ItemGet → FullItemMessage → ReplaceItem and checks the resulting inventory.
+
+The host does not claim the original ReplaceItem GL texture/layout or exact system-text localization. It also does not implement the native online `sendStateData()` transport; a request is surfaced in status text instead of being silently treated as sent. Runtime resource loading remains loose-file-only and does not read ZIP archives.
