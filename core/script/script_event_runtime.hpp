@@ -46,6 +46,9 @@ struct ScriptEventQueueSnapshot {
     // Constructor seeds zero; RunStartScript sets one. ScriptInit and
     // ScriptStackClear do not reset this Script +0xB48 byte.
     std::uint8_t scriptFuncContinuationGateB48{0};
+    // Script +0xB44: written only by ReserveScript's queue-full Tutorial path
+    // when Game +0xA7E4 == 2 and the requested index is not 2/7/8/9/10.
+    std::optional<std::int32_t> tutorialEventIndexB44{};
     // Script +0x114; written by opcode 28 and consumed only while +0x110 == 28.
     std::optional<std::int32_t> waitRemainder114{};
 };
@@ -71,6 +74,7 @@ struct ScriptEventQueueResult {
     std::optional<std::size_t> queueSlot{};
     bool endEventSceneRequested{false};
     bool queueFullFallbackUsed{false};
+    std::optional<std::int32_t> tutorialMessageNo{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == ScriptEventQueueStatus::activated ||
@@ -94,6 +98,7 @@ struct ScriptRunStartResult {
     std::optional<std::size_t> queueSlot{};
     bool scriptFuncContinuationGateEnabled{false};
     bool queueFullFallbackUsed{false};
+    std::optional<std::int32_t> tutorialMessageNo{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == ScriptRunStartStatus::started_without_deferred_event ||
@@ -120,16 +125,19 @@ public:
     // normal ReserveScript queue. It clears +0x118 and sets +0xB48 to one even
     // when no deferred event was pending. The queue-full fallback remains
     // explicit and leaves this snapshot unchanged.
-    [[nodiscard]] ScriptRunStartResult runStartScript() noexcept {
+    [[nodiscard]] ScriptRunStartResult runStartScript(
+        std::optional<std::int32_t> dialogExceptionValue = std::nullopt) noexcept {
         ScriptRunStartResult result{};
         const std::int32_t deferredIndex = state_.deferredStartIndex;
         if (deferredIndex == -1) {
             result.status = ScriptRunStartStatus::started_without_deferred_event;
         } else {
-            const ScriptEventQueueResult reservation = reserveScript(deferredIndex);
+            const ScriptEventQueueResult reservation =
+                reserveScript(deferredIndex, dialogExceptionValue);
             result.eventIndex = deferredIndex;
             result.queueSlot = reservation.queueSlot;
             result.queueFullFallbackUsed = reservation.queueFullFallbackUsed;
+            result.tutorialMessageNo = reservation.tutorialMessageNo;
             if (reservation.status ==
                 ScriptEventQueueStatus::queue_full_fallback_required) {
                 result.status = ScriptRunStartStatus::reserve_fallback_required;
@@ -170,7 +178,8 @@ public:
     // Once all sixteen slots are occupied, the paired native implementation
     // directly activates the new event and leaves all pending words untouched.
     [[nodiscard]] ScriptEventQueueResult reserveScript(
-        std::int32_t eventIndex) noexcept {
+        std::int32_t eventIndex,
+        std::optional<std::int32_t> dialogExceptionValue = std::nullopt) noexcept {
         ScriptEventQueueResult result{};
         result.eventIndex = eventIndex;
         if (eventIndex < 0) {
@@ -190,6 +199,24 @@ public:
             result.status = ScriptEventQueueStatus::queued;
             result.queueSlot = slot;
             return result;
+        }
+
+        // Tutorial mode (Game +0xA7E4 == 2) has a second, ordered side path
+        // before generic activation. ARMv6/ARMv7 exclude event indices
+        // 2,7,8,9,10 from the +0xB44 write. For all other indices they store
+        // the event index; table branches map 0->4, 1->12, 3->16, 5->8 for
+        // WarInfo::setTutorialMessageNo. Other indices have no message call.
+        if (dialogExceptionValue == std::optional<std::int32_t>{2} &&
+            eventIndex != 2 && eventIndex != 7 && eventIndex != 8 &&
+            eventIndex != 9 && eventIndex != 10) {
+            state_.tutorialEventIndexB44 = eventIndex;
+            switch (eventIndex) {
+            case 0: result.tutorialMessageNo = 4; break;
+            case 1: result.tutorialMessageNo = 12; break;
+            case 3: result.tutorialMessageNo = 16; break;
+            case 5: result.tutorialMessageNo = 8; break;
+            default: break;
+            }
         }
 
         // Native queue-full fallback (ARMv6 ReserveScript 0x721F4,
@@ -1181,6 +1208,8 @@ struct ScriptEventCheckRequest {
     std::int32_t descriptorSelector{}; // signed descriptor +18
     std::int32_t predicateValue{};
     std::int32_t auxiliaryValue{};
+    // Game +0xA7E4, used only by ReserveScript's queue-full Tutorial side path.
+    std::optional<std::int32_t> dialogExceptionValue{};
     std::optional<bool> hasWinner{};
     std::optional<std::int32_t> turnCount{};
     std::optional<std::uint8_t> timerFlags{};
@@ -1230,6 +1259,7 @@ struct ScriptEventCheckResult {
     std::optional<std::size_t> queueSlot{};
     bool timerDescriptorMutated{false};
     bool queueFullFallbackUsed{false};
+    std::optional<std::int32_t> tutorialMessageNo{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == ScriptEventCheckStatus::reserved_active ||
@@ -1531,9 +1561,11 @@ public:
             }
 
             const auto reserved = queue_.reserveScript(
-                static_cast<std::int32_t>(eventIndex));
+                static_cast<std::int32_t>(eventIndex),
+                request.dialogExceptionValue);
             result.queueSlot = reserved.queueSlot;
             result.queueFullFallbackUsed = reserved.queueFullFallbackUsed;
+            result.tutorialMessageNo = reserved.tutorialMessageNo;
             switch (reserved.status) {
             case ScriptEventQueueStatus::activated:
                 result.status = ScriptEventCheckStatus::reserved_active;

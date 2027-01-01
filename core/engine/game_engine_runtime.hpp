@@ -7127,7 +7127,8 @@ public:
         }
         script::ScriptEventQueueRuntime queue{};
         queue.restoreState(scriptEventSnapshot_->queue);
-        const script::ScriptRunStartResult result = queue.runStartScript();
+        const script::ScriptRunStartResult result =
+            queue.runStartScript(state_.dialogExceptionValue);
         if (result) {
             scriptEventSnapshot_->queue = queue.copyState();
         }
@@ -7656,6 +7657,7 @@ public:
         runtime.queue().restoreState(scriptEventSnapshot_->queue);
 
         script::ScriptEventCheckRequest nativeRequest = request;
+        nativeRequest.dialogExceptionValue = state_.dialogExceptionValue;
         nativeRequest.hasWinner = state_.stateLoopGateA850.has_value()
             ? std::optional<bool>{*state_.stateLoopGateA850 != -1}
             : std::nullopt;

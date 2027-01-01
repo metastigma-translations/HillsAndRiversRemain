@@ -1064,6 +1064,80 @@ bool testEventDataInitUsesNativeFallbackWhenQueueFillsDuringMapLoad() {
                   "direct activation of event 17 retains events 1 through 16 in the native pending queue");
 }
 
+bool testReserveScriptTutorialQueueFullSidePathMatchesNativeMessageTable() {
+    const auto makeFullQueue = []() {
+        script::ScriptEventQueueRuntime queue{};
+        script::ScriptEventQueueSnapshot state{};
+        state.activeEventIndex = 99;
+        for (std::size_t slot = 0; slot < state.pendingEventIndices.size(); ++slot) {
+            state.pendingEventIndices[slot] = static_cast<std::int32_t>(100u + slot);
+        }
+        queue.restoreState(state);
+        return queue;
+    };
+
+    auto message4 = makeFullQueue();
+    const auto event0 = message4.reserveScript(0, 2);
+    const auto state0 = message4.copyState();
+    if (!expect(event0.queueFullFallbackUsed
+                    && event0.tutorialMessageNo == 4
+                    && state0.tutorialEventIndexB44 == 0,
+                "Tutorial ReserveScript event 0 stores +0xB44 and sets WarInfo message 4")) {
+        return false;
+    }
+
+    auto message12 = makeFullQueue();
+    const auto event1 = message12.reserveScript(1, 2);
+    if (!expect(event1.tutorialMessageNo == 12
+                    && message12.copyState().tutorialEventIndexB44 == 1,
+                "Tutorial event 1 maps to WarInfo message 12")) {
+        return false;
+    }
+
+    auto message16 = makeFullQueue();
+    const auto event3 = message16.reserveScript(3, 2);
+    if (!expect(event3.tutorialMessageNo == 16
+                    && message16.copyState().tutorialEventIndexB44 == 3,
+                "Tutorial event 3 maps to WarInfo message 16")) {
+        return false;
+    }
+
+    auto message8 = makeFullQueue();
+    const auto event5 = message8.reserveScript(5, 2);
+    if (!expect(event5.tutorialMessageNo == 8
+                    && message8.copyState().tutorialEventIndexB44 == 5,
+                "Tutorial event 5 maps to WarInfo message 8")) {
+        return false;
+    }
+
+    const std::array<std::int32_t, 5> excluded{{2, 7, 8, 9, 10}};
+    for (const std::int32_t index : excluded) {
+        auto queue = makeFullQueue();
+        auto seeded = queue.copyState();
+        seeded.tutorialEventIndexB44 = 77;
+        queue.restoreState(seeded);
+        const auto result = queue.reserveScript(index, 2);
+        const auto after = queue.copyState();
+        if (!expect(result.queueFullFallbackUsed
+                        && !result.tutorialMessageNo.has_value()
+                        && after.tutorialEventIndexB44 == 77,
+                    "Tutorial event indices 2/7/8/9/10 bypass the +0xB44/WarInfo branch")) {
+            return false;
+        }
+    }
+
+    auto otherMode = makeFullQueue();
+    const auto nonTutorial = otherMode.reserveScript(0, 0);
+    return expect(!nonTutorial.tutorialMessageNo.has_value()
+                    && !otherMode.copyState().tutorialEventIndexB44.has_value(),
+                "the Tutorial side path is gated strictly by Game +0xA7E4 == 2")
+        && expect(state0.activeEventIndex == 0
+                    && state0.commandCursor == std::optional<std::int32_t>{0}
+                    && state0.pendingEventIndices.front() == 100
+                    && state0.pendingEventIndices.back() == 115,
+                "Tutorial notification does not alter the generic direct-activation queue semantics");
+}
+
 class RecordingScriptCommandHost final : public script::ScriptCommandExecutionHost {
 public:
     std::optional<std::int32_t> handlerResult{0};
@@ -1419,6 +1493,7 @@ int main() {
         && testEventDataInitConditionalQueueFullUsesNativeFallbackAndRemainsAtomicForUnknowns()
         && testEventDataInitRejectsConditionalAppearanceAtomically()
         && testEventDataInitUsesNativeFallbackWhenQueueFillsDuringMapLoad()
+        && testReserveScriptTutorialQueueFullSidePathMatchesNativeMessageTable()
         && testScriptSkipUsesExactTargetAndNativeCallOrder()
         && testScriptSkipPreservesNegativeTargetsOtherThanMinusOne()
         && testScriptSkipWithoutTargetIsANoop()
@@ -1430,6 +1505,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 43 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 44 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }

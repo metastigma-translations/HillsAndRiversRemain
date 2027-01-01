@@ -2489,6 +2489,7 @@ bool testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation() {
 
     runtime = makeRuntime();
     runtime.state().stateLoopGateA850 = -1;
+    runtime.state().dialogExceptionValue = 2;
     const auto full = runtime.runScriptEventCheck(request, host);
     after = runtime.copyNativeScriptEventSnapshot();
     bool queuedIndicesPreserved = after.has_value();
@@ -2505,7 +2506,9 @@ bool testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation() {
     return expect(full.status ==
                       script::ScriptEventCheckStatus::reserved_active
                       && full.queueFullFallbackUsed
+                      && full.tutorialMessageNo == 4
                       && after.has_value()
+                      && after->queue.tutorialEventIndexB44 == 0
                       && after->descriptorTable.descriptors[0][24] == 1,
                   "one-shot descriptor mutation is committed before native direct activation")
         && expect(after->queue.activeEventIndex == 0
