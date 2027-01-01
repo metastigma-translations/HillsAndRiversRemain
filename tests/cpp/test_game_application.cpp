@@ -486,7 +486,7 @@ std::vector<std::uint8_t> makeStoryStageDat() {
         resources::kStoryStagePrefixSize + 240u, 0xFFu);
     bytes[0] = 11u;
     bytes[1] = 0xFFu;
-    bytes[2] = 21u;
+    bytes[2] = 10u;
     return bytes;
 }
 
@@ -1504,7 +1504,7 @@ bool testStoryFactoryLoadsMapStageAndSchedulesOpeningEvents() {
                   && stateData.generalIndex(2) ==
                       std::optional<std::int32_t>{-1}
                   && stateData.generalIndex(3) ==
-                      std::optional<std::int32_t>{21},
+                      std::optional<std::int32_t>{10},
                   "player-selected General and three native stage.dat General selectors reach runtime STATE_DATA")
         && expect(events->descriptorTable.descriptors.size() == 2u
                   && events->descriptorTable.descriptors[0][1] == 0u
