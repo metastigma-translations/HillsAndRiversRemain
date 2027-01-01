@@ -2974,8 +2974,27 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
     engine::GameEngineRuntime runtime(
         std::move(map), game::kNativeArmyDataRecordCount);
 
-    const auto baseData = makeMap32BattleCaptureBaseDataSnapshot();
-    const auto stateData = makeMap32BattleCaptureStateDataSnapshot();
+    auto baseData = makeMap32BattleCaptureBaseDataSnapshot();
+    // Force tier0 to win on seed5489's first Random(255)=230 so the
+    // real capture -> ItemDrop bridge asks the host to present the reward.
+    using namespace game::base_data_native_snapshot_detail;
+    writeInt32LE(
+        baseData[11], kItemDropCodesOffset + 0u * sizeof(std::int32_t), 25);
+    writeInt32LE(
+        baseData[11], kItemDropThresholdsOffset + 0u * sizeof(std::int32_t), 231);
+
+    auto stateData = makeMap32BattleCaptureStateDataSnapshot();
+    // Full five-slot active inventory forces Game +0xA880=1 and therefore
+    // exercises the native ItemGet -> FullItemMessage -> ReplaceItem path.
+    using namespace game::state_data_native_snapshot_detail;
+    const std::array<std::int32_t, game::kItemInventorySlotCount>
+        fullInventory{{1, 4, 8, 12, 16}};
+    for (std::size_t slot = 0; slot < fullInventory.size(); ++slot) {
+        writeInt32LE(
+            stateData[0],
+            kItemInventorySlotsOffset + slot * sizeof(std::int32_t),
+            fullInventory[slot]);
+    }
     const auto armyData = makeEmptyNativeArmyDataSnapshot();
     const auto baseRestore =
         runtime.mapRuntime().restoreNativeBaseDataSnapshot(baseData);
@@ -3062,16 +3081,54 @@ bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
     settle.code = SDLK_C;
     host.onPlatformEvent(settle);
 
+    const bool capturedStatus =
+        host.statusText().find("Base captured by state 0") != std::string::npos;
+    const bool itemGetOpened =
+        host.itemGetVisible() && host.itemFullMessageVisible() == false;
+
+    platform::sdl3::PlatformEvent dismissItemGet{};
+    dismissItemGet.type = platform::sdl3::PlatformEventType::key_down;
+    dismissItemGet.code = SDLK_RETURN;
+    host.onPlatformEvent(dismissItemGet);
+    const bool fullMessageOpened = host.itemFullMessageVisible();
+
+    platform::sdl3::PlatformEvent dismissFullMessage{};
+    dismissFullMessage.type = platform::sdl3::PlatformEventType::key_down;
+    dismissFullMessage.code = SDLK_RETURN;
+    host.onPlatformEvent(dismissFullMessage);
+    const bool replaceItemOpened = host.itemReplacementVisible();
+
+    platform::sdl3::PlatformEvent chooseThirdSlot{};
+    chooseThirdSlot.type = platform::sdl3::PlatformEventType::key_down;
+    chooseThirdSlot.code = SDLK_DOWN;
+    host.onPlatformEvent(chooseThirdSlot);
+    chooseThirdSlot.code = SDLK_DOWN;
+    host.onPlatformEvent(chooseThirdSlot);
+    platform::sdl3::PlatformEvent confirmReplacement{};
+    confirmReplacement.type = platform::sdl3::PlatformEventType::key_down;
+    confirmReplacement.code = SDLK_RETURN;
+    host.onPlatformEvent(confirmReplacement);
+
+    const auto replacedInventory =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
     const auto* captured = runtime.mapRuntime().baseRuntime().base(11);
     const auto scripts = runtime.copyNativeScriptEventSnapshot();
+    const game::StateDataItemInventorySlots expectedItems{{
+        1, 4, 25, 12, 16
+    }};
     return expect(captured != nullptr && captured->ownerStateIndex == 0,
                   "C completes SetBaseUser and transfers Map32 base11 to the surviving attacker")
         && expect(captured != nullptr
                       && captured->battleAttackerStateIndex ==
                           std::optional<std::int32_t>{-1},
                   "the capture pipeline clears the battle marker only after EventCheck(2,4)")
-        && expect(host.statusText().find("Base captured by state 0") != std::string::npos,
-                  "the Windows host reports a completed capture rather than a pending fake notification")
+        && expect(capturedStatus,
+                  "the Windows host reports the completed capture before the ItemGet sequence")
+        && expect(itemGetOpened && fullMessageOpened && replaceItemOpened,
+                  "the real capture pipeline opens ItemGet, FullItemMessage and ReplaceItem in order")
+        && expect(replacedInventory.has_value()
+                      && (*replacedInventory)[0] == expectedItems,
+                  "the active capture reward replaces only the selected raw STATE_DATA slot")
         && expect(scripts.has_value()
                       && scripts->queue.activeEventIndex == 10,
                   "the same host Script queue reserves Map32 Event10 during the capture callback");
