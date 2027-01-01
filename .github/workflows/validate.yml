@@ -550,10 +550,10 @@ jobs:
           python-version: "3.12"
       - name: Configure SDL3 application for Windows ${{ matrix.architecture }} (MSVC)
         run: cmake -S . -B build-${{ matrix.architecture }} -A ${{ matrix.generator_platform }} -DHNR_BUILD_SDL3_PLATFORM=ON
-      - name: Build Windows viewer and runtime tests
+      - name: Build Windows Story game, Free Map viewer and runtime tests
         run: >-
           cmake --build build-${{ matrix.architecture }} --config Release
-          --target hnr_sdl3_platform hnr_sdl3_free_map_viewer
+          --target hnr_sdl3_platform hnr_sdl3_game hnr_sdl3_free_map_viewer
           test_sdl3_platform_events test_game_application_host test_game_application
           test_sdl3_save_data_skip_file_store test_script_event_text_runtime
           test_event_face_coordinates test_windows_event_text_rasterizer
@@ -572,38 +572,49 @@ jobs:
           --parallel 2
       - name: Run Windows SDL3 and EventText tests
         run: ctest --test-dir build-${{ matrix.architecture }} -C Release --output-on-failure
-      - name: Verify Windows executable architecture
+      - name: Verify primary Story game and Free Map viewer PE architectures
         shell: pwsh
         run: |
-          $exe = "build-${{ matrix.architecture }}/Release/hnr_sdl3_free_map_viewer.exe"
-          if (!(Test-Path $exe)) { throw "Viewer executable missing: $exe" }
-          $bytes = [System.IO.File]::ReadAllBytes($exe)
-          if ($bytes.Length -lt 256 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
-            throw "Viewer is not a valid PE executable"
-          }
-          $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
-          if ($peOffset -lt 0 -or ($peOffset + 6) -gt $bytes.Length) {
-            throw "Invalid PE header offset"
-          }
-          $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
           $expectedMachine = if ("${{ matrix.architecture }}" -eq "x86") { 0x014c } else { 0x8664 }
-          if ($machine -ne $expectedMachine) {
-            throw ("Expected {0} PE machine {1}, got 0x{2:X4}" -f "${{ matrix.architecture }}", $expectedMachine, $machine)
+          foreach ($name in @("hnr_sdl3_game.exe", "hnr_sdl3_free_map_viewer.exe")) {
+            $exe = "build-${{ matrix.architecture }}/Release/$name"
+            if (!(Test-Path $exe)) { throw "Executable missing: $exe" }
+            $bytes = [System.IO.File]::ReadAllBytes($exe)
+            if ($bytes.Length -lt 256 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+              throw "$name is not a valid PE executable"
+            }
+            $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+            if ($peOffset -lt 0 -or ($peOffset + 6) -gt $bytes.Length) {
+              throw "Invalid PE header offset in $name"
+            }
+            $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+            if ($machine -ne $expectedMachine) {
+              throw ("Expected {0} PE machine {1} in {2}, got 0x{3:X4}" -f "${{ matrix.architecture }}", $expectedMachine, $name, $machine)
+            }
+            Write-Host ("Verified {0} PE machine 0x{1:X4}" -f $name, $machine)
           }
-          Write-Host ("Verified {0} PE machine 0x{1:X4}" -f "${{ matrix.architecture }}", $machine)
-      - name: Prepare loose Windows Free Map runtime directory
+      - name: Prepare loose Windows Story game runtime directory
         if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN != '' }}
         shell: pwsh
         run: |
-          $runtime = "dist-free-map-${{ matrix.architecture }}"
+          $runtime = "dist-game-${{ matrix.architecture }}"
           New-Item -ItemType Directory -Force -Path $runtime | Out-Null
+          Copy-Item "build-${{ matrix.architecture }}/Release/hnr_sdl3_game.exe" "$runtime/hnr_sdl3_game.exe"
           Copy-Item "build-${{ matrix.architecture }}/Release/hnr_sdl3_free_map_viewer.exe" "$runtime/hnr_sdl3_free_map_viewer.exe"
           python tools/prepare_free_map_resources.py `
             --repository-payload-dir "companion-game-files/Payload/国破れて山河.app" `
             --output-dir $runtime
 
           $required = @(
+            "map.dat",
+            "stage.dat",
             "freemap.dat",
+            "title_back_001.bmp",
+            "English.lproj/title_mode_select_001.bmp",
+            "English.lproj/Introduction.strings",
+            "English.lproj/StoryTxt00.strings",
+            "RUN_GAME.bat",
+            "RUN_GAME.txt",
             "map_fr32_0_0.pvr",
             "map_fr32_3_3.pvr",
             "c_hit_001.yas",
@@ -702,7 +713,15 @@ jobs:
             throw "Original loose WAV/M4A decoding failed for Windows ${{ matrix.architecture }}"
           }
 
-      - name: Upload Windows viewer executable (loose game resources required)
+      - name: Upload Windows primary Story game executable (loose game resources required)
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hnr-sdl3-game-exe-windows-${{ matrix.architecture }}
+          path: build-${{ matrix.architecture }}/Release/hnr_sdl3_game.exe
+          if-no-files-found: error
+
+      - name: Upload Windows Free Map viewer executable
         if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN == '' }}
         uses: actions/upload-artifact@v4
         with:
@@ -717,10 +736,10 @@ jobs:
           Write-Warning "The companion game-files repository is private, so this workflow cannot expand its repository-only storage containers without a read token."
           Write-Host "Add the repository secret COMPANION_GAME_FILES_READ_TOKEN with read-only Contents access to metastigma-translations/HillsAndRiversRemainFiles to enable the loose-resource playtest bundle and original-PVR smoke test."
 
-      - name: Upload Windows Free Map playtest bundle
+      - name: Upload Windows Story game playtest bundle
         if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: hnr-free-map-playtest-windows-${{ matrix.architecture }}
-          path: dist-free-map-${{ matrix.architecture }}/
+          name: hnr-story-game-playtest-windows-${{ matrix.architecture }}
+          path: dist-game-${{ matrix.architecture }}/
           if-no-files-found: error
