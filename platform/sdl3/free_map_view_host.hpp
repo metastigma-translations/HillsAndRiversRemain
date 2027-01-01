@@ -13,6 +13,7 @@
 #include "../../core/script/script_event_predicates.hpp"
 #include "../../core/script/script_event_controller.hpp"
 #include "../../core/game/map_route_runtime.hpp"
+#include "../../core/game/native_base_hit_test.hpp"
 #include "../../core/game/native_map_view_transform.hpp"
 #include "../../core/game/native_teleporter_animation.hpp"
 #include "../../core/game/native_item_effect_animation.hpp"
@@ -4822,6 +4823,28 @@ private:
             width, height);
     }
 
+    // BASE_DATA::contain uses the raw +0x84/+0x88 origin and a 128x128
+    // rectangle. Invert the same SDL map projection used by drawMap rather
+    // than selecting the nearest base-center with an arbitrary pixel radius.
+    [[nodiscard]] std::optional<std::int32_t> baseAtScreenPoint(
+        float screenX, float screenY) const noexcept {
+        const auto* map = mapRuntime();
+        if (map == nullptr) return std::nullopt;
+        const auto world = mapWorldPointAtScreen(screenX, screenY);
+        if (!world.has_value()) return std::nullopt;
+        for (std::size_t baseIndex = 0;
+             baseIndex < game::kBaseCount; ++baseIndex) {
+            const auto* base = map->baseRuntime().base(
+                static_cast<std::int32_t>(baseIndex));
+            if (base != nullptr &&
+                game::nativeBaseDataContainsWorldPoint(
+                    *base, world->x, world->y)) {
+                return static_cast<std::int32_t>(baseIndex);
+            }
+        }
+        return std::nullopt;
+    }
+
     [[nodiscard]] bool baseHasActiveBattle(
         std::int32_t baseIndex) const noexcept {
         if (runtime_ == nullptr) return false;
@@ -4876,38 +4899,18 @@ private:
         int height = 0;
         if (!SDL_GetRenderOutputSize(renderer_, &width, &height)) return;
 
-        std::int32_t nearestBase = -1;
-        float nearestDistanceSquared = 18.0F * 18.0F;
-        for (std::size_t baseIndex = 0;
-             baseIndex < game::kBaseCount; ++baseIndex) {
-            const auto* base = map->baseRuntime().base(
-                static_cast<std::int32_t>(baseIndex));
-            if (base == nullptr || !base->occupied()) continue;
-            const auto position = map->baseNativePosition(
-                static_cast<std::int32_t>(baseIndex));
-            if (!position.has_value()) continue;
-
-            const ScreenPoint point = toScreen(*position, width, height);
-            const float dx = point.x - x;
-            const float dy = point.y - y;
-            const float distanceSquared = dx * dx + dy * dy;
-            if (distanceSquared < nearestDistanceSquared) {
-                nearestDistanceSquared = distanceSquared;
-                nearestBase = static_cast<std::int32_t>(baseIndex);
-            }
-        }
-
-        if (nearestBase < 0) {
+        const auto nearestBase = baseAtScreenPoint(x, y);
+        if (!nearestBase.has_value()) {
             statusText_ =
                 "No occupied base at that point. Select an occupied base.";
             return;
         }
 
         const auto committed =
-            runtime_->commitNativeTeleporterDestination(nearestBase);
+            runtime_->commitNativeTeleporterDestination(*nearestBase);
         if (!committed) {
             statusText_ =
-                "Base " + std::to_string(nearestBase) +
+                "Base " + std::to_string(*nearestBase) +
                 " is not a valid Teleporter destination (runtime status " +
                 std::to_string(static_cast<int>(committed.status)) + ").";
             return;
@@ -4936,43 +4939,24 @@ private:
         int height = 0;
         if (!SDL_GetRenderOutputSize(renderer_, &width, &height)) return;
 
-        std::int32_t nearestBase = -1;
-        float nearestDistanceSquared = 18.0F * 18.0F;
-        for (std::size_t baseIndex = 0; baseIndex < game::kBaseCount; ++baseIndex) {
-            const game::BaseRuntimeRecord* base =
-                map->baseRuntime().base(static_cast<std::int32_t>(baseIndex));
-            if (base == nullptr || !base->occupied()) continue;
-            const auto position = map->baseNativePosition(
-                static_cast<std::int32_t>(baseIndex));
-            if (!position.has_value()) continue;
-
-            const ScreenPoint point = toScreen(*position, width, height);
-            const float dx = point.x - x;
-            const float dy = point.y - y;
-            const float distanceSquared = dx * dx + dy * dy;
-            if (distanceSquared < nearestDistanceSquared) {
-                nearestDistanceSquared = distanceSquared;
-                nearestBase = static_cast<std::int32_t>(baseIndex);
-            }
-        }
-
-        if (nearestBase < 0) {
+        const auto nearestBase = baseAtScreenPoint(x, y);
+        if (!nearestBase.has_value()) {
             clearSelection();
             return;
         }
 
         if (selectedBase_ < 0) {
-            selectSourceBase(nearestBase);
+            selectSourceBase(*nearestBase);
             return;
         }
 
         // A selected battle base is inspected, not treated as a Sally source.
         // Clicking another base starts a fresh source selection.
         if (baseHasActiveBattle(selectedBase_)) {
-            if (nearestBase == selectedBase_) {
+            if (*nearestBase == selectedBase_) {
                 clearSelection();
             } else {
-                selectSourceBase(nearestBase);
+                selectSourceBase(*nearestBase);
             }
             return;
         }
@@ -4989,7 +4973,7 @@ private:
             return;
         }
 
-        targetBase_ = nearestBase;
+        targetBase_ = *nearestBase;
         const game::ChainDirectionResult direction =
             map->findChainDirection(selectedBase_, targetBase_);
         routePreviewDirection_ = direction.direction.has_value()
