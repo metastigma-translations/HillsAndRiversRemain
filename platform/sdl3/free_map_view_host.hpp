@@ -19,6 +19,7 @@
 #include "../../core/game/native_teleporter_animation.hpp"
 #include "../../core/game/native_item_effect_animation.hpp"
 #include "../../core/game/native_item_effect_positions.hpp"
+#include "../../core/game/native_free_map_stage_config.hpp"
 #include "../../core/game/native_cannon_animation.hpp"
 #include "../../core/game/native_bomb_animation.hpp"
 #include "../../core/game/native_deferred_map_tap.hpp"
@@ -185,40 +186,24 @@ public:
             runtime.state().enteredStateMaskA7EC = *enteredStateMaskA7EC_;
         }
 
-        bool enteredGeneralsAvailable = enteredStateMaskA7EC_.has_value();
-        if (enteredStateMaskA7EC_.has_value()) {
-            for (std::size_t stateIndex = 0;
-                 stateIndex < game::kStateCount; ++stateIndex) {
-                const std::uint32_t bit =
-                    std::uint32_t{1} << static_cast<unsigned int>(stateIndex);
-                if ((*enteredStateMaskA7EC_ & bit) == 0u) continue;
-                const auto general =
-                    runtime.mapRuntime().stateDataRuntime().generalIndex(
-                        static_cast<std::int32_t>(stateIndex));
-                if (!general.has_value() || *general < 0 || *general >= 12) {
-                    enteredGeneralsAvailable = false;
-                    break;
-                }
-            }
-        }
-
-        if (enteredGeneralsAvailable) {
-            const auto inventory = runtime.runNativeFreeMapSetFreeItemPass();
-            if (!inventory) {
+        if (stageConfigScreenEnabled_) {
+            stageConfigSelection_.difficultyIndex =
+                runtime.state().difficultyIndexA7F0.value_or(
+                    game::kNativeFreeMapDefaultDifficultyIndex);
+            stageConfigSelection_.initialItemCount =
+                runtime.state().freeMapInitialItemCountA82C.value_or(
+                    game::nativeDefaultFreeMapInitialItemCount(
+                        runtime.mapRuntime().map().actualMapId));
+            if (!stageConfigSelection_.valid()) {
                 lastRuntimeAttachError_ =
-                    "Native Free Map SetFreeItem failed (status " +
-                    std::to_string(static_cast<int>(inventory.status)) + ").";
+                    "Fresh Free Map StageConfig has an invalid native difficulty or item count.";
                 return false;
             }
-            freeMapInventoryInitialized_ = true;
-            lastGeneratedItemCount_ = inventory.totalItemsGenerated;
-            if (!scheduleFreeMapStartScript()) return false;
-        } else {
-            participantSetupVisible_ = true;
+            stageConfigVisible_ = true;
             statusText_ =
-                hasFreeMapGeneralRegulationOverride()
-                    ? "Choose participants. General IDs are fixed by map regulation."
-                    : "Choose participants and a General for each state before starting.";
+                "Stage settings ready. Left/Right changes difficulty; Up/Down changes starting items; Enter continues.";
+        } else if (!beginParticipantSetupOrStart()) {
+            return false;
         }
 
         // Native GameSceneInit stores 0.5f in Game+A644. A resumed Game
@@ -241,7 +226,7 @@ public:
                 9,
                 [this](engine::GameEngineRuntime& game,
                        engine::GameEngineHost& gameHost) {
-                    if (participantSetupVisible_) {
+                    if (stageConfigVisible_ || participantSetupVisible_) {
                         return engine::ProcessHandlerStatus::completed;
                     }
 
@@ -514,6 +499,14 @@ public:
 
     [[nodiscard]] bool participantSetupVisible() const noexcept {
         return participantSetupVisible_;
+    }
+
+    // The standalone Windows viewer opts into the StageConfig step. Tests and
+    // embedding hosts retain the previous direct-start behavior by default.
+    [[nodiscard]] bool enableStageConfigScreen(bool enabled = true) noexcept {
+        if (runtime_ != nullptr) return false;
+        stageConfigScreenEnabled_ = enabled;
+        return true;
     }
 
     [[nodiscard]] bool selectBaseByIndex(std::int32_t baseIndex) {
@@ -2003,7 +1996,7 @@ public:
     }
 
     [[nodiscard]] bool scriptIsRunning() const override {
-        if (participantSetupVisible_) return true;
+        if (stageConfigVisible_ || participantSetupVisible_) return true;
         if (runtime_ == nullptr) return false;
         const auto snapshot = runtime_->copyNativeScriptEventSnapshot();
         return snapshot.has_value() &&
@@ -2016,11 +2009,11 @@ public:
     }
 
     script::ScriptCommandExecutionHost* scriptCommandExecutionHost() override {
-        return participantSetupVisible_ ? nullptr : this;
+        return (stageConfigVisible_ || participantSetupVisible_) ? nullptr : this;
     }
 
     script::ScriptEventControllerServices* scriptEventControllerServices() override {
-        return participantSetupVisible_ ? nullptr : this;
+        return (stageConfigVisible_ || participantSetupVisible_) ? nullptr : this;
     }
 
     script::ScriptCommonRandomHost* scriptCommonRandomHost() override {
@@ -2755,6 +2748,10 @@ public:
 
     // GamePlatformServices.
     void onPlatformEvent(const PlatformEvent& event) override {
+        if (stageConfigVisible_) {
+            handleStageConfigEvent(event);
+            return;
+        }
         if (selectVisible_) {
             handleScriptYesNoEvent(event);
             return;
@@ -3870,6 +3867,153 @@ private:
             std::to_string(participantSetupGeneralIds_[static_cast<std::size_t>(
                 participantSetupGeneralState_)]) +
             ". Tab selects a state; Up/Down changes its General.";
+    }
+
+    [[nodiscard]] bool beginParticipantSetupOrStart() {
+        if (runtime_ == nullptr) {
+            lastRuntimeAttachError_ = "StageConfig has no attached Game runtime.";
+            return false;
+        }
+
+        participantSetupVisible_ = false;
+        bool enteredGeneralsAvailable = enteredStateMaskA7EC_.has_value();
+        if (enteredStateMaskA7EC_.has_value()) {
+            for (std::size_t stateIndex = 0;
+                 stateIndex < game::kStateCount; ++stateIndex) {
+                const std::uint32_t bit =
+                    std::uint32_t{1} << static_cast<unsigned int>(stateIndex);
+                if ((*enteredStateMaskA7EC_ & bit) == 0u) continue;
+                const auto general =
+                    runtime_->mapRuntime().stateDataRuntime().generalIndex(
+                        static_cast<std::int32_t>(stateIndex));
+                if (!general.has_value() || *general < 0 ||
+                    *general >= static_cast<std::int32_t>(
+                        game::native_free_map_item_detail::kGeneralIdCount)) {
+                    enteredGeneralsAvailable = false;
+                    break;
+                }
+            }
+        }
+
+        if (!enteredGeneralsAvailable) {
+            participantSetupVisible_ = true;
+            statusText_ =
+                hasFreeMapGeneralRegulationOverride()
+                    ? "Choose participants. General IDs are fixed by map regulation."
+                    : "Choose participants and a General for each state before starting.";
+            return true;
+        }
+
+        const auto inventory = runtime_->runNativeFreeMapSetFreeItemPass();
+        if (!inventory) {
+            lastRuntimeAttachError_ =
+                "Native Free Map SetFreeItem failed (status " +
+                std::to_string(static_cast<int>(inventory.status)) + ").";
+            statusText_ = lastRuntimeAttachError_;
+            participantSetupVisible_ = true;
+            return false;
+        }
+        freeMapInventoryInitialized_ = true;
+        lastGeneratedItemCount_ = inventory.totalItemsGenerated;
+        if (!scheduleFreeMapStartScript()) {
+            participantSetupVisible_ = true;
+            statusText_ = lastRuntimeAttachError_;
+            return false;
+        }
+
+        char maskText[128]{};
+        std::snprintf(maskText, sizeof(maskText),
+            "Free Map started with participant mask 0x%02X; %d item(s) generated.",
+            static_cast<unsigned int>(participantSetupMask_),
+            static_cast<int>(lastGeneratedItemCount_));
+        statusText_ = maskText;
+        return true;
+    }
+
+    void updateStageConfigStatus() {
+        statusText_ =
+            "Difficulty index " +
+            std::to_string(stageConfigSelection_.difficultyIndex) +
+            " (0-4); starting items " +
+            std::to_string(stageConfigSelection_.initialItemCount) +
+            " (0-5). Left/Right: difficulty; Up/Down: items; Enter: continue.";
+    }
+
+    void handleStageConfigEvent(const PlatformEvent& event) {
+        if (event.type != PlatformEventType::key_down || event.repeat) return;
+
+        bool changed = false;
+        switch (event.code) {
+        case SDLK_LEFT:
+            changed = stageConfigSelection_.adjustDifficulty(-1);
+            break;
+        case SDLK_RIGHT:
+            changed = stageConfigSelection_.adjustDifficulty(1);
+            break;
+        case SDLK_DOWN:
+            changed = stageConfigSelection_.adjustInitialItemCount(-1);
+            break;
+        case SDLK_UP:
+            changed = stageConfigSelection_.adjustInitialItemCount(1);
+            break;
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER:
+        case SDLK_SPACE:
+            if (runtime_ == nullptr || !stageConfigSelection_.valid()) {
+                statusText_ = "StageConfig cannot be committed: native values are unavailable or invalid.";
+                return;
+            }
+            runtime_->state().difficultyIndexA7F0 =
+                stageConfigSelection_.difficultyIndex;
+            runtime_->state().freeMapInitialItemCountA82C =
+                stageConfigSelection_.initialItemCount;
+            stageConfigVisible_ = false;
+            if (!beginParticipantSetupOrStart()) {
+                // A failed inventory/script startup stays visible in the
+                // participant panel so the user can retry without losing the
+                // chosen StageConfig values or generating duplicate items.
+                participantSetupVisible_ = true;
+            }
+            return;
+        default:
+            return;
+        }
+
+        if (changed) {
+            updateStageConfigStatus();
+        } else {
+            statusText_ =
+                "StageConfig value is already at its native boundary.";
+        }
+    }
+
+    void drawStageConfigPanel(int width, int height) {
+        if (renderer_ == nullptr) return;
+        const float panelWidth = std::min(
+            560.0F, std::max(240.0F, static_cast<float>(width) - 32.0F));
+        constexpr float panelHeight = 220.0F;
+        const SDL_FRect panel{
+            (static_cast<float>(width) - panelWidth) * 0.5F,
+            (static_cast<float>(height) - panelHeight) * 0.5F,
+            panelWidth, panelHeight
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 9, 15, 25, 248);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 184, 197, 215, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+        drawText(panel.x + 22.0F, panel.y + 22.0F,
+            "Free Map - Stage settings");
+        drawText(panel.x + 34.0F, panel.y + 66.0F,
+            "Difficulty index (native 0-4): " +
+                std::to_string(stageConfigSelection_.difficultyIndex));
+        drawText(panel.x + 34.0F, panel.y + 104.0F,
+            "Starting items per entered state (0-5): " +
+                std::to_string(stageConfigSelection_.initialItemCount));
+        drawText(panel.x + 22.0F, panel.y + 154.0F,
+            "Left/Right changes difficulty; Up/Down changes item count.");
+        drawText(panel.x + 22.0F, panel.y + 180.0F,
+            "Enter / Space continues to participant and General setup.");
     }
 
     [[nodiscard]] bool applyParticipantGeneralSelections() {
@@ -6976,6 +7120,9 @@ private:
         drawAudioSettingsPanel(width, height);
         drawWarInfoPanel(width, height);
         drawScriptYesNoPanel(width, height);
+        if (stageConfigVisible_) {
+            drawStageConfigPanel(width, height);
+        }
         (void)SDL_RenderPresent(renderer_);
     }
 
@@ -7648,6 +7795,9 @@ private:
     std::uint64_t managerFpsFrameCount_{0u};
     bool managerFpsClockStarted_{false};
     std::optional<std::uint32_t> enteredStateMaskA7EC_{};
+    game::NativeFreeMapStageConfigSelection stageConfigSelection_{};
+    bool stageConfigScreenEnabled_{false};
+    bool stageConfigVisible_{false};
     std::uint32_t participantSetupMask_{0x01u};
     std::array<std::int32_t, game::kStateCount>
         participantSetupGeneralIds_{{-1, -1, -1, -1}};
