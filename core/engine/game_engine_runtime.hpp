@@ -9216,7 +9216,7 @@ public:
             }
             nativeItemEffectPresentationRequest_ =
                 NativeItemEffectPresentationRequest{
-                    nativeItemEffectPresentationGeneration_, 1,
+                    nativeItemEffectPresentationGeneration_, pending.itemId,
                     result.stateIndex
                 };
         }
