@@ -184,6 +184,21 @@ if(HNR_BUILD_SDL3_PLATFORM)
             ${HNR_EVENT_TEXT_FACE_GENERATED_DIR}
             ${HNR_YAS_ATLAS_GENERATED_DIR})
 
+    # Primary Windows application: title menu and Story campaign entry.
+    # The Free Map viewer remains a separate post-story/diagnostic executable.
+    add_executable(hnr_sdl3_game
+        apps/sdl3/game.cpp)
+    add_dependencies(hnr_sdl3_game
+        hnr_event_text_button_assets hnr_event_text_window_assets
+        hnr_event_text_face_assets hnr_yas_atlas_assets)
+    target_include_directories(hnr_sdl3_game
+        PRIVATE ${HNR_EVENT_TEXT_BUTTON_GENERATED_DIR})
+    target_link_libraries(hnr_sdl3_game PRIVATE hnr_sdl3_platform)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(hnr_sdl3_game PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     add_executable(hnr_sdl3_free_map_viewer
         apps/sdl3/free_map_viewer.cpp)
     add_dependencies(hnr_sdl3_free_map_viewer
