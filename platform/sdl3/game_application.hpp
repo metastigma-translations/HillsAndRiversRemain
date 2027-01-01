@@ -9,6 +9,7 @@
 #include "../../core/game/map_state.hpp"
 #include "../../core/game/state_data_native_snapshot.hpp"
 #include "../../core/resources/free_map_scenario.hpp"
+#include "../../core/resources/story_resource.hpp"
 #include "../../core/script/free_map_event_loader.hpp"
 
 #include <cstddef>
@@ -69,6 +70,23 @@ public:
     GameApplication(
         std::int32_t gameSceneId,
         game::MapState initialMap,
+        std::size_t armySlotCount,
+        engine::GameEngineHost& gameHost,
+        engine::ManagerRuntimeHost& managerHost,
+        GamePlatformServices& platformServices,
+        std::filesystem::path saveDataSkipPreferenceDirectory = {},
+        std::shared_ptr<engine::GameSuspendPreferenceDataStore>
+            gameSuspendPreferenceStore = {});
+
+    // Starts Story selector 0 from map.dat/stage.dat. The player General is
+    // selected explicitly by the title/character-selection flow; Story never
+    // uses freemap.dat, FreeModeData, or the Free Map SetFreeItem path.
+    [[nodiscard]] static GameApplicationCreateResult createFromStoryFiles(
+        const std::filesystem::path& mapDatPath,
+        const std::filesystem::path& stageDatPath,
+        std::size_t storyStageIndex,
+        std::int32_t playerGeneralId,
+        std::int32_t gameSceneId,
         std::size_t armySlotCount,
         engine::GameEngineHost& gameHost,
         engine::ManagerRuntimeHost& managerHost,
@@ -236,6 +254,10 @@ struct GameApplicationCreateResult {
     GameApplicationCreateError error{GameApplicationCreateError::resource_load_failed};
     resources::FreeMapScenarioError scenarioError{
         resources::FreeMapScenarioError::not_loaded};
+    resources::StoryMapResourceError storyMapResourceError{
+        resources::StoryMapResourceError::none};
+    resources::StoryStageDataError storyStageDataError{
+        resources::StoryStageDataError::none};
     game::MapStateCopyError mapStateError{game::MapStateCopyError::invalid_map_id};
     script::ScriptEventMapLoadError scriptEventError{
         script::ScriptEventMapLoadError::empty_directory_tail};
