@@ -2242,6 +2242,8 @@ bool testFreeMapViewHostFullInventoryReplacementFlow() {
     const auto makeDropRequest = [] {
         engine::NativeItemDropResult result{};
         result.status = engine::NativeItemDropStatus::success;
+        result.activeOwnerPresentationRequested = true;
+        result.activeStateMatchKnown = true;
         result.inventoryStateIndex = 0;
         result.inventoryFull = true;
         result.requestedDialogMode = 3;
