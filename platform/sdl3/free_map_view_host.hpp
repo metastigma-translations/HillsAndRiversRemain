@@ -502,6 +502,10 @@ public:
         return participantSetupVisible_;
     }
 
+    [[nodiscard]] bool stageConfigVisible() const noexcept {
+        return stageConfigVisible_;
+    }
+
     // The standalone Windows viewer opts into the StageConfig step. Tests and
     // embedding hosts retain the previous direct-start behavior by default.
     [[nodiscard]] bool enableStageConfigScreen(bool enabled = true) noexcept {
