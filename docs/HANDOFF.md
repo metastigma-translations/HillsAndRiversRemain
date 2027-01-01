@@ -3124,3 +3124,11 @@ Replaced the SDL viewer's arbitrary 18-pixel nearest-base selector with the ARMv
 Added the four native 64×64 direction-arrow regions around the selected BASE_DATA origin. Their native direction-slot order is Up=0, Down=1, Left=2, Right=3. Taps are checked before ordinary destination-base selection, resolve against the existing four neighbor links, and feed the same manual Sally send commit. The viewer now draws enabled/muted arrows around the selected source and its input hint describes tapping arrows. Regression tests are registered in CMake and the Windows x86/x64 workflow.
 
 Source evidence and the remaining `isSelectDestBase` boundary are recorded in `docs/GAME_TOUCH_GAUGE_STATE_NOTES.md`. No ZIP/resource lookup was added and no main changes were made. The Windows Actions runs for the newest branch commits were queued at the time of this checkpoint; only mark the change green after the x86 and x64 jobs complete.
+
+## Remaining native ItemEffect category routes — 2027-01-01
+
+Connected the remaining confirmed one-shot Game::UseItem routes to the existing SDL ItemEffect presenter. Categories 0–4 use selectors 0–4 and the native owned-BASE_DATA setPositions vector; categories 8 and 9 use selectors 8 and 9 with the single selected BASE_DATA setPosition origin. These are one-shot mode-1 YAS cursors. The separate looping Hold selector10 and Shield selector11 presenters remain independent and continue to refresh from their native live position lists.
+
+The selector-indexed resource table has ten slots, with only native selectors 0–4 and 8–9 populated. Its validation checks only those seven slots; missing selectors 5–7 are not treated as load failures. Loose-resource staging and the Windows runtime manifest now include e_hors_001.yas, e_merc_001.yas and the effect_001.png atlas needed by selectors 0, 2 and 8. The runtime EXE still reads loose files from its resource root; ZIPs are only used by CI tooling to stage source files, never by the game.
+
+Regression checks cover the category8 Field HQ and category9 Draft presentation requests, including their selected base indices, and the raw single-base origin helper. Windows x86/x64 Actions were triggered for the latest branch commits but were still queued at this checkpoint; no green result is claimed yet. PR #1 remains on implementation/battlefunc-movement-pass; main was not changed.
