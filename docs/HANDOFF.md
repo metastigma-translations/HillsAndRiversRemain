@@ -3086,3 +3086,13 @@ Game+0xA690 is divisible by ten; because this SDL port does not yet expose the
 native absolute Game frame counter, the host preserves the ten-EventCtrl-
 update blink interval with a local phase. The 61-update wait/release condition
 remains the already implemented native threshold.
+
+## Native ItemEffect YAS and atlas selector mapping — 2027-01-01
+
+Recovered the ARMv7 ItemEffect selector table from the original Mach-O and cross-checked the native YAS texture-name tables. The first argument to ItemEffect::play(selector, mode) selects both the YAS clip and its PNG atlas; the second argument selects playback mode. The confirmed table is recorded in docs/NATIVE_ITEM_EFFECT_ASSET_SELECTOR_CATALOG.md and implemented in core/resources/native_item_effect_asset_catalog.hpp with regression coverage.
+
+This exposed and corrected a real SDL Teleporter resource mismatch: native playTeleportIn uses selector 6 (e_jiin_001.yas / effect_003.png), while the host had loaded e_sodo_001.yas (selector 8 / effect_001.png). Move and outbound remain selectors 12 and 13 (e_jiwa_001.yas and e_jien_001.yas). The host now resolves all three through the selector catalog. The generic YAS draw plan already consumes the exact source/destination rectangles, signed flips and modulation from each YAS record; no hand-authored UV table was added.
+
+The new test target is included in CMake and the Windows SDL3 workflow. No main changes were made. PR #1 remains the active implementation branch. The catalog and inbound selector correction are committed on implementation/battlefunc-movement-pass; the corresponding GitHub Actions run was not yet visible when this handoff was updated.
+
+Still open: connect the original Hold and Shield ItemEffect position lists and animation lifecycle to the live engine/SDL process owner. Their native positions are not simply the selected base: Hold collects active enemy army positions and the Shield visual collects active shielded base/army positions. Do not replace those lists with a guessed base-center marker.
