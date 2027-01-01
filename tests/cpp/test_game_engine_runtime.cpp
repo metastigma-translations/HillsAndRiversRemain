@@ -8408,6 +8408,7 @@ bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
     aiUse = partial.advanceNativeItemUsedPass(noEventHost);
     const auto afterAIUse =
         partialStateData.copyItemInventorySnapshot();
+    const auto castRequest = partial.nativeItemEffectPresentationRequest();
     game::NativeStateDataSnapshot noRawState{};
     return expect(aiUse.status == engine::NativeItemUsedPassStatus::completed
                       && aiUse.updatePassCount == 31
@@ -8424,6 +8425,10 @@ bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
                           std::optional<std::int32_t>{600}
                       && partial.state().processSelector == 9
                       && !partial.pendingNativeItemUse().has_value()
+                      && castRequest.has_value()
+                      && castRequest->selector == 1
+                      && castRequest->stateIndex == 1
+                      && castRequest->generation == 1u
                       && !partial.mapRuntime().copyNativeStateDataSnapshot(noRawState)
                       && !partialStateData.hasNativeRecordSnapshot(),
                   "the 31st AI ItemUsed pass consumes only its original typed slot, applies Battle for600 and returns to process9 without a fabricated raw STATE_DATA image");
