@@ -740,8 +740,9 @@ def prepare_free_map_resources(
     if audio_files != AUDIO_FILES:
         raise ValueError("native audio catalog order differs from runtime requirements")
     png_files = catalogued_required_png_files(source_app_directory)
-    if png_files != PNG_FILES:
-        raise ValueError("native PNG catalog order differs from runtime requirements")
+    expected_png_files = (*PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES)
+    if png_files != expected_png_files:
+        raise ValueError("native PNG catalog inventory differs from runtime requirements")
     loose_game_paths = (*REQUIRED_FILES, *map32_tile_files)
     has_complete_loose_game_files = all(
         (source_app_directory / relative).is_file() and
