@@ -61,6 +61,17 @@ game::MapRouteRuntime makeRuntimeWithNativeArmy() {
 
 bool testHoldUsesOnlyActiveHeldStateArmyRoutePoints() {
     auto runtime = makeRuntimeWithNativeArmy();
+    auto armies = emptyArmySnapshot();
+    armies[0][0] = 1;
+    armies[0][2] = 0; // Native getHoldPositions does not test this word.
+    armies[0][3] = 0;
+    armies[0][4] = 0;
+    armies[0][5] = 1;
+    armies[0][6] = 0;
+    armies[0][7] = -1;
+    armies[0][8] = 100;
+    armies[0][9] = 32;
+    (void)runtime.restoreNativeArmyDataSnapshot(armies);
     (void)runtime.stateDataRuntime().setProcessPassEffectCounter(1, 4u, 50);
     (void)runtime.stateDataRuntime().setProcessPassEffectCounter(2, 4u, 0);
     const auto positions = game::collectNativeHoldEffectPositions(runtime);
@@ -77,21 +88,23 @@ bool testHoldUsesOnlyActiveHeldStateArmyRoutePoints() {
                   "Hold draw origin uses native GetArmyPoint map coordinates");
 }
 
-bool testHoldSkipsRowsWithoutAMarchingRoute() {
+bool testHoldFailsClosedWhenOwnedArmyRowHasNoNativeRoute() {
     auto runtime = makeRuntimeWithNativeArmy();
     (void)runtime.stateDataRuntime().setProcessPassEffectCounter(1, 4u, 20);
     auto armies = emptyArmySnapshot();
     armies[0][0] = 1;
-    armies[0][2] = 12;
+    armies[0][2] = 0;
     armies[0][3] = 0;
     armies[0][4] = 0;
     armies[0][5] = -1;
+    armies[0][6] = 0;
     (void)runtime.restoreNativeArmyDataSnapshot(armies);
     const auto positions = game::collectNativeHoldEffectPositions(runtime);
-    return expect(static_cast<bool>(positions) &&
-                  positions.origins.empty() &&
-                  positions.skippedStationaryArmies == 1u,
-                  "stationary row without a GetArmyPoint route is not drawn");
+    return expect(!positions &&
+                  positions.status ==
+                      game::NativeItemEffectPositionStatus::army_position_unavailable &&
+                  positions.origins.empty(),
+                  "owned row under Hold follows native GetArmyPoint instead of being silently skipped");
 }
 
 bool testShieldUsesPositiveBaseShieldDurationsAndRawBaseOrigins() {
@@ -157,7 +170,7 @@ bool testMissingArmyImageFailsClosed() {
 
 int main() {
     if (!testHoldUsesOnlyActiveHeldStateArmyRoutePoints() ||
-        !testHoldSkipsRowsWithoutAMarchingRoute() ||
+        !testHoldFailsClosedWhenOwnedArmyRowHasNoNativeRoute() ||
         !testShieldUsesPositiveBaseShieldDurationsAndRawBaseOrigins() ||
         !testCastUsesEveryBaseOwnedByTheActingState() ||
         !testMissingArmyImageFailsClosed()) {
