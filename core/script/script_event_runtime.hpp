@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../events/native_event_flags.hpp"
+#include "../game/map_state.hpp"
 #include "../game/state_data_native_snapshot.hpp"
 
 namespace hills_and_rivers::script {
