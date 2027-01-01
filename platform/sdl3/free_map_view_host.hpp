@@ -787,7 +787,9 @@ public:
         };
 
         if (!loadTexture("base.bmp", baseNeutralTexture_)) {
+            const std::string failure = gameplaySpriteStatus_;
             clearGameplaySpriteTextures();
+            gameplaySpriteStatus_ = failure;
             return false;
         }
         constexpr std::array<const char*, 4> baseFiles{{
@@ -800,7 +802,9 @@ public:
         for (std::size_t state = 0; state < baseOwnerTextures_.size(); ++state) {
             if (!loadTexture(baseFiles[state], baseOwnerTextures_[state]) ||
                 !loadTexture(infantryFiles[state], infantryTextures_[state])) {
+                const std::string failure = gameplaySpriteStatus_;
                 clearGameplaySpriteTextures();
+                gameplaySpriteStatus_ = failure;
                 return false;
             }
         }
