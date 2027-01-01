@@ -55,7 +55,11 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             catalog_lines.append(
                 f"file,Payload/国破れて山河.app/{name},{name},.pvr,174900,,,"
             )
-        for name in (*MODULE.PNG_FILES, *MODULE.GAMEPLAY_SPRITE_PNG_FILES):
+        for name in (
+            *MODULE.PNG_FILES,
+            *MODULE.GAMEPLAY_SPRITE_PNG_FILES,
+            *MODULE.STORY_TITLE_PNG_FILES,
+        ):
             catalog_lines.append(
                 f"file,Payload/国破れて山河.app/{name},{name},.png,2048,,,"
             )
@@ -72,7 +76,8 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             app / "dat.zip", "w", compression=zipfile.ZIP_LZMA
         ) as archive:
             archive.writestr("freemap.dat", b"free-map-fixture")
-            archive.writestr("map.dat", b"map-fixture")
+            archive.writestr("map.dat", b"story-map-fixture")
+            archive.writestr("stage.dat", b"stage-fixture" * 42)
 
         with zipfile.ZipFile(
             app / "yas.zip", "w", compression=zipfile.ZIP_LZMA
@@ -84,7 +89,11 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
         with zipfile.ZipFile(
             app / "png.zip", "w", compression=zipfile.ZIP_STORED
         ) as archive:
-            for name in (*MODULE.PNG_FILES, *MODULE.GAMEPLAY_SPRITE_PNG_FILES):
+            for name in (
+                *MODULE.PNG_FILES,
+                *MODULE.GAMEPLAY_SPRITE_PNG_FILES,
+                *MODULE.STORY_TITLE_PNG_FILES,
+            ):
                 archive.writestr(name, png)
 
         with zipfile.ZipFile(
@@ -94,6 +103,11 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                 archive.writestr(
                     "English.lproj/" + name,
                     ("localized:" + name).encode("ascii"),
+                )
+            for name in ("title_lite.yas", "b_start_001.yas"):
+                archive.writestr(
+                    "English.lproj/" + name,
+                    b"YAS\\x00title-fixture",
                 )
 
         m4a_fixture = (
@@ -152,9 +166,9 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             manifest = MODULE.prepare_free_map_resources(app, output)
 
-            # dat/yas/png/English/m4a/wav containers expand to 82 loose files.
+            # dat/yas/png/English/m4a/wav containers include Story/title resources.
             self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 6)
-            self.assertEqual(manifest["extracted_file_count"], 82)
+            self.assertEqual(manifest["extracted_file_count"], 113)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(
                 (output / "map_fr32_0_0.pvr").stat().st_size, 174900
@@ -164,14 +178,35 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                 b"PVR!",
             )
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
-            self.assertEqual((output / "map.dat").read_bytes(), b"map-fixture")
+            self.assertEqual((output / "map.dat").read_bytes(), b"story-map-fixture")
+            self.assertEqual((output / "stage.dat").read_bytes(), b"stage-fixture" * 42)
+            self.assertEqual(
+                (output / "English.lproj" / "Introduction.strings").read_bytes(),
+                b"localized:Introduction.strings",
+            )
+            self.assertEqual(
+                (output / "English.lproj" / "StoryTxt00.strings").read_bytes(),
+                b"localized:StoryTxt00.strings",
+            )
+            self.assertEqual(
+                (output / "title_back_001.png").read_bytes()[:8],
+                bytes([137, 80, 78, 71, 13, 10, 26, 10]),
+            )
+            self.assertEqual(
+                (output / "English.lproj" / "title_mode_select_001.png").read_bytes()[:8],
+                bytes([137, 80, 78, 71, 13, 10, 26, 10]),
+            )
+            self.assertTrue((output / "title_back_001.bmp").is_file())
+            self.assertTrue((output / "English.lproj" / "title_mode_select_001.bmp").is_file())
+            self.assertTrue((output / "English.lproj" / "title_lite.yas").is_file())
             self.assertEqual(
                 (output / "cannon_001.png").read_bytes()[:8],
                 bytes([137, 80, 78, 71, 13, 10, 26, 10]),
             )
             self.assertEqual(
                 len(manifest["derived_gameplay_sprite_bitmaps"]),
-                len(MODULE.GAMEPLAY_SPRITE_BMP_FILES),
+                len(MODULE.GAMEPLAY_SPRITE_BMP_FILES) +
+                len(MODULE.STORY_TITLE_BMP_FILES),
             )
             for name in MODULE.GAMEPLAY_SPRITE_BMP_FILES:
                 bitmap = (output / name).read_bytes()
@@ -256,13 +291,20 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             self.assertEqual(manifest["source_mode"], "expanded_game_filesystem")
             self.assertEqual(manifest["repository_storage_containers_expanded"], [])
-            self.assertEqual(len(manifest["loose_game_files_copied"]), 81)
+            self.assertEqual(len(manifest["loose_game_files_copied"]), 112)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
             self.assertEqual(
                 (output / "map_fr32_0_0.pvr").stat().st_size, 174900
             )
             self.assertTrue((output / "English.lproj" / "Game.strings").is_file())
+            self.assertTrue((output / "map.dat").is_file())
+            self.assertTrue((output / "stage.dat").is_file())
+            self.assertTrue((output / "English.lproj" / "Introduction.strings").is_file())
+            self.assertTrue((output / "English.lproj" / "StoryTxt00.strings").is_file())
+            self.assertTrue((output / "title_back_001.bmp").is_file())
+            self.assertTrue((output / "English.lproj" / "title_mode_select_001.bmp").is_file())
+            self.assertTrue((output / "English.lproj" / "title_lite.yas").is_file())
             self.assertTrue((output / "title.m4a").is_file())
             self.assertTrue((output / "se_picker.wav").is_file())
             for name in MODULE.GAMEPLAY_SPRITE_BMP_FILES:
