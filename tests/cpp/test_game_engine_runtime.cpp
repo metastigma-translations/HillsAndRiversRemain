@@ -1599,6 +1599,11 @@ struct RecordingGameEngineScriptEventHost final
     mutable bool sawAppearanceBytes{false};
     bool allowMissingRawDescriptor{false};
     std::optional<bool> otherPredicate{true};
+    mutable std::vector<std::int32_t> tutorialMessageNumbers{};
+
+    void setTutorialMessageNo(std::int32_t messageNo) const override {
+        tutorialMessageNumbers.push_back(messageNo);
+    }
 
     [[nodiscard]] std::optional<bool> isEventAppearing(
         std::size_t eventIndex,
@@ -2626,6 +2631,7 @@ bool testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation() {
                       script::ScriptEventCheckStatus::reserved_active
                       && full.queueFullFallbackUsed
                       && full.tutorialMessageNo == 4
+                      && host.tutorialMessageNumbers == std::vector<std::int32_t>{4}
                       && after.has_value()
                       && after->queue.tutorialEventIndexB44 == 0
                       && after->descriptorTable.descriptors[0][24] == 1,

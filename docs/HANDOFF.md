@@ -3224,3 +3224,8 @@ Added five pure replacement-helper regression groups and Windows host coverage. 
 
 
 The generic `initializeFreeMapScriptEvents` projection accepts the caller's Game +0xA7E4 mode and passes it through to the same `ReserveScript` queue owner, including the Tutorial +0xB44 write on queue saturation. The SDL Free Map factory initializes its mode selector to 1 **before** EventDataInit and supplies that exact value; it does not pretend the standalone viewer is in mode 2. A mode-2 regression checks the +0xB44 result for the 18th immediate event and confirms the sixteen pending words remain unchanged.
+
+
+## ReserveScript Tutorial callback integration — engine EventCheck verification
+
+The queue-full Tutorial path is now covered end-to-end through `GameEngineRuntime::runScriptEventCheck`, not only at the queue primitive: a mode-2 type-5 EventCheck with all sixteen pending words occupied dispatches the exact message number (4) to the injected const Tutorial host before activating event 0. The deferred `RunStartScript` path has a separate callback-order regression, and the SDL Free Map owner resolves callback numbers through the loaded `Tutorial.strings` table before displaying the localized text. This closes the callback wiring for both runtime reservation entry points. The previous branch HEAD `268e5caddf9ca285d5cad48a0cf9e40f6559a9d1` had a fully green Actions run (native progression, Python, Windows x86 and Windows x64); this additional assertion needs its own exact-SHA CI result.
