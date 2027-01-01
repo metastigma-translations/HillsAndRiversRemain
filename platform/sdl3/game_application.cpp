@@ -703,9 +703,10 @@ GameApplicationCreateResult GameApplication::createFromStoryFiles(
         state.stateGeneralIdsA14[stateIndex] =
             stageRecord->selectors[stateIndex - 1u].generalIndex;
     }
+    // The confirmed fresh Story call is GameStart(false); apply its shared
+    // owned runtime reset, including the four native Game +0xA810 ruin flags.
+    runtime.applyNativeGameStart(false);
     (void)runtime.bombItemRuntimeState().setAnimationFlag(0);
-    (void)runtime.bombItemRuntimeState().setLossCounters(
-        std::array<std::int32_t, 2>{{0, 0}});
     runtime.restoreNativeScriptEventSnapshot(scriptEvents.snapshot);
 
     result.application = std::move(application);
