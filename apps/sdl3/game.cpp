@@ -92,14 +92,20 @@ void drawMenuButton(
     const SDL_FRect& rect,
     std::string_view label,
     bool selected,
-    bool enabled = true) {
+    bool enabled = true,
+    const MenuTexture* buttonArt = nullptr) {
     if (renderer == nullptr) return;
-    if (selected) {
-        (void)SDL_SetRenderDrawColor(renderer, 105, 78, 42, 238);
+    if (buttonArt != nullptr && buttonArt->texture != nullptr) {
+        drawTexture(renderer, *buttonArt, rect,
+            static_cast<Uint8>(selected ? 255 : 205));
     } else {
-        (void)SDL_SetRenderDrawColor(renderer, 18, 24, 35, 218);
+        if (selected) {
+            (void)SDL_SetRenderDrawColor(renderer, 105, 78, 42, 238);
+        } else {
+            (void)SDL_SetRenderDrawColor(renderer, 18, 24, 35, 218);
+        }
+        (void)SDL_RenderFillRect(renderer, &rect);
     }
-    (void)SDL_RenderFillRect(renderer, &rect);
     if (selected) {
         (void)SDL_SetRenderDrawColor(renderer, 245, 215, 155, 255);
     } else {
@@ -331,7 +337,16 @@ std::optional<TitleSelection> runTitleMenu(
                 const bool enabled = index != 1u;
                 drawMenuButton(
                     renderer, buttons[index], labels[index],
-                    selected == static_cast<int>(index), enabled);
+                    selected == static_cast<int>(index), enabled,
+                    &assets.button);
+            }
+            if (assets.cursor.texture != nullptr) {
+                const SDL_FRect cursorRect{
+                    buttons[static_cast<std::size_t>(selected)].x - 34.0F,
+                    buttons[static_cast<std::size_t>(selected)].y + 8.0F,
+                    22.0F, 38.0F
+                };
+                drawTexture(renderer, assets.cursor, cursorRect);
             }
             drawCenteredText(
                 renderer, static_cast<float>(width) * 0.5F, 816.0F,
@@ -347,18 +362,18 @@ std::optional<TitleSelection> runTitleMenu(
                 "Select the General for State 1");
             drawMenuButton(renderer,
                 SDL_FRect{420.0F, 590.0F, 90.0F, 56.0F},
-                "<", false);
+                "<", false, true, &assets.button);
             drawMenuButton(renderer,
                 SDL_FRect{690.0F, 590.0F, 90.0F, 56.0F},
-                ">", false);
+                ">", false, true, &assets.button);
             drawCenteredText(renderer, 600.0F, 614.0F,
                 "General ID: " + std::to_string(generalId));
             drawMenuButton(renderer,
                 SDL_FRect{420.0F, 672.0F, 360.0F, 56.0F},
-                "START STORY", true);
+                "START STORY", true, true, &assets.button);
             drawMenuButton(renderer,
                 SDL_FRect{420.0F, 742.0F, 360.0F, 40.0F},
-                "BACK", false);
+                "BACK", false, true, &assets.button);
         }
         SDL_RenderPresent(renderer);
         SDL_Delay(8);
