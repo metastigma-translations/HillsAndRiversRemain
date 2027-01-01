@@ -46,17 +46,6 @@ collectNativeHoldEffectPositions(
         return result;
     }
 
-    std::array<bool, kStateCount> heldStates{};
-    for (std::size_t state = 0; state < kStateCount; ++state) {
-        const auto duration = runtime.stateDataRuntime().processPassEffectCounter(
-            static_cast<std::int32_t>(state), 4u);
-        if (!duration.has_value()) {
-            result.status = NativeItemEffectPositionStatus::hold_timer_unavailable;
-            return result;
-        }
-        heldStates[state] = *duration > 0;
-    }
-
     for (std::size_t slot = 0; slot < kNativeArmyDataRecordCount; ++slot) {
         const ArmyRouteState* army = runtime.armyRoute(slot);
         if (army == nullptr) {
@@ -71,9 +60,15 @@ collectNativeHoldEffectPositions(
             result.origins.clear();
             return result;
         }
-        if (!heldStates[static_cast<std::size_t>(army->ownerStateIndex)]) {
-            continue;
+        const auto holdDuration =
+            runtime.stateDataRuntime().processPassEffectCounter(
+                army->ownerStateIndex, 4u);
+        if (!holdDuration.has_value()) {
+            result.status = NativeItemEffectPositionStatus::hold_timer_unavailable;
+            result.origins.clear();
+            return result;
         }
+        if (*holdDuration <= 0) continue;
 
         // Match the native unconditional GetArmyPoint call for each owned
         // army row under Hold. Missing route fields are an unavailable native
