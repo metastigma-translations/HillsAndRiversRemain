@@ -199,6 +199,14 @@ struct GameEngineState {
     std::array<std::optional<std::int32_t>, 4> stateGeneralIdsA14{};
 };
 
+// Sidecar continuation for EventCheck work interrupted after Game +0xA810
+// was already written. This is runtime orchestration state, not a native Game
+// field or a suspend-payload word.
+struct NativeSetGameEndPendingEventCheck {
+    std::int32_t stateIndex{-1};
+    std::int32_t selector{4};
+};
+
 // Snapshot of the selected Game globals and the bounded embedded-Script
 // projection owned by the portable engine. It is not a byte image of either
 // native object; map-owned BASE/STATE/ARMY tables use their separate composite type.
@@ -217,14 +225,6 @@ struct GameEngineGlobalsSnapshot {
     std::optional<battle::NativeMt19937Snapshot> gameLocalRandom{};
     std::optional<NativeSetGameEndPendingEventCheck>
         pendingSetGameEndEventCheck{};
-};
-
-// Sidecar continuation for EventCheck work interrupted after Game +0xA810
-// was already written. This is runtime orchestration state, not a native Game
-// field or a suspend-payload word.
-struct NativeSetGameEndPendingEventCheck {
-    std::int32_t stateIndex{-1};
-    std::int32_t selector{4};
 };
 
 struct SceneUpdateResult {
