@@ -372,12 +372,13 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // separate for Story/other launch paths.
     application->gameRuntime().state().dialogExceptionValue = 1;
     // FreeModeData/StageConfig construct the selected level as index1
-    // (Normal). The original level picker is not part of this SDL startup yet.
+    // (Normal). The standalone viewer presents the numeric StageConfig
+    // selector after this factory returns and before inventory generation.
     application->gameRuntime().state().difficultyIndexA7F0 =
         game::kNativeFreeMapDefaultDifficultyIndex;
-    // The viewer enters Free Map without the original StageConfig screen. Use
-    // the native unmodified item-count default after TeamConfig's per-map
-    // FixCondition override; a future StageConfig host may replace this value.
+    // Seed StageConfig's native unmodified item-count default after
+    // TeamConfig's per-map FixCondition override. The standalone StageConfig
+    // screen may change it before the native SetFreeItem pass.
     application->gameRuntime().state().freeMapInitialItemCountA82C =
         game::nativeDefaultFreeMapInitialItemCount(actualMapId);
     application->gameRuntime().state().enteredStateMaskA7EC =
