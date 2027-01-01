@@ -26,7 +26,7 @@ struct NativeFreeMapStageConfigSelection {
 
     [[nodiscard]] constexpr bool adjustDifficulty(
         std::int32_t delta) noexcept {
-        if (delta == 0) return false;
+        if (!valid() || delta == 0) return false;
         const std::int32_t next = difficultyIndex + (delta > 0 ? 1 : -1);
         if (next < kNativeFreeMapMinimumDifficultyIndex ||
             next > kNativeFreeMapMaximumDifficultyIndex) {
@@ -38,7 +38,7 @@ struct NativeFreeMapStageConfigSelection {
 
     [[nodiscard]] constexpr bool adjustInitialItemCount(
         std::int32_t delta) noexcept {
-        if (delta == 0) return false;
+        if (!valid() || delta == 0) return false;
         const std::int32_t next = initialItemCount + (delta > 0 ? 1 : -1);
         if (next < kNativeFreeMapMinimumInitialItemCount ||
             next > kNativeFreeMapMaximumInitialItemCount) {
