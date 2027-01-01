@@ -318,6 +318,13 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
           tests/cpp/test_game_engine_runtime.cpp
           -o /tmp/test_game_engine_runtime
+      - name: Build native Free Map StageConfig tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_native_free_map_stage_config.cpp
+          -o /tmp/test_native_free_map_stage_config
+      - name: Run native Free Map StageConfig tests
+        run: /tmp/test_native_free_map_stage_config
       - name: Build native EventText name-ID lookup tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
@@ -554,6 +561,7 @@ jobs:
           test_native_base_hit_test
           test_native_audio_assets test_native_deferred_map_tap
           test_event_name_id_lookup test_script_yes_no_choice
+          test_native_free_map_stage_config
           --parallel 2
       - name: Run Windows SDL3 and EventText tests
         run: ctest --test-dir build-${{ matrix.architecture }} -C Release --output-on-failure
