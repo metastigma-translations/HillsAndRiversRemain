@@ -20,6 +20,7 @@
 #include "../../core/game/native_item_effect_animation.hpp"
 #include "../../core/game/native_item_effect_positions.hpp"
 #include "../../core/game/native_free_map_stage_config.hpp"
+#include "../../core/game/native_item_drop_replacement.hpp"
 #include "../../core/game/native_cannon_animation.hpp"
 #include "../../core/game/native_bomb_animation.hpp"
 #include "../../core/game/native_deferred_map_tap.hpp"
@@ -1186,6 +1187,12 @@ public:
         }
 
         itemGetId_ = *result.requestedGameA884;
+        itemGetRewardItemId_ = itemGetId_;
+        itemGetInventoryStateIndex_ = result.inventoryStateIndex;
+        itemReplaceSelectedSlot_ = 0;
+        itemReplaceSlotLabels_.fill({});
+        itemFullMessageVisible_ = false;
+        itemReplacementVisible_ = false;
         itemGetName_ = "Item ID " + std::to_string(itemGetId_);
         itemGetDescription_.reset();
         itemGetDescriptionOmittedForNativeMacro_ = false;
@@ -1227,8 +1234,23 @@ public:
         return itemGetVisible_;
     }
 
+    [[nodiscard]] bool itemFullMessageVisible() const noexcept {
+        return itemFullMessageVisible_;
+    }
+
+    [[nodiscard]] bool itemReplacementVisible() const noexcept {
+        return itemReplacementVisible_;
+    }
+
+    [[nodiscard]] std::int32_t itemReplacementSelectedSlot() const noexcept {
+        return itemReplaceSelectedSlot_;
+    }
+
     void dismissItemGetPresentation() noexcept {
         itemGetVisible_ = false;
+        if (itemGetInventoryFull_) {
+            itemFullMessageVisible_ = true;
+        }
     }
 
     [[nodiscard]] bool attachWindow(SDL_Window* window) {
@@ -2926,6 +2948,22 @@ public:
             }
             return;
         }
+        if (itemReplacementVisible_) {
+            handleItemReplacementEvent(event);
+            return;
+        }
+        if (itemFullMessageVisible_) {
+            if (event.type == PlatformEventType::mouse_button_down ||
+                event.type == PlatformEventType::touch_down ||
+                (event.type == PlatformEventType::key_down &&
+                 !event.repeat &&
+                 (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE ||
+                  event.code == SDLK_RETURN || event.code == SDLK_KP_ENTER ||
+                  event.code == SDLK_SPACE))) {
+                beginItemReplacement();
+            }
+            return;
+        }
         if (itemGetVisible_) {
             if (event.type == PlatformEventType::mouse_button_down ||
                 event.type == PlatformEventType::touch_down) {
@@ -2933,9 +2971,10 @@ public:
                 return;
             }
             if (event.type == PlatformEventType::key_down) {
-                if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE ||
-                    event.code == SDLK_RETURN || event.code == SDLK_KP_ENTER ||
-                    event.code == SDLK_SPACE) {
+                if (!event.repeat &&
+                    (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE ||
+                     event.code == SDLK_RETURN || event.code == SDLK_KP_ENTER ||
+                     event.code == SDLK_SPACE)) {
                     dismissItemGetPresentation();
                 }
                 return;
@@ -7391,44 +7430,322 @@ private:
         }
     }
 
-    void drawItemGetPanel(int width, int /*height*/) {
-        if (!itemGetVisible_) return;
-
-        constexpr float panelWidth = 390.0F;
-        constexpr float panelHeight = 144.0F;
-        const SDL_FRect panel{
-            std::max(16.0F, static_cast<float>(width) - panelWidth - 24.0F),
-            66.0F,
-            std::min(panelWidth, std::max(180.0F, static_cast<float>(width) - 48.0F)),
-            panelHeight
+    [[nodiscard]] static SDL_FRect itemFullMessagePanelRect(
+        int width, int height) noexcept {
+        const float panelWidth = std::min(
+            500.0F, std::max(220.0F, static_cast<float>(width) - 28.0F));
+        constexpr float panelHeight = 158.0F;
+        return SDL_FRect{
+            (static_cast<float>(width) - panelWidth) * 0.5F,
+            std::max(12.0F,
+                (static_cast<float>(height) - panelHeight) * 0.5F),
+            panelWidth, panelHeight
         };
-        (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 245);
-        (void)SDL_RenderFillRect(renderer_, &panel);
-        (void)SDL_SetRenderDrawColor(renderer_, 229, 194, 112, 255);
-        (void)SDL_RenderRect(renderer_, &panel);
+    }
 
-        const float left = panel.x + 16.0F;
-        drawText(left, panel.y + 14.0F, "Item acquired");
-        (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
-        drawWrappedText(itemGetName_, left, panel.y + 36.0F,
-                        panel.w - 32.0F, 2u);
+    [[nodiscard]] static SDL_FRect itemReplacementPanelRect(
+        int width, int height) noexcept {
+        const float panelWidth = std::min(
+            580.0F, std::max(250.0F, static_cast<float>(width) - 24.0F));
+        constexpr float panelHeight = 300.0F;
+        return SDL_FRect{
+            (static_cast<float>(width) - panelWidth) * 0.5F,
+            std::max(8.0F,
+                (static_cast<float>(height) - panelHeight) * 0.5F),
+            panelWidth, panelHeight
+        };
+    }
 
-        float nextY = panel.y + 68.0F;
-        if (itemGetDescription_.has_value()) {
-            drawWrappedText(*itemGetDescription_, left, nextY,
+    [[nodiscard]] static std::array<SDL_FRect, 5>
+    itemReplacementSlotRects(int width, int height) noexcept {
+        const SDL_FRect panel = itemReplacementPanelRect(width, height);
+        std::array<SDL_FRect, 5> rows{};
+        for (std::size_t slot = 0; slot < rows.size(); ++slot) {
+            rows[slot] = SDL_FRect{
+                panel.x + 18.0F,
+                panel.y + 82.0F + static_cast<float>(slot) * 31.0F,
+                panel.w - 36.0F,
+                27.0F
+            };
+        }
+        return rows;
+    }
+
+    [[nodiscard]] static SDL_FRect itemReplacementActionRect(
+        int width, int height, bool confirm) noexcept {
+        const SDL_FRect panel = itemReplacementPanelRect(width, height);
+        constexpr float buttonWidth = 150.0F;
+        constexpr float buttonHeight = 32.0F;
+        return SDL_FRect{
+            confirm
+                ? panel.x + panel.w - buttonWidth - 18.0F
+                : panel.x + 18.0F,
+            panel.y + panel.h - buttonHeight - 12.0F,
+            buttonWidth, buttonHeight
+        };
+    }
+
+    [[nodiscard]] bool beginItemReplacement() {
+        if (runtime_ == nullptr || itemGetInventoryStateIndex_ < 0 ||
+            itemGetRewardItemId_ < 0) {
+            statusText_ =
+                "Native ReplaceItem cannot open: reward owner or item ID is unavailable.";
+            itemFullMessageVisible_ = false;
+            itemGetInventoryFull_ = false;
+            return false;
+        }
+
+        const auto inventory =
+            runtime_->mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+        if (!inventory.has_value() ||
+            itemGetInventoryStateIndex_ >=
+                static_cast<std::int32_t>(game::kStateCount)) {
+            statusText_ =
+                "Native ReplaceItem cannot open: the owner's inventory is unavailable.";
+            itemFullMessageVisible_ = false;
+            itemGetInventoryFull_ = false;
+            return false;
+        }
+
+        const auto& row =
+            (*inventory)[static_cast<std::size_t>(itemGetInventoryStateIndex_)];
+        for (std::size_t slot = 0; slot < row.size(); ++slot) {
+            if (row[slot] < 0) {
+                statusText_ =
+                    "Native ReplaceItem refused: the active inventory is not full.";
+                itemFullMessageVisible_ = false;
+                itemGetInventoryFull_ = false;
+                return false;
+            }
+            const auto localized = itemLocalization_.lookup(row[slot]);
+            if (localized.name.has_value()) {
+                itemReplaceSlotLabels_[slot] = std::string(
+                    localized.name->data(), localized.name->size());
+            } else {
+                itemReplaceSlotLabels_[slot] =
+                    "Item ID " + std::to_string(row[slot]);
+            }
+        }
+
+        const auto reward = itemLocalization_.lookup(itemGetRewardItemId_);
+        itemReplaceRewardLabel_ = reward.name.has_value()
+            ? std::string(reward.name->data(), reward.name->size())
+            : "Item ID " + std::to_string(itemGetRewardItemId_);
+        itemReplaceSelectedSlot_ = 0;
+        itemFullMessageVisible_ = false;
+        itemReplacementVisible_ = true;
+        statusText_ =
+            "Inventory full. Choose one of the five raw STATE_DATA slots to replace.";
+        return true;
+    }
+
+    void finishItemReplacement(bool cancel) {
+        if (!itemReplacementVisible_) return;
+        if (cancel) {
+            itemReplacementVisible_ = false;
+            itemGetInventoryFull_ = false;
+            statusText_ =
+                "Item replacement cancelled; the existing five-item inventory is unchanged.";
+            if (itemGetSendStateDataRequested_) {
+                statusText_ +=
+                    " Native sendStateData is not connected in the offline viewer.";
+            }
+            return;
+        }
+
+        if (runtime_ == nullptr) {
+            statusText_ =
+                "Native ReplaceItem could not commit: Game runtime is unavailable.";
+            return;
+        }
+        const auto replaced = game::replaceNativeItemDropInventorySlot(
+            runtime_->mapRuntime().stateDataRuntime(),
+            itemGetInventoryStateIndex_,
+            static_cast<std::size_t>(itemReplaceSelectedSlot_),
+            itemGetRewardItemId_);
+        if (!replaced) {
+            statusText_ =
+                "Native ReplaceItem rejected the selected raw slot (status " +
+                std::to_string(static_cast<int>(replaced.status)) + ").";
+            return;
+        }
+
+        itemReplacementVisible_ = false;
+        itemGetInventoryFull_ = false;
+        statusText_ =
+            "Replaced " + itemReplaceSlotLabels_[
+                static_cast<std::size_t>(itemReplaceSelectedSlot_)] +
+            " with " + itemReplaceRewardLabel_ + ".";
+        if (itemGetSendStateDataRequested_) {
+            statusText_ +=
+                " Local inventory updated; native sendStateData is not connected in the offline viewer.";
+        }
+    }
+
+    void handleItemReplacementEvent(const PlatformEvent& event) {
+        if (event.type == PlatformEventType::key_down) {
+            if (event.repeat) return;
+            if (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE) {
+                finishItemReplacement(true);
+            } else if (event.code == SDLK_UP || event.code == SDLK_LEFT) {
+                itemReplaceSelectedSlot_ =
+                    (itemReplaceSelectedSlot_ +
+                     static_cast<std::int32_t>(game::kItemInventorySlotCount) - 1) %
+                    static_cast<std::int32_t>(game::kItemInventorySlotCount);
+            } else if (event.code == SDLK_DOWN || event.code == SDLK_RIGHT) {
+                itemReplaceSelectedSlot_ =
+                    (itemReplaceSelectedSlot_ + 1) %
+                    static_cast<std::int32_t>(game::kItemInventorySlotCount);
+            } else if (event.code == SDLK_RETURN ||
+                       event.code == SDLK_KP_ENTER ||
+                       event.code == SDLK_SPACE) {
+                finishItemReplacement(false);
+            } else if (event.code >= SDLK_1 && event.code <= SDLK_5) {
+                itemReplaceSelectedSlot_ =
+                    static_cast<std::int32_t>(event.code - SDLK_1);
+            }
+            return;
+        }
+
+        const bool mouse = event.type == PlatformEventType::mouse_button_down &&
+            event.code == SDL_BUTTON_LEFT;
+        const bool touch = event.type == PlatformEventType::touch_down;
+        if (!mouse && !touch) return;
+        int width = 0;
+        int height = 0;
+        if (renderer_ == nullptr ||
+            !SDL_GetRenderOutputSize(renderer_, &width, &height)) {
+            return;
+        }
+        const float x = touch
+            ? event.x * static_cast<float>(width) : event.x;
+        const float y = touch
+            ? event.y * static_cast<float>(height) : event.y;
+        const auto rows = itemReplacementSlotRects(width, height);
+        for (std::size_t slot = 0; slot < rows.size(); ++slot) {
+            const SDL_FRect& rect = rows[slot];
+            if (x >= rect.x && x < rect.x + rect.w &&
+                y >= rect.y && y < rect.y + rect.h) {
+                itemReplaceSelectedSlot_ = static_cast<std::int32_t>(slot);
+                return;
+            }
+        }
+
+        const SDL_FRect confirm =
+            itemReplacementActionRect(width, height, true);
+        if (x >= confirm.x && x < confirm.x + confirm.w &&
+            y >= confirm.y && y < confirm.y + confirm.h) {
+            finishItemReplacement(false);
+            return;
+        }
+        const SDL_FRect cancel =
+            itemReplacementActionRect(width, height, false);
+        if (x >= cancel.x && x < cancel.x + cancel.w &&
+            y >= cancel.y && y < cancel.y + cancel.h) {
+            finishItemReplacement(true);
+        }
+    }
+
+    void drawItemGetPanel(int width, int height) {
+        if (renderer_ == nullptr) return;
+        if (itemGetVisible_) {
+            constexpr float panelWidth = 390.0F;
+            constexpr float panelHeight = 144.0F;
+            const SDL_FRect panel{
+                std::max(16.0F, static_cast<float>(width) - panelWidth - 24.0F),
+                66.0F,
+                std::min(panelWidth, std::max(
+                    180.0F, static_cast<float>(width) - 48.0F)),
+                panelHeight
+            };
+            (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 245);
+            (void)SDL_RenderFillRect(renderer_, &panel);
+            (void)SDL_SetRenderDrawColor(renderer_, 229, 194, 112, 255);
+            (void)SDL_RenderRect(renderer_, &panel);
+            const float left = panel.x + 16.0F;
+            (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+            drawText(left, panel.y + 14.0F, "Item acquired");
+            drawWrappedText(itemGetName_, left, panel.y + 36.0F,
                             panel.w - 32.0F, 2u);
-            nextY += 30.0F;
-        } else if (itemGetDescriptionOmittedForNativeMacro_) {
-            drawText(left, nextY,
-                "Effect parameters require native ItemGet macros.");
-            nextY += 16.0F;
+            float nextY = panel.y + 68.0F;
+            if (itemGetDescription_.has_value()) {
+                drawWrappedText(*itemGetDescription_, left, nextY,
+                                panel.w - 32.0F, 2u);
+            } else if (itemGetDescriptionOmittedForNativeMacro_) {
+                drawText(left, nextY,
+                    "Effect parameters require native ItemGet macros.");
+            }
+            drawText(left, panel.y + panel.h - 18.0F,
+                "Click / Enter / Escape: close");
+            return;
         }
 
-        if (itemGetInventoryFull_) {
-            drawText(left, nextY, "Inventory full.");
+        if (itemFullMessageVisible_) {
+            const SDL_FRect panel =
+                itemFullMessagePanelRect(width, height);
+            (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 248);
+            (void)SDL_RenderFillRect(renderer_, &panel);
+            (void)SDL_SetRenderDrawColor(renderer_, 235, 174, 104, 255);
+            (void)SDL_RenderRect(renderer_, &panel);
+            (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+            drawText(panel.x + 18.0F, panel.y + 20.0F, "Inventory full");
+            drawWrappedText(
+                "All five inventory slots are occupied. Replace one item to receive " +
+                    itemReplaceRewardLabel_ + ".",
+                panel.x + 18.0F, panel.y + 56.0F,
+                panel.w - 36.0F, 3u);
+            drawText(panel.x + 18.0F, panel.y + panel.h - 22.0F,
+                "Click / Enter: choose an item to replace");
+            return;
         }
-        drawText(left, panel.y + panel.h - 18.0F,
-            "Click / Enter / Escape: close");
+
+        if (itemReplacementVisible_) {
+            const SDL_FRect panel =
+                itemReplacementPanelRect(width, height);
+            const auto rows = itemReplacementSlotRects(width, height);
+            const SDL_FRect cancel =
+                itemReplacementActionRect(width, height, false);
+            const SDL_FRect confirm =
+                itemReplacementActionRect(width, height, true);
+            (void)SDL_SetRenderDrawColor(renderer_, 8, 11, 18, 250);
+            (void)SDL_RenderFillRect(renderer_, &panel);
+            (void)SDL_SetRenderDrawColor(renderer_, 112, 218, 241, 255);
+            (void)SDL_RenderRect(renderer_, &panel);
+            (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+            drawText(panel.x + 18.0F, panel.y + 17.0F,
+                "Replace one inventory item");
+            drawWrappedText(
+                "New reward: " + itemReplaceRewardLabel_,
+                panel.x + 18.0F, panel.y + 43.0F, panel.w - 36.0F, 1u);
+            for (std::size_t slot = 0; slot < rows.size(); ++slot) {
+                const SDL_FRect& rect = rows[slot];
+                (void)SDL_SetRenderDrawColor(
+                    renderer_,
+                    static_cast<std::int32_t>(slot) == itemReplaceSelectedSlot_
+                        ? 42 : 28,
+                    static_cast<std::int32_t>(slot) == itemReplaceSelectedSlot_
+                        ? 86 : 42,
+                    static_cast<std::int32_t>(slot) == itemReplaceSelectedSlot_
+                        ? 112 : 58,
+                    255);
+                (void)SDL_RenderFillRect(renderer_, &rect);
+                (void)SDL_SetRenderDrawColor(renderer_, 112, 218, 241, 255);
+                (void)SDL_RenderRect(renderer_, &rect);
+                (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+                drawText(rect.x + 10.0F, rect.y + 6.0F,
+                    std::to_string(slot + 1u) + ". " +
+                        itemReplaceSlotLabels_[slot]);
+            }
+            (void)SDL_SetRenderDrawColor(renderer_, 35, 44, 58, 255);
+            (void)SDL_RenderFillRect(renderer_, &cancel);
+            (void)SDL_RenderFillRect(renderer_, &confirm);
+            (void)SDL_SetRenderDrawColor(renderer_, 112, 218, 241, 255);
+            (void)SDL_RenderRect(renderer_, &cancel);
+            (void)SDL_RenderRect(renderer_, &confirm);
+            (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+            drawText(cancel.x + 18.0F, cancel.y + 8.0F, "Keep old items");
+            drawText(confirm.x + 22.0F, confirm.y + 8.0F, "Replace selected");
+        }
     }
 
     void synchronizeEventTextPageQueue() {
@@ -7980,13 +8297,21 @@ private:
     std::optional<std::int32_t> lastRequestedBgmTrack_{};
     std::vector<std::int32_t> queuedBgmRequests_{};
     std::int32_t itemGetId_{-1};
+    std::int32_t itemGetRewardItemId_{-1};
+    std::int32_t itemGetInventoryStateIndex_{-1};
     std::string itemGetName_{};
     std::optional<std::string> itemGetDescription_{};
     std::optional<std::int32_t> itemGetSoundEffect_{};
+    std::array<std::string, game::kItemInventorySlotCount>
+        itemReplaceSlotLabels_{};
+    std::string itemReplaceRewardLabel_{};
+    std::int32_t itemReplaceSelectedSlot_{0};
     bool itemGetDescriptionOmittedForNativeMacro_{false};
     bool itemGetInventoryFull_{false};
     bool itemGetSendStateDataRequested_{false};
     bool itemGetVisible_{false};
+    bool itemFullMessageVisible_{false};
+    bool itemReplacementVisible_{false};
     bool itemUseMenuVisible_{false};
     bool itemUsePresentationVisible_{false};
     bool itemUsePresentationFailed_{false};
