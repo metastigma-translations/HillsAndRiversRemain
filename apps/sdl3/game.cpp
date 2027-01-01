@@ -1,5 +1,7 @@
 #include "../../platform/sdl3/game_application.hpp"
 #include "../../platform/sdl3/title_menu_help_text.hpp"
+#include "../../platform/sdl3/title_menu_layout.hpp"
+#include "../../platform/sdl3/windows_event_text_rasterizer.hpp"
 #include "../../platform/sdl3/free_map_view_host.hpp"
 #include "../../platform/sdl3/sdl3_png_texture.hpp"
 #include "../../core/game/free_map_item_inventory_runtime.hpp"
@@ -15,6 +17,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 #include <utility>
 
 namespace {
@@ -92,69 +96,85 @@ void drawTextureRegion(
     (void)SDL_SetTextureAlphaMod(texture.texture, 255);
 }
 
-void drawTitleHelpText(
+bool rasterizeTitleHelpText(
     SDL_Renderer* renderer,
     std::string_view value,
-    const SDL_FRect& frame) {
-    if (renderer == nullptr || value.empty()) return;
+    std::array<MenuTexture, 4>& output,
+    std::size_t& outputCount) {
+    outputCount = 0u;
+    for (MenuTexture& line : output) line.destroy();
+    if (renderer == nullptr || value.empty()) return false;
 
-    constexpr std::size_t kMaximumColumns = 27u;
-    constexpr std::size_t kMaximumLines = 4u;
-    std::array<std::string, kMaximumLines> lines{};
-    std::size_t lineCount = 0u;
     std::size_t cursor = 0u;
-
-    while (cursor < value.size() && lineCount < lines.size()) {
-        const std::size_t paragraphEnd = value.find_first_of("\r\n", cursor);
-        const std::size_t end = paragraphEnd == std::string_view::npos
-            ? value.size() : paragraphEnd;
-        std::size_t wordCursor = cursor;
-        std::string line;
-
-        while (wordCursor < end) {
-            while (wordCursor < end &&
-                   (value[wordCursor] == ' ' || value[wordCursor] == '\t')) {
-                ++wordCursor;
-            }
-            if (wordCursor >= end) break;
-
-            std::size_t wordEnd = wordCursor;
-            while (wordEnd < end &&
-                   value[wordEnd] != ' ' && value[wordEnd] != '\t') {
-                ++wordEnd;
-            }
-            const std::string_view word = value.substr(
-                wordCursor, wordEnd - wordCursor);
-            if (!line.empty() &&
-                line.size() + 1u + word.size() > kMaximumColumns) {
-                lines[lineCount++] = std::move(line);
-                line.clear();
-                if (lineCount == lines.size()) break;
-            }
-            if (!line.empty()) line.push_back(' ');
-            line.append(word);
-            wordCursor = wordEnd;
+    while (cursor < value.size() && outputCount < output.size()) {
+        const std::size_t lineEnd = value.find('\n', cursor);
+        const std::size_t end = lineEnd == std::string_view::npos
+            ? value.size() : lineEnd;
+        std::size_t trimmedEnd = end;
+        while (trimmedEnd > cursor &&
+               (value[trimmedEnd - 1u] == ' ' ||
+                value[trimmedEnd - 1u] == '\t' ||
+                value[trimmedEnd - 1u] == '\r')) {
+            --trimmedEnd;
         }
 
-        if (lineCount < lines.size() && !line.empty()) {
-            lines[lineCount++] = std::move(line);
+        const std::string_view line =
+            value.substr(cursor, trimmedEnd - cursor);
+        if (!line.empty()) {
+            const auto raster =
+                hills_and_rivers::platform::sdl3::
+                    WindowsEventTextRasterizer::rasterizeUtf8(line, 14);
+            if (!raster.has_value() || raster->rgba.empty()) {
+                for (MenuTexture& created : output) created.destroy();
+                outputCount = 0u;
+                return false;
+            }
+
+            SDL_Texture* texture = SDL_CreateTexture(
+                renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+                raster->width, raster->height);
+            if (texture == nullptr ||
+                !SDL_UpdateTexture(
+                    texture, nullptr, raster->rgba.data(),
+                    raster->width * 4)) {
+                if (texture != nullptr) SDL_DestroyTexture(texture);
+                for (MenuTexture& created : output) created.destroy();
+                outputCount = 0u;
+                return false;
+            }
+            (void)SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+            (void)SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+            output[outputCount].texture = texture;
+            output[outputCount].width = raster->width;
+            output[outputCount].height = raster->height;
+            ++outputCount;
         }
-        if (paragraphEnd == std::string_view::npos) break;
-        cursor = paragraphEnd + 1u;
-        if (value[paragraphEnd] == '\r' &&
-            cursor < value.size() && value[cursor] == '\n') {
-            ++cursor;
-        }
+
+        if (lineEnd == std::string_view::npos) break;
+        cursor = lineEnd + 1u;
     }
+    return outputCount > 0u;
+}
 
-    (void)SDL_SetRenderDrawColor(renderer, 239, 226, 200, 255);
+void drawTitleHelpText(
+    SDL_Renderer* renderer,
+    const std::array<MenuTexture, 4>& lines,
+    std::size_t lineCount) {
+    if (renderer == nullptr) return;
+
+    // Scene::TitlePicker::drawHelpText() draws the text texture at (224,246).
+    constexpr float kNativeTextX = 224.0F;
+    constexpr float kNativeTextY = 246.0F;
+    constexpr float kLineAdvance = 17.0F;
     for (std::size_t index = 0; index < lineCount; ++index) {
-        const std::string& line = lines[index];
-        (void)SDL_RenderDebugText(
-            renderer,
-            frame.x + 12.0F,
-            frame.y + 12.0F + static_cast<float>(index) * 11.0F,
-            line.c_str());
+        const MenuTexture& line = lines[index];
+        if (line.texture == nullptr) continue;
+        drawTexture(renderer, line, SDL_FRect{
+            kNativeTextX,
+            kNativeTextY + static_cast<float>(index) * kLineAdvance,
+            static_cast<float>(line.width),
+            static_cast<float>(line.height)
+        });
     }
 }
 
@@ -215,6 +235,9 @@ struct TitleAssets {
     MenuTexture copyright{};
     MenuTexture helpFrame{};
     TitleMenuHelpText helpText{};
+    std::array<MenuTexture, 4> helpTextLines{};
+    std::size_t helpTextLineCount{0u};
+    std::int32_t helpTextMode{-1};
     MenuTexture storyLoadButton{};
     MenuTexture modeSelect001{};
     MenuTexture modeSelect002{};
@@ -225,6 +248,9 @@ struct TitleAssets {
         logo.destroy();
         copyright.destroy();
         helpFrame.destroy();
+        for (MenuTexture& line : helpTextLines) line.destroy();
+        helpTextLineCount = 0u;
+        helpTextMode = -1;
         storyLoadButton.destroy();
         modeSelect001.destroy();
         modeSelect002.destroy();
@@ -393,26 +419,20 @@ std::optional<TitleSelection> runTitleMenu(
         SDL_Delay(33);
     }
 
-    // TitlePicker::createList builds its native mode vector from
-    // SaveData::Mode flags in this order: Story, Free, Tutorial, Epilogue,
-    // Network, Description, Options. Resume (atlas row 3) is a StoryMenu
-    // action, not an item in this vector.
-    //
-    // The Windows entrypoint does not yet load/save the original NSUserDefaults
-    // Mode record. Keep the known mode order visible for implementation and
-    // fail closed for destinations whose native services are not ported.
-    constexpr std::array<std::int32_t, 7> nativeModeIds{{
-        0, 1, 5, 2, 4, 6, 7
-    }};
-    // Native createSequence() constructs five circular entries centered on
-    // the current selection. Each original atlas crop is 225x40.
-    constexpr std::array<SDL_FRect, 5> mainButtons{{
-        {10.0F, 60.0F, 211.0F, 40.0F},
-        {10.0F, 100.0F, 211.0F, 40.0F},
-        {10.0F, 140.0F, 211.0F, 40.0F},
-        {10.0F, 180.0F, 211.0F, 40.0F},
-        {10.0F, 220.0F, 211.0F, 40.0F}
-    }};
+    // TitlePicker::createList filters SaveData::Mode in its native order.
+    // The iOS NSUserDefaults preference record is still not bridged on Windows;
+    // these first-launch defaults reproduce the public original title screen.
+    const std::vector<std::int32_t> nativeModeIds =
+        hills_and_rivers::platform::sdl3::buildTitleMenuModeList(
+            hills_and_rivers::platform::sdl3::TitleModeFlags{});
+    std::array<SDL_FRect, 5> mainButtons{};
+    for (std::size_t row = 0; row < mainButtons.size(); ++row) {
+        const auto geometry =
+            hills_and_rivers::platform::sdl3::titleMenuRowGeometry(row);
+        mainButtons[row] = SDL_FRect{
+            geometry.x, geometry.y, geometry.width, geometry.height
+        };
+    }
     constexpr SDL_FRect nativeStartButton{
         221.0F, 187.0F, 256.0F, 64.0F
     };
@@ -642,23 +662,18 @@ std::optional<TitleSelection> runTitleMenu(
                     }
                     continue;
                 }
-                if (pointInside(x, y, nativeStartButton)) {
-                    const std::int32_t mode =
-                        nativeModeIds[static_cast<std::size_t>(selected)];
-                    switch (mode) {
-                    case 0: storyMenuOpen = true; submenuSelected = 1; break;
-                    case 1: freeMenuOpen = true; submenuSelected = 0; break;
-                    case 5: tutorialUnavailableOpen = true; break;
-                    default: break;
-                    }
+                if (nativeModeIds.size() == 1u &&
+                    pointInside(x, y, nativeStartButton)) {
+                    const std::int32_t mode = nativeModeIds.front();
+                    if (mode == 5) tutorialUnavailableOpen = true;
                 } else {
-                    // Five displayed entries represent selected-2 .. selected+2.
-                    // A tap changes selection; it does not start the mode.
-                    for (std::size_t row = 0; row < mainButtons.size(); ++row) {
+                    // Five wrapped neighbors are drawn; native clipping exposes
+                    // only the three central rows shown in the original title UI.
+                    const int count = static_cast<int>(nativeModeIds.size());
+                    for (std::size_t row = 1u; row <= 3u; ++row) {
                         if (!pointInside(x, y, mainButtons[row])) continue;
                         const int delta = static_cast<int>(row) - 2;
-                        const int count = static_cast<int>(nativeModeIds.size());
-                        selected = (selected + delta + count * 2) % count;
+                        selected = (selected + delta + count) % count;
                         break;
                     }
                 }
@@ -666,6 +681,22 @@ std::optional<TitleSelection> runTitleMenu(
         }
 
         if (!running) break;
+
+        const std::int32_t selectedMode =
+            nativeModeIds[static_cast<std::size_t>(selected)];
+        if (assets.helpTextMode != selectedMode) {
+            const auto help = assets.helpText.forMode(selectedMode);
+            if (help.has_value() &&
+                rasterizeTitleHelpText(
+                    renderer, *help, assets.helpTextLines,
+                    assets.helpTextLineCount)) {
+                assets.helpTextMode = selectedMode;
+            } else {
+                for (MenuTexture& line : assets.helpTextLines) line.destroy();
+                assets.helpTextLineCount = 0u;
+                assets.helpTextMode = selectedMode;
+            }
+        }
 
         const Uint64 now = SDL_GetTicks();
         while (now >= nextAnimationTick) {
@@ -749,28 +780,30 @@ std::optional<TitleSelection> runTitleMenu(
             drawCenteredText(renderer, 360.0F, 224.0F,
                 "This native child scene is not yet ported.");
             drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
+        } else if (nativeModeIds.size() == 1u) {
+            // Native TitlePicker::draw() takes an early single-item branch:
+            // draw Start Game only, without menu rows or the help panel.
+            drawTextureRegion(
+                renderer, assets.modeSelect004,
+                SDL_FRect{0.0F, 0.0F, 256.0F, 64.0F},
+                nativeStartButton);
         } else {
-            // TitlePicker::drawHelpFrame uses the original right-side frame;
-            // it is a separate texture layer behind the Start Game artwork.
-            const SDL_FRect helpFrameRect{
-                214.0F, 240.0F, 244.0F, 64.0F
-            };
-            if (assets.helpFrame.texture != nullptr) {
-                drawTexture(renderer, assets.helpFrame, helpFrameRect, 242);
+            const auto sequence =
+                hills_and_rivers::platform::sdl3::titleMenuSequence(
+                    nativeModeIds, static_cast<std::size_t>(selected));
+
+            // Native TitlePicker draws the cursor before the clipped menu rows.
+            if (assets.cursor.texture != nullptr) {
+                drawTexture(renderer, assets.cursor,
+                    SDL_FRect{207.0F, 171.0F, 35.0F, 35.0F});
             }
-            const std::int32_t selectedMode =
-                nativeModeIds[static_cast<std::size_t>(selected)];
-            if (const auto help = assets.helpText.forMode(selectedMode)) {
-                drawTitleHelpText(renderer, *help, helpFrameRect);
-            }
-            const int itemCount = static_cast<int>(nativeModeIds.size());
-            for (std::size_t rowIndex = 0;
-                 rowIndex < mainButtons.size(); ++rowIndex) {
-                const int sequenceIndex =
-                    (selected + static_cast<int>(rowIndex) - 2 + itemCount * 2)
-                    % itemCount;
-                const std::int32_t mode =
-                    nativeModeIds[static_cast<std::size_t>(sequenceIndex)];
+
+            // The public original screenshot shows three central entries;
+            // the two outer neighbors are clipped away by the TitlePicker pass.
+            const SDL_Rect nativeMenuClip{214, 141, 244, 96};
+            (void)SDL_SetRenderClipRect(renderer, &nativeMenuClip);
+            for (std::size_t row = 0; row < sequence.size(); ++row) {
+                const std::int32_t mode = sequence[row];
                 const bool inPrimaryAtlas = mode < 6;
                 const MenuTexture& atlas = inPrimaryAtlas
                     ? assets.modeSelect001 : assets.modeSelect002;
@@ -780,26 +813,20 @@ std::optional<TitleSelection> runTitleMenu(
                     225.0F, 40.0F
                 };
                 drawTextureRegion(
-                    renderer, atlas, sourceRect, mainButtons[rowIndex],
-                    sequenceIndex == selected ? 255 : 220);
+                    renderer, atlas, sourceRect, mainButtons[row],
+                    row == 2u ? 255 : 220);
             }
+            (void)SDL_SetRenderClipRect(renderer, nullptr);
 
-            // Native TitlePicker::drawGameStart uses the original 256x64
-            // Start Game art at (221,187) in the 480x320 canvas.
-            drawTextureRegion(
-                renderer, assets.modeSelect004,
-                SDL_FRect{0.0F, 0.0F, 256.0F, 64.0F},
-                nativeStartButton);
-
-            if (assets.cursor.texture != nullptr) {
-                // TitlePicker::drawCursor's native anchor is (207,171) with
-                // a 35px size parameter. Its per-selection movement state is
-                // still open, so preserve the recovered anchor/scale here.
-                const SDL_FRect cursorRect{
-                    207.0F, 171.0F, 35.0F, 35.0F
-                };
-                drawTexture(renderer, assets.cursor, cursorRect);
+            // Native draw order: menu rows, help frame, separate system-font text.
+            constexpr SDL_FRect helpFrameRect{
+                214.0F, 240.0F, 244.0F, 64.0F
+            };
+            if (assets.helpFrame.texture != nullptr) {
+                drawTexture(renderer, assets.helpFrame, helpFrameRect, 242);
             }
+            drawTitleHelpText(
+                renderer, assets.helpTextLines, assets.helpTextLineCount);
         }
 
         SDL_RenderPresent(renderer);

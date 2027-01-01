@@ -3278,3 +3278,14 @@ The Windows resource preparation tool stages the original loose Boot/title PNG r
 
 **Verification discipline:** exact HEAD `7e176d2e28029c175aee27b42294c3f04139108b` passed Python, native progression, Windows x86 and Windows x64 jobs. The subsequent StoryMenu `load_button.png` integration and its resource-count fixture correction are on descendants of that commit; an exact-SHA CI result for the latest branch HEAD is still required. CI success verifies compilation and automated tests, not GUI appearance, native button geometry, or a full campaign playthrough. PR #1 still targets `main`; no change to `main` is part of this checkpoint.
 
+
+
+### TitlePicker composition correction — 2027-01-02
+
+Compared the SDL title screen with the original MobyGames title-screen capture (960x640; added 2011-11-26) and re-read the original ARMv7 TitlePicker implementation. The menu labels are on the right, with the original selected Story description inside the lower frame; the old SDL port incorrectly placed five fixed labels on the left, showed all seven modes unconditionally, drew Start Game every frame, and painted the help text with SDL debug-font text.
+
+The native \`createList()\` flags/order are: Story (SaveData::Mode byte 0), Free (byte 1), Tutorial (unconditional), Epilogue (byte 2), Network (byte 5), Description (byte 3), Options (byte 4). Resume is a StoryMenu row, not a TitlePicker list entry. \`createSequence()\` wraps five neighbors around selected index. The recovered row Y values are 117, 141, 165, 205 and 245; the native row scales are 0.6, 0.8, 1.0, 0.8 and 0.6. Windows still has no NSUserDefaults bridge; its boot defaults expose Story, Free, Tutorial and Options to reproduce the public title-screen state, and are not represented as a port of user save preferences.
+
+The one-item branch of \`TitlePicker::draw()\` draws only the Start Game atlas at (221,187), 256x64. Multi-item menus do not draw Start Game. Native help frame geometry is (214,240), 244x64; native help-text texture position is (224,246). \`createHelpText()\` uses the iOS system font at size 14, so Windows now uses the existing GDI system-font rasterizer to create actual SDL textures instead of using \`SDL_RenderDebugText\`. The draw order is menu rows, help frame, separate help-text texture.
+
+**Still open:** the Windows SaveData::Mode persistence bridge, exact reproduction of both native GL clip-plane passes and their easing/alpha interpolation, and the per-mode \`drawNewStage()\` badge state/animation using \`English.lproj/freemap_new.png\`. The current row clip matches the three visible central entries in the public title-screen reference; it is not claimed to be a byte-exact translation of the original clip-plane math. No Windows GUI screenshot is claimed until the next exact-HEAD CI build can be launched with the original loose resource tree.

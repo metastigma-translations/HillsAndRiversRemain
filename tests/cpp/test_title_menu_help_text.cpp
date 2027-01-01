@@ -1,4 +1,5 @@
 #include "../../platform/sdl3/title_menu_help_text.hpp"
+#include "../../platform/sdl3/title_menu_layout.hpp"
 
 #include <array>
 #include <cstdint>
@@ -7,6 +8,10 @@
 #include <vector>
 
 using hills_and_rivers::platform::sdl3::TitleMenuHelpText;
+using hills_and_rivers::platform::sdl3::TitleModeFlags;
+using hills_and_rivers::platform::sdl3::buildTitleMenuModeList;
+using hills_and_rivers::platform::sdl3::titleMenuSequence;
+using hills_and_rivers::platform::sdl3::titleMenuRowGeometry;
 using hills_and_rivers::resources::BinaryPlistStringTableStatus;
 
 namespace {
@@ -57,6 +62,62 @@ bool testNativeTitleModeIdsResolveTheOriginalHelpKeys() {
         "Resume is not a TitlePicker mode entry");
 }
 
+bool testNativeModeListUsesSaveDataOrderAndUnconditionalTutorial() {
+    const auto ids = buildTitleMenuModeList(TitleModeFlags{});
+    constexpr std::array<std::int32_t, 4> expected{{0, 1, 5, 7}};
+    if (!expect(ids.size() == expected.size(),
+                "Windows title defaults expose Story, Free, Tutorial and Options")) {
+        return false;
+    }
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        if (!expect(ids[i] == expected[i],
+                    "native TitlePicker mode order is preserved")) {
+            return false;
+        }
+    }
+
+    TitleModeFlags noModes{};
+    noModes.story = false;
+    noModes.free = false;
+    noModes.options = false;
+    const auto tutorialOnly = buildTitleMenuModeList(noModes);
+    return expect(
+        tutorialOnly.size() == 1u && tutorialOnly.front() == 5,
+        "Tutorial remains present when all SaveData::Mode flags are off");
+}
+
+bool testFiveRowSequenceAndNativeGeometry() {
+    const auto ids = buildTitleMenuModeList(TitleModeFlags{});
+    const auto sequence = titleMenuSequence(ids, 0u);
+    constexpr std::array<std::int32_t, 5> expected{{5, 7, 0, 1, 5}};
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        if (!expect(sequence[i] == expected[i],
+                    "five menu rows wrap around selected TitlePicker item")) {
+            return false;
+        }
+    }
+
+    constexpr std::array<float, 5> ys{{
+        117.0F, 141.0F, 165.0F, 205.0F, 245.0F
+    }};
+    constexpr std::array<float, 5> scales{{
+        0.6F, 0.8F, 1.0F, 0.8F, 0.6F
+    }};
+    for (std::size_t i = 0; i < ys.size(); ++i) {
+        const auto row = titleMenuRowGeometry(i);
+        if (!expect(row.x == 221.0F && row.y == ys[i],
+                    "title rows use the right-side native menu coordinates")
+            || !expect(row.scale == scales[i],
+                       "title row uses native far/near/selected scale")
+            || !expect(row.width == 225.0F * scales[i] &&
+                       row.height == 40.0F * scales[i],
+                       "title row keeps original 225x40 atlas crop geometry")) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool testLocalizedHelpTextLoadsAndFollowsTheSelectedMode() {
     TitleMenuHelpText helpText;
     if (!expect(
@@ -79,6 +140,8 @@ bool testLocalizedHelpTextLoadsAndFollowsTheSelectedMode() {
 int main() {
     const bool passed =
         testNativeTitleModeIdsResolveTheOriginalHelpKeys()
+        && testNativeModeListUsesSaveDataOrderAndUnconditionalTutorial()
+        && testFiveRowSequenceAndNativeGeometry()
         && testLocalizedHelpTextLoadsAndFollowsTheSelectedMode();
     if (passed) {
         std::cout << "All title menu help text tests passed\n";
