@@ -1480,6 +1480,12 @@ struct NativeItemUsedPassResult {
     }
 };
 
+struct NativeItemEffectPresentationRequest {
+    std::uint64_t generation{0};
+    std::int32_t selector{-1};
+    std::int32_t stateIndex{-1};
+};
+
 struct PendingNativeItemUse {
     std::int32_t itemId{-1};
     std::int32_t inventorySlot{-1};
@@ -7973,6 +7979,11 @@ public:
         return pendingNativeItemUse_;
     }
 
+    [[nodiscard]] const std::optional<NativeItemEffectPresentationRequest>&
+    nativeItemEffectPresentationRequest() const noexcept {
+        return nativeItemEffectPresentationRequest_;
+    }
+
     // Begin the regular ItemSelect -> ItemUsed path for the active faction.
     // Timed categories0..4, per-base Shield5, delayed Bomb7, Field HQ8 and
     // Draft9 are connected; Hold requires native team IDs for all factions.
@@ -9194,6 +9205,22 @@ public:
             }
         }
 
+        // Game::UseItem's generic selector-1 branch draws the cast YAS
+        // over the BASE_DATA +0x84/+0x88 positions owned by this state.
+        // Keep a generation-tagged request after ItemUsed releases its slot;
+        // the platform consumes it on the next Game update.
+        if (result.itemCategory == 0) {
+            ++nativeItemEffectPresentationGeneration_;
+            if (nativeItemEffectPresentationGeneration_ == 0u) {
+                ++nativeItemEffectPresentationGeneration_;
+            }
+            nativeItemEffectPresentationRequest_ =
+                NativeItemEffectPresentationRequest{
+                    nativeItemEffectPresentationGeneration_, 1,
+                    result.stateIndex
+                };
+        }
+
         pendingNativeItemUse_.reset();
         (void)setProcessSelector(9);
         result.status = NativeItemUsedPassStatus::completed;
@@ -9243,6 +9270,9 @@ private:
     std::optional<game::OverrideMapRuntimeResult>
         lastNativeMapFillCommandResult_{};
     std::optional<PendingNativeItemUse> pendingNativeItemUse_{};
+    std::uint64_t nativeItemEffectPresentationGeneration_{0};
+    std::optional<NativeItemEffectPresentationRequest>
+        nativeItemEffectPresentationRequest_{};
     std::array<ProcessHandler, kNativeProcessDispatchCount> processHandlers_{};
 };
 
