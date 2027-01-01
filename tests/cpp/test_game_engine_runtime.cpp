@@ -976,11 +976,15 @@ struct RecordingGamePlayProcess9Host final : engine::GamePlayProcess9Host {
     std::size_t positionCount{0};
     bool pendingBombEffects{false};
     bool gameEndSucceeds{true};
+    void* gameEndCallbackContext{nullptr};
+    bool (*gameEndCallback)(void*){nullptr};
     void updateCharacter() override { calls.push_back("character"); }
     void updateComputer() override { calls.push_back("computer"); }
     bool setGameEnd() override {
         calls.push_back("set-game-end");
-        return gameEndSucceeds;
+        return gameEndCallback != nullptr
+            ? gameEndCallback(gameEndCallbackContext)
+            : gameEndSucceeds;
     }
     void bombardFunc() override { calls.push_back("bombard"); }
     void clearGameEndNotifications() override {
@@ -2040,6 +2044,86 @@ bool testNativeSetGameEndPendingSelectorSevenDoesNotRequeueSelectorFour() {
         && expect(globalsAfterResume.pendingSetGameEndEventCheck.has_value()
                     && globalsAfterResume.pendingSetGameEndEventCheck->selector == 7,
                 "consumed selector-7 one-shot remains blocked pending its native fallback");
+}
+
+bool testProcess9ResumesAtSetGameEndWithoutRepeatingTurnEndPrefix() {
+    using namespace game::base_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot(0u, 0, 1, 100);
+    auto states = makeComputerInroadStateDataSnapshot();
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "process-9 continuation fixture imports complete state/base/army data")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+
+    RecordingGameEngineScriptEventHost predicateHost;
+    const auto firstAttempt = runtime.runNativeSetGameEndPass(predicateHost);
+    const auto pendingAfterFailure = runtime.copyNativeGameGlobals();
+    if (!expect(!static_cast<bool>(firstAttempt)
+                    && firstAttempt.status ==
+                        engine::NativeSetGameEndStatus::event_check_failed
+                    && firstAttempt.failedSelector == 4
+                    && pendingAfterFailure.pendingSetGameEndEventCheck.has_value()
+                    && pendingAfterFailure.pendingSetGameEndEventCheck->selector == 4,
+                "missing Script snapshot pauses after the SetGameEnd prefix and records selector 4")) {
+        return false;
+    }
+
+    script::ScriptEventRuntimeSnapshot events{};
+    events.queue.activeEventIndex = -1;
+    events.queue.deferredStartIndex = -1;
+    auto selector4 = makeNativeTimerEventDescriptor(4, 4, 0, 0);
+    selector4[19] = 0;
+    auto selector7 = makeNativeTimerEventDescriptor(4, 7, 0, 0);
+    selector7[19] = 0;
+    events.descriptorTable.descriptors = {selector4, selector7};
+    runtime.restoreNativeScriptEventSnapshot(events);
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{0, 0}},
+        -1
+    });
+
+    RecordingGamePlayProcess9Host host;
+    struct ResumeContext {
+        engine::GameEngineRuntime* runtime;
+        RecordingGameEngineScriptEventHost* predicateHost;
+    };
+    ResumeContext context{&runtime, &predicateHost};
+    host.gameEndCallbackContext = &context;
+    host.gameEndCallback = [](void* opaque) {
+        auto& resume = *static_cast<ResumeContext*>(opaque);
+        return static_cast<bool>(
+            resume.runtime->runNativeSetGameEndPass(*resume.predicateHost));
+    };
+
+    const auto resumed = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv7, false, host);
+    const auto globalsAfterResume = runtime.copyNativeGameGlobals();
+
+    return expect(static_cast<bool>(resumed)
+                    && !resumed.logicalTurnEndCalled
+                    && !resumed.computerUpdateCalled
+                    && !resumed.gameEndTransitionScheduled
+                    && runtime.state().processSelector == 9,
+                "the resumed process-9 frame completes from SetGameEnd without replaying earlier native stages")
+        && expect(host.calls == std::vector<std::string>{
+                    "set-game-end", "bombard", "lava", "war-info"},
+                  "continuation skips Character/Computer/TurnEndFunc and resumes at Bombard/Lava/WarInfo")
+        && expect(!globalsAfterResume.pendingSetGameEndEventCheck.has_value(),
+                  "successful resumed EventCheck pair clears its sidecar continuation");
 }
 
 bool testNativeSetGameEndSkipsRuinedStatesAndFailsClosedOnMissingArmyRows() {
@@ -10894,6 +10978,7 @@ int main() {
         && testNativeExtraEventSelectorSevenChecksOnlyEnteredDifferentTeamRivals()
         && testNativeSetGameEndStopsAfterSelectorFourQueueFailure()
         && testNativeSetGameEndPendingSelectorSevenDoesNotRequeueSelectorFour()
+        && testProcess9ResumesAtSetGameEndWithoutRepeatingTurnEndPrefix()
         && testNativeSetGameEndSkipsRuinedStatesAndFailsClosedOnMissingArmyRows()
         && testProcess9ShellContinuesAfterNetworkClientTurnEndReturn()
         && testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs()
@@ -11024,5 +11109,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 153 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 154 GameEngineRuntime test groups\n";
 }

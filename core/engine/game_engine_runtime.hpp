@@ -8129,71 +8129,79 @@ public:
         GamePlayProcess9Host& host)
     {
         GamePlayProcess9Result result{};
-        host.updateCharacter();
+        // If a prior frame stopped inside SetGameEnd, its preceding native
+        // process-9 prefix (character/AI/TurnEndFunc) has already completed.
+        // Resume at the failed EventCheck and continue with Bombard only after
+        // the host confirms that the pending SetGameEnd continuation finished.
+        if (!pendingSetGameEndEventCheck_.has_value()) {
+            host.updateCharacter();
 
-        const bool networkMode =
-            state_.dialogExceptionValue == game::kGameNetworkModeSelector;
-        if (!networkMode) {
-            host.updateComputer();
-            result.computerUpdateCalled = true;
-        }
-
-        // TurnEndFunc owns the countdown and per-pass timer tail. Its exact-zero
-        // callback is bridged back into this engine's logical turnEnd owner;
-        // every external sound/Script/BombAnimation/Bombard/Popup operation
-        // remains a required pure-virtual GamePlayProcess9Host service.
-        const game::TurnEndFuncScriptRawFields scriptRaw{
-            state_.scriptTimerFlagsA710,
-            state_.scriptTimerValueA714
-        };
-
-        class TurnEndBridge final : public game::TurnEndFuncHost {
-        public:
-            TurnEndBridge(
-                GameEngineRuntime& runtime,
-                battle::NativeBattleSlice nativeSlice,
-                GamePlayProcess9Host& processHost,
-                GamePlayProcess9Result& processResult) noexcept
-                : runtime_(runtime),
-                  nativeSlice_(nativeSlice),
-                  processHost_(processHost),
-                  processResult_(processResult) {}
-
-            [[nodiscard]] bool executeLogicalTurnEnd() override {
-                processResult_.logicalTurnEndCalled = true;
-                processResult_.logicalTurnEnd =
-                    runtime_.runLogicalTurnEnd(nativeSlice_, processHost_);
-                return static_cast<bool>(processResult_.logicalTurnEnd);
+            const bool networkMode =
+                state_.dialogExceptionValue == game::kGameNetworkModeSelector;
+            if (!networkMode) {
+                host.updateComputer();
+                result.computerUpdateCalled = true;
             }
 
-            void writeScriptTimerValue(std::int32_t value) override {
-                runtime_.state().scriptTimerValueA714 = value;
-                processHost_.writeScriptTimerValue(value);
+            // TurnEndFunc owns the countdown and per-pass timer tail. Its exact-zero
+            // callback is bridged back into this engine's logical turnEnd owner;
+            // every external sound/Script/BombAnimation/Bombard/Popup operation
+            // remains a required pure-virtual GamePlayProcess9Host service.
+            const game::TurnEndFuncScriptRawFields scriptRaw{
+                state_.scriptTimerFlagsA710,
+                state_.scriptTimerValueA714
+            };
+
+            class TurnEndBridge final : public game::TurnEndFuncHost {
+            public:
+                TurnEndBridge(
+                    GameEngineRuntime& runtime,
+                    battle::NativeBattleSlice nativeSlice,
+                    GamePlayProcess9Host& processHost,
+                    GamePlayProcess9Result& processResult) noexcept
+                    : runtime_(runtime),
+                      nativeSlice_(nativeSlice),
+                      processHost_(processHost),
+                      processResult_(processResult) {}
+
+                [[nodiscard]] bool executeLogicalTurnEnd() override {
+                    processResult_.logicalTurnEndCalled = true;
+                    processResult_.logicalTurnEnd =
+                        runtime_.runLogicalTurnEnd(nativeSlice_, processHost_);
+                    return static_cast<bool>(processResult_.logicalTurnEnd);
+                }
+
+                void writeScriptTimerValue(std::int32_t value) override {
+                    runtime_.state().scriptTimerValueA714 = value;
+                    processHost_.writeScriptTimerValue(value);
+                }
+
+                void eventCheckTimerTypeFive() override {
+                    processHost_.eventCheckTimerTypeFive();
+                }
+
+                void sendTurnEnd() override {
+                    processHost_.sendTurnEnd();
+                }
+
+            private:
+                GameEngineRuntime& runtime_;
+                battle::NativeBattleSlice nativeSlice_;
+                GamePlayProcess9Host& processHost_;
+                GamePlayProcess9Result& processResult_;
+            } turnEndHost(*this, slice, host, result);
+
+            result.turnEnd = runTurnEndFuncPass(networkIsServer, scriptRaw, turnEndHost);
+            if (result.turnEnd.status ==
+                game::TurnEndFuncPassStatus::skipped_network_client) {
+                result.turnEndReturnedForNetworkClient = true;
+            } else if (result.turnEnd.status !=
+                       game::TurnEndFuncPassStatus::success) {
+                result.status = GamePlayProcess9Status::turn_end_failed;
+                return result;
             }
 
-            void eventCheckTimerTypeFive() override {
-                processHost_.eventCheckTimerTypeFive();
-            }
 
-            void sendTurnEnd() override {
-                processHost_.sendTurnEnd();
-            }
-
-        private:
-            GameEngineRuntime& runtime_;
-            battle::NativeBattleSlice nativeSlice_;
-            GamePlayProcess9Host& processHost_;
-            GamePlayProcess9Result& processResult_;
-        } turnEndHost(*this, slice, host, result);
-
-        result.turnEnd = runTurnEndFuncPass(networkIsServer, scriptRaw, turnEndHost);
-        if (result.turnEnd.status ==
-            game::TurnEndFuncPassStatus::skipped_network_client) {
-            result.turnEndReturnedForNetworkClient = true;
-        } else if (result.turnEnd.status !=
-                   game::TurnEndFuncPassStatus::success) {
-            result.status = GamePlayProcess9Status::turn_end_failed;
-            return result;
         }
 
         if (!host.setGameEnd()) {
