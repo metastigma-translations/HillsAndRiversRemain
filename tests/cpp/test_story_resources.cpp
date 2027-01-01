@@ -1,4 +1,5 @@
 #include "../../core/resources/story_resource.hpp"
+#include "../../core/resources/free_map_resource.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -203,24 +204,40 @@ bool testStoryMapResourceLoadsThirteenSectionsAndParsesSectionZero() {
                   "last Story section must remain addressable");
 }
 
-bool testStoryMapResourceDoesNotRequireFortyFreeMapSections() {
-    const auto bytes = makeIndexedDat({{0x11u}, {0x22u}, {0x33u}});
-    TempFile file;
-    if (!expect(writeFile(file.path, bytes),
-                "three-section generic map fixture must be written")) {
+bool testStoryMapResourceRequiresThirteenSectionsAndRejectsFreeMapOnlyShape() {
+    const auto storyBytes = makeIndexedDat(
+        std::vector<std::vector<std::uint8_t>>(
+            kStoryMapSectionCount, std::vector<std::uint8_t>{0x11u}));
+    TempFile storyFile;
+    if (!expect(writeFile(storyFile.path, storyBytes),
+                "thirteen-section Story fixture must be written")) {
         return false;
     }
 
     StoryMapResource story;
-    const auto storyError = story.loadFromFile(file.path);
+    const auto storyError = story.loadFromFile(storyFile.path);
     FreeMapResource freeMap;
-    const auto freeMapError = freeMap.loadFromFile(file.path);
-    return expect(storyError == StoryMapResourceError::none,
-                  "StoryMapResource must accept a valid indexed map container")
-        && expect(story.sectionCount() == 3u,
-                  "Story map loader must not impose the Free Map section count")
-        && expect(freeMapError == FreeMapResourceError::wrong_section_count,
-                  "separate FreeMapResource must retain its 40-section contract");
+    const auto freeMapError = freeMap.loadFromFile(storyFile.path);
+    if (!expect(storyError == StoryMapResourceError::none,
+                "StoryMapResource must accept the thirteen-section Story map.dat")
+        || !expect(story.sectionCount() == kStoryMapSectionCount,
+                   "Story map loader must retain all thirteen sections")
+        || !expect(freeMapError == FreeMapResourceError::wrong_section_count,
+                   "FreeMapResource must continue to reject the Story map.dat")) {
+        return false;
+    }
+
+    const auto freeMapBytes = makeIndexedDat(
+        std::vector<std::vector<std::uint8_t>>(40u, std::vector<std::uint8_t>{0x22u}));
+    TempFile freeMapFile;
+    if (!expect(writeFile(freeMapFile.path, freeMapBytes),
+                "forty-section Free Map fixture must be written")) {
+        return false;
+    }
+    const auto wrongStoryError = story.loadFromFile(freeMapFile.path);
+    return expect(
+        wrongStoryError == StoryMapResourceError::wrong_story_section_count,
+        "StoryMapResource must reject the forty-section Free Map container");
 }
 
 } // namespace
@@ -230,7 +247,7 @@ int main() {
         testStoryStageDataNativeRecordLayoutAndOpaqueTail()
         && testStoryStageDataRejectsTruncatedPrefix()
         && testStoryMapResourceLoadsThirteenSectionsAndParsesSectionZero()
-        && testStoryMapResourceDoesNotRequireFortyFreeMapSections();
+        && testStoryMapResourceRequiresThirteenSectionsAndRejectsFreeMapOnlyShape();
     if (!passed) return 1;
     std::cout << "[PASS] 4 Story map/stage resource tests\n";
     return 0;
