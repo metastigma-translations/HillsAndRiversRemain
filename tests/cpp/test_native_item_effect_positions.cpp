@@ -167,6 +167,33 @@ bool testCastUsesEveryBaseOwnedByTheActingState() {
                   "cast selector uses raw BASE_DATA +0x84/+0x88 positions in native row order");
 }
 
+bool testSingleBaseItemEffectUsesSelectedBaseRawOrigin() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
+    (void)runtime.setBaseTypeIndex(7, 0);
+    (void)runtime.setBaseOwnerStateIndex(7, 2);
+    const auto position = runtime.baseNativePosition(7);
+    const auto result =
+        game::collectNativeSingleBaseItemEffectPosition(runtime, 7);
+    if (!expect(position.has_value() && static_cast<bool>(result) &&
+                result.origins.size() == 1u,
+                "native ItemEffect::setPosition creates exactly one selected base origin")) {
+        return false;
+    }
+    const bool exact = result.origins[0].x == position->worldX84 &&
+        result.origins[0].y == position->worldY88;
+    const auto invalid =
+        game::collectNativeSingleBaseItemEffectPosition(runtime, -1);
+    const auto high =
+        game::collectNativeSingleBaseItemEffectPosition(
+            runtime, static_cast<std::int32_t>(game::kBaseCount));
+    return expect(exact,
+                  "single-base YAS uses raw BASE_DATA +0x84/+0x88 without a center offset")
+        && expect(!invalid && !high && invalid.origins.empty() &&
+                  high.origins.empty(),
+                  "invalid native setPosition base indices fail closed");
+}
+
 bool testMissingArmyImageFailsClosed() {
     game::MapState map{};
     game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
@@ -187,8 +214,9 @@ int main() {
         !testHoldIncludesStationaryArmyAtItsNativeSourceCenter() ||
         !testShieldUsesPositiveBaseShieldDurationsAndRawBaseOrigins() ||
         !testCastUsesEveryBaseOwnedByTheActingState() ||
+        !testSingleBaseItemEffectUsesSelectedBaseRawOrigin() ||
         !testMissingArmyImageFailsClosed()) {
         return 1;
     }
-    std::cout << "[PASS] 5 native Hold/Shield/Cast position test groups\n";
+    std::cout << "[PASS] 6 native Hold/Shield/Cast/single-base position test groups\n";
 }
