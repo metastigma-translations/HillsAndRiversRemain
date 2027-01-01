@@ -149,4 +149,27 @@ collectNativeOwnedBaseItemEffectPositions(
     return result;
 }
 
+
+[[nodiscard]] inline NativeItemEffectPositionResult
+collectNativeSingleBaseItemEffectPosition(
+    const MapRouteRuntime& runtime,
+    std::int32_t baseIndex) {
+    NativeItemEffectPositionResult result{};
+    if (baseIndex < 0 ||
+        baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+        result.status = NativeItemEffectPositionStatus::base_position_unavailable;
+        return result;
+    }
+    const auto position = runtime.baseNativePosition(baseIndex);
+    if (!position.has_value()) {
+        result.status = NativeItemEffectPositionStatus::base_position_unavailable;
+        return result;
+    }
+    result.origins.push_back({
+        position->worldX84,
+        position->worldY88
+    });
+    return result;
+}
+
 } // namespace hills_and_rivers::game
