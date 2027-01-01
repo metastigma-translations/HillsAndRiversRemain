@@ -89,7 +89,10 @@ The old explicit-file command form remains supported for compatibility:
 .\hnr_sdl3_free_map_viewer.exe "D:\HRR-FreeMapResources\freemap.dat" 31 "D:\HRR-FreeMapResources\English.lproj"
 \`\`\`
 
-The value 31 is only a playtest example; valid Free Map section indices are 0 through 39.
+NaN pair. The native inventory has five slots, so the accepted range is 0–5. The unmodified map defaults are 2 for ordinary maps, 0 for map IDs 11 and 31, and 3 for map ID 18.
+- **Continue:** Enter/Space or click/tap the lower panel line. The existing participant mask and General picker follows when its data is not already available.
+
+The selected values are written to the Game difficulty field (+0xA7F0) and SetFreeItem count (+0xA82C) before inventory generation and the Free Map startup script.
 
 ## Source assets not yet connected to this viewer
 
