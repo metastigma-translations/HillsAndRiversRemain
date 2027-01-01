@@ -16,6 +16,7 @@ import hashlib
 import json
 import shutil
 import stat
+import struct
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -58,6 +59,24 @@ PNG_FILES = (
     "effect_004.png",
     "base_flash.png",
     "sound_seekbar.png",
+)
+
+# Original root-level gameplay sprites needed to replace debug map markers.
+# The current Windows viewer palette is red/blue/yellow/purple for states 0..3.
+# The generic base image is retained as the neutral/missing-color fallback.
+GAMEPLAY_SPRITE_PNG_FILES = (
+    "base.png",
+    "base_r.png",
+    "base_b.png",
+    "base_y.png",
+    "base_p.png",
+    "heisi_m_r.png",
+    "heisi_m_b.png",
+    "heisi_m_y.png",
+    "heisi_m_p.png",
+)
+GAMEPLAY_SPRITE_BMP_FILES = tuple(
+    str(Path(name).with_suffix(".bmp")) for name in GAMEPLAY_SPRITE_PNG_FILES
 )
 M4A_FILES = (
     "title.m4a",
@@ -118,6 +137,7 @@ REQUIRED_FILES = (
     "freemap.dat",
     *YAS_FILES,
     *PNG_FILES,
+    *GAMEPLAY_SPRITE_PNG_FILES,
     *(f"English.lproj/{name}" for name in ENGLISH_FILES),
     *AUDIO_FILES,
 )
@@ -260,6 +280,83 @@ def extract_archive(
     return extracted
 
 
+def _decode_gameplay_sprite_png(path: Path) -> tuple[int, int, bytes]:
+    try:
+        from generate_cgbi_event_text_buttons import decode_cgbi_rgba
+    except ModuleNotFoundError:
+        from tools.generate_cgbi_event_text_buttons import decode_cgbi_rgba
+
+    return decode_cgbi_rgba(
+        path,
+        allow_standard_png=True,
+        expected_dimensions=None,
+        premultiplied_output=False,
+    )
+
+
+def write_bmp32_rgba(path: Path, width: int, height: int, rgba: bytes) -> None:
+    if width <= 0 or height <= 0 or width * height > 16_777_216:
+        raise ValueError(f"{path}: invalid or oversized sprite dimensions {width}x{height}")
+    expected_bytes = width * height * 4
+    if len(rgba) != expected_bytes:
+        raise ValueError(
+            f"{path}: RGBA byte count {len(rgba)} does not match {expected_bytes}"
+        )
+
+    # BITMAPV4HEADER + BI_BITFIELDS preserves the PNG alpha channel. Pixels are
+    # stored bottom-up as BGRA; the SDL BMP loader can then create a blended
+    # texture without SDL_image or a runtime PNG decoder.
+    pixel_data = bytearray()
+    stride = width * 4
+    for y in range(height - 1, -1, -1):
+        row = rgba[y * stride:(y + 1) * stride]
+        for offset in range(0, len(row), 4):
+            red, green, blue, alpha = row[offset:offset + 4]
+            pixel_data.extend((blue, green, red, alpha))
+
+    dib_header = struct.pack(
+        "<IiiHHIIiiII",
+        108, width, height, 1, 32, 3, len(pixel_data),
+        2835, 2835, 0, 0,
+    )
+    dib_header += struct.pack(
+        "<IIIII",
+        0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000,
+        0x73524742,  # LCS_sRGB
+    )
+    dib_header += bytes(36)  # CIEXYZTRIPLE endpoints
+    dib_header += struct.pack("<III", 0, 0, 0)  # gamma RGB
+    if len(dib_header) != 108:
+        raise AssertionError("BITMAPV4HEADER must be exactly 108 bytes")
+
+    pixel_offset = 14 + len(dib_header)
+    file_header = struct.pack(
+        "<2sIHHI", b"BM", pixel_offset + len(pixel_data), 0, 0, pixel_offset
+    )
+    path.write_bytes(file_header + dib_header + pixel_data)
+
+
+def convert_gameplay_sprite_pngs_to_bmp(
+    resource_root: Path,
+) -> list[dict[str, Any]]:
+    generated: list[dict[str, Any]] = []
+    for png_name, bmp_name in zip(
+        GAMEPLAY_SPRITE_PNG_FILES, GAMEPLAY_SPRITE_BMP_FILES
+    ):
+        source = resource_root / png_name
+        width, height, rgba = _decode_gameplay_sprite_png(source)
+        target = resource_root / bmp_name
+        write_bmp32_rgba(target, width, height, rgba)
+        generated.append({
+            "source_png": png_name,
+            "runtime_bmp": bmp_name,
+            "width": width,
+            "height": height,
+            "size_bytes": target.stat().st_size,
+        })
+    return generated
+
+
 def validate_prepared_resources(output_root: Path) -> None:
     missing = [
         relative for relative in REQUIRED_FILES
@@ -278,7 +375,7 @@ def validate_prepared_resources(output_root: Path) -> None:
         if (output_root / relative).read_bytes()[:4] != b"YAS\0":
             raise ValueError(f"{relative} has an invalid YAS signature")
 
-    for relative in PNG_FILES:
+    for relative in (*PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES):
         if (output_root / relative).read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
             raise ValueError(f"{relative} has an invalid PNG signature")
 
@@ -426,13 +523,14 @@ def catalogued_required_png_files(source_app_directory: Path) -> tuple[str, ...]
             if path.suffix.lower() == ".png":
                 found.add(path.name)
 
-    missing = sorted(set(PNG_FILES) - found)
+    expected = (*PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES)
+    missing = sorted(set(expected) - found)
     if missing:
         raise ValueError(
             "file_catalog.csv required native PNG inventory is incomplete "
             f"(missing={missing})"
         )
-    return PNG_FILES
+    return expected
 
 
 def stage_pvr_map_tiles(
@@ -767,6 +865,9 @@ def prepare_free_map_resources(
         )
 
     validate_prepared_resources(output_directory)
+    derived_sprite_bitmaps = convert_gameplay_sprite_pngs_to_bmp(
+        output_directory
+    )
     for relative in map32_tile_files:
         staged_path = output_directory / relative
         if not staged_path.is_file():
@@ -803,8 +904,10 @@ def prepare_free_map_resources(
         "extracted_files": extracted_files,
         "loose_game_files_copied": loose_game_files_copied,
         "pvr_map_tiles": pvr_map_tiles,
+        "derived_gameplay_sprite_bitmaps": derived_sprite_bitmaps,
         "loose_runtime_file_count": (
-            len(extracted_files) + len(loose_game_files_copied) + len(pvr_map_tiles)
+            len(extracted_files) + len(loose_game_files_copied)
+            + len(pvr_map_tiles) + len(derived_sprite_bitmaps)
         ),
         "required_files": list(required_files),
         "required_file_sha256": required_hashes,
@@ -847,6 +950,9 @@ def prepare_free_map_resources(
         "uses %~dp0 and disables delayed expansion to preserve paths with spaces,\n"
         "Cyrillic characters and exclamation marks.\n\n"
         "The viewer opens the sixteen loose map32 .pvr files directly.\n"
+        "Gameplay PNGs are decoded by this preparation tool into transparent\n"
+        "32-bit BMP textures because the SDL3 viewer has no SDL_image dependency.\n"
+        "The executable reads those derived BMP files beside itself.\n"
         "It does not read repository ZIP containers.\n\n"
         "All 40 native audio assets (10 M4A tracks and 30 WAV effects) are\n"
         "expanded as loose files beside the EXE. The viewer reads them directly.\n"
