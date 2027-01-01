@@ -81,6 +81,18 @@ void drawTexture(
     (void)SDL_SetTextureAlphaMod(texture.texture, 255);
 }
 
+void drawTextureRegion(
+    SDL_Renderer* renderer,
+    const MenuTexture& texture,
+    const SDL_FRect& source,
+    const SDL_FRect& destination,
+    Uint8 alpha = 255) {
+    if (renderer == nullptr || texture.texture == nullptr) return;
+    (void)SDL_SetTextureAlphaMod(texture.texture, alpha);
+    (void)SDL_RenderTexture(renderer, texture.texture, &source, &destination);
+    (void)SDL_SetTextureAlphaMod(texture.texture, 255);
+}
+
 void drawCenteredText(
     SDL_Renderer* renderer,
     float centerX,
@@ -319,24 +331,29 @@ std::optional<TitleSelection> runTitleMenu(
     // The original Title owns TitlePicker, StoryMenu and FreeMenu as separate
     // children. Keep those states separate here instead of presenting New
     // Story/Continue/Free Map/Exit as four invented top-level buttons.
-    constexpr std::array<SDL_FRect, 6> mainButtons{{
-        {270.0F, 137.0F, 194.0F, 24.0F},
-        {270.0F, 164.0F, 194.0F, 24.0F},
-        {270.0F, 191.0F, 194.0F, 24.0F},
-        {270.0F, 218.0F, 194.0F, 24.0F},
-        {270.0F, 245.0F, 194.0F, 24.0F},
-        {270.0F, 272.0F, 194.0F, 24.0F}
+    // Original atlas layout: title_mode_select_001 contains six 40px
+    // rows; title_mode_select_002 contains Description and Options in the
+    // same 40px row format. Native createList orders the visible modes as
+    // Story, Free, Tutorial, Epilogue, Network, Resume, Description, Options.
+    constexpr std::array<SDL_FRect, 8> mainButtons{{
+        {12.0F, 60.0F, 225.0F, 32.5F},
+        {12.0F, 92.5F, 225.0F, 32.5F},
+        {12.0F, 125.0F, 225.0F, 32.5F},
+        {12.0F, 157.5F, 225.0F, 32.5F},
+        {12.0F, 190.0F, 225.0F, 32.5F},
+        {12.0F, 222.5F, 225.0F, 32.5F},
+        {12.0F, 255.0F, 225.0F, 32.5F},
+        {12.0F, 287.5F, 225.0F, 32.5F}
     }};
-    constexpr std::array<std::string_view, 6> mainLabels{{
-        "EXPLAIN MODE", "STORY", "FREE", "RESUME", "NETWORK", "OPTION"
+    constexpr std::array<std::int32_t, 8> nativeModeRows{{
+        0, 1, 5, 2, 4, 3, 6, 7
     }};
-    constexpr std::array<SDL_FRect, 3> submenuButtons{{
-        {288.0F, 190.0F, 176.0F, 26.0F},
-        {288.0F, 222.0F, 176.0F, 26.0F},
-        {288.0F, 254.0F, 176.0F, 26.0F}
-    }};
-    constexpr std::array<std::string_view, 3> submenuLabels{{
-        "NEW GAME", "CONTINUE", "BACK"
+    constexpr SDL_FRect nativeStartButton{
+        221.0F, 187.0F, 256.0F, 64.0F
+    };
+    constexpr std::array<SDL_FRect, 2> submenuButtons{{
+        nativeStartButton,
+        {365.0F, 270.0F, 105.0F, 28.0F}
     }};
     constexpr std::array<SDL_FRect, 4> generalButtons{{
         {174.0F, 215.0F, 40.0F, 28.0F},
@@ -345,7 +362,7 @@ std::optional<TitleSelection> runTitleMenu(
         {194.0F, 281.0F, 92.0F, 24.0F}
     }};
 
-    int selected = 1; // Story is the native primary campaign entry.
+    int selected = 0; // Story Mode is the first native TitlePicker entry.
     int submenuSelected = 0;
     bool storyMenuOpen = false;
     bool freeMenuOpen = false;
@@ -396,9 +413,9 @@ std::optional<TitleSelection> runTitleMenu(
                         freeMenuOpen = false;
                         submenuSelected = 0;
                     } else if (key == SDLK_UP || key == SDLK_LEFT) {
-                        submenuSelected = (submenuSelected + 2) % 3;
+                        submenuSelected = (submenuSelected + 1) % 2;
                     } else if (key == SDLK_DOWN || key == SDLK_RIGHT) {
-                        submenuSelected = (submenuSelected + 1) % 3;
+                        submenuSelected = (submenuSelected + 1) % 2;
                     } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER ||
                                key == SDLK_SPACE) {
                         if (submenuSelected == 0) {
@@ -411,7 +428,7 @@ std::optional<TitleSelection> runTitleMenu(
                                 };
                                 running = false;
                             }
-                        } else if (submenuSelected == 2) {
+                        } else {
                             storyMenuOpen = false;
                             freeMenuOpen = false;
                         }
@@ -427,23 +444,23 @@ std::optional<TitleSelection> runTitleMenu(
                            key == SDLK_SPACE) {
                     switch (selected) {
                     case 0:
-                        explainOpen = true;
-                        break;
-                    case 1:
                         storyMenuOpen = true;
                         submenuSelected = 0;
                         break;
-                    case 2:
+                    case 1:
                         freeMenuOpen = true;
                         submenuSelected = 0;
                         break;
-                    case 5:
+                    case 6:
+                        explainOpen = true;
+                        break;
+                    case 7:
                         optionOpen = true;
                         break;
                     default:
-                        // Resume is not exposed until the Windows save path is
-                        // connected; Network is unavailable without its native
-                        // service. Neither is silently redirected to New Story.
+                        // Tutorial, Epilogue, Resume and Network are not yet
+                        // connected to their native Manager/SaveData services.
+                        // Keep them visible in the original order but fail closed.
                         break;
                     }
                 } else if (key == SDLK_ESCAPE) {
@@ -476,39 +493,38 @@ std::optional<TitleSelection> runTitleMenu(
                     continue;
                 }
                 if (storyMenuOpen || freeMenuOpen) {
-                    for (std::size_t index = 0; index < submenuButtons.size(); ++index) {
-                        if (!pointInside(x, y, submenuButtons[index])) continue;
-                        submenuSelected = static_cast<int>(index);
-                        if (index == 0u) {
-                            if (storyMenuOpen) {
-                                generalPicker = true;
-                                storyMenuOpen = false;
-                            } else {
-                                result = TitleSelection{
-                                    MenuAction::freeMap, generalId
-                                };
-                                running = false;
-                            }
-                        } else if (index == 2u) {
+                    if (pointInside(x, y, submenuButtons[0])) {
+                        submenuSelected = 0;
+                        if (storyMenuOpen) {
+                            generalPicker = true;
                             storyMenuOpen = false;
-                            freeMenuOpen = false;
+                        } else {
+                            result = TitleSelection{
+                                MenuAction::freeMap, generalId
+                            };
+                            running = false;
                         }
-                        break;
+                    } else if (pointInside(x, y, submenuButtons[1])) {
+                        storyMenuOpen = false;
+                        freeMenuOpen = false;
                     }
                     continue;
                 }
+                bool clickedStart = pointInside(x, y, nativeStartButton);
                 for (std::size_t index = 0; index < mainButtons.size(); ++index) {
                     if (!pointInside(x, y, mainButtons[index])) continue;
                     selected = static_cast<int>(index);
-                    if (index == 0u) explainOpen = true;
-                    else if (index == 1u) {
-                        storyMenuOpen = true;
-                        submenuSelected = 0;
-                    } else if (index == 2u) {
-                        freeMenuOpen = true;
-                        submenuSelected = 0;
-                    } else if (index == 5u) optionOpen = true;
+                    clickedStart = false;
                     break;
+                }
+                if (clickedStart) {
+                    switch (selected) {
+                    case 0: storyMenuOpen = true; submenuSelected = 0; break;
+                    case 1: freeMenuOpen = true; submenuSelected = 0; break;
+                    case 6: explainOpen = true; break;
+                    case 7: optionOpen = true; break;
+                    default: break;
+                    }
                 }
             }
         }
@@ -547,23 +563,15 @@ std::optional<TitleSelection> runTitleMenu(
             drawMenuButton(renderer, generalButtons[3], "BACK", false, true,
                 &assets.button);
         } else if (storyMenuOpen || freeMenuOpen) {
-            drawCenteredText(renderer, 368.0F, 186.0F,
-                storyMenuOpen ? "STORY" : "FREE");
-            for (std::size_t index = 0; index < submenuButtons.size(); ++index) {
-                const bool enabled = index != 1u;
-                drawMenuButton(
-                    renderer, submenuButtons[index], submenuLabels[index],
-                    submenuSelected == static_cast<int>(index), enabled,
-                    &assets.button);
-            }
-            if (assets.cursor.texture != nullptr) {
-                const SDL_FRect cursorRect{
-                    submenuButtons[static_cast<std::size_t>(submenuSelected)].x - 14.0F,
-                    submenuButtons[static_cast<std::size_t>(submenuSelected)].y + 3.0F,
-                    10.0F, 18.0F
-                };
-                drawTexture(renderer, assets.cursor, cursorRect);
-            }
+            // The original title assets provide the Start Game button. The
+            // Windows Story bootstrap remains a separate handoff after this
+            // child-menu action; Continue/save restoration is not fabricated.
+            drawTextureRegion(
+                renderer, assets.modeSelect004,
+                SDL_FRect{0.0F, 0.0F, 256.0F, 64.0F},
+                nativeStartButton);
+            drawMenuButton(renderer, submenuButtons[1], "BACK",
+                submenuSelected == 1, true, &assets.button);
         } else if (explainOpen || optionOpen) {
             drawCenteredText(renderer, 360.0F, 199.0F,
                 explainOpen ? "EXPLAIN MODE" : "OPTION");
@@ -573,17 +581,33 @@ std::optional<TitleSelection> runTitleMenu(
             drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
         } else {
             for (std::size_t index = 0; index < mainButtons.size(); ++index) {
-                const bool enabled = index != 3u && index != 4u;
-                drawMenuButton(
-                    renderer, mainButtons[index], mainLabels[index],
-                    selected == static_cast<int>(index), enabled,
-                    &assets.button);
+                const std::int32_t row = nativeModeRows[index];
+                const bool inPrimaryAtlas = row < 6;
+                const MenuTexture& atlas = inPrimaryAtlas
+                    ? assets.modeSelect001 : assets.modeSelect002;
+                const std::int32_t atlasRow = inPrimaryAtlas ? row : row - 6;
+                const SDL_FRect sourceRect{
+                    0.0F, static_cast<float>(atlasRow * 40),
+                    225.0F, 40.0F
+                };
+                drawTextureRegion(
+                    renderer, atlas, sourceRect, mainButtons[index],
+                    selected == static_cast<int>(index) ? 255 : 220);
             }
+
+            // Native TitlePicker::drawGameStart uses the original 256x64
+            // Start Game art at (221,187) in the 480x320 canvas.
+            drawTextureRegion(
+                renderer, assets.modeSelect004,
+                SDL_FRect{0.0F, 0.0F, 256.0F, 64.0F},
+                nativeStartButton);
+
             if (assets.cursor.texture != nullptr) {
                 const SDL_FRect cursorRect{
-                    mainButtons[static_cast<std::size_t>(selected)].x - 14.0F,
-                    mainButtons[static_cast<std::size_t>(selected)].y + 3.0F,
-                    10.0F, 18.0F
+                    5.0F,
+                    mainButtons[static_cast<std::size_t>(selected)].y + 6.0F,
+                    18.0F,
+                    20.0F
                 };
                 drawTexture(renderer, assets.cursor, cursorRect);
             }
