@@ -7741,7 +7741,8 @@ public:
                    status == script::ScriptEventCheckStatus::winner_present;
         };
         const auto runSelector = [&](std::size_t stateIndex,
-                                     std::int32_t selector) {
+                                     std::int32_t selector,
+                                     bool retryingPreviouslyFailedCheck) {
             NativeSetGameEndPendingEventCheck pending{};
             pending.stateIndex = static_cast<std::int32_t>(stateIndex);
             pending.selector = selector;
@@ -7760,7 +7761,15 @@ public:
             } else {
                 stateResult.selector7EventCheck = eventCheck;
             }
-            if (!accepted(eventCheck.status)) {
+            // CheckTimerEvent's +0x24 one-shot write is committed even when
+            // ReserveScript reports queue_full_fallback_required. On a retry,
+            // not_found therefore cannot prove that the earlier event was
+            // successfully handled; keep the process fail-closed.
+            const bool eventCheckCompleted =
+                accepted(eventCheck.status) &&
+                (!retryingPreviouslyFailedCheck ||
+                 eventCheck.status != script::ScriptEventCheckStatus::not_found);
+            if (!eventCheckCompleted) {
                 result.status = NativeSetGameEndStatus::event_check_failed;
                 result.failedStateIndex =
                     static_cast<std::int32_t>(stateIndex);
@@ -7805,12 +7814,13 @@ public:
             stateResult.entered = true;
             stateResult.alreadyRuined = true;
             if (pending.selector == 4 &&
-                !runSelector(stateIndex, 4)) {
+                !runSelector(stateIndex, 4, true)) {
                 return result;
             }
             // If selector 4 was already accepted on an earlier frame, retry
             // only selector 7; never enqueue the successful selector twice.
-            if (!runSelector(stateIndex, 7)) {
+            if (!runSelector(
+                    stateIndex, 7, pending.selector == 7)) {
                 return result;
             }
             firstStateToCheck = stateIndex + 1u;
@@ -7845,11 +7855,11 @@ public:
             ruinFlags[stateIndex] = true;
             ++result.newlyRuinedStateCount;
 
-            if (!runSelector(stateIndex, 4)) {
+            if (!runSelector(stateIndex, 4, false)) {
                 return result;
             }
             // A successful selector 4 advances the continuation to selector 7.
-            if (!runSelector(stateIndex, 7)) {
+            if (!runSelector(stateIndex, 7, false)) {
                 return result;
             }
         }

@@ -1882,6 +1882,7 @@ bool testNativeSetGameEndStopsAfterSelectorFourQueueFailure() {
     }
 
     runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().stateLoopGateA850 = -1;
     runtime.state().ruinStateFlagsA810 =
         std::array<bool, game::kStateCount>{{false, false, false, false}};
 
@@ -1938,13 +1939,20 @@ bool testNativeSetGameEndStopsAfterSelectorFourQueueFailure() {
     const auto resumed = runtime.runNativeSetGameEndPass(predicateHost);
     const auto globalsAfterResume = runtime.copyNativeGameGlobals();
 
-    return expect(static_cast<bool>(resumed)
-                      && resumed.states[0].alreadyRuined
+    return expect(!static_cast<bool>(resumed)
+                      && resumed.status ==
+                          engine::NativeSetGameEndStatus::event_check_failed
+                      && resumed.failedStateIndex == 0
+                      && resumed.failedSelector == 4
                       && resumed.states[0].selector4EventCheck.has_value()
-                      && resumed.states[0].selector7EventCheck.has_value(),
-                  "the next SetGameEnd frame resumes selectors 4 then 7 even though A810 is already set")
-        && expect(!globalsAfterResume.pendingSetGameEndEventCheck.has_value(),
-                  "a fully completed selector pair clears the runtime continuation");
+                      && resumed.states[0].selector4EventCheck->status ==
+                          script::ScriptEventCheckStatus::not_found
+                      && !resumed.states[0].selector7EventCheck.has_value(),
+                  "a retry cannot treat a consumed one-shot descriptor as a completed EventCheck")
+        && expect(globalsAfterResume.pendingSetGameEndEventCheck.has_value()
+                      && globalsAfterResume.pendingSetGameEndEventCheck->stateIndex == 0
+                      && globalsAfterResume.pendingSetGameEndEventCheck->selector == 4,
+                  "the missing native full-queue fallback remains explicitly pending rather than advancing process 9");
 }
 
 bool testNativeSetGameEndSkipsRuinedStatesAndFailsClosedOnMissingArmyRows() {
