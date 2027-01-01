@@ -2046,6 +2046,7 @@ bool testProcess9ResumesAtSetGameEndWithoutRepeatingTurnEndPrefix() {
         return false;
     }
 
+    runtime.state().processSelector = 9;
     runtime.state().enteredStateMaskA7EC = 0x01u;
     runtime.state().stateLoopGateA850 = -1;
     runtime.state().ruinStateFlagsA810 =
@@ -2126,6 +2127,7 @@ bool testProcess9RejectsSuccessfulHostWithPendingSetGameEndContinuation() {
         return false;
     }
 
+    runtime.state().processSelector = 9;
     runtime.state().enteredStateMaskA7EC = 0x01u;
     runtime.state().stateLoopGateA850 = -1;
     runtime.state().ruinStateFlagsA810 =
