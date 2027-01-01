@@ -2889,7 +2889,7 @@ public:
         return this;
     }
 
-    void setTutorialMessageNo(std::int32_t messageNo) override {
+    void setTutorialMessageNo(std::int32_t messageNo) const override {
         tutorialMessageNumber_ = messageNo;
         const auto text = eventTextLocalization_.lookup(4, messageNo);
         if (text.value.has_value()) {
@@ -8831,8 +8831,8 @@ private:
     bool eventTextFrameContextInitialized_{false};
     std::optional<std::array<std::int32_t, 3>> warInfoLookupKey_{};
     std::string warInfoText_{};
-    std::optional<std::int32_t> tutorialMessageNumber_{};
-    std::string tutorialMessageText_{};
+    mutable std::optional<std::int32_t> tutorialMessageNumber_{};
+    mutable std::string tutorialMessageText_{};
     bool selectVisible_{false};
     std::int32_t selectedScriptChoiceIndex_{0};
     std::optional<std::int32_t> pendingScriptChoiceIndex_{};

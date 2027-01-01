@@ -31,7 +31,7 @@ using ScriptEventDescriptorRaw =
 class ScriptTutorialMessageHost {
 public:
     virtual ~ScriptTutorialMessageHost() = default;
-    virtual void setTutorialMessageNo(std::int32_t messageNo) = 0;
+    virtual void setTutorialMessageNo(std::int32_t messageNo) const = 0;
 };
 inline constexpr std::int32_t kScriptTimerUnitsPerEventStep = 30;
 inline constexpr std::int32_t kScriptTimerCountUpTerminalBoundary = 0xA44B;
@@ -1234,7 +1234,7 @@ struct ScriptEventCheckRequest {
 
 class ScriptEventPredicateHost : public ScriptTutorialMessageHost {
 public:
-    void setTutorialMessageNo(std::int32_t) override {}
+    void setTutorialMessageNo(std::int32_t) const override {}
     virtual ~ScriptEventPredicateHost() = default;
 
     // IsEventAppear is evaluated before the event type and selector match.

@@ -1141,7 +1141,7 @@ bool testReserveScriptTutorialQueueFullSidePathMatchesNativeMessageTable() {
 class RecordingTutorialMessageHost final
     : public script::ScriptTutorialMessageHost {
 public:
-    void setTutorialMessageNo(std::int32_t messageNo) override {
+    void setTutorialMessageNo(std::int32_t messageNo) const override {
         messageNumbers.push_back(messageNo);
         if (queue != nullptr) {
             activeIndexAtCallback = queue->state().activeEventIndex;
@@ -1149,8 +1149,8 @@ public:
     }
 
     script::ScriptEventQueueRuntime* queue{};
-    std::vector<std::int32_t> messageNumbers{};
-    std::optional<std::int32_t> activeIndexAtCallback{};
+    mutable std::vector<std::int32_t> messageNumbers{};
+    mutable std::optional<std::int32_t> activeIndexAtCallback{};
 };
 
 bool testReserveScriptTutorialMessageCallbackRunsBeforeDirectActivation() {
