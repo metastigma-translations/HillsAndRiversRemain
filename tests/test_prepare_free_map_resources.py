@@ -116,7 +116,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             ):
                 archive.writestr(
                     name if "/" in name else "English.lproj/" + name,
-                    b"YAS\\x00title-fixture",
+                    b"YAS\x00title-fixture",
                 )
 
         m4a_fixture = (
@@ -219,6 +219,10 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "English.lproj" / "stage10.yas").is_file())
             self.assertTrue((output / "English.lproj" / "stage01_01.bmp").is_file())
             self.assertTrue((output / "English.lproj" / "stage10_01.bmp").is_file())
+            self.assertEqual(
+                (output / "English.lproj" / "stage01.yas").read_bytes(),
+                b"YAS\\x00title-fixture",
+            )
             self.assertEqual(
                 (output / "cannon_001.png").read_bytes()[:8],
                 bytes([137, 80, 78, 71, 13, 10, 26, 10]),
