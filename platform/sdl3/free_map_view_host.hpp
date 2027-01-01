@@ -138,7 +138,8 @@ public:
         teleporterNativeSequenceActive_ = false;
         holdItemEffectAnimation_.reset();
         shieldItemEffectAnimation_.reset();
-        castItemEffectAnimation_.reset();
+        genericItemEffectAnimation_.reset();
+        activeNativeItemEffectSelector_ = -1;
         lastNativeItemEffectPresentationGeneration_ = 0u;
         teleporterEffectVisible_ = false;
         teleporterPromptVisible_ = false;
@@ -686,86 +687,61 @@ public:
     [[nodiscard]] bool loadNativeItemEffectAnimationResources(
         const std::filesystem::path& resourceDirectory) {
         nativeItemEffectYasAssetsLoaded_ = false;
+        for (auto& animation : nativeItemUseYas_) animation.reset();
         nativeHoldYas_.reset();
         nativeShieldYas_.reset();
-        nativeCastYas_.reset();
         nativeItemEffectAnimationMissingAtlases_.clear();
         nativeItemEffectAnimationResourceStatus_.clear();
+        genericItemEffectAnimation_.reset();
         holdItemEffectAnimation_.reset();
         shieldItemEffectAnimation_.reset();
-        castItemEffectAnimation_.reset();
+        activeNativeItemEffectSelector_ = -1;
         lastNativeItemEffectPresentationGeneration_ = 0u;
 
-        const auto* castAsset =
-            resources::nativeItemEffectAssetForSelector(1);
-        const auto* holdAsset =
-            resources::nativeItemEffectAssetForSelector(10);
-        const auto* shieldAsset =
-            resources::nativeItemEffectAssetForSelector(11);
-        if (castAsset == nullptr || holdAsset == nullptr || shieldAsset == nullptr) {
-            nativeItemEffectAnimationResourceStatus_ =
-                "Native cast/Hold/Shield selector catalog is incomplete.";
-            return false;
-        }
+        const auto loadSelector = [this, &resourceDirectory](
+            std::int32_t selector,
+            std::optional<resources::YasAnimationResource>& destination) {
+            const auto* asset =
+                resources::nativeItemEffectAssetForSelector(selector);
+            if (asset == nullptr) {
+                nativeItemEffectAnimationResourceStatus_ =
+                    "Native ItemEffect selector " + std::to_string(selector) +
+                    " is absent from the confirmed asset catalog.";
+                return false;
+            }
+            const auto loaded = resources::loadYasAnimationFile(
+                resourceDirectory / std::string(asset->animationFileName));
+            if (!loaded) {
+                nativeItemEffectAnimationResourceStatus_ =
+                    std::string(asset->animationFileName) +
+                    " failed to load (YAS status " +
+                    std::to_string(static_cast<int>(loaded.error)) + ").";
+                return false;
+            }
+            if (!resources::yasAnimationUsesNativeItemEffectAsset(
+                    *loaded.resource, *asset)) {
+                nativeItemEffectAnimationResourceStatus_ =
+                    std::string(asset->animationFileName) +
+                    " does not reference its native " +
+                    std::string(asset->textureFileName) + " atlas.";
+                return false;
+            }
+            destination = std::move(*loaded.resource);
+            return true;
+        };
 
-        const auto hold = resources::loadYasAnimationFile(
-            resourceDirectory / std::string(holdAsset->animationFileName));
-        if (!hold) {
-            nativeItemEffectAnimationResourceStatus_ =
-                std::string(holdAsset->animationFileName) +
-                " failed to load (YAS status " +
-                std::to_string(static_cast<int>(hold.error)) + ").";
+        // Game::UseItem's generic one-shot branch uses the raw item ID as
+        // ItemEffect selector for categories 1..4.
+        for (std::size_t index = 0; index < nativeItemUseYas_.size(); ++index) {
+            if (!loadSelector(static_cast<std::int32_t>(index) + 1,
+                              nativeItemUseYas_[index])) {
+                return false;
+            }
+        }
+        if (!loadSelector(10, nativeHoldYas_) ||
+            !loadSelector(11, nativeShieldYas_)) {
             return false;
         }
-        if (!resources::yasAnimationUsesNativeItemEffectAsset(
-                *hold.resource, *holdAsset)) {
-            nativeItemEffectAnimationResourceStatus_ =
-                std::string(holdAsset->animationFileName) +
-                " does not reference its native " +
-                std::string(holdAsset->textureFileName) + " atlas.";
-            return false;
-        }
-
-        const auto shield = resources::loadYasAnimationFile(
-            resourceDirectory / std::string(shieldAsset->animationFileName));
-        if (!shield) {
-            nativeItemEffectAnimationResourceStatus_ =
-                std::string(shieldAsset->animationFileName) +
-                " failed to load (YAS status " +
-                std::to_string(static_cast<int>(shield.error)) + ").";
-            return false;
-        }
-        if (!resources::yasAnimationUsesNativeItemEffectAsset(
-                *shield.resource, *shieldAsset)) {
-            nativeItemEffectAnimationResourceStatus_ =
-                std::string(shieldAsset->animationFileName) +
-                " does not reference its native " +
-                std::string(shieldAsset->textureFileName) + " atlas.";
-            return false;
-        }
-
-        const auto cast = resources::loadYasAnimationFile(
-            resourceDirectory / std::string(castAsset->animationFileName));
-        if (!cast) {
-            nativeItemEffectAnimationResourceStatus_ =
-                std::string(castAsset->animationFileName) +
-                " failed to load (YAS status " +
-                std::to_string(static_cast<int>(cast.error)) + ").";
-            return false;
-        }
-        if (!resources::yasAnimationUsesNativeItemEffectAsset(
-                *cast.resource, *castAsset)) {
-            nativeItemEffectAnimationResourceStatus_ =
-                std::string(castAsset->animationFileName) +
-                " does not reference its native " +
-                std::string(castAsset->textureFileName) + " atlas.";
-            return false;
-        }
-
-        nativeCastYas_ = std::move(*cast.resource);
-        nativeHoldYas_ = std::move(*hold.resource);
-        nativeShieldYas_ = std::move(*shield.resource);
-        nativeItemEffectYasAssetsLoaded_ = true;
 
         const auto inspectEmbeddedAtlas =
             [this](const resources::YasAnimationResource& animation) {
@@ -783,13 +759,19 @@ public:
                     }
                 }
             };
-        inspectEmbeddedAtlas(*nativeCastYas_);
+        for (const auto& animation : nativeItemUseYas_) {
+            if (animation.has_value()) inspectEmbeddedAtlas(*animation);
+        }
         inspectEmbeddedAtlas(*nativeHoldYas_);
         inspectEmbeddedAtlas(*nativeShieldYas_);
+        nativeItemEffectYasAssetsLoaded_ = true;
 
         nativeItemEffectAnimationResourceStatus_ =
-            "Native cast selector 1 loaded " +
-            std::to_string(nativeCastYas_->frames.size()) +
+            "Native generic ItemEffect selectors 1-4 loaded " +
+            std::to_string(nativeItemUseYas_[0]->frames.size()) + "/" +
+            std::to_string(nativeItemUseYas_[1]->frames.size()) + "/" +
+            std::to_string(nativeItemUseYas_[2]->frames.size()) + "/" +
+            std::to_string(nativeItemUseYas_[3]->frames.size()) +
             " frames; Hold selector 10 loaded " +
             std::to_string(nativeHoldYas_->frames.size()) +
             "; Shield selector 11 loaded " +
@@ -807,7 +789,7 @@ public:
                 "; SDL uses the original YAS frame geometry fallback.";
         } else {
             nativeItemEffectAnimationResourceStatus_ +=
-                " Original effect_002/effect_003/effect_004 atlases are embedded.";
+                " Original effect_001/effect_002/effect_003/effect_004 atlases are embedded.";
         }
         return true;
     }
@@ -822,9 +804,11 @@ public:
     // remains the only source of active Hold/Shield timers and draw origins.
     void updateNativeItemEffectPresentation() override {
         if (runtime_ == nullptr || !nativeItemEffectYasAssetsLoaded_ ||
-            !nativeCastYas_.has_value() || !nativeHoldYas_.has_value() ||
-            !nativeShieldYas_.has_value()) {
+            !nativeHoldYas_.has_value() || !nativeShieldYas_.has_value()) {
             return;
+        }
+        for (const auto& animation : nativeItemUseYas_) {
+            if (!animation.has_value()) return;
         }
 
         const auto& castRequest =
@@ -834,18 +818,26 @@ public:
             const resources::YasAnimationResource* selectorAnimation = nullptr;
             switch (castRequest->selector) {
             case 1:
-                if (nativeCastYas_.has_value()) {
-                    selectorAnimation = &*nativeCastYas_;
-                }
+            case 2:
+            case 3:
+            case 4:
+                selectorAnimation = &*nativeItemUseYas_[
+                    static_cast<std::size_t>(castRequest->selector - 1)];
                 break;
             case 10:
-                if (nativeHoldYas_.has_value()) {
-                    selectorAnimation = &*nativeHoldYas_;
-                }
+                selectorAnimation = &*nativeHoldYas_;
                 break;
             case 11:
-                if (nativeShieldYas_.has_value()) {
-                    selectorAnimation = &*nativeShieldYas_;
+                selectorAnimation = &*nativeShieldYas_;
+                break;
+            case 12:
+                if (teleporterMoveYas_.has_value()) {
+                    selectorAnimation = &*teleporterMoveYas_;
+                }
+                break;
+            case 13:
+                if (teleporterOutboundYas_.has_value()) {
+                    selectorAnimation = &*teleporterOutboundYas_;
                 }
                 break;
             default:
@@ -861,23 +853,27 @@ public:
                         runtime_->mapRuntime(), castRequest->stateIndex);
                 if (castPositions) {
                     if (castPositions.origins.empty()) {
-                        castItemEffectAnimation_.setOrigins({});
+                        genericItemEffectAnimation_.setOrigins({});
+                        activeNativeItemEffectSelector_ = -1;
                     } else {
-                        (void)castItemEffectAnimation_.start(
+                        (void)genericItemEffectAnimation_.start(
                             *selectorAnimation, std::move(castPositions.origins),
                             resources::YasPlaybackMode::play_once_and_hide);
+                        activeNativeItemEffectSelector_ = castRequest->selector;
                     }
                 } else {
-                    castItemEffectAnimation_.setOrigins({});
+                    genericItemEffectAnimation_.setOrigins({});
+                    activeNativeItemEffectSelector_ = -1;
                 }
             } else {
-                castItemEffectAnimation_.setOrigins({});
+                genericItemEffectAnimation_.setOrigins({});
+                activeNativeItemEffectSelector_ = -1;
             }
             lastNativeItemEffectPresentationGeneration_ =
                 castRequest->generation;
         }
-        if (castItemEffectAnimation_.snapshot().active) {
-            (void)castItemEffectAnimation_.updateOneNativeTick();
+        if (genericItemEffectAnimation_.snapshot().active) {
+            (void)genericItemEffectAnimation_.updateOneNativeTick();
         }
 
         auto hold = game::collectNativeHoldEffectPositions(
@@ -6451,12 +6447,36 @@ private:
             drawText(hit.x + 18.0F, hit.y - 8.0F, "Lava Cannon");
         }
 
-        // ItemEffect::draw() renders the selector-1 cast frame at every
-        // native owned-base position; play(int) uses play-once-and-hide.
-        const auto cast = castItemEffectAnimation_.snapshot();
-        if (nativeCastYas_.has_value() && cast.active) {
+        // Game::UseItem's generic ItemEffect renders one YAS frame at
+        // every owned-base position using the raw selector and mode 1.
+        const auto generic = genericItemEffectAnimation_.snapshot();
+        const resources::YasAnimationResource* genericResource = nullptr;
+        switch (activeNativeItemEffectSelector_) {
+        case 1:
+        case 2:
+        case 3:
+        case 4:
+            genericResource = &*nativeItemUseYas_[
+                static_cast<std::size_t>(activeNativeItemEffectSelector_ - 1)];
+            break;
+        case 10:
+            genericResource = nativeHoldYas_.has_value() ? &*nativeHoldYas_ : nullptr;
+            break;
+        case 11:
+            genericResource = nativeShieldYas_.has_value() ? &*nativeShieldYas_ : nullptr;
+            break;
+        case 12:
+            genericResource = teleporterMoveYas_.has_value() ? &*teleporterMoveYas_ : nullptr;
+            break;
+        case 13:
+            genericResource = teleporterOutboundYas_.has_value() ? &*teleporterOutboundYas_ : nullptr;
+            break;
+        default:
+            break;
+        }
+        if (genericResource != nullptr && generic.active) {
             const auto plan = resources::buildYasFrameDrawPlan(
-                *nativeCastYas_, cast.frameIndex, cast.origins);
+                *genericResource, generic.frameIndex, generic.origins);
             (void)drawYasFrame(plan, 255, 255, 255, width, height);
         }
 
@@ -7385,12 +7405,14 @@ private:
     std::string teleporterAnimationResourceStatus_{};
     bool teleporterYasAssetsLoaded_{false};
     bool teleporterNativeSequenceActive_{false};
-    std::optional<resources::YasAnimationResource> nativeCastYas_{};
+    std::array<std::optional<resources::YasAnimationResource>, 4>
+        nativeItemUseYas_{};
     std::optional<resources::YasAnimationResource> nativeHoldYas_{};
     std::optional<resources::YasAnimationResource> nativeShieldYas_{};
-    game::NativeMultiPositionItemEffectAnimation castItemEffectAnimation_{};
+    game::NativeMultiPositionItemEffectAnimation genericItemEffectAnimation_{};
     game::NativeMultiPositionItemEffectAnimation holdItemEffectAnimation_{};
     game::NativeMultiPositionItemEffectAnimation shieldItemEffectAnimation_{};
+    std::int32_t activeNativeItemEffectSelector_{-1};
     std::uint64_t lastNativeItemEffectPresentationGeneration_{0};
     std::vector<std::string> nativeItemEffectAnimationMissingAtlases_{};
     std::string nativeItemEffectAnimationResourceStatus_{};
