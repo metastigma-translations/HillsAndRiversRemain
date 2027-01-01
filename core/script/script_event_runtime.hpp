@@ -744,9 +744,18 @@ struct ScriptVisualEffectSnapshot {
     std::int32_t toneProgress168{0};
 };
 
+struct ScriptYesNoBranchTargets {
+    // SelectFunc reads +0x740 for selection 0 and +0x73C for selection 1.
+    std::int32_t selectionZeroTarget{-1};
+    std::int32_t selectionOneTarget{-1};
+};
+
 struct ScriptEventRuntimeSnapshot {
     ScriptEventQueueSnapshot queue{};
     ScriptEventDescriptorTableSnapshot descriptorTable{};
+    // yesNoScript stores the two signed BE16 branch targets at Script +0x73C/+0x740.
+    // The branch values remain unknown until opcode 36 is actually executed.
+    std::optional<ScriptYesNoBranchTargets> yesNoBranchTargets{};
     // Embedded Script::EventFlag storage at +0x14 (8 words), +0x34
     // (1 word), and +0x38 (16 words). Included in the owned Script snapshot
     // so engine copy/restore preserves all 800 numeric flag bits.

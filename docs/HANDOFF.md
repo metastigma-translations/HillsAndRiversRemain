@@ -3132,3 +3132,31 @@ Connected the remaining confirmed one-shot Game::UseItem routes to the existing 
 The selector-indexed resource table has ten slots, with only native selectors 0–4 and 8–9 populated. Its validation checks only those seven slots; missing selectors 5–7 are not treated as load failures. Loose-resource staging and the Windows runtime manifest now include e_hors_001.yas, e_merc_001.yas and the effect_001.png atlas needed by selectors 0, 2 and 8. The runtime EXE still reads loose files from its resource root; ZIPs are only used by CI tooling to stage source files, never by the game.
 
 Regression checks cover the category8 Field HQ and category9 Draft presentation requests, including their selected base indices, and the raw single-base origin helper. Windows x86/x64 Actions were triggered for the latest branch commits but were still queued at this checkpoint; no green result is claimed yet. PR #1 remains on implementation/battlefunc-movement-pass; main was not changed.
+
+
+## Script opcode 36 interactive branch choice — 2027-01-01
+
+Connected the previously blocking Script yes/no wait to the SDL Free Map input
+and presentation path. The original `yesNoScript` command supplies two signed
+BE16 nested-command targets: bytes +1..+2 are stored at Script +0x73C and
+bytes +3..+4 at +0x740. Native `SelectFunc` reads +0x740 for numeric choice 0
+and +0x73C for choice 1, writes that target to Script +0x10C, then clears
+operation state +0x110. The new portable helper preserves that mapping,
+validates the selected branch against the active event's loaded command vector,
+and fails closed on malformed or out-of-range data.
+
+The SDL host now presents two neutral `Choice 1` / `Choice 2` buttons. The
+player can choose by clicking/tapping a button, pressing 1/2, or moving with
+the arrow keys and confirming with Enter/Space. It does not invent localized
+Yes/No captions: opcode 36 carries branch indices, not button text. The
+selection is committed through the EventCtrl SelectFunc phase, so the script
+remains blocked until actual user input and then resumes from the native
+branch target.
+
+Nine regression groups cover signed target decoding, the selection/target
+mapping, commit and state clearing, invalid input, missing data, range checks
+and the end-of-event boundary. The test is registered in CMake, native
+progression CI, and both Windows x86/x64 builds. These changes remain on
+`implementation/battlefunc-movement-pass`; no main changes or runtime ZIP
+access were introduced. The latest Windows checks must finish before this
+checkpoint is marked CI-verified.

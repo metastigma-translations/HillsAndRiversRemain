@@ -12,6 +12,7 @@
 #include "../../core/game/map_navigation.hpp"
 #include "../../core/script/script_event_predicates.hpp"
 #include "../../core/script/script_event_controller.hpp"
+#include "../../core/script/script_yes_no_choice.hpp"
 #include "../../core/game/map_route_runtime.hpp"
 #include "../../core/game/native_base_hit_test.hpp"
 #include "../../core/game/native_map_view_transform.hpp"
@@ -85,6 +86,9 @@ public:
 
     [[nodiscard]] bool attachRuntime(engine::GameEngineRuntime& runtime) {
         runtime_ = &runtime;
+        selectVisible_ = false;
+        selectedScriptChoiceIndex_ = 0;
+        pendingScriptChoiceIndex_.reset();
         gameplayMapTap_.begin();
         mapPointerGesture_ = {};
         cursorEffectMarkerBaseIndices_.clear();
@@ -2003,7 +2007,7 @@ public:
         std::uint8_t opcode,
         const std::vector<std::uint8_t>& nativeCommandBytes,
         script::ScriptEventRuntimeSnapshot& snapshot) override {
-        if (opcode == 33u || opcode == 32u || opcode == 31u ||
+        if (opcode == 36u || opcode == 33u || opcode == 32u || opcode == 31u ||
             opcode == 30u || opcode == 24u || opcode == 18u) {
             if (!snapshot.queue.commandCursor.has_value() ||
                 *snapshot.queue.commandCursor != commandIndex ||
@@ -2012,6 +2016,28 @@ public:
                     "Native Script command cursor is unavailable, mismatched or overflowing.";
                 return std::nullopt;
             }
+        }
+
+        if (opcode == 36u) {
+            // The original yesNo child stages branch targets in yesNoScript,
+            // then raises operation state36 while waiting for the user's
+            // selection. SDL has no separate UIKit child object, so this host
+            // owns that presentation boundary and supplies only numeric 0/1.
+            const auto targets =
+                script::decodeScriptYesNoBranchTargets(nativeCommandBytes);
+            if (!targets.has_value() ||
+                eventIndex != snapshot.queue.activeEventIndex) {
+                statusText_ = "Malformed or detached native Script choice command.";
+                return std::nullopt;
+            }
+            snapshot.yesNoBranchTargets = *targets;
+            snapshot.queue.operationState = 36;
+            selectedScriptChoiceIndex_ = 0;
+            pendingScriptChoiceIndex_.reset();
+            selectVisible_ = true;
+            statusText_ =
+                "Script choice pending: select Choice 1 or Choice 2.";
+            return 0;
         }
 
         if (opcode == 31u) {
@@ -2361,7 +2387,9 @@ public:
         return cursorEffectWaitActive_ && cursorEffectBlinkVisible_;
     }
 
-    void endEventScene(script::ScriptEventRuntimeSnapshot&) override {
+    void endEventScene(script::ScriptEventRuntimeSnapshot& snapshot) override {
+        snapshot.yesNoBranchTargets.reset();
+        pendingScriptChoiceIndex_.reset();
         eventSceneEnded_ = true;
         messageVisible_ = false;
         messageAdvanceRequested_ = false;
@@ -2440,11 +2468,41 @@ public:
         }
     }
 
-    void selectFunc(script::ScriptEventRuntimeSnapshot&) override {
-        // operation state 36 is a native selection/menu boundary. Keep it
-        // blocked until its menu input/model is connected; never auto-select.
-        selectVisible_ = true;
-        statusText_ = "Native Script selection menu requires its choice UI.";
+    void selectFunc(script::ScriptEventRuntimeSnapshot& snapshot) override {
+        // This is the SDL counterpart of native SelectFunc: wait until the
+        // user supplies a choice, then commit the signed BE16 branch target.
+        // Choice labels remain neutral because the command carries indices,
+        // not localized Yes/No strings.
+        if (!snapshot.yesNoBranchTargets.has_value()) {
+            selectVisible_ = true;
+            statusText_ =
+                "Script selection is waiting, but its branch targets are unavailable.";
+            return;
+        }
+        if (!pendingScriptChoiceIndex_.has_value()) {
+            selectVisible_ = true;
+            return;
+        }
+
+        const std::int32_t selected = *pendingScriptChoiceIndex_;
+        const auto result = script::applyScriptYesNoChoice(snapshot, selected);
+        if (!result) {
+            pendingScriptChoiceIndex_.reset();
+            selectVisible_ = true;
+            statusText_ =
+                "Script choice could not resume: native branch target is unavailable or invalid.";
+            return;
+        }
+
+        pendingScriptChoiceIndex_.reset();
+        selectVisible_ = false;
+        selectedScriptChoiceIndex_ = 0;
+        if (runtime_ != nullptr) {
+            runtime_->state().dialogModeA87C = 0;
+        }
+        statusText_ = "Script Choice " + std::to_string(selected + 1) +
+            " committed; continuing at native command " +
+            std::to_string(result.branchTarget) + ".";
     }
 
     void shakeFunc(script::ScriptEventRuntimeSnapshot&) override {
@@ -2648,6 +2706,10 @@ public:
 
     // GamePlatformServices.
     void onPlatformEvent(const PlatformEvent& event) override {
+        if (selectVisible_) {
+            handleScriptYesNoEvent(event);
+            return;
+        }
         if (event.type == PlatformEventType::key_down &&
             event.code == SDLK_V && !event.repeat) {
             audioSettingsVisible_ = !audioSettingsVisible_;
@@ -3131,6 +3193,111 @@ private:
             ? "Inventory opened. Up/Down selects a raw slot; Enter uses supported items."
             : "Inventory is empty.";
         return true;
+    }
+
+    [[nodiscard]] static SDL_FRect scriptYesNoPanelRect(
+        int width, int height) noexcept {
+        const float panelWidth = std::max(
+            160.0F,
+            std::min(460.0F, static_cast<float>(width) - 24.0F));
+        constexpr float panelHeight = 144.0F;
+        return SDL_FRect{
+            (static_cast<float>(width) - panelWidth) * 0.5F,
+            std::max(12.0F,
+                (static_cast<float>(height) - panelHeight) * 0.5F),
+            panelWidth,
+            panelHeight
+        };
+    }
+
+    [[nodiscard]] static std::array<SDL_FRect, 2> scriptYesNoButtonRects(
+        int width, int height) noexcept {
+        const SDL_FRect panel = scriptYesNoPanelRect(width, height);
+        const float buttonWidth = (panel.w - 56.0F) * 0.5F;
+        const float buttonY = panel.y + 86.0F;
+        return {{
+            SDL_FRect{panel.x + 20.0F, buttonY, buttonWidth, 40.0F},
+            SDL_FRect{
+                panel.x + 36.0F + buttonWidth,
+                buttonY,
+                buttonWidth,
+                40.0F
+            }
+        }};
+    }
+
+    void queueScriptYesNoChoice(std::int32_t selection) {
+        if (selection < 0 || selection > 1 ||
+            pendingScriptChoiceIndex_.has_value()) {
+            return;
+        }
+        selectedScriptChoiceIndex_ = selection;
+        pendingScriptChoiceIndex_ = selection;
+        statusText_ = "Script Choice " + std::to_string(selection + 1) +
+            " selected; applying the native branch on the next update.";
+    }
+
+    void handleScriptYesNoEvent(const PlatformEvent& event) {
+        if (pendingScriptChoiceIndex_.has_value()) return;
+
+        if (event.type == PlatformEventType::key_down && !event.repeat) {
+            if (event.code == SDLK_LEFT || event.code == SDLK_UP) {
+                selectedScriptChoiceIndex_ = 0;
+                statusText_ = "Script Choice 1 selected. Press Enter to continue.";
+            } else if (event.code == SDLK_RIGHT || event.code == SDLK_DOWN) {
+                selectedScriptChoiceIndex_ = 1;
+                statusText_ = "Script Choice 2 selected. Press Enter to continue.";
+            } else if (event.code == SDLK_1 || event.code == SDLK_KP_1) {
+                queueScriptYesNoChoice(0);
+            } else if (event.code == SDLK_2 || event.code == SDLK_KP_2) {
+                queueScriptYesNoChoice(1);
+            } else if (event.code == SDLK_RETURN ||
+                       event.code == SDLK_KP_ENTER ||
+                       event.code == SDLK_SPACE) {
+                queueScriptYesNoChoice(selectedScriptChoiceIndex_);
+            }
+            return;
+        }
+
+        if (event.type == PlatformEventType::mouse_button_up &&
+            event.code == SDL_BUTTON_LEFT) {
+            int width = 0;
+            int height = 0;
+            if (renderer_ == nullptr ||
+                !SDL_GetRenderOutputSize(renderer_, &width, &height)) {
+                return;
+            }
+            const auto buttons = scriptYesNoButtonRects(width, height);
+            for (std::size_t i = 0; i < buttons.size(); ++i) {
+                const auto& rect = buttons[i];
+                if (event.x >= rect.x && event.x < rect.x + rect.w &&
+                    event.y >= rect.y && event.y < rect.y + rect.h) {
+                    queueScriptYesNoChoice(static_cast<std::int32_t>(i));
+                    return;
+                }
+            }
+            return;
+        }
+
+        if (event.type == PlatformEventType::touch_up) {
+            int width = 0;
+            int height = 0;
+            if (renderer_ == nullptr ||
+                !SDL_GetRenderOutputSize(renderer_, &width, &height)) {
+                return;
+            }
+            const float x = event.x * static_cast<float>(width);
+            const float y = event.y * static_cast<float>(height);
+            const auto buttons = scriptYesNoButtonRects(width, height);
+            for (std::size_t i = 0; i < buttons.size(); ++i) {
+                const auto& rect = buttons[i];
+                if (x >= rect.x && x < rect.x + rect.w &&
+                    y >= rect.y && y < rect.y + rect.h) {
+                    queueScriptYesNoChoice(static_cast<std::int32_t>(i));
+                    return;
+                }
+            }
+        }
     }
 
     void cycleItemUseSelection(std::int32_t direction) {
@@ -6762,7 +6929,46 @@ private:
             drawParticipantSetup(width, height);
         }
         drawAudioSettingsPanel(width, height);
+        drawScriptYesNoPanel(width, height);
         (void)SDL_RenderPresent(renderer_);
+    }
+
+    void drawScriptYesNoPanel(int width, int height) {
+        if (renderer_ == nullptr || !selectVisible_) return;
+
+        const SDL_FRect panel = scriptYesNoPanelRect(width, height);
+        const auto buttons = scriptYesNoButtonRects(width, height);
+        (void)SDL_SetRenderDrawColor(renderer_, 8, 13, 23, 250);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 112, 218, 241, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+        drawText(panel.x + 18.0F, panel.y + 16.0F, "Script choice");
+        drawText(
+            panel.x + 18.0F, panel.y + 42.0F,
+            "Choose a branch to continue. Arrow keys move; Enter confirms.");
+
+        for (std::size_t i = 0; i < buttons.size(); ++i) {
+            const SDL_FRect& button = buttons[i];
+            if (static_cast<std::int32_t>(i) == selectedScriptChoiceIndex_) {
+                (void)SDL_SetRenderDrawColor(renderer_, 34, 91, 124, 255);
+            } else {
+                (void)SDL_SetRenderDrawColor(renderer_, 35, 44, 58, 255);
+            }
+            (void)SDL_RenderFillRect(renderer_, &button);
+            (void)SDL_SetRenderDrawColor(renderer_, 112, 218, 241, 255);
+            (void)SDL_RenderRect(renderer_, &button);
+            (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
+            const std::string label = "Choice " +
+                std::to_string(i + 1u) + "  [" +
+                std::to_string(i + 1u) + "]";
+            drawText(button.x + 16.0F, button.y + 12.0F, label);
+        }
+        if (pendingScriptChoiceIndex_.has_value()) {
+            drawText(
+                panel.x + 18.0F, panel.y + 72.0F,
+                "Applying selected branch...");
+        }
     }
 
     void drawCursorEffectMarkers(int width, int height) {
@@ -7549,6 +7755,8 @@ private:
     std::optional<std::int32_t> eventTextFrameLastModeSelector_{};
     bool eventTextFrameContextInitialized_{false};
     bool selectVisible_{false};
+    std::int32_t selectedScriptChoiceIndex_{0};
+    std::optional<std::int32_t> pendingScriptChoiceIndex_{};
     bool eventSceneEnded_{false};
     std::size_t pendingVisualServiceCount_{0};
     std::int32_t lastUnsupportedEvent_{-1};

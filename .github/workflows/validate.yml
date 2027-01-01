@@ -229,6 +229,13 @@ jobs:
           -o /tmp/test_script_event_controller
       - name: Run Script EventCtrl controller tests
         run: /tmp/test_script_event_controller
+      - name: Build native Script yes/no choice tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_script_yes_no_choice.cpp
+          -o /tmp/test_script_yes_no_choice
+      - name: Run native Script yes/no choice tests
+        run: /tmp/test_script_yes_no_choice
       - name: Build Script EventText runtime tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
@@ -546,6 +553,7 @@ jobs:
           test_game_engine_runtime
           test_native_base_hit_test
           test_native_audio_assets test_native_deferred_map_tap
+          test_script_yes_no_choice
           --parallel 2
       - name: Run Windows SDL3 and EventText tests
         run: ctest --test-dir build-${{ matrix.architecture }} -C Release --output-on-failure
