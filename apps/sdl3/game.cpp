@@ -145,28 +145,20 @@ void drawMenuButton(
 }
 
 struct TitleAssets {
-    MenuTexture button{};
     MenuTexture cursor{};
     MenuTexture logo{};
     MenuTexture copyright{};
     MenuTexture modeSelect001{};
     MenuTexture modeSelect002{};
     MenuTexture modeSelect004{};
-    MenuTexture helpFrame{};
-    MenuTexture nameLite{};
-    MenuTexture startButton{};
 
     void destroy() noexcept {
-        button.destroy();
         cursor.destroy();
         logo.destroy();
         copyright.destroy();
         modeSelect001.destroy();
         modeSelect002.destroy();
         modeSelect004.destroy();
-        helpFrame.destroy();
-        nameLite.destroy();
-        startButton.destroy();
     }
 };
 
@@ -181,8 +173,6 @@ bool loadTitleAssets(
         renderer, resourceRoot / "copyright.bmp", assets.copyright);
     const bool cursor = loadBmpTexture(
         renderer, resourceRoot / "title_cursor_001.bmp", assets.cursor);
-    const bool button = loadBmpTexture(
-        renderer, english / "menu_button_top.bmp", assets.button);
     const bool mode001 = loadBmpTexture(
         renderer, english / "title_mode_select_001.bmp",
         assets.modeSelect001);
@@ -192,14 +182,7 @@ bool loadTitleAssets(
     const bool mode004 = loadBmpTexture(
         renderer, english / "title_mode_select_004.bmp",
         assets.modeSelect004);
-    const bool help = loadBmpTexture(
-        renderer, resourceRoot / "title_help_frame.bmp", assets.helpFrame);
-    const bool nameLite = loadBmpTexture(
-        renderer, english / "title_name_lite_001.bmp", assets.nameLite);
-    const bool start = loadBmpTexture(
-        renderer, english / "b_start_001.bmp", assets.startButton);
-    return logo && copyright && cursor && button && mode001 &&
-        mode002 && mode004 && help && nameLite && start;
+    return logo && copyright && cursor && mode001 && mode002 && mode004;
 }
 
 enum class MenuAction {
@@ -557,14 +540,10 @@ std::optional<TitleSelection> runTitleMenu(
             drawCenteredText(renderer, 240.0F, 194.0F, "STORY — NEW GAME");
             drawCenteredText(renderer, 240.0F, 204.0F,
                 "General: " + std::to_string(generalId));
-            drawMenuButton(renderer, generalButtons[0], "<", false, true,
-                &assets.button);
-            drawMenuButton(renderer, generalButtons[1], ">", false, true,
-                &assets.button);
-            drawMenuButton(renderer, generalButtons[2], "START", true, true,
-                &assets.button);
-            drawMenuButton(renderer, generalButtons[3], "BACK", false, true,
-                &assets.button);
+            drawMenuButton(renderer, generalButtons[0], "<", false, true);
+            drawMenuButton(renderer, generalButtons[1], ">", false, true);
+            drawMenuButton(renderer, generalButtons[2], "START", true, true);
+            drawMenuButton(renderer, generalButtons[3], "BACK", false, true);
         } else if (storyMenuOpen || freeMenuOpen) {
             // The original title assets provide the Start Game button. The
             // Windows Story bootstrap remains a separate handoff after this
@@ -574,7 +553,7 @@ std::optional<TitleSelection> runTitleMenu(
                 SDL_FRect{0.0F, 0.0F, 256.0F, 64.0F},
                 nativeStartButton);
             drawMenuButton(renderer, submenuButtons[1], "BACK",
-                submenuSelected == 1, true, &assets.button);
+                submenuSelected == 1, true);
         } else if (explainOpen || optionOpen) {
             drawCenteredText(renderer, 360.0F, 199.0F,
                 explainOpen ? "EXPLAIN MODE" : "OPTION");
