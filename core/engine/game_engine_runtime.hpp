@@ -7773,14 +7773,12 @@ public:
             } else {
                 stateResult.selector7EventCheck = eventCheck;
             }
-            // CheckTimerEvent's +0x24 one-shot write is committed even when
-            // ReserveScript reports queue_full_fallback_required. On a retry,
-            // not_found therefore cannot prove that the earlier event was
-            // successfully handled; keep the process fail-closed.
-            const bool eventCheckCompleted =
-                accepted(eventCheck.status) &&
-                (!retryingPreviouslyFailedCheck ||
-                 eventCheck.status != script::ScriptEventCheckStatus::not_found);
+            // Type-4 ExtraEvent has no CheckTimerEvent +0x24 mutation.
+            // A retry that now finds no matching descriptor is a completed
+            // EventCheck outcome; queue saturation itself is handled by the
+            // native ReserveScript direct-activation fallback.
+
+            const bool eventCheckCompleted = accepted(eventCheck.status);
             if (!eventCheckCompleted) {
                 result.status = NativeSetGameEndStatus::event_check_failed;
                 result.failedStateIndex =

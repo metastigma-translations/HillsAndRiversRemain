@@ -225,7 +225,7 @@ int main() {
         && testGetArmyPointInterpolatesMiddleRoadSegment()
         && testEqualityAtTargetBoundarySelectsTargetEntrySegment()
         && testGetArmyPointInterpolatesTargetEntryAndEndsAtBaseCenter()
-        && testNegativeProgressReturnsGetArmyPathStart()
+        && testNegativeProgressReturnsGetArmyPathStartWithoutDestination()
         && testMapRouteRuntimeResolvesLiveArmyPointFromOwnedRows()
         && testInvalidNativeSelectorsAndThresholdsAreRejected();
     if (passed) {

@@ -2491,6 +2491,17 @@ bool testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation() {
     runtime.state().stateLoopGateA850 = -1;
     const auto full = runtime.runScriptEventCheck(request, host);
     after = runtime.copyNativeScriptEventSnapshot();
+    bool queuedIndicesPreserved = after.has_value();
+    if (after.has_value()) {
+        for (std::size_t slot = 0;
+             slot < after->queue.pendingEventIndices.size(); ++slot) {
+            if (after->queue.pendingEventIndices[slot] !=
+                static_cast<std::int32_t>(100u + slot)) {
+                queuedIndicesPreserved = false;
+                break;
+            }
+        }
+    }
     return expect(full.status ==
                       script::ScriptEventCheckStatus::reserved_active
                       && full.queueFullFallbackUsed
@@ -2502,12 +2513,7 @@ bool testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation() {
                       && after->queue.operationState == -1
                       && after->queue.skipTarget11C == -1,
                   "queue-full fallback replaces the active event and resets the native Script cursor/state")
-        && expect(std::all_of(
-                      after->queue.pendingEventIndices.begin(),
-                      after->queue.pendingEventIndices.end(),
-                      [index = std::int32_t{100}](std::int32_t value) mutable {
-                          return value == index++;
-                      }),
+        && expect(queuedIndicesPreserved,
                   "native direct activation leaves all sixteen queued indices untouched");
 }
 
