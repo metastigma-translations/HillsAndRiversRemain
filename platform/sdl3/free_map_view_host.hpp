@@ -222,8 +222,6 @@ public:
             stageConfigVisible_ = false;
             participantSetupVisible_ = false;
             storyIntroAcknowledged_ = false;
-            storyStageAcknowledged_ = false;
-            storyStartAnimationAcknowledged_ = false;
             statusText_ = "Story stage 1 — Introduction";
         }
 
@@ -7165,7 +7163,7 @@ private:
             if (storyStageAnimation_.has_value() &&
                 storyStageAnimationCursor_.visible()) {
                 const std::vector<resources::YasAnimationDrawOrigin> origins{{
-                    623.5F, 511.5F
+                    623, 511
                 }};
                 const auto plan = resources::buildYasFrameDrawPlan(
                     *storyStageAnimation_,
@@ -7179,7 +7177,7 @@ private:
             if (storyStartAnimation_.has_value() &&
                 storyStartAnimationCursor_.visible()) {
                 const std::vector<resources::YasAnimationDrawOrigin> origins{{
-                    623.5F, 511.5F
+                    623, 511
                 }};
                 const auto plan = resources::buildYasFrameDrawPlan(
                     *storyStartAnimation_,
@@ -9274,8 +9272,6 @@ private:
     bool stageConfigVisible_{false};
     bool storyMode_{false};
     bool storyIntroAcknowledged_{false};
-    bool storyStageAcknowledged_{false};
-    bool storyStartAnimationAcknowledged_{false};
     bool storyIntroductionLoaded_{false};
     resources::BinaryPlistStringTable storyIntroductionText_{};
     std::optional<resources::YasAnimationResource> storyStageAnimation_{};
