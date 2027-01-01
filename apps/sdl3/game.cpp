@@ -431,7 +431,21 @@ bool runStory(
             static_cast<int>(introStatus));
         return false;
     }
-    (void)gameHost.loadEnglishLocalization(resourceRoot / "English.lproj", 0);
+    const auto localization = gameHost.loadEnglishLocalization(
+        resourceRoot / "English.lproj", 0);
+    if (!localization.gameLoaded() ||
+        !localization.commonSentenceLoaded() ||
+        localization.storyText !=
+            hills_and_rivers::resources::EventTextTableLoadStatus::loaded ||
+        !localization.charaLoaded()) {
+        std::fprintf(stderr,
+            "Story localization is incomplete (Game=%d, CommonSentence=%d, StoryTxt00=%d, Chara=%d).\\n",
+            static_cast<int>(localization.game),
+            static_cast<int>(localization.commonSentence),
+            static_cast<int>(localization.storyText),
+            static_cast<int>(localization.chara));
+        return false;
+    }
     (void)gameHost.loadItemLocalization(resourceRoot / "English.lproj");
     gameHost.setMapResourceDirectory(resourceRoot);
 
