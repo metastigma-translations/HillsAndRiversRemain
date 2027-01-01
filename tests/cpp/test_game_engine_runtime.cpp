@@ -975,11 +975,12 @@ struct RecordingGamePlayProcess9Host final : engine::GamePlayProcess9Host {
     std::array<game::BombAnimationPositionRequest,game::kStateCount> positions{};
     std::size_t positionCount{0};
     bool pendingBombEffects{false};
+    bool gameEndSucceeds{true};
     void updateCharacter() override { calls.push_back("character"); }
     void updateComputer() override { calls.push_back("computer"); }
     bool setGameEnd() override {
         calls.push_back("set-game-end");
-        return true;
+        return gameEndSucceeds;
     }
     void bombardFunc() override { calls.push_back("bombard"); }
     void clearGameEndNotifications() override {
@@ -1087,6 +1088,50 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
                       "set-game-end", "bombard", "lava", "war-info",
                       "clear-game-end-notifications"},
                   "process-9 shell clears its presentation notifications only after the native GamePlay tail");
+}
+
+bool testProcess9SetGameEndFailureStopsBeforeBombardAndTransition() {
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    runtime.state().dialogExceptionValue = 0;
+    runtime.state().turnCountA7F8 = 7;
+    runtime.state().stateLoopGateA850 = 0;
+    runtime.state().enteredStateMaskA7EC = std::uint32_t{1};
+    runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
+    runtime.state().scriptTimerValueA714 = 9;
+    runtime.state().rawWordA890 = 17;
+    runtime.turnEndCountdownRuntime().restoreSuspendValue(1);
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{0, 0}},
+        -1
+    });
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot())
+                && runtime.mapRuntime().stateDataRuntime()
+                       .setProcessPassEffectCounter(0, 0, 1),
+                "SetGameEnd failure fixture imports complete army rows and timer state")) {
+        return false;
+    }
+
+    RecordingGamePlayProcess9Host host;
+    host.gameEndSucceeds = false;
+    const auto result = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv6, false, host);
+
+    return expect(result.status == engine::GamePlayProcess9Status::game_end_failed
+                      && !result.gameEndTransitionScheduled
+                      && !result.logicalTurnEndCalled == false
+                      && result.turnEnd.logicalTurnEndExecuted
+                      && runtime.state().processSelector == 9
+                      && runtime.state().rawWordA890 ==
+                         std::optional<std::int32_t>{17},
+                  "SetGameEnd failure leaves process 9 and its fade counter unchanged")
+        && expect(host.calls == std::vector<std::string>{
+                      "character", "computer", "sound-3", "event-4-1-0-0",
+                      "turn-end-bombard", "script-value-10", "event-check-5",
+                      "set-game-end"},
+                  "SetGameEnd failure stops before BombardFunc, Lava/Bomb/WarInfo and notification clearing");
 }
 
 bool testProcess9NoWinnerDoesNotScheduleGameEndTransition() {
@@ -10717,6 +10762,7 @@ int main() {
         && testLogicalTurnEndRejectsIncompleteArmyBeforeAnyEntryCallback()
         && testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime()
         && testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder()
+        && testProcess9SetGameEndFailureStopsBeforeBombardAndTransition()
         && testProcess9NoWinnerDoesNotScheduleGameEndTransition()
         && testNativeFadeOutUsesTheThirtyNinthIncrementAndWinnerIdentity()
         && testNativeSetGameEndMarksDefeatedEnteredStateAndChecksSelectorsFourAndSeven()
@@ -10852,5 +10898,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 151 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 152 GameEngineRuntime test groups\n";
 }
