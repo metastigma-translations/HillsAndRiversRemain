@@ -1932,12 +1932,26 @@ bool testNativeSetGameEndStopsAfterSelectorFourQueueFailure() {
         return false;
     }
 
-    auto releasedQueue = *after;
+    engine::GameEngineRuntime restoredRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(restoredRuntime.restoreNativeGameGlobals(globalsAfterFailure),
+                "GameEngineGlobalsSnapshot restores the pending SetGameEnd continuation")) {
+        return false;
+    }
+    const auto restoredEvents = restoredRuntime.copyNativeScriptEventSnapshot();
+    if (!expect(restoredEvents.has_value()
+                    && restoredRuntime.copyNativeGameGlobals()
+                           .pendingSetGameEndEventCheck.has_value(),
+                "the restored runtime retains both Script queue and pending selector state")) {
+        return false;
+    }
+
+    auto releasedQueue = *restoredEvents;
     releasedQueue.queue.activeEventIndex = -1;
     releasedQueue.queue.pendingEventIndices.fill(-1);
-    runtime.restoreNativeScriptEventSnapshot(releasedQueue);
-    const auto resumed = runtime.runNativeSetGameEndPass(predicateHost);
-    const auto globalsAfterResume = runtime.copyNativeGameGlobals();
+    restoredRuntime.restoreNativeScriptEventSnapshot(releasedQueue);
+    const auto resumed = restoredRuntime.runNativeSetGameEndPass(predicateHost);
+    const auto globalsAfterResume = restoredRuntime.copyNativeGameGlobals();
 
     return expect(!static_cast<bool>(resumed)
                       && resumed.status ==
