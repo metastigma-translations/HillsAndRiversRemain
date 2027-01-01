@@ -64,6 +64,12 @@
 
 namespace hills_and_rivers::platform::sdl3 {
 
+struct RuntimeYasAtlasTexture {
+    SDL_Texture* texture{nullptr};
+    int width{0};
+    int height{0};
+};
+
 // Concrete SDL3 presentation/input owner for the native Free Map view.
 // It renders original PVRTC terrain tiles beneath the live BASE_DATA graph,
 // with the engine remaining the owner of map, base, and army state.
@@ -879,6 +885,69 @@ public:
         return itemLocalization_.loadEnglishDirectory(englishLprojDirectory);
     }
 
+    void clearRuntimeYasAtlasTextures() noexcept {
+        for (auto& entry : runtimeYasAtlasTextures_) {
+            if (entry.second.texture != nullptr) {
+                SDL_DestroyTexture(entry.second.texture);
+                entry.second.texture = nullptr;
+            }
+        }
+        runtimeYasAtlasTextures_.clear();
+    }
+
+    [[nodiscard]] bool loadRuntimeYasAtlasTextures(
+        const std::filesystem::path& englishLprojDirectory,
+        const resources::YasAnimationResource& animation) {
+        for (const std::string& textureName : animation.textureNames) {
+            if (yasAtlasImageIndex(textureName).has_value() ||
+                runtimeYasAtlasTextures_.find(textureName) !=
+                    runtimeYasAtlasTextures_.end()) {
+                continue;
+            }
+
+            const std::filesystem::path relative(textureName);
+            if (relative.empty() || relative.is_absolute()) {
+                yasAtlasTextureError_ =
+                    "YAS contains an invalid absolute/empty atlas path.";
+                return false;
+            }
+            for (const auto& part : relative) {
+                if (part == "..") {
+                    yasAtlasTextureError_ =
+                        "YAS atlas path escapes the English.lproj resource directory.";
+                    return false;
+                }
+            }
+
+            std::filesystem::path bmpPath =
+                englishLprojDirectory / relative;
+            bmpPath.replace_extension(".bmp");
+            const std::string utf8Path = bmpPath.u8string();
+            SDL_Surface* surface = SDL_LoadBMP(utf8Path.c_str());
+            if (surface == nullptr) {
+                yasAtlasTextureError_ = bmpPath.u8string() +
+                    " could not be loaded: " + SDL_GetError();
+                return false;
+            }
+
+            RuntimeYasAtlasTexture atlas{};
+            atlas.width = surface->w;
+            atlas.height = surface->h;
+            atlas.texture = SDL_CreateTextureFromSurface(renderer_, surface);
+            SDL_DestroySurface(surface);
+            if (atlas.texture == nullptr) {
+                yasAtlasTextureError_ = bmpPath.u8string() +
+                    " could not be uploaded: " + SDL_GetError();
+                return false;
+            }
+            (void)SDL_SetTextureBlendMode(atlas.texture, SDL_BLENDMODE_BLEND);
+            (void)SDL_SetTextureScaleMode(atlas.texture, SDL_SCALEMODE_LINEAR);
+            runtimeYasAtlasTextures_.emplace(textureName, atlas);
+        }
+        yasAtlasTextureError_.clear();
+        return true;
+    }
+
     [[nodiscard]] resources::BinaryPlistStringTableStatus
     loadStoryIntroductionText(
         const std::filesystem::path& englishLprojDirectory) {
@@ -895,6 +964,7 @@ public:
         storyStageAnimation_.reset();
         storyStageAnimationStarted_ = false;
         storyStageAnimationCursor_ = {};
+        clearRuntimeYasAtlasTextures();
         if (renderer_ == nullptr || stageIndex >= 10u) {
             storyAnimationResourceStatus_ =
                 "Story stage animation needs an attached renderer and a valid stage index.";
@@ -962,6 +1032,7 @@ public:
         if (mapResourceDirectory_ == directory) return;
         audio_.shutdown();
         clearGameplaySpriteTextures();
+        clearRuntimeYasAtlasTextures();
         for (SDL_Texture*& texture : mapTileTextures_) {
             if (texture != nullptr) {
                 SDL_DestroyTexture(texture);
@@ -969,6 +1040,7 @@ public:
             }
         }
         for (auto& image : mapTileImages_) image = {};
+        clearRuntimeYasAtlasTextures();
         mapResourceDirectory_ = directory;
         nextMapTileIndex_ = 0u;
         mapTextureStatus_.clear();
@@ -7215,20 +7287,41 @@ private:
             return false;
         }
 
-        constexpr std::size_t kSkipDraw =
-            std::numeric_limits<std::size_t>::max();
-        std::vector<std::size_t> atlasIndices;
-        atlasIndices.reserve(plan.commands.size());
+        struct TextureSource {
+            SDL_Texture* texture{nullptr};
+            int width{0};
+            int height{0};
+            bool skip{false};
+        };
+        std::vector<TextureSource> textureSources;
+        textureSources.reserve(plan.commands.size());
         for (const resources::YasFrameDrawCommand& command : plan.commands) {
-            const auto atlasIndex = yasAtlasImageIndex(command.textureName);
-            if (!atlasIndex || yasAtlasTextures_[*atlasIndex] == nullptr) {
-                return false;
+            TextureSource source{};
+            const auto embeddedIndex = yasAtlasImageIndex(command.textureName);
+            if (embeddedIndex.has_value()) {
+                source.texture = yasAtlasTextures_[*embeddedIndex];
+                source.width = static_cast<int>(
+                    assets::kYasAtlasImages[*embeddedIndex].width);
+                source.height = static_cast<int>(
+                    assets::kYasAtlasImages[*embeddedIndex].height);
+            } else {
+                const auto runtimeAtlas =
+                    runtimeYasAtlasTextures_.find(command.textureName);
+                if (runtimeAtlas == runtimeYasAtlasTextures_.end()) {
+                    return false;
+                }
+                source.texture = runtimeAtlas->second.texture;
+                source.width = runtimeAtlas->second.width;
+                source.height = runtimeAtlas->second.height;
             }
+            if (source.texture == nullptr) return false;
+
             if (command.destinationWidth == 0 ||
                 command.destinationHeight == 0 ||
                 command.sourceWidth == 0 ||
                 command.sourceHeight == 0) {
-                atlasIndices.push_back(kSkipDraw);
+                source.skip = true;
+                textureSources.push_back(source);
                 continue;
             }
             if (command.destinationWidth < 0 ||
@@ -7237,31 +7330,27 @@ private:
                 command.sourceWidth < 0 || command.sourceHeight < 0) {
                 return false;
             }
-            const assets::YasAtlasImageView& image =
-                assets::kYasAtlasImages[*atlasIndex];
             const std::int64_t sourceRight =
                 static_cast<std::int64_t>(command.sourceX) +
                 static_cast<std::int64_t>(command.sourceWidth);
             const std::int64_t sourceBottom =
                 static_cast<std::int64_t>(command.sourceY) +
                 static_cast<std::int64_t>(command.sourceHeight);
-            if (sourceRight > image.width || sourceBottom > image.height) {
+            if (sourceRight > source.width || sourceBottom > source.height) {
                 return false;
             }
-            atlasIndices.push_back(*atlasIndex);
+            textureSources.push_back(source);
         }
 
         static constexpr int kTriangleIndices[6]{0, 1, 2, 0, 2, 3};
         bool drewAny = false;
         for (std::size_t commandIndex = 0;
              commandIndex < plan.commands.size(); ++commandIndex) {
-            const std::size_t atlasIndex = atlasIndices[commandIndex];
-            if (atlasIndex == kSkipDraw) continue;
+            const TextureSource& source = textureSources[commandIndex];
+            if (source.skip) continue;
             const resources::YasFrameDrawCommand& command =
                 plan.commands[commandIndex];
-            const assets::YasAtlasImageView& image =
-                assets::kYasAtlasImages[atlasIndex];
-            SDL_Texture* texture = yasAtlasTextures_[atlasIndex];
+            SDL_Texture* texture = source.texture;
 
             const ScreenPoint topLeft = toScreen(
                 command.destinationX, command.destinationY, width, height);
@@ -7273,15 +7362,15 @@ private:
                 width, height);
 
             float uLeft = static_cast<float>(command.sourceX) /
-                static_cast<float>(image.width);
+                static_cast<float>(source.width);
             float uRight = static_cast<float>(
                 command.sourceX + command.sourceWidth) /
-                static_cast<float>(image.width);
+                static_cast<float>(source.width);
             float vTop = static_cast<float>(command.sourceY) /
-                static_cast<float>(image.height);
+                static_cast<float>(source.height);
             float vBottom = static_cast<float>(
                 command.sourceY + command.sourceHeight) /
-                static_cast<float>(image.height);
+                static_cast<float>(source.height);
             if (command.flipHorizontal) std::swap(uLeft, uRight);
             if (command.flipVertical) std::swap(vTop, vBottom);
 
