@@ -171,6 +171,12 @@ struct GameEngineState {
     std::optional<std::int32_t> rawWordA7F4{};
     // Game +0xA7FC remains a raw serialized word without an assigned owner.
     std::optional<std::int32_t> rawWordA7FC{};
+    // Raw words written by the confirmed GameStart(false) reset block.
+    // Keep source-level names unassigned where the native field is still raw.
+    std::optional<std::array<std::int32_t, 5>> rawWordsA814{};
+    std::optional<std::uint8_t> rawByteA828{};
+    std::optional<std::int32_t> rawWordAC3C{};
+    std::optional<std::int32_t> rawWordAC40{};
     // Game::GameC2 clears [Game+0xA854, Game+0xA87C); suspend persists this
     // ten-word result-tier history verbatim at fixed-prefix words 37..46.
     std::array<std::int32_t, game::kGameSuspendResultTierHistoryWordCount>
@@ -6912,13 +6918,32 @@ public:
 
 
 
-    // GameStart(false) initializes the event-army selector and both native
-    // battle result counters. GameStart(true) preserves suspend-restored values.
+    // GameStart(false) applies the confirmed native reset after
+    // initState() and a successful LoadMapData(true). GameStart(true) leaves
+    // all suspend-restored fields untouched.
     void applyNativeGameStart(bool resume) noexcept {
         if (!resume) {
+            state_.rawWordA7F4 = 100;
+            state_.activeStateIndexA7E8 =
+                state_.activeStateIndexA7E8.value_or(0);
+            state_.turnCountA7F8 = 0;
+            state_.rawWordA7FC = 0;
+            state_.stateLoopGateA850 = -1;
+            state_.rawWordsA814 =
+                std::array<std::int32_t, 5>{{0, 0, 0, 0, 0}};
+            state_.rawWordAC3C = 0;
+            state_.rawWordAC40 = 60;
+            // initState() clears Game+A828 only outside Free selector 1 and
+            // Network selector 5. Story (selector 0) therefore writes zero.
+            if (state_.dialogExceptionValue != 1 &&
+                state_.dialogExceptionValue != 5) {
+                state_.rawByteA828 = std::uint8_t{0};
+            }
+            // GameStart(false) writes Game+A744=0. Keep it separate from
+            // the displayed turn counter at A7F8.
+            turnEndCountdownRuntime_.seedFromGameStart(false);
             // GameStart(false) performs std::fill(false) over all four
-            // Game +0xA810 ruin flags. Resume skips this write because
-            // suspendLoad restores the saved four-byte image afterwards.
+            // Game+A810 ruin flags.
             state_.ruinStateFlagsA810 =
                 std::array<bool, 4>{{false, false, false, false}};
             pendingSetGameEndEventCheck_.reset();
