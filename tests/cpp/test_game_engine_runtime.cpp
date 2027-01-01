@@ -2029,6 +2029,68 @@ bool testNativeSetGameEndUsesReserveScriptFallbackForSelectorSeven() {
         && expect(!globals.pendingSetGameEndEventCheck.has_value(),
                 "a native queue-full fallback completes SetGameEnd without retaining a retry continuation");
 }
+bool testNativeSetGameEndUsesReserveScriptFallbackForBothFullQueueSelectors() {
+    using namespace game::base_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot(0u, 0, 1, 100);
+    auto states = makeComputerInroadStateDataSnapshot();
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "two-fallback SetGameEnd fixture imports complete state/base/army data")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+
+    script::ScriptEventRuntimeSnapshot events{};
+    events.queue.activeEventIndex = 99;
+    events.queue.pendingEventIndices.fill(99);
+    auto selector4 = makeNativeTimerEventDescriptor(4, 4, 0, 0);
+    selector4[19] = 0;
+    auto selector7 = makeNativeTimerEventDescriptor(4, 7, 0, 0);
+    selector7[19] = 0;
+    events.descriptorTable.descriptors = {selector4, selector7};
+    runtime.restoreNativeScriptEventSnapshot(events);
+
+    RecordingGameEngineScriptEventHost predicateHost;
+    const auto result = runtime.runNativeSetGameEndPass(predicateHost);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const auto globals = runtime.copyNativeGameGlobals();
+
+    return expect(static_cast<bool>(result)
+                    && result.states[0].selector4EventCheck.has_value()
+                    && result.states[0].selector4EventCheck->status ==
+                        script::ScriptEventCheckStatus::reserved_active
+                    && result.states[0].selector4EventCheck->queueFullFallbackUsed
+                    && result.states[0].selector7EventCheck.has_value()
+                    && result.states[0].selector7EventCheck->status ==
+                        script::ScriptEventCheckStatus::reserved_active
+                    && result.states[0].selector7EventCheck->queueFullFallbackUsed,
+                "with all sixteen slots full, selectors 4 then 7 each use native direct activation")
+        && expect(after.has_value()
+                    && after->queue.activeEventIndex == 1
+                    && after->queue.commandCursor == std::optional<std::int32_t>{0}
+                    && after->queue.operationState == -1
+                    && after->queue.skipTarget11C == -1
+                    && std::all_of(
+                        after->queue.pendingEventIndices.begin(),
+                        after->queue.pendingEventIndices.end(),
+                        [](std::int32_t value) { return value == 99; }),
+                "selector 7 replaces selector 4 while every pending queue word remains untouched")
+        && expect(!globals.pendingSetGameEndEventCheck.has_value(),
+                "two native direct activations complete SetGameEnd without a retry continuation");
+}
+
+
 bool testProcess9ResumesAtSetGameEndWithoutRepeatingTurnEndPrefix() {
     using namespace game::base_data_native_snapshot_detail;
 
@@ -11156,6 +11218,7 @@ int main() {
         && testNativeExtraEventSelectorSevenChecksOnlyEnteredDifferentTeamRivals()
         && testNativeSetGameEndResumesAfterUnknownWinnerState()
         && testNativeSetGameEndUsesReserveScriptFallbackForSelectorSeven()
+        && testNativeSetGameEndUsesReserveScriptFallbackForBothFullQueueSelectors()
         && testProcess9ResumesAtSetGameEndWithoutRepeatingTurnEndPrefix()
         && testProcess9RejectsSuccessfulHostWithPendingSetGameEndContinuation()
         && testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix()
@@ -11289,5 +11352,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 156 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 157 GameEngineRuntime test groups\n";
 }
