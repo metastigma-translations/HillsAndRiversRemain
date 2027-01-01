@@ -316,25 +316,25 @@ std::optional<TitleSelection> runTitleMenu(
         SDL_Delay(33);
     }
 
-    // The original Title owns TitlePicker, StoryMenu and FreeMenu as separate
-    // children. Keep those states separate here instead of presenting New
-    // Story/Continue/Free Map/Exit as four invented top-level buttons.
-    // Original atlas layout: title_mode_select_001 contains six 40px
-    // rows; title_mode_select_002 contains Description and Options in the
-    // same 40px row format. Native createList orders the visible modes as
-    // Story, Free, Tutorial, Epilogue, Network, Resume, Description, Options.
-    constexpr std::array<SDL_FRect, 8> mainButtons{{
-        {12.0F, 60.0F, 225.0F, 32.5F},
-        {12.0F, 92.5F, 225.0F, 32.5F},
-        {12.0F, 125.0F, 225.0F, 32.5F},
-        {12.0F, 157.5F, 225.0F, 32.5F},
-        {12.0F, 190.0F, 225.0F, 32.5F},
-        {12.0F, 222.5F, 225.0F, 32.5F},
-        {12.0F, 255.0F, 225.0F, 32.5F},
-        {12.0F, 287.5F, 225.0F, 32.5F}
+    // TitlePicker::createList builds its native mode vector from
+    // SaveData::Mode flags in this order: Story, Free, Tutorial, Epilogue,
+    // Network, Description, Options. Resume (atlas row 3) is a StoryMenu
+    // action, not an item in this vector.
+    //
+    // The Windows entrypoint does not yet load/save the original NSUserDefaults
+    // Mode record. Keep the known mode order visible for implementation and
+    // fail closed for destinations whose native services are not ported.
+    constexpr std::array<std::int32_t, 7> nativeModeIds{{
+        0, 1, 5, 2, 4, 6, 7
     }};
-    constexpr std::array<std::int32_t, 8> nativeModeRows{{
-        0, 1, 5, 2, 4, 3, 6, 7
+    // Native createSequence() constructs five circular entries centered on
+    // the current selection. Each original atlas crop is 225x40.
+    constexpr std::array<SDL_FRect, 5> mainButtons{{
+        {10.0F, 60.0F, 211.0F, 40.0F},
+        {10.0F, 100.0F, 211.0F, 40.0F},
+        {10.0F, 140.0F, 211.0F, 40.0F},
+        {10.0F, 180.0F, 211.0F, 40.0F},
+        {10.0F, 220.0F, 211.0F, 40.0F}
     }};
     constexpr SDL_FRect nativeStartButton{
         221.0F, 187.0F, 256.0F, 64.0F
@@ -356,6 +356,7 @@ std::optional<TitleSelection> runTitleMenu(
     bool freeMenuOpen = false;
     bool explainOpen = false;
     bool optionOpen = false;
+    bool tutorialUnavailableOpen = false;
     bool generalPicker = false;
     std::int32_t generalId = 0;
     Uint64 nextAnimationTick = SDL_GetTicks();
@@ -386,11 +387,12 @@ std::optional<TitleSelection> runTitleMenu(
                     continue;
                 }
 
-                if (explainOpen || optionOpen) {
+                if (explainOpen || optionOpen || tutorialUnavailableOpen) {
                     if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE ||
                         key == SDLK_RETURN || key == SDLK_SPACE) {
                         explainOpen = false;
                         optionOpen = false;
+                        tutorialUnavailableOpen = false;
                     }
                     continue;
                 }
@@ -425,12 +427,19 @@ std::optional<TitleSelection> runTitleMenu(
                 }
 
                 if (key == SDLK_UP || key == SDLK_LEFT) {
-                    selected = (selected + 7) % 8;
+                    selected = (selected +
+                        static_cast<int>(nativeModeIds.size()) - 1) %
+                        static_cast<int>(nativeModeIds.size());
                 } else if (key == SDLK_DOWN || key == SDLK_RIGHT) {
-                    selected = (selected + 1) % 8;
+                    selected = (selected + 1) %
+                        static_cast<int>(nativeModeIds.size());
                 } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER ||
                            key == SDLK_SPACE) {
-                    switch (selected) {
+                    // TitlePicker selection and Start Game are distinct:
+                    // arrows/taps move the highlighted entry; confirm starts it.
+                    const std::int32_t mode =
+                        nativeModeIds[static_cast<std::size_t>(selected)];
+                    switch (mode) {
                     case 0:
                         storyMenuOpen = true;
                         submenuSelected = 0;
@@ -439,16 +448,15 @@ std::optional<TitleSelection> runTitleMenu(
                         freeMenuOpen = true;
                         submenuSelected = 0;
                         break;
+                    case 5:
+                        tutorialUnavailableOpen = true;
+                        break;
+                    case 2:
+                    case 4:
                     case 6:
-                        explainOpen = true;
-                        break;
                     case 7:
-                        optionOpen = true;
-                        break;
                     default:
-                        // Tutorial, Epilogue, Resume and Network are not yet
-                        // connected to their native Manager/SaveData services.
-                        // Keep them visible in the original order but fail closed.
+                        // These native child/service paths are not connected yet.
                         break;
                     }
                 } else if (key == SDLK_ESCAPE) {
@@ -475,9 +483,10 @@ std::optional<TitleSelection> runTitleMenu(
                     }
                     continue;
                 }
-                if (explainOpen || optionOpen) {
+                if (explainOpen || optionOpen || tutorialUnavailableOpen) {
                     explainOpen = false;
                     optionOpen = false;
+                    tutorialUnavailableOpen = false;
                     continue;
                 }
                 if (storyMenuOpen || freeMenuOpen) {
@@ -498,20 +507,24 @@ std::optional<TitleSelection> runTitleMenu(
                     }
                     continue;
                 }
-                bool clickedStart = pointInside(x, y, nativeStartButton);
-                for (std::size_t index = 0; index < mainButtons.size(); ++index) {
-                    if (!pointInside(x, y, mainButtons[index])) continue;
-                    selected = static_cast<int>(index);
-                    clickedStart = false;
-                    break;
-                }
-                if (clickedStart) {
-                    switch (selected) {
+                if (pointInside(x, y, nativeStartButton)) {
+                    const std::int32_t mode =
+                        nativeModeIds[static_cast<std::size_t>(selected)];
+                    switch (mode) {
                     case 0: storyMenuOpen = true; submenuSelected = 0; break;
                     case 1: freeMenuOpen = true; submenuSelected = 0; break;
-                    case 6: explainOpen = true; break;
-                    case 7: optionOpen = true; break;
+                    case 5: tutorialUnavailableOpen = true; break;
                     default: break;
+                    }
+                } else {
+                    // Five displayed entries represent selected-2 .. selected+2.
+                    // A tap changes selection; it does not start the mode.
+                    for (std::size_t row = 0; row < mainButtons.size(); ++row) {
+                        if (!pointInside(x, y, mainButtons[row])) continue;
+                        const int delta = static_cast<int>(row) - 2;
+                        const int count = static_cast<int>(nativeModeIds.size());
+                        selected = (selected + delta + count * 2) % count;
+                        break;
                     }
                 }
             }
@@ -532,11 +545,11 @@ std::optional<TitleSelection> runTitleMenu(
             ? SDL_FRect{145.0F, 184.0F, 190.0F, 126.0F}
             : (storyMenuOpen || freeMenuOpen)
                 ? SDL_FRect{265.0F, 180.0F, 205.0F, 110.0F}
-                : (explainOpen || optionOpen)
+                : (explainOpen || optionOpen || tutorialUnavailableOpen)
                     ? SDL_FRect{250.0F, 180.0F, 220.0F, 110.0F}
                     : SDL_FRect{258.0F, 124.0F, 212.0F, 180.0F};
         if (generalPicker || storyMenuOpen || freeMenuOpen ||
-            explainOpen || optionOpen) {
+            explainOpen || optionOpen || tutorialUnavailableOpen) {
             (void)SDL_SetRenderDrawColor(renderer, 8, 11, 18, 188);
             (void)SDL_RenderFillRect(renderer, &panel);
         }
@@ -559,12 +572,16 @@ std::optional<TitleSelection> runTitleMenu(
                 nativeStartButton);
             drawMenuButton(renderer, submenuButtons[1], "BACK",
                 submenuSelected == 1, true);
+        } else if (tutorialUnavailableOpen) {
+            drawCenteredText(renderer, 360.0F, 199.0F, "TUTORIAL");
+            drawCenteredText(renderer, 360.0F, 224.0F,
+                "The native Tutorial Manager path is not yet ported.");
+            drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
         } else if (explainOpen || optionOpen) {
             drawCenteredText(renderer, 360.0F, 199.0F,
-                explainOpen ? "EXPLAIN MODE" : "OPTION");
+                explainOpen ? "DESCRIPTION" : "OPTIONS");
             drawCenteredText(renderer, 360.0F, 224.0F,
-                explainOpen ? "Game rules and controls" :
-                    "Windows option controls are not connected");
+                "This native child scene is not yet ported.");
             drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
         } else {
             // TitlePicker::drawHelpFrame uses the original right-side frame;
@@ -573,19 +590,25 @@ std::optional<TitleSelection> runTitleMenu(
                 drawTexture(renderer, assets.helpFrame,
                     SDL_FRect{214.0F, 240.0F, 244.0F, 64.0F}, 242);
             }
-            for (std::size_t index = 0; index < mainButtons.size(); ++index) {
-                const std::int32_t row = nativeModeRows[index];
-                const bool inPrimaryAtlas = row < 6;
+            const int itemCount = static_cast<int>(nativeModeIds.size());
+            for (std::size_t rowIndex = 0;
+                 rowIndex < mainButtons.size(); ++rowIndex) {
+                const int sequenceIndex =
+                    (selected + static_cast<int>(rowIndex) - 2 + itemCount * 2)
+                    % itemCount;
+                const std::int32_t mode =
+                    nativeModeIds[static_cast<std::size_t>(sequenceIndex)];
+                const bool inPrimaryAtlas = mode < 6;
                 const MenuTexture& atlas = inPrimaryAtlas
                     ? assets.modeSelect001 : assets.modeSelect002;
-                const std::int32_t atlasRow = inPrimaryAtlas ? row : row - 6;
+                const std::int32_t atlasRow = inPrimaryAtlas ? mode : mode - 6;
                 const SDL_FRect sourceRect{
                     0.0F, static_cast<float>(atlasRow * 40),
                     225.0F, 40.0F
                 };
                 drawTextureRegion(
-                    renderer, atlas, sourceRect, mainButtons[index],
-                    selected == static_cast<int>(index) ? 255 : 220);
+                    renderer, atlas, sourceRect, mainButtons[rowIndex],
+                    sequenceIndex == selected ? 255 : 220);
             }
 
             // Native TitlePicker::drawGameStart uses the original 256x64
