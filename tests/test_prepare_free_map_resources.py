@@ -55,6 +55,10 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             catalog_lines.append(
                 f"file,Payload/国破れて山河.app/{name},{name},.pvr,174900,,,"
             )
+        for name in MODULE.STORY_TILE_FILES:
+            catalog_lines.append(
+                f"file,Payload/国破れて山河.app/{name},{name},.pvr,174900,,,"
+            )
         for name in (
             *MODULE.PNG_FILES,
             *MODULE.GAMEPLAY_SPRITE_PNG_FILES,
@@ -148,6 +152,8 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
         ) as archive:
             for tile_x, tile_y in MODULE.MAP32_TILE_COORDINATES:
                 archive.writestr(f"map_fr32_{tile_x}_{tile_y}.pvr", tile)
+            for name in MODULE.STORY_TILE_FILES:
+                archive.writestr(name, tile)
         joined = temp_zip.read_bytes()
         temp_zip.unlink()
         part_size = (len(joined) + 3) // 4
@@ -170,11 +176,16 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 6)
             self.assertEqual(manifest["extracted_file_count"], 113)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
+            self.assertEqual(len(manifest["story_pvr_tiles"]), 16)
             self.assertEqual(
                 (output / "map_fr32_0_0.pvr").stat().st_size, 174900
             )
             self.assertEqual(
                 (output / "map_fr32_3_3.pvr").read_bytes()[0x2C:0x30],
+                b"PVR!",
+            )
+            self.assertEqual(
+                (output / "map_st00_3_3.pvr").read_bytes()[0x2C:0x30],
                 b"PVR!",
             )
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
@@ -283,6 +294,12 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                     f"map_fr32_{x}_{y}.pvr"
                     for x, y in MODULE.MAP32_TILE_COORDINATES
                 ),
+                overwrite=True,
+            )
+            MODULE.stage_pvr_map_tiles(
+                app,
+                app,
+                MODULE.STORY_TILE_FILES,
                 overwrite=True,
             )
             for storage_name in (
