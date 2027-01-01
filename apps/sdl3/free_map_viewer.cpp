@@ -327,6 +327,14 @@ int main(int argc, char** argv) {
             gameHost.nativeTeleporterAnimationResourceStatus().c_str());
     }
 
+    if (!gameHost.loadNativeItemEffectAnimationResources(resourceDirectory)) {
+        std::fprintf(stderr, "Hold/Shield YAS resources are unavailable: %s\\n",
+            gameHost.nativeItemEffectAnimationResourceStatus().c_str());
+    } else {
+        std::fprintf(stderr, "%s\\n",
+            gameHost.nativeItemEffectAnimationResourceStatus().c_str());
+    }
+
     if (!gameHost.loadNativeCannonAnimationResources(resourceDirectory)) {
         std::fprintf(stderr, "Cannon YAS resources are unavailable: %s\n",
             gameHost.nativeCannonAnimationResourceStatus().c_str());
