@@ -99,7 +99,8 @@ bool testHoldIncludesStationaryArmyAtItsNativeSourceCenter() {
     armies[0][3] = 0;    // source base
     armies[0][4] = 0;    // GetArmyPath source-exit selector
     armies[0][5] = -1;   // stationary ARMY_DATA has no destination yet
-    armies[0][6] = 0;
+    armies[0][6] = -1;   // source-exit GetArmyPath does not read chain +0x18
+
     armies[0][7] = -1;   // native inactive/stationary progress sentinel
     armies[0][8] = 0;
     armies[0][9] = 1;
