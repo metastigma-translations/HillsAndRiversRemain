@@ -722,7 +722,7 @@ if not "%RESULT%"=="0" pause
 exit /b %RESULT%
 """
     (output_directory / "RUN_GAME.bat").write_text(
-        batch, encoding="utf-8", newline="\\r\\n"
+        batch, encoding="utf-8", newline="\r\n"
     )
 
 
@@ -1006,7 +1006,7 @@ def prepare_free_map_resources(
         encoding="utf-8",
     )
     instructions = (
-        "Hills and Rivers Remain — Windows Free Map resources\n\n"
+        "Hills and Rivers Remain — Windows game resources\n\n"
         + (
             "Input was the already-expanded game filesystem. Loose files were "
             "copied directly; no repository storage ZIPs were needed.\n\n"
@@ -1017,18 +1017,23 @@ def prepare_free_map_resources(
             "This step expands their members into loose files in this runtime folder;\n"
             "the game executable never reads a ZIP archive.\n\n"
         )
-        + "LAUNCH:\n"
-        "1. Copy hnr_sdl3_free_map_viewer.exe (Win32/x86 or x64) into this folder.\n"
-        "2. Double-click RUN_VIEWER.bat. It opens section 31 by default.\n"
-        "3. This bundle currently contains map32 terrain for section 31.\n\n"
-        "The viewer finds freemap.dat, shared YAS files and native WAV/M4A audio\n"
-        "beside its own EXE, and English.lproj below that directory. It does not depend on the\n"
+        + "MAIN GAME — STORY MODE:\n"
+        "1. Copy hnr_sdl3_game.exe (Win32/x86 or x64) into this folder.\n"
+        "2. Double-click RUN_GAME.bat to open the original title/menu assets.\n"
+        "3. Choose New Story and select the starting General.\n\n"
+        "FREE MAP — SEPARATE POST-STORY MODE:\n"
+        "Copy hnr_sdl3_free_map_viewer.exe and use RUN_VIEWER.bat only when\n"
+        "you explicitly want the Free Map diagnostic/post-story mode.\n\n"
+        "The main game finds map.dat, stage.dat, shared YAS files and native\n"
+        "WAV/M4A audio beside its own EXE, and English.lproj below that directory.\n"
+        "The Free Map viewer uses freemap.dat only when explicitly launched.\n"
+        "Neither executable depends on the\n"
         "working directory from which Windows starts the process. The BAT file\n"
         "uses %~dp0 and disables delayed expansion to preserve paths with spaces,\n"
         "Cyrillic characters and exclamation marks.\n\n"
-        "The viewer opens the sixteen loose map32 .pvr files directly.\n"
-        "Gameplay PNGs are decoded by this preparation tool into transparent\n"
-        "32-bit BMP textures because the SDL3 viewer has no SDL_image dependency.\n"
+        "The Free Map viewer opens the sixteen loose map32 .pvr files directly.\n"
+        "Gameplay and title PNGs are decoded by this preparation tool into transparent\n"
+        "32-bit BMP textures because the SDL3 applications have no SDL_image dependency.\n"
         "The executable reads those derived BMP files beside itself.\n"
         "It does not read repository ZIP containers.\n\n"
         "All 40 native audio assets (10 M4A tracks and 30 WAV effects) are\n"
@@ -1038,6 +1043,12 @@ def prepare_free_map_resources(
     )
     (output_directory / "RUN_VIEWER.txt").write_text(
         instructions, encoding="utf-8", newline="\n"
+    )
+    (output_directory / "RUN_GAME.txt").write_text(
+        "Run hnr_sdl3_game.exe or double-click RUN_GAME.bat.\n"
+        "The primary executable starts at the title menu and launches Story from map.dat/stage.dat.\n"
+        "Free Map remains a separate post-story mode; use RUN_VIEWER.bat only to open it.\n",
+        encoding="utf-8", newline="\n"
     )
     write_viewer_batch(output_directory)
     return manifest
