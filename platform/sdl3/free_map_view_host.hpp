@@ -812,6 +812,9 @@ public:
             if (holdItemEffectAnimation_.snapshot().active) {
                 (void)holdItemEffectAnimation_.updateOneNativeTick();
             }
+        } else {
+            // Missing live source fields must never leave a stale visual on screen.
+            holdItemEffectAnimation_.setOrigins({});
         }
 
         auto shield = game::collectNativeShieldEffectPositions(
@@ -828,6 +831,8 @@ public:
             if (shieldItemEffectAnimation_.snapshot().active) {
                 (void)shieldItemEffectAnimation_.updateOneNativeTick();
             }
+        } else {
+            shieldItemEffectAnimation_.setOrigins({});
         }
     }
 
