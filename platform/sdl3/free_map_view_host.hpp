@@ -808,8 +808,16 @@ public:
             !nativeHoldYas_.has_value() || !nativeShieldYas_.has_value()) {
             return;
         }
-        for (const auto& animation : nativeItemUseYas_) {
-            if (!animation.has_value()) return;
+        // Only selectors present in the native setPositions/setPosition
+        // dispatch are required. The ten-slot array deliberately keeps
+        // selector values as indices, so absent selectors 5..7 stay empty.
+        constexpr std::array<std::int32_t, 7> requiredSelectors{{
+            0, 1, 2, 3, 4, 8, 9
+        }};
+        for (const std::int32_t selector : requiredSelectors) {
+            if (!nativeItemUseYas_[static_cast<std::size_t>(selector)].has_value()) {
+                return;
+            }
         }
 
         const auto& itemEffectRequest =
