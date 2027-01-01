@@ -98,13 +98,14 @@ bool testShieldUsesPositiveBaseShieldDurationsAndRawBaseOrigins() {
     game::MapState map{};
     game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
     (void)runtime.setBaseTypeIndex(0, 0);
-    (void)runtime.setBaseTypeIndex(1, 0);
+    // Native getShieldPositions tests +0x30 directly; it does not inspect
+    // BASE_DATA +0x00 before appending +0x84/+0x88.
     (void)runtime.setBaseShieldDuration30(0, 120);
-    (void)runtime.setBaseShieldDuration30(1, 0);
+    (void)runtime.setBaseShieldDuration30(1, 20);
     const auto positions = game::collectNativeShieldEffectPositions(runtime);
     if (!expect(static_cast<bool>(positions) &&
-                positions.origins.size() == 1u,
-                "Shield includes only occupied bases with positive +0x30")) {
+                positions.origins.size() == 2u,
+                "Shield includes every BASE_DATA row with positive +0x30, independent of +0x00")) {
         return false;
     }
     const auto expected = runtime.baseNativePosition(0);
