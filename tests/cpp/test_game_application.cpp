@@ -487,6 +487,11 @@ std::vector<std::uint8_t> makeStoryStageDat() {
     bytes[0] = 11u;
     bytes[1] = 0xFFu;
     bytes[2] = 10u;
+    for (std::size_t slot = 0; slot < 5u; ++slot) {
+        bytes[3u + slot] = static_cast<std::uint8_t>(slot);
+        bytes[8u + slot] = static_cast<std::uint8_t>(slot + 5u);
+        bytes[13u + slot] = static_cast<std::uint8_t>(slot + 10u);
+    }
     return bytes;
 }
 
@@ -1474,6 +1479,7 @@ bool testStoryFactoryLoadsMapStageAndSchedulesOpeningEvents() {
     const auto& runtime = created.application->gameRuntime();
     const auto& mapRuntime = runtime.mapRuntime();
     const auto& stateData = mapRuntime.stateDataRuntime();
+    const auto storyInventories = stateData.copyItemInventorySnapshot();
     const auto events = runtime.copyNativeScriptEventSnapshot();
     if (!expect(events.has_value(),
                 "Story factory must retain its initialized Script event snapshot")) {
@@ -1506,6 +1512,16 @@ bool testStoryFactoryLoadsMapStageAndSchedulesOpeningEvents() {
                   && stateData.generalIndex(3) ==
                       std::optional<std::int32_t>{10},
                   "player-selected General and three native stage.dat General selectors reach runtime STATE_DATA")
+        && expect(storyInventories.has_value()
+                  && (*storyInventories)[0] ==
+                      std::array<std::int32_t, game::kItemInventorySlotCount>{{-1, -1, -1, -1, -1}}
+                  && (*storyInventories)[1] ==
+                      std::array<std::int32_t, game::kItemInventorySlotCount>{{0, 1, 2, 3, 4}}
+                  && (*storyInventories)[2] ==
+                      std::array<std::int32_t, game::kItemInventorySlotCount>{{5, 6, 7, 8, 9}}
+                  && (*storyInventories)[3] ==
+                      std::array<std::int32_t, game::kItemInventorySlotCount>{{10, 11, 12, 13, 14}},
+                  "the three Story stage.dat five-slot inventories populate StateData without inventing player items")
         && expect(events->descriptorTable.descriptors.size() == 2u
                   && events->descriptorTable.descriptors[0][1] == 0u
                   && events->descriptorTable.descriptors[1][1] == 1u,
