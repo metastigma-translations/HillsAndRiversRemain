@@ -187,8 +187,7 @@ public:
 
     void close() noexcept {
         view_ = IndexedDatView{};
-        bytes_.clear();
-        bytes_.shrink_to_fit();
+        std::vector<std::uint8_t>().swap(bytes_);
         error_ = StoryMapResourceError::none;
     }
 
