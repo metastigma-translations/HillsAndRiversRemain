@@ -3767,6 +3767,18 @@ public:
             result.status = NativeArmyPathStatus::invalid_source_base;
             return result;
         }
+        const ArmyPathBasePoint sourcePoint{
+            source->worldX84, source->worldY88};
+
+        // GetArmyPoint calls GetArmyPath before touching +0x14/+0x18 only
+        // when progress has entered the road/target segments. A stationary
+        // row (negative +0x1C) follows the source-exit path and returns its
+        // source-base center even though destination +0x14 remains -1.
+        if (army->movementProgress.rawValue() <
+            army->movementProgress.segmentSpan()) {
+            return calculateNativeArmyPoint(*army, sourcePoint, sourcePoint);
+        }
+
         const auto target = baseNativePosition(army->nextBaseIndex);
         if (!target.has_value()) {
             NativeArmyPointResult result{};
@@ -3775,8 +3787,7 @@ public:
         }
 
         return calculateNativeArmyPoint(
-            *army,
-            ArmyPathBasePoint{source->worldX84, source->worldY88},
+            *army, sourcePoint,
             ArmyPathBasePoint{target->worldX84, target->worldY88});
     }
 
