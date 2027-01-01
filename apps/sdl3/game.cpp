@@ -445,6 +445,16 @@ bool runStory(
         application.shutdown();
         return false;
     }
+    if (!gameHost.loadStoryStageAnimation(resourceRoot, 0u)) {
+        std::fprintf(stderr, "Story stage01 animation unavailable: %s\\n",
+            gameHost.storyAnimationResourceStatus().c_str());
+        return false;
+    }
+    if (!gameHost.loadStoryStartAnimation(resourceRoot)) {
+        std::fprintf(stderr, "Story start animation unavailable: %s\\n",
+            gameHost.storyAnimationResourceStatus().c_str());
+        return false;
+    }
     if (!gameHost.loadNativeGameplaySprites(resourceRoot)) {
         std::fprintf(stderr, "Story base/infantry sprites unavailable: %s\n",
             gameHost.gameplaySpriteStatus().c_str());
