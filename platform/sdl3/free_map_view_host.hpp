@@ -187,13 +187,14 @@ public:
         }
 
         if (stageConfigScreenEnabled_) {
+            const auto stageDefaults = game::nativeDefaultFreeMapStageConfig(
+                runtime.mapRuntime().map().actualMapId);
             stageConfigSelection_.difficultyIndex =
                 runtime.state().difficultyIndexA7F0.value_or(
-                    game::kNativeFreeMapDefaultDifficultyIndex);
+                    stageDefaults.difficultyIndex);
             stageConfigSelection_.initialItemCount =
                 runtime.state().freeMapInitialItemCountA82C.value_or(
-                    game::nativeDefaultFreeMapInitialItemCount(
-                        runtime.mapRuntime().map().actualMapId));
+                    stageDefaults.initialItemCount);
             if (!stageConfigSelection_.valid()) {
                 lastRuntimeAttachError_ =
                     "Fresh Free Map StageConfig has an invalid native difficulty or item count.";
