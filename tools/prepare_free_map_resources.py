@@ -37,6 +37,8 @@ YAS_FILES = (
     "c_sho_001.yas",
     "c_hit_001.yas",
     "c_hit_002.yas",
+    "e_hors_001.yas",
+    "e_merc_001.yas",
     "e_sodo_001.yas",
     "e_cast_001.yas",
     "e_atta_001.yas",
