@@ -177,7 +177,8 @@ REQUIRED_FILES = (
     *AUDIO_FILES,
 )
 GENERATED_NAMES = (
-    "resource_manifest.json", "RUN_VIEWER.txt", "RUN_VIEWER.bat",
+    "resource_manifest.json", "RUN_GAME.txt", "RUN_GAME.bat",
+    "RUN_VIEWER.txt", "RUN_VIEWER.bat",
     *GAMEPLAY_SPRITE_BMP_FILES, *STORY_TITLE_BMP_FILES
 )
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
@@ -699,6 +700,32 @@ exit /b %RESULT%
     )
 
 
+def write_game_batch(output_directory: Path) -> None:
+    batch = r"""@echo off
+setlocal DisableDelayedExpansion
+pushd "%~dp0" >nul
+
+set "GAME=%~dp0hnr_sdl3_game.exe"
+if not exist "%GAME%" (
+    echo Main game executable is not beside this script:
+    echo "%GAME%"
+    echo Copy hnr_sdl3_game.exe into this folder first.
+    pause
+    popd
+    exit /b 2
+)
+
+"%GAME%"
+set "RESULT=%ERRORLEVEL%"
+popd
+if not "%RESULT%"=="0" pause
+exit /b %RESULT%
+"""
+    (output_directory / "RUN_GAME.bat").write_text(
+        batch, encoding="utf-8", newline="\\r\\n"
+    )
+
+
 def copy_loose_game_files(
     source_app_directory: Path,
     output_directory: Path,
@@ -938,9 +965,10 @@ def prepare_free_map_resources(
         ),
         "output_resource_root": str(output_directory),
         "runtime_path_rule": (
-            "The Windows viewer defaults to the directory containing its EXE. "
-            "freemap.dat, shared YAS files and native WAV/M4A audio are at that "
-            "root; English.lproj is a child directory."
+            "The primary Windows game and the separate Free Map viewer both "
+            "resolve resources from the directory containing their own EXE. "
+            "map.dat, stage.dat, freemap.dat, shared YAS files and native WAV/M4A "
+            "audio are loose files at that root; English.lproj is a child directory."
         ),
         "repository_storage_containers_expanded": repository_container_manifest,
         "extracted_file_count": len(extracted_files),
@@ -957,13 +985,19 @@ def prepare_free_map_resources(
         "repository_containers_not_expanded_for_this_viewer": {
             "French.lproj.zip, German.lproj.zip, Japanese.lproj.zip and Spanish.lproj.7z": (
                 "These repository storage containers hold other locale files; this "
-                "playtest viewer currently loads English."
+                "Windows build currently loads English."
             ),
         },
-        "default_launch": [
-            "hnr_sdl3_free_map_viewer.exe",
-            "--section",
-            "31",
+        "default_launch": ["hnr_sdl3_game.exe"],
+        "story_launch": {
+            "executable": "hnr_sdl3_game.exe",
+            "map_resource": "map.dat",
+            "stage_resource": "stage.dat",
+            "first_story_section": 0,
+            "introduction_strings": "English.lproj/Introduction.strings",
+        },
+        "post_story_free_map_launch": [
+            "hnr_sdl3_free_map_viewer.exe", "--section", "31"
         ],
     }
 
