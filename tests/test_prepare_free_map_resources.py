@@ -5,6 +5,8 @@ import tempfile
 import unittest
 import wave
 import zipfile
+import struct
+import zlib
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -13,6 +15,29 @@ SPEC = importlib.util.spec_from_file_location("prepare_free_map_resources", SCRI
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(MODULE)
+
+
+def png_chunk(kind: bytes, payload: bytes) -> bytes:
+    return (
+        struct.pack(">I", len(payload)) + kind + payload
+        + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
+    )
+
+
+def make_standard_png_rgba(rgba: bytes, width: int = 1, height: int = 1) -> bytes:
+    if len(rgba) != width * height * 4:
+        raise ValueError("unexpected RGBA fixture size")
+    filtered = b"".join(
+        b"\\x00" + rgba[row * width * 4:(row + 1) * width * 4]
+        for row in range(height)
+    )
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (
+        b"\\x89PNG\\r\\n\\x1a\\n"
+        + png_chunk(b"IHDR", ihdr)
+        + png_chunk(b"IDAT", zlib.compress(filtered, 9))
+        + png_chunk(b"IEND", b"")
+    )
 
 
 class PrepareFreeMapResourcesTests(unittest.TestCase):
@@ -30,7 +55,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             catalog_lines.append(
                 f"file,Payload/国破れて山河.app/{name},{name},.pvr,174900,,,"
             )
-        for name in MODULE.PNG_FILES:
+        for name in (*MODULE.PNG_FILES, *MODULE.GAMEPLAY_SPRITE_PNG_FILES):
             catalog_lines.append(
                 f"file,Payload/国破れて山河.app/{name},{name},.png,2048,,,"
             )
@@ -55,11 +80,11 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             for name in MODULE.YAS_FILES:
                 archive.writestr(name, b"YAS\0fixture")
 
-        png = b"\x89PNG\r\n\x1a\nfixture"
+        png = make_standard_png_rgba(bytes((180, 90, 45, 128)))
         with zipfile.ZipFile(
             app / "png.zip", "w", compression=zipfile.ZIP_STORED
         ) as archive:
-            for name in MODULE.PNG_FILES:
+            for name in (*MODULE.PNG_FILES, *MODULE.GAMEPLAY_SPRITE_PNG_FILES):
                 archive.writestr(name, png)
 
         with zipfile.ZipFile(
@@ -129,7 +154,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             # dat/yas/png/English/m4a/wav containers expand to 73 loose files.
             self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 6)
-            self.assertEqual(manifest["extracted_file_count"], 73)
+            self.assertEqual(manifest["extracted_file_count"], 82)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(
                 (output / "map_fr32_0_0.pvr").stat().st_size, 174900
@@ -140,7 +165,21 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             )
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
             self.assertEqual((output / "map.dat").read_bytes(), b"map-fixture")
-            self.assertEqual((output / "cannon_001.png").read_bytes(), bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"fixture")
+            self.assertEqual(
+                (output / "cannon_001.png").read_bytes()[:8],
+                bytes([137, 80, 78, 71, 13, 10, 26, 10]),
+            )
+            self.assertEqual(
+                len(manifest["derived_gameplay_sprite_bitmaps"]),
+                len(MODULE.GAMEPLAY_SPRITE_BMP_FILES),
+            )
+            for name in MODULE.GAMEPLAY_SPRITE_BMP_FILES:
+                bitmap = (output / name).read_bytes()
+                self.assertEqual(bitmap[:2], b"BM")
+                self.assertEqual(int.from_bytes(bitmap[14:18], "little"), 108)
+                self.assertEqual(int.from_bytes(bitmap[28:30], "little"), 32)
+                self.assertEqual(int.from_bytes(bitmap[30:34], "little"), 3)
+                self.assertEqual(bitmap[-4:], bytes((45, 90, 180, 128)))
             for name in ("base_flash.png", "effect_002.png", "effect_003.png", "effect_004.png", "sound_seekbar.png"):
                 self.assertEqual(
                     (output / name).read_bytes()[:8],
@@ -217,7 +256,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             self.assertEqual(manifest["source_mode"], "expanded_game_filesystem")
             self.assertEqual(manifest["repository_storage_containers_expanded"], [])
-            self.assertEqual(len(manifest["loose_game_files_copied"]), 72)
+            self.assertEqual(len(manifest["loose_game_files_copied"]), 81)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
             self.assertEqual(
@@ -226,6 +265,8 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "English.lproj" / "Game.strings").is_file())
             self.assertTrue((output / "title.m4a").is_file())
             self.assertTrue((output / "se_picker.wav").is_file())
+            for name in MODULE.GAMEPLAY_SPRITE_BMP_FILES:
+                self.assertTrue((output / name).is_file(), name)
             for name in ("e_hors_001.yas", "e_merc_001.yas", "e_jiin_001.yas", "e_stco_001.yas", "e_bloc_002.yas"):
                 self.assertEqual((output / name).read_bytes(), b"YAS\0fixture")
             for name in ("base_flash.png", "effect_002.png", "effect_003.png", "effect_004.png", "sound_seekbar.png"):
