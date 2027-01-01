@@ -9205,11 +9205,11 @@ public:
             }
         }
 
-        // Game::UseItem's generic selector-1 branch draws the cast YAS
+        // Game::UseItem's selector-1 (Battle) branch draws the cast YAS
         // over the BASE_DATA +0x84/+0x88 positions owned by this state.
         // Keep a generation-tagged request after ItemUsed releases its slot;
         // the platform consumes it on the next Game update.
-        if (result.itemCategory == 0) {
+        if (result.itemCategory == 1) {
             ++nativeItemEffectPresentationGeneration_;
             if (nativeItemEffectPresentationGeneration_ == 0u) {
                 ++nativeItemEffectPresentationGeneration_;
