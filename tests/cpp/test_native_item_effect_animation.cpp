@@ -95,6 +95,33 @@ bool testEmptyPositionListClosesAndCanRestart() {
                   "a new affected object list restarts from the first frame");
 }
 
+bool testPlayOnceModeHidesAfterTheFinalFrame() {
+    const auto resource = makeLoopResource();
+    game::NativeMultiPositionItemEffectAnimation animation;
+    if (!expect(animation.start(
+            resource, {{20.0F, 30.0F}},
+            resources::YasPlaybackMode::play_once_and_hide),
+            "one-shot ItemEffect starts")) return false;
+    if (!expect(animation.updateOneNativeTick() ==
+                    resources::YasPlaybackUpdate::advanced_frame,
+                "one-shot first frame advances")) return false;
+    if (!expect(animation.snapshot().active,
+                "one-shot animation remains visible before its last frame")) {
+        return false;
+    }
+    if (!expect(animation.updateOneNativeTick() ==
+                    resources::YasPlaybackUpdate::same_frame,
+                "one-shot respects the second frame duration")) return false;
+    if (!expect(animation.updateOneNativeTick() ==
+                    resources::YasPlaybackUpdate::completed,
+                "one-shot completes instead of looping")) return false;
+    return expect(!animation.snapshot().active &&
+                  animation.snapshot().origins.empty() &&
+                  animation.updateOneNativeTick() ==
+                      resources::YasPlaybackUpdate::not_started,
+                  "one-shot hides and releases its draw origins after completion");
+}
+
 bool testInvalidStartAndExplicitResetFailClosed() {
     resources::YasAnimationResource empty{};
     game::NativeMultiPositionItemEffectAnimation animation;
@@ -115,9 +142,10 @@ int main() {
     if (!testOneCursorDrawsAtAllNativeOrigins() ||
         !testPositionRefreshDoesNotRestartActiveFrame() ||
         !testEmptyPositionListClosesAndCanRestart() ||
+        !testPlayOnceModeHidesAfterTheFinalFrame() ||
         !testInvalidStartAndExplicitResetFailClosed()) {
         return 1;
     }
-    std::cout << "[PASS] 4 native multi-position ItemEffect test groups\n";
+    std::cout << "[PASS] 5 native multi-position ItemEffect test groups\n";
     return 0;
 }
