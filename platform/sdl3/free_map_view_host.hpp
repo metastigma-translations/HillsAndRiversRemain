@@ -95,6 +95,8 @@ public:
         }
         warInfoLookupKey_.reset();
         warInfoText_.clear();
+        tutorialMessageNumber_.reset();
+        tutorialMessageText_.clear();
         selectVisible_ = false;
         selectedScriptChoiceIndex_ = 0;
         pendingScriptChoiceIndex_.reset();
@@ -692,6 +694,9 @@ public:
             englishLprojDirectory, mapIndex);
         warInfoLookupKey_.reset();
         updateWarInfo();
+        if (tutorialMessageNumber_.has_value()) {
+            setTutorialMessageNo(*tutorialMessageNumber_);
+        }
         return report;
     }
 
@@ -2882,6 +2887,16 @@ public:
     // guessing a match.
     script::ScriptEventPredicateHost* scriptEventPredicateHost() override {
         return this;
+    }
+
+    void setTutorialMessageNo(std::int32_t messageNo) override {
+        tutorialMessageNumber_ = messageNo;
+        const auto text = eventTextLocalization_.lookup(4, messageNo);
+        if (text.value.has_value()) {
+            tutorialMessageText_ = std::string(*text.value);
+        } else {
+            tutorialMessageText_.clear();
+        }
     }
 
     [[nodiscard]] std::optional<bool> isEventAppearing(
@@ -7663,7 +7678,10 @@ private:
     }
 
     void drawWarInfoPanel(int width, int height) {
-        if (renderer_ == nullptr || warInfoText_.empty() || selectVisible_) return;
+        const bool tutorialVisible = !tutorialMessageText_.empty();
+        const std::string& visibleText =
+            tutorialVisible ? tutorialMessageText_ : warInfoText_;
+        if (renderer_ == nullptr || visibleText.empty() || selectVisible_) return;
         const float screenWidth = static_cast<float>(std::max(1, width));
         const float panelWidth = std::min(
             340.0F, std::max(160.0F, screenWidth - 36.0F));
@@ -7677,9 +7695,10 @@ private:
         (void)SDL_SetRenderDrawColor(renderer_, 92, 142, 168, 255);
         (void)SDL_RenderRect(renderer_, &panel);
         (void)SDL_SetRenderDrawColor(renderer_, 236, 242, 247, 255);
-        drawText(panel.x + 14.0F, panel.y + 12.0F, "Win requirements");
+        drawText(panel.x + 14.0F, panel.y + 12.0F,
+            tutorialVisible ? "Tutorial" : "Win requirements");
         (void)drawWrappedText(
-            warInfoText_, panel.x + 14.0F, panel.y + 34.0F,
+            visibleText, panel.x + 14.0F, panel.y + 34.0F,
             panel.w - 28.0F, 4u);
     }
 
@@ -8812,6 +8831,8 @@ private:
     bool eventTextFrameContextInitialized_{false};
     std::optional<std::array<std::int32_t, 3>> warInfoLookupKey_{};
     std::string warInfoText_{};
+    std::optional<std::int32_t> tutorialMessageNumber_{};
+    std::string tutorialMessageText_{};
     bool selectVisible_{false};
     std::int32_t selectedScriptChoiceIndex_{0};
     std::optional<std::int32_t> pendingScriptChoiceIndex_{};

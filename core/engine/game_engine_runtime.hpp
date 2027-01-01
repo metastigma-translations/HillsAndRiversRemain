@@ -7121,14 +7121,15 @@ public:
     // Mirrors Script::RunStartScript against the engine-owned queue/deferred
     // state. No nested command is executed here; EventCtrl remains external.
     [[nodiscard]] std::optional<script::ScriptRunStartResult>
-    runNativeScriptStart() {
+    runNativeScriptStart(
+        script::ScriptTutorialMessageHost* tutorialHost = nullptr) {
         if (!scriptEventSnapshot_.has_value()) {
             return std::nullopt;
         }
         script::ScriptEventQueueRuntime queue{};
         queue.restoreState(scriptEventSnapshot_->queue);
         const script::ScriptRunStartResult result =
-            queue.runStartScript(state_.dialogExceptionValue);
+            queue.runStartScript(state_.dialogExceptionValue, tutorialHost);
         if (result) {
             scriptEventSnapshot_->queue = queue.copyState();
         }

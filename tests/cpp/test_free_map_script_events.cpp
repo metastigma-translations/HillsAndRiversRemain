@@ -1138,6 +1138,44 @@ bool testReserveScriptTutorialQueueFullSidePathMatchesNativeMessageTable() {
                 "Tutorial notification does not alter the generic direct-activation queue semantics");
 }
 
+class RecordingTutorialMessageHost final
+    : public script::ScriptTutorialMessageHost {
+public:
+    void setTutorialMessageNo(std::int32_t messageNo) override {
+        messageNumbers.push_back(messageNo);
+        if (queue != nullptr) {
+            activeIndexAtCallback = queue->state().activeEventIndex;
+        }
+    }
+
+    script::ScriptEventQueueRuntime* queue{};
+    std::vector<std::int32_t> messageNumbers{};
+    std::optional<std::int32_t> activeIndexAtCallback{};
+};
+
+bool testReserveScriptTutorialMessageCallbackRunsBeforeDirectActivation() {
+    script::ScriptEventQueueRuntime queue{};
+    script::ScriptEventQueueSnapshot snapshot{};
+    snapshot.activeEventIndex = 99;
+    snapshot.pendingEventIndices.fill(100);
+    queue.restoreState(snapshot);
+    RecordingTutorialMessageHost host;
+    host.queue = &queue;
+
+    const auto reserved = queue.reserveScript(3, 2, &host);
+    return expect(reserved.status ==
+                      script::ScriptEventQueueStatus::activated_queue_full_fallback
+                    && reserved.tutorialMessageNo == 16,
+                  "Tutorial queue overflow returns the native message number for event 3")
+        && expect(host.messageNumbers == std::vector<std::int32_t>{16}
+                    && host.activeIndexAtCallback == 99,
+                  "WarInfo::setTutorialMessageNo is invoked before ReserveScript replaces the active script")
+        && expect(queue.state().activeEventIndex == 3
+                    && queue.state().pendingEventIndices.front() == 100
+                    && queue.state().pendingEventIndices.back() == 100,
+                  "Tutorial callback preserves the queue-full direct-activation result");
+}
+
 class RecordingScriptCommandHost final : public script::ScriptCommandExecutionHost {
 public:
     std::optional<std::int32_t> handlerResult{0};
@@ -1494,6 +1532,7 @@ int main() {
         && testEventDataInitRejectsConditionalAppearanceAtomically()
         && testEventDataInitUsesNativeFallbackWhenQueueFillsDuringMapLoad()
         && testReserveScriptTutorialQueueFullSidePathMatchesNativeMessageTable()
+        && testReserveScriptTutorialMessageCallbackRunsBeforeDirectActivation()
         && testScriptSkipUsesExactTargetAndNativeCallOrder()
         && testScriptSkipPreservesNegativeTargetsOtherThanMinusOne()
         && testScriptSkipWithoutTargetIsANoop()
@@ -1505,6 +1544,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 44 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 45 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }

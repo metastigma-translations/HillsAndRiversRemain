@@ -27,6 +27,12 @@ inline constexpr std::size_t kNativeScriptSuspendWordCount = 72;
 inline constexpr std::size_t kNativeScriptSubstitutionSuspendFirstWord = 31;
 using ScriptEventDescriptorRaw =
     std::array<std::uint8_t, kNativeScriptEventDescriptorBytes>;
+
+class ScriptTutorialMessageHost {
+public:
+    virtual ~ScriptTutorialMessageHost() = default;
+    virtual void setTutorialMessageNo(std::int32_t messageNo) = 0;
+};
 inline constexpr std::int32_t kScriptTimerUnitsPerEventStep = 30;
 inline constexpr std::int32_t kScriptTimerCountUpTerminalBoundary = 0xA44B;
 inline constexpr std::int16_t kScriptExtraEventAlwaysMatchTurn = 0x270F;
@@ -127,14 +133,15 @@ public:
     // when no deferred event was pending. A full queue uses ReserveScript's
     // native direct-activation fallback and retains the queued sixteen words.
     [[nodiscard]] ScriptRunStartResult runStartScript(
-        std::optional<std::int32_t> dialogExceptionValue = std::nullopt) noexcept {
+        std::optional<std::int32_t> dialogExceptionValue = std::nullopt,
+        ScriptTutorialMessageHost* tutorialHost = nullptr) noexcept {
         ScriptRunStartResult result{};
         const std::int32_t deferredIndex = state_.deferredStartIndex;
         if (deferredIndex == -1) {
             result.status = ScriptRunStartStatus::started_without_deferred_event;
         } else {
             const ScriptEventQueueResult reservation =
-                reserveScript(deferredIndex, dialogExceptionValue);
+                reserveScript(deferredIndex, dialogExceptionValue, tutorialHost);
             result.eventIndex = deferredIndex;
             result.queueSlot = reservation.queueSlot;
             result.queueFullFallbackUsed = reservation.queueFullFallbackUsed;
@@ -180,7 +187,8 @@ public:
     // directly activates the new event and leaves all pending words untouched.
     [[nodiscard]] ScriptEventQueueResult reserveScript(
         std::int32_t eventIndex,
-        std::optional<std::int32_t> dialogExceptionValue = std::nullopt) noexcept {
+        std::optional<std::int32_t> dialogExceptionValue = std::nullopt,
+        ScriptTutorialMessageHost* tutorialHost = nullptr) noexcept {
         ScriptEventQueueResult result{};
         result.eventIndex = eventIndex;
         if (eventIndex < 0) {
@@ -217,6 +225,9 @@ public:
             case 3: result.tutorialMessageNo = 16; break;
             case 5: result.tutorialMessageNo = 8; break;
             default: break;
+            }
+            if (result.tutorialMessageNo.has_value() && tutorialHost != nullptr) {
+                tutorialHost->setTutorialMessageNo(*result.tutorialMessageNo);
             }
         }
 
@@ -1221,8 +1232,9 @@ struct ScriptEventCheckRequest {
     std::optional<std::int32_t> dialogExceptionValue{};
 };
 
-class ScriptEventPredicateHost {
+class ScriptEventPredicateHost : public ScriptTutorialMessageHost {
 public:
+    void setTutorialMessageNo(std::int32_t) override {}
     virtual ~ScriptEventPredicateHost() = default;
 
     // IsEventAppear is evaluated before the event type and selector match.
@@ -1563,7 +1575,7 @@ public:
 
             const auto reserved = queue_.reserveScript(
                 static_cast<std::int32_t>(eventIndex),
-                request.dialogExceptionValue);
+                request.dialogExceptionValue, &host);
             result.queueSlot = reserved.queueSlot;
             result.queueFullFallbackUsed = reserved.queueFullFallbackUsed;
             result.tutorialMessageNo = reserved.tutorialMessageNo;
