@@ -60,6 +60,7 @@ enum class ScriptEventQueueStatus {
     queued,
     no_active_event,
     active_event_ended,
+    activated_queue_full_fallback,
     queue_full_fallback_required,
     invalid_event_index
 };
@@ -69,10 +70,12 @@ struct ScriptEventQueueResult {
     std::optional<std::int32_t> eventIndex{};
     std::optional<std::size_t> queueSlot{};
     bool endEventSceneRequested{false};
+    bool queueFullFallbackUsed{false};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == ScriptEventQueueStatus::activated ||
                status == ScriptEventQueueStatus::queued ||
+               status == ScriptEventQueueStatus::activated_queue_full_fallback ||
                status == ScriptEventQueueStatus::active_event_ended;
     }
 };
@@ -90,6 +93,7 @@ struct ScriptRunStartResult {
     std::optional<std::int32_t> eventIndex{};
     std::optional<std::size_t> queueSlot{};
     bool scriptFuncContinuationGateEnabled{false};
+    bool queueFullFallbackUsed{false};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == ScriptRunStartStatus::started_without_deferred_event ||
@@ -125,6 +129,7 @@ public:
             const ScriptEventQueueResult reservation = reserveScript(deferredIndex);
             result.eventIndex = deferredIndex;
             result.queueSlot = reservation.queueSlot;
+            result.queueFullFallbackUsed = reservation.queueFullFallbackUsed;
             if (reservation.status ==
                 ScriptEventQueueStatus::queue_full_fallback_required) {
                 result.status = ScriptRunStartStatus::reserve_fallback_required;
@@ -134,7 +139,10 @@ public:
                 result.status = ScriptRunStartStatus::invalid_deferred_event;
                 return result;
             }
-            result.status = reservation.status == ScriptEventQueueStatus::activated
+            result.status =
+                (reservation.status == ScriptEventQueueStatus::activated ||
+                 reservation.status ==
+                    ScriptEventQueueStatus::activated_queue_full_fallback)
                 ? ScriptRunStartStatus::deferred_event_activated
                 : ScriptRunStartStatus::deferred_event_queued;
         }
@@ -159,6 +167,8 @@ public:
 
     // ReserveScript: activate immediately when Script +0x108 is -1;
     // otherwise insert into the first -1 slot of the native 16-entry queue.
+    // Once all sixteen slots are occupied, the paired native implementation
+    // directly activates the new event and leaves all pending words untouched.
     [[nodiscard]] ScriptEventQueueResult reserveScript(
         std::int32_t eventIndex) noexcept {
         ScriptEventQueueResult result{};
@@ -182,9 +192,13 @@ public:
             return result;
         }
 
-        // The native full-queue branch is a separate fallback (including a
-        // Tutorial-specific path). Do not overwrite or invent that behavior.
-        result.status = ScriptEventQueueStatus::queue_full_fallback_required;
+        // Native queue-full fallback (ARMv6 ReserveScript 0x721F4,
+        // ARMv7 0x709CC): bypass the pending array and replace the active
+        // event. The existing sixteen queued indices are intentionally kept.
+        // activate() writes the observed +0x108/+0x10C/+0x110/+0x11C fields.
+        activate(eventIndex);
+        result.status = ScriptEventQueueStatus::activated_queue_full_fallback;
+        result.queueFullFallbackUsed = true;
         return result;
     }
 
@@ -1215,6 +1229,7 @@ struct ScriptEventCheckResult {
     std::optional<std::size_t> matchedEventIndex{};
     std::optional<std::size_t> queueSlot{};
     bool timerDescriptorMutated{false};
+    bool queueFullFallbackUsed{false};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == ScriptEventCheckStatus::reserved_active ||
@@ -1518,12 +1533,16 @@ public:
             const auto reserved = queue_.reserveScript(
                 static_cast<std::int32_t>(eventIndex));
             result.queueSlot = reserved.queueSlot;
+            result.queueFullFallbackUsed = reserved.queueFullFallbackUsed;
             switch (reserved.status) {
             case ScriptEventQueueStatus::activated:
                 result.status = ScriptEventCheckStatus::reserved_active;
                 break;
             case ScriptEventQueueStatus::queued:
                 result.status = ScriptEventCheckStatus::queued;
+                break;
+            case ScriptEventQueueStatus::activated_queue_full_fallback:
+                result.status = ScriptEventCheckStatus::reserved_active;
                 break;
             case ScriptEventQueueStatus::queue_full_fallback_required:
                 result.status =

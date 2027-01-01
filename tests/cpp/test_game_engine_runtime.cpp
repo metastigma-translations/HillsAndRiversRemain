@@ -1867,12 +1867,11 @@ bool testNativeExtraEventSelectorSevenChecksOnlyEnteredDifferentTeamRivals() {
                   "selector 4 matches signed descriptor byte -1 against predicate -1");
 }
 
-bool testNativeSetGameEndStopsAfterSelectorFourQueueFailure() {
+bool testNativeSetGameEndResumesAfterUnknownWinnerState() {
     using namespace game::base_data_native_snapshot_detail;
 
     auto bases = makeComputerInroadBaseDataSnapshot(0u, 0, 1, 100);
     auto states = makeComputerInroadStateDataSnapshot();
-
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
     if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
@@ -1881,12 +1880,12 @@ bool testNativeSetGameEndStopsAfterSelectorFourQueueFailure() {
                     game::NativeBaseDataSnapshotStatus::success
                 && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
                     emptyNativeArmySnapshot()),
-                "selector-4 failure fixture imports complete state/base/army data")) {
+                "selector-4 continuation fixture imports complete state/base/army data")) {
         return false;
     }
 
     runtime.state().enteredStateMaskA7EC = 0x01u;
-    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().stateLoopGateA850.reset();
     runtime.state().ruinStateFlagsA810 =
         std::array<bool, game::kStateCount>{{false, false, false, false}};
 
@@ -1901,38 +1900,26 @@ bool testNativeSetGameEndStopsAfterSelectorFourQueueFailure() {
     runtime.restoreNativeScriptEventSnapshot(events);
 
     RecordingGameEngineScriptEventHost predicateHost;
-    const auto result = runtime.runNativeSetGameEndPass(predicateHost);
-    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const auto first = runtime.runNativeSetGameEndPass(predicateHost);
     const auto globalsAfterFailure = runtime.copyNativeGameGlobals();
-
-    const bool firstFailure = expect(!static_cast<bool>(result)
-                      && result.status ==
-                          engine::NativeSetGameEndStatus::event_check_failed
-                      && result.failedStateIndex == 0
-                      && result.failedSelector == 4
-                      && result.states[0].selector4EventCheck.has_value()
-                      && result.states[0].selector4EventCheck->status ==
-                          script::ScriptEventCheckStatus::queue_full_fallback_required
-                      && !result.states[0].selector7EventCheck.has_value(),
-                  "selector-4 queue failure aborts before selector 7 is polled");
-    const bool ruinCommitted = expect(runtime.state().ruinStateFlagsA810.has_value()
-                      && (*runtime.state().ruinStateFlagsA810)[0],
-                  "the native A810 ruin flag remains committed before EventCheck failure");
-    const bool queueUnchanged = expect(after.has_value()
-                      && after->queue.activeEventIndex == 99
-                      && std::all_of(
-                          after->queue.pendingEventIndices.begin(),
-                          after->queue.pendingEventIndices.end(),
-                          [](std::int32_t value) { return value == 99; }),
-                  "a full native EventCheck queue is left unchanged on fail-closed exit");
-    const bool continuationSaved = expect(
-        globalsAfterFailure.pendingSetGameEndEventCheck.has_value()
-            && globalsAfterFailure.pendingSetGameEndEventCheck->stateIndex == 0
-            && globalsAfterFailure.pendingSetGameEndEventCheck->selector == 4,
-        "the failed selector 4 is retained as a runtime continuation");
-
-    if (!firstFailure || !ruinCommitted || !queueUnchanged ||
-        !continuationSaved || !after.has_value()) {
+    const auto afterFailure = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(!static_cast<bool>(first)
+                    && first.status == engine::NativeSetGameEndStatus::event_check_failed
+                    && first.failedStateIndex == 0
+                    && first.failedSelector == 4
+                    && first.states[0].selector4EventCheck.has_value()
+                    && first.states[0].selector4EventCheck->status ==
+                        script::ScriptEventCheckStatus::unknown_winner_state
+                    && !first.states[0].selector7EventCheck.has_value(),
+                "selector 4 stops only because the native winner input is unavailable")) {
+        return false;
+    }
+    if (!expect((*runtime.state().ruinStateFlagsA810)[0]
+                    && afterFailure.has_value()
+                    && afterFailure->queue.activeEventIndex == 99
+                    && globalsAfterFailure.pendingSetGameEndEventCheck.has_value()
+                    && globalsAfterFailure.pendingSetGameEndEventCheck->selector == 4,
+                "A810 and exact selector-4 continuation survive the unavailable winner input")) {
         return false;
     }
 
@@ -1950,30 +1937,30 @@ bool testNativeSetGameEndStopsAfterSelectorFourQueueFailure() {
         return false;
     }
 
+    restoredRuntime.state().stateLoopGateA850 = -1;
     auto releasedQueue = *restoredEvents;
     releasedQueue.queue.activeEventIndex = -1;
     releasedQueue.queue.pendingEventIndices.fill(-1);
     restoredRuntime.restoreNativeScriptEventSnapshot(releasedQueue);
     const auto resumed = restoredRuntime.runNativeSetGameEndPass(predicateHost);
+    const auto afterResume = restoredRuntime.copyNativeScriptEventSnapshot();
     const auto globalsAfterResume = restoredRuntime.copyNativeGameGlobals();
 
-    return expect(!static_cast<bool>(resumed)
-                      && resumed.status ==
-                          engine::NativeSetGameEndStatus::event_check_failed
-                      && resumed.failedStateIndex == 0
-                      && resumed.failedSelector == 4
-                      && resumed.states[0].selector4EventCheck.has_value()
-                      && resumed.states[0].selector4EventCheck->status ==
-                          script::ScriptEventCheckStatus::not_found
-                      && !resumed.states[0].selector7EventCheck.has_value(),
-                  "a retry cannot treat a consumed one-shot descriptor as a completed EventCheck")
-        && expect(globalsAfterResume.pendingSetGameEndEventCheck.has_value()
-                      && globalsAfterResume.pendingSetGameEndEventCheck->stateIndex == 0
-                      && globalsAfterResume.pendingSetGameEndEventCheck->selector == 4,
-                  "the missing native full-queue fallback remains explicitly pending rather than advancing process 9");
+    return expect(static_cast<bool>(resumed)
+                    && resumed.states[0].selector4EventCheck.has_value()
+                    && resumed.states[0].selector4EventCheck->status ==
+                        script::ScriptEventCheckStatus::reserved_active
+                    && resumed.states[0].selector7EventCheck.has_value()
+                    && resumed.states[0].selector7EventCheck->status ==
+                        script::ScriptEventCheckStatus::queued,
+                "retry resumes selector 4 and then executes selector 7 in native order")
+        && expect(afterResume.has_value()
+                    && afterResume->queue.activeEventIndex == 0
+                    && afterResume->queue.pendingEventIndices[0] == 1
+                    && !globalsAfterResume.pendingSetGameEndEventCheck.has_value(),
+                "both reservations complete and the selector continuation is cleared");
 }
-
-bool testNativeSetGameEndPendingSelectorSevenDoesNotRequeueSelectorFour() {
+bool testNativeSetGameEndUsesReserveScriptFallbackForSelectorSeven() {
     using namespace game::base_data_native_snapshot_detail;
 
     auto bases = makeComputerInroadBaseDataSnapshot(0u, 0, 1, 100);
@@ -1986,7 +1973,7 @@ bool testNativeSetGameEndPendingSelectorSevenDoesNotRequeueSelectorFour() {
                     game::NativeBaseDataSnapshotStatus::success
                 && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
                     emptyNativeArmySnapshot()),
-                "selector-7 failure fixture imports complete state/base/army data")) {
+                "selector-7 full-queue fixture imports complete state/base/army data")) {
         return false;
     }
 
@@ -2000,52 +1987,37 @@ bool testNativeSetGameEndPendingSelectorSevenDoesNotRequeueSelectorFour() {
     events.queue.pendingEventIndices.fill(99);
     events.queue.pendingEventIndices[0] = -1;
     auto selector4 = makeNativeTimerEventDescriptor(4, 4, 0, 0);
+    selector4[19] = 0;
     auto selector7 = makeNativeTimerEventDescriptor(4, 7, 0, 0);
+    selector7[19] = 0;
     events.descriptorTable.descriptors = {selector4, selector7};
     runtime.restoreNativeScriptEventSnapshot(events);
 
     RecordingGameEngineScriptEventHost predicateHost;
-    const auto first = runtime.runNativeSetGameEndPass(predicateHost);
-    const auto afterFirst = runtime.copyNativeScriptEventSnapshot();
-    const auto globalsAfterFirst = runtime.copyNativeGameGlobals();
-    if (!expect(!static_cast<bool>(first)
-                    && first.failedSelector == 7
-                    && first.states[0].selector4EventCheck.has_value()
-                    && first.states[0].selector4EventCheck->status ==
+    const auto result = runtime.runNativeSetGameEndPass(predicateHost);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const auto globals = runtime.copyNativeGameGlobals();
+
+    return expect(static_cast<bool>(result)
+                    && result.states[0].selector4EventCheck.has_value()
+                    && result.states[0].selector4EventCheck->status ==
                         script::ScriptEventCheckStatus::queued
-                    && first.states[0].selector7EventCheck.has_value()
-                    && first.states[0].selector7EventCheck->status ==
-                        script::ScriptEventCheckStatus::queue_full_fallback_required,
-                "selector 4 is queued before selector 7 reports the full-queue fallback")
-        || !expect(globalsAfterFirst.pendingSetGameEndEventCheck.has_value()
-                    && globalsAfterFirst.pendingSetGameEndEventCheck->selector == 7,
-                "the pending continuation advances to selector 7 after selector 4 succeeds")
-        || !expect(afterFirst.has_value()
-                    && afterFirst->queue.activeEventIndex == 99
-                    && afterFirst->queue.pendingEventIndices[0] != -1,
-                "the successful selector-4 queue reservation is preserved")) {
-        return false;
-    }
-
-    auto releasedQueue = *afterFirst;
-    releasedQueue.queue.activeEventIndex = -1;
-    releasedQueue.queue.pendingEventIndices.fill(-1);
-    runtime.restoreNativeScriptEventSnapshot(releasedQueue);
-    const auto resumed = runtime.runNativeSetGameEndPass(predicateHost);
-    const auto globalsAfterResume = runtime.copyNativeGameGlobals();
-
-    return expect(!static_cast<bool>(resumed)
-                    && resumed.failedSelector == 7
-                    && !resumed.states[0].selector4EventCheck.has_value()
-                    && resumed.states[0].selector7EventCheck.has_value()
-                    && resumed.states[0].selector7EventCheck->status ==
-                        script::ScriptEventCheckStatus::not_found,
-                "retry resumes only selector 7 and does not enqueue selector 4 twice")
-        && expect(globalsAfterResume.pendingSetGameEndEventCheck.has_value()
-                    && globalsAfterResume.pendingSetGameEndEventCheck->selector == 7,
-                "consumed selector-7 one-shot remains blocked pending its native fallback");
+                    && result.states[0].selector7EventCheck.has_value()
+                    && result.states[0].selector7EventCheck->status ==
+                        script::ScriptEventCheckStatus::reserved_active
+                    && result.states[0].selector7EventCheck->queueFullFallbackUsed,
+                "selector 4 fills the last slot and selector 7 uses the native direct-activation fallback")
+        && expect(after.has_value()
+                    && after->queue.activeEventIndex == 1
+                    && after->queue.pendingEventIndices[0] == 0
+                    && std::all_of(
+                        after->queue.pendingEventIndices.begin() + 1,
+                        after->queue.pendingEventIndices.end(),
+                        [](std::int32_t value) { return value == 99; }),
+                "selector 7 replaces the active script while preserving all sixteen pending words")
+        && expect(!globals.pendingSetGameEndEventCheck.has_value(),
+                "a native queue-full fallback completes SetGameEnd without retaining a retry continuation");
 }
-
 bool testProcess9ResumesAtSetGameEndWithoutRepeatingTurnEndPrefix() {
     using namespace game::base_data_native_snapshot_detail;
 
@@ -2520,14 +2492,23 @@ bool testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation() {
     const auto full = runtime.runScriptEventCheck(request, host);
     after = runtime.copyNativeScriptEventSnapshot();
     return expect(full.status ==
-                      script::ScriptEventCheckStatus::queue_full_fallback_required
+                      script::ScriptEventCheckStatus::reserved_active
+                      && full.queueFullFallbackUsed
                       && after.has_value()
                       && after->descriptorTable.descriptors[0][24] == 1,
-                  "one-shot mutation is committed before the unimplemented full-queue fallback")
-        && expect(after->queue.activeEventIndex == 22
-                      && after->queue.pendingEventIndices[0] == 100
-                      && after->queue.pendingEventIndices.back() == 115,
-                  "a full native queue is unchanged and no pending event is overwritten");
+                  "one-shot descriptor mutation is committed before native direct activation")
+        && expect(after->queue.activeEventIndex == 0
+                      && after->queue.commandCursor == std::optional<std::int32_t>{0}
+                      && after->queue.operationState == -1
+                      && after->queue.skipTarget11C == -1,
+                  "queue-full fallback replaces the active event and resets the native Script cursor/state")
+        && expect(std::all_of(
+                      after->queue.pendingEventIndices.begin(),
+                      after->queue.pendingEventIndices.end(),
+                      [index = std::int32_t{100}](std::int32_t value) mutable {
+                          return value == index++;
+                      }),
+                  "native direct activation leaves all sixteen queued indices untouched");
 }
 
 bool testEngineScriptEventCheckRequiresLoadedSnapshotAndOwnedWinnerState() {
@@ -4422,7 +4403,7 @@ bool testEngineRunStartScriptWithoutDeferredStillSetsContinuationGate() {
                   "without a deferred event the existing command cursor is retained and the continuation gate is set");
 }
 
-bool testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged() {
+bool testEngineRunStartScriptQueueFullUsesNativeDirectActivationFallback() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.activeEventIndex = 0;
@@ -4437,14 +4418,19 @@ bool testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged() {
     const auto after = runtime.copyNativeScriptEventSnapshot();
     return expect(result.has_value()
                       && result->status ==
-                          script::ScriptRunStartStatus::reserve_fallback_required,
-                  "RunStartScript reports the unimplemented native full-queue fallback")
+                          script::ScriptRunStartStatus::deferred_event_activated
+                      && result->queueFullFallbackUsed
+                      && result->scriptFuncContinuationGateEnabled,
+                  "RunStartScript uses native direct activation when its queue is full")
         && expect(after.has_value()
-                      && after->queue.activeEventIndex == 0
+                      && after->queue.activeEventIndex == 99
+                      && after->queue.commandCursor == std::optional<std::int32_t>{0}
+                      && after->queue.operationState == -1
+                      && after->queue.skipTarget11C == -1
                       && after->queue.pendingEventIndices == snapshot.queue.pendingEventIndices
-                      && after->queue.deferredStartIndex == 99
-                      && after->queue.scriptFuncContinuationGateB48 == 0,
-                  "fallback failure leaves the engine-owned queue, deferred index and +0xB48 unchanged");
+                      && after->queue.deferredStartIndex == -1
+                      && after->queue.scriptFuncContinuationGateB48 == 1,
+                  "fallback activates the deferred event, preserves queued indices, clears +0x118 and sets +0xB48");
 }
 
 
@@ -11109,8 +11095,8 @@ int main() {
         && testNativeFadeOutUsesTheThirtyNinthIncrementAndWinnerIdentity()
         && testNativeSetGameEndMarksDefeatedEnteredStateAndChecksSelectorsFourAndSeven()
         && testNativeExtraEventSelectorSevenChecksOnlyEnteredDifferentTeamRivals()
-        && testNativeSetGameEndStopsAfterSelectorFourQueueFailure()
-        && testNativeSetGameEndPendingSelectorSevenDoesNotRequeueSelectorFour()
+        && testNativeSetGameEndResumesAfterUnknownWinnerState()
+        && testNativeSetGameEndUsesReserveScriptFallbackForSelectorSeven()
         && testProcess9ResumesAtSetGameEndWithoutRepeatingTurnEndPrefix()
         && testProcess9RejectsSuccessfulHostWithPendingSetGameEndContinuation()
         && testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix()
@@ -11164,7 +11150,7 @@ int main() {
         && testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance()
         && testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate()
         && testEngineRunStartScriptWithoutDeferredStillSetsContinuationGate()
-        && testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged()
+        && testEngineRunStartScriptQueueFullUsesNativeDirectActivationFallback()
         && testEngineOwnsScriptFuncStepAndCommitsHandlerYield()
         && testGameEngineOwnsAndExecutesNativeScriptSkip()
         && testNativeMapViewTransformMatchesBothSliceStoryExampleAndInverts()

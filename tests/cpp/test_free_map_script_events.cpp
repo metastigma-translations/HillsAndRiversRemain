@@ -997,7 +997,7 @@ bool testEventDataInitUnknownAppearanceIsFailureAtomic() {
                   "unknown appearance discards all candidate queue and descriptor mutations");
 }
 
-bool testEventDataInitConditionalQueueFullIsFailureAtomic() {
+bool testEventDataInitConditionalQueueFullUsesNativeFallbackAndRemainsAtomicForUnknowns() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.activeEventIndex = 99;
     snapshot.queue.commandCursor = 123;
@@ -1007,23 +1007,23 @@ bool testEventDataInitConditionalQueueFullIsFailureAtomic() {
         type0[6] = 1;
         snapshot.descriptorTable.descriptors.push_back(type0);
     }
-    const auto original = snapshot;
     ScriptEventInitPredicateHost host(
         std::vector<std::optional<bool>>(18, std::optional<bool>{true}));
 
     const auto initialized =
         script::initializeFreeMapScriptEvents(snapshot, &host);
-    return expect(initialized.error ==
-                      script::ScriptEventMapInitError::reserve_script_queue_full_fallback_required,
-                  "conditional true results still use the native 16-slot queue and explicit full fallback")
-        && expect(snapshot.queue.activeEventIndex == original.queue.activeEventIndex
-                      && snapshot.queue.commandCursor == original.queue.commandCursor
-                      && snapshot.descriptorTable.descriptors ==
-                          original.descriptorTable.descriptors
+    return expect(static_cast<bool>(initialized)
+                      && initialized.queueFullFallbacks == 2,
+                  "the seventeenth and eighteenth immediate reservations use native direct activation")
+        && expect(snapshot.queue.activeEventIndex == 17
+                      && snapshot.queue.commandCursor == std::optional<std::int32_t>{0}
+                      && snapshot.queue.operationState == -1
+                      && snapshot.queue.skipTarget11C == -1
+                      && snapshot.queue.pendingEventIndices[0] == 0
+                      && snapshot.queue.pendingEventIndices.back() == 15
                       && host.calls.size() == 18,
-                  "queue-full failure leaves the caller snapshot untouched after all appearance checks");
+                  "both fallbacks replace the active event and preserve the sixteen queued records");
 }
-
 bool testEventDataInitRejectsConditionalAppearanceAtomically() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.activeEventIndex = 9;
@@ -1043,9 +1043,9 @@ bool testEventDataInitRejectsConditionalAppearanceAtomically() {
                   "unsupported appearance conditions do not partially mutate the source snapshot");
 }
 
-bool testEventDataInitRejectsFullQueueWithoutOverwriting() {
+bool testEventDataInitUsesNativeFallbackWhenQueueFillsDuringMapLoad() {
     script::ScriptEventRuntimeSnapshot snapshot{};
-    for (std::size_t i = 0; i < 18; ++i) {
+    for (std::size_t index = 0; index < 18; ++index) {
         auto type0 = script::ScriptEventDescriptorRaw{};
         type0[1] = 0;
         type0[6] = 0;
@@ -1053,15 +1053,16 @@ bool testEventDataInitRejectsFullQueueWithoutOverwriting() {
     }
 
     const auto initialized = script::initializeFreeMapScriptEvents(snapshot);
-    return expect(initialized.error ==
-                      script::ScriptEventMapInitError::reserve_script_queue_full_fallback_required,
-                  "the native queue-full fallback remains an explicit boundary")
-        && expect(snapshot.queue.activeEventIndex == -1
-                      && snapshot.descriptorTable.descriptors.size() == 18
-                      && snapshot.queue.pendingEventIndices[0] == -1,
-                  "queue-full failure leaves the original runtime snapshot untouched");
+    return expect(static_cast<bool>(initialized)
+                      && initialized.queueFullFallbacks == 1
+                      && initialized.immediateReservations == 18,
+                  "map EventDataInit completes after the eighteenth reservation uses the full-queue fallback")
+        && expect(snapshot.queue.activeEventIndex == 17
+                      && snapshot.queue.commandCursor == std::optional<std::int32_t>{0}
+                      && snapshot.queue.pendingEventIndices[0] == 1
+                      && snapshot.queue.pendingEventIndices.back() == 16,
+                  "direct activation of event 17 retains events 1 through 16 in the native pending queue");
 }
-
 
 class RecordingScriptCommandHost final : public script::ScriptCommandExecutionHost {
 public:
@@ -1415,9 +1416,9 @@ int main() {
         && testEventDataInitConditionType1FalseSuppressesCandidate()
         && testEventDataInitConditionalFalseSkipsBothEventTypes()
         && testEventDataInitUnknownAppearanceIsFailureAtomic()
-        && testEventDataInitConditionalQueueFullIsFailureAtomic()
+        && testEventDataInitConditionalQueueFullUsesNativeFallbackAndRemainsAtomicForUnknowns()
         && testEventDataInitRejectsConditionalAppearanceAtomically()
-        && testEventDataInitRejectsFullQueueWithoutOverwriting()
+        && testEventDataInitUsesNativeFallbackWhenQueueFillsDuringMapLoad()
         && testScriptSkipUsesExactTargetAndNativeCallOrder()
         && testScriptSkipPreservesNegativeTargetsOtherThanMinusOne()
         && testScriptSkipWithoutTargetIsANoop()

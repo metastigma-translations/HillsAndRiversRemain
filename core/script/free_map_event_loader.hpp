@@ -75,6 +75,7 @@ struct ScriptEventMapInitResult {
     std::size_t processedDescriptorCount{0};
     std::size_t immediateReservations{0};
     std::size_t deferredStartWrites{0};
+    std::size_t queueFullFallbacks{0};
     std::size_t type3Mutations{0};
     std::size_t type5Mutations{0};
 
@@ -185,6 +186,10 @@ struct ScriptEventMapInitResult {
             if (eventType == 0) {
                 const ScriptEventQueueResult reserved =
                     queue.reserveScript(eventIndex);
+                if (reserved.status ==
+                    ScriptEventQueueStatus::activated_queue_full_fallback) {
+                    ++result.queueFullFallbacks;
+                }
                 if (reserved.status ==
                     ScriptEventQueueStatus::queue_full_fallback_required) {
                     result.error =
