@@ -246,6 +246,11 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "resource_manifest.json").is_file())
             self.assertTrue((output / "RUN_VIEWER.txt").is_file())
             self.assertTrue((output / "RUN_VIEWER.bat").is_file())
+            self.assertTrue((output / "RUN_GAME.txt").is_file())
+            self.assertTrue((output / "RUN_GAME.bat").is_file())
+            gameBatch = (output / "RUN_GAME.bat").read_text(encoding="utf-8")
+            self.assertIn("DisableDelayedExpansion", gameBatch)
+            self.assertIn('"%GAME%"', gameBatch)
             self.assertIn("file_catalog.csv", manifest["source_layout"])
             self.assertIn("game executable", manifest["source_layout"])
             for name in MODULE.REPOSITORY_PVR_ZIP_PARTS:
