@@ -2179,7 +2179,10 @@ bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
     runtime.state().enteredStateMaskA7EC = 0x01u;
     runtime.state().ruinStateFlagsA810 =
         std::array<bool, game::kStateCount>{{false, false, false, false}};
-    runtime.state().stateLoopGateA850 = -1;
+    // A non--1 gate lets the preceding logical turnEnd complete without
+    // requiring the entered-state reinforcement data under test here.
+    // The host changes it to -1 only at the SetGameEnd boundary below.
+    runtime.state().stateLoopGateA850 = 0;
     runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
     runtime.state().scriptTimerValueA714 = 9;
     runtime.state().rawWordA890 = 17;
@@ -2214,9 +2217,11 @@ bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
             events.descriptorTable.descriptors = {selector4, selector7};
             retry.runtime->restoreNativeScriptEventSnapshot(events);
         } else {
-            // TurnEndFunc needs valid ruin flags for the preceding native
-            // process-9 prefix. Make A810 unavailable only at SetGameEnd,
-            // then publish it again on the continuation frame.
+            // TurnEndFunc already ran under the non--1 A850 gate above.
+            // SetGameEnd now observes the ordinary no-winner sentinel but
+            // lacks A810; the continuation restores A810 without rerunning
+            // Character/AI/TurnEndFunc.
+            retry.runtime->state().stateLoopGateA850 = -1;
             retry.runtime->state().ruinStateFlagsA810.reset();
         }
         return static_cast<bool>(
