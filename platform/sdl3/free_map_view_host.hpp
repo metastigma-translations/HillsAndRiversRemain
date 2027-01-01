@@ -6,6 +6,7 @@
 #include "../../core/resources/native_sound_effect_catalog.hpp"
 #include "../../core/resources/native_background_music_catalog.hpp"
 #include "../../core/resources/yas_frame_draw_plan.hpp"
+#include "../../core/resources/native_item_effect_asset_catalog.hpp"
 #include "../../core/engine/manager_runtime.hpp"
 #include "../../core/battle/native_mt19937.hpp"
 #include "../../core/game/map_navigation.hpp"
@@ -591,26 +592,29 @@ public:
         teleporterAnimationMissingAtlases_.clear();
 
         const auto inbound = resources::loadYasAnimationFile(
-            resourceDirectory / "e_sodo_001.yas");
+            resourceDirectory / std::string(resources::nativeItemEffectAssetForSelector(6)->animationFileName));
         if (!inbound) {
             teleporterAnimationResourceStatus_ =
-                "e_sodo_001.yas failed to load (YAS status " +
+                std::string(resources::nativeItemEffectAssetForSelector(6)->animationFileName) +
+                " failed to load (YAS status " +
                 std::to_string(static_cast<int>(inbound.error)) + ").";
             return false;
         }
         const auto move = resources::loadYasAnimationFile(
-            resourceDirectory / "e_jiwa_001.yas");
+            resourceDirectory / std::string(resources::nativeItemEffectAssetForSelector(12)->animationFileName));
         if (!move) {
             teleporterAnimationResourceStatus_ =
-                "e_jiwa_001.yas failed to load (YAS status " +
+                std::string(resources::nativeItemEffectAssetForSelector(12)->animationFileName) +
+                " failed to load (YAS status " +
                 std::to_string(static_cast<int>(move.error)) + ").";
             return false;
         }
         const auto outbound = resources::loadYasAnimationFile(
-            resourceDirectory / "e_jien_001.yas");
+            resourceDirectory / std::string(resources::nativeItemEffectAssetForSelector(13)->animationFileName));
         if (!outbound) {
             teleporterAnimationResourceStatus_ =
-                "e_jien_001.yas failed to load (YAS status " +
+                std::string(resources::nativeItemEffectAssetForSelector(13)->animationFileName) +
+                " failed to load (YAS status " +
                 std::to_string(static_cast<int>(outbound.error)) + ").";
             return false;
         }
