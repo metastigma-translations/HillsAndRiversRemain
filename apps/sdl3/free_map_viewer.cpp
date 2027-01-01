@@ -328,10 +328,10 @@ int main(int argc, char** argv) {
     }
 
     if (!gameHost.loadNativeItemEffectAnimationResources(resourceDirectory)) {
-        std::fprintf(stderr, "Hold/Shield YAS resources are unavailable: %s\\n",
+        std::fprintf(stderr, "Hold/Shield YAS resources are unavailable: %s\n",
             gameHost.nativeItemEffectAnimationResourceStatus().c_str());
     } else {
-        std::fprintf(stderr, "%s\\n",
+        std::fprintf(stderr, "%s\n",
             gameHost.nativeItemEffectAnimationResourceStatus().c_str());
     }
 
