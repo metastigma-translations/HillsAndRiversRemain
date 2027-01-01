@@ -1862,12 +1862,39 @@ public:
         if (!dispatchSummary.empty()) statusText_ = std::move(dispatchSummary);
     }
 
-    void setGameEnd() override {
-        if (runtime_ != nullptr &&
-            runtime_->state().stateLoopGateA850.has_value() &&
-            *runtime_->state().stateLoopGateA850 != -1) {
-            statusText_ = "Winner state detected; completing the native GamePlay tail.";
+    bool setGameEnd() override {
+        if (runtime_ == nullptr) {
+            gamePlayCallbackFailed_ = true;
+            return false;
         }
+        const auto result = runtime_->runNativeSetGameEndPass(*this);
+        if (!result) {
+            gamePlayCallbackFailed_ = true;
+            statusText_ =
+                "Native SetGameEnd paused (status " +
+                std::to_string(static_cast<int>(result.status)) + ")";
+            if (result.failedStateIndex.has_value()) {
+                statusText_ += " at state " +
+                    std::to_string(*result.failedStateIndex);
+            }
+            if (result.failedSelector.has_value()) {
+                statusText_ += " selector " +
+                    std::to_string(*result.failedSelector);
+            }
+            statusText_ += "; raw state/army/event inputs are incomplete.";
+            return false;
+        }
+        if (result.newlyRuinedStateCount != 0u) {
+            statusText_ =
+                "SetGameEnd marked " +
+                std::to_string(result.newlyRuinedStateCount) +
+                " entered faction(s) ruined and polled ExtraEvent selectors 4/7.";
+        } else if (runtime_->state().stateLoopGateA850.has_value() &&
+                   *runtime_->state().stateLoopGateA850 != -1) {
+            statusText_ =
+                "Winner state detected; completing the native GamePlay tail.";
+        }
+        return true;
     }
 
     void clearGameEndNotifications() override {
@@ -2915,6 +2942,10 @@ public:
 
     [[nodiscard]] std::optional<std::array<bool, 4>>
     scriptRuinStateFlagsA810() const override {
+        if (runtime_ != nullptr &&
+            runtime_->state().ruinStateFlagsA810.has_value()) {
+            return runtime_->state().ruinStateFlagsA810;
+        }
         return std::array<bool, 4>{{false, false, false, false}};
     }
 

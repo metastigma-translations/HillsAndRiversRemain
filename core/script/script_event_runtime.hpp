@@ -1171,6 +1171,10 @@ struct ScriptEventCheckRequest {
     std::optional<std::int32_t> turnCount{};
     std::optional<std::uint8_t> timerFlags{};
     std::optional<std::int32_t> timerValue{};
+    // Owned Game inputs used by CheckExtraEvent selector 7.
+    std::optional<std::uint32_t> enteredStateMaskA7EC{};
+    std::array<std::optional<std::int32_t>, 4> soldierCountByState{};
+    std::array<std::optional<std::int32_t>, 4> teamIndexByState{};
 };
 
 class ScriptEventPredicateHost {
@@ -1295,7 +1299,7 @@ struct PredicateResult {
 [[nodiscard]] inline PredicateResult checkExtraEvent(
     const ScriptEventDescriptorState& descriptor,
     const ScriptEventCheckRequest& request) noexcept {
-    if (descriptor.selector == 0) {
+    if (descriptor.selector == 0 || descriptor.selector == 4) {
         if (!descriptor.signedByte19.has_value()) {
             return {PredicateStatus::incomplete_descriptor, false};
         }
@@ -1319,6 +1323,60 @@ struct PredicateResult {
                     ? PredicateStatus::matched
                     : PredicateStatus::not_matched,
                 false};
+    }
+
+    if (descriptor.selector == 7) {
+        if (!descriptor.signedByte19.has_value()) {
+            return {PredicateStatus::incomplete_descriptor, false};
+        }
+        const std::int32_t candidateState = *descriptor.signedByte19;
+        if (candidateState < 0 ||
+            candidateState >= static_cast<std::int32_t>(game::kStateCount)) {
+            return {PredicateStatus::not_matched, false};
+        }
+        if (!request.enteredStateMaskA7EC.has_value()) {
+            return {PredicateStatus::unavailable, false};
+        }
+        const auto isEntered = [&request](std::int32_t stateIndex) noexcept {
+            const std::uint32_t bit =
+                std::uint32_t{1} << static_cast<std::uint32_t>(stateIndex);
+            return (*request.enteredStateMaskA7EC & bit) != 0u;
+        };
+        if (!isEntered(candidateState)) {
+            return {PredicateStatus::not_matched, false};
+        }
+
+        const std::size_t candidate =
+            static_cast<std::size_t>(candidateState);
+        if (!request.soldierCountByState[candidate].has_value() ||
+            !request.teamIndexByState[candidate].has_value()) {
+            return {PredicateStatus::unavailable, false};
+        }
+        if (*request.soldierCountByState[candidate] != 0) {
+            return {PredicateStatus::not_matched, false};
+        }
+
+        // Native isSameTeam is checked only against entered states 1..3;
+        // state 0 is intentionally absent from that rival loop.
+        for (std::size_t other = 1; other < game::kStateCount; ++other) {
+            const std::int32_t otherState =
+                static_cast<std::int32_t>(other);
+            if (otherState == candidateState || !isEntered(otherState)) {
+                continue;
+            }
+            if (!request.teamIndexByState[other].has_value() ||
+                !request.soldierCountByState[other].has_value()) {
+                return {PredicateStatus::unavailable, false};
+            }
+            if (*request.teamIndexByState[other] ==
+                *request.teamIndexByState[candidate]) {
+                continue;
+            }
+            if (*request.soldierCountByState[other] == 0) {
+                return {PredicateStatus::not_matched, false};
+            }
+        }
+        return {PredicateStatus::matched, false};
     }
 
     return {PredicateStatus::unavailable, false};

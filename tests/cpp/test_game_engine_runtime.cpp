@@ -1649,6 +1649,215 @@ script::ScriptEventDescriptorRaw makeNativeTimerEventDescriptor(
     return raw;
 }
 
+bool testNativeSetGameEndMarksDefeatedEnteredStateAndChecksSelectorsFourAndSeven() {
+    using namespace game::base_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot(0u, 0, 1, 100);
+    writeInt32LE(bases[1], kSoldierCountsOffset + sizeof(std::int32_t), 10);
+    auto states = makeComputerInroadStateDataSnapshot();
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "SetGameEnd fixture imports STATE_DATA, BASE_DATA and all 30 ARMY_DATA rows")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x03u;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.state().stateLoopGateA850 = -1;
+
+    script::ScriptEventRuntimeSnapshot events{};
+    events.queue.activeEventIndex = -1;
+    events.queue.deferredStartIndex = -1;
+    auto selector4 = makeNativeTimerEventDescriptor(4, 4, 0, 0);
+    selector4[19] = 0;
+    auto selector7 = makeNativeTimerEventDescriptor(4, 7, 0, 0);
+    selector7[19] = 0;
+    events.descriptorTable.descriptors = {selector4, selector7};
+    runtime.restoreNativeScriptEventSnapshot(events);
+
+    RecordingGameEngineScriptEventHost predicateHost;
+    const auto result = runtime.runNativeSetGameEndPass(predicateHost);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(static_cast<bool>(result)
+                    && result.newlyRuinedStateCount == 1u
+                    && result.states[0].entered
+                    && !result.states[0].alreadyRuined
+                    && result.states[0].soldierCount ==
+                        std::optional<std::int32_t>{0}
+                    && result.states[0].selector4EventCheck.has_value()
+                    && result.states[0].selector4EventCheck->status ==
+                        script::ScriptEventCheckStatus::reserved_active
+                    && result.states[0].selector7EventCheck.has_value()
+                    && result.states[0].selector7EventCheck->status ==
+                        script::ScriptEventCheckStatus::queued,
+                "zero-soldier entered state is marked ruined before selector 4 and selector 7 reservations")) {
+        return false;
+    }
+    return expect(runtime.state().ruinStateFlagsA810.has_value()
+                      && (*runtime.state().ruinStateFlagsA810)[0]
+                      && !(*runtime.state().ruinStateFlagsA810)[1]
+                      && result.states[1].soldierCount ==
+                          std::optional<std::int32_t>{10}
+                      && !result.states[1].selector4EventCheck.has_value()
+                      && !result.states[1].selector7EventCheck.has_value(),
+                  "living entered state is retained and receives no death events")
+        && expect(after.has_value()
+                      && after->queue.activeEventIndex == 0
+                      && after->queue.pendingEventIndices[0] == 1,
+                  "selector 4 activates first and selector 7 is queued second in native order");
+}
+
+bool testNativeExtraEventSelectorSevenChecksOnlyEnteredDifferentTeamRivals() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot(0u, 0, 1, 100);
+    writeInt32LE(bases[1], kSoldierCountsOffset + sizeof(std::int32_t), 10);
+    auto states = makeComputerInroadStateDataSnapshot();
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "selector-7 fixture imports complete state/base/army records")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x07u;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.state().stateLoopGateA850 = -1;
+    script::ScriptEventRuntimeSnapshot events{};
+    events.queue.activeEventIndex = -1;
+    events.queue.deferredStartIndex = -1;
+    auto selector7 = makeNativeTimerEventDescriptor(4, 7, 0, 0);
+    selector7[19] = 0;
+    events.descriptorTable.descriptors.push_back(selector7);
+    runtime.restoreNativeScriptEventSnapshot(events);
+
+    RecordingGameEngineScriptEventHost predicateHost;
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 7;
+
+    const auto enemyEliminated = runtime.runScriptEventCheck(request, predicateHost);
+    if (!expect(enemyEliminated.status ==
+                    script::ScriptEventCheckStatus::not_found,
+                "selector 7 rejects an eliminated candidate while an entered different-team rival is also eliminated")) {
+        return false;
+    }
+
+    writeInt32LE(states[2], kTeamIndexOffset, 0);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success,
+                "same-team rival data is committed")) {
+        return false;
+    }
+    const auto allyEliminated = runtime.runScriptEventCheck(request, predicateHost);
+    if (!expect(allyEliminated.status ==
+                    script::ScriptEventCheckStatus::reserved_active,
+                "selector 7 ignores an eliminated rival on the candidate's team")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime signedRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(signedRuntime.mapRuntime().restoreNativeStateDataSnapshot(
+                    makeComputerInroadStateDataSnapshot()) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && signedRuntime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && signedRuntime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "selector-4 signed-byte fixture imports complete map data")) {
+        return false;
+    }
+    signedRuntime.state().enteredStateMaskA7EC = 0x01u;
+    signedRuntime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    signedRuntime.state().stateLoopGateA850 = -1;
+    script::ScriptEventRuntimeSnapshot signedEvents{};
+    signedEvents.queue.activeEventIndex = -1;
+    signedEvents.queue.deferredStartIndex = -1;
+    auto signedSelector4 = makeNativeTimerEventDescriptor(4, 4, 0, 0);
+    signedSelector4[19] = 0xFFu;
+    signedEvents.descriptorTable.descriptors.push_back(signedSelector4);
+    signedRuntime.restoreNativeScriptEventSnapshot(signedEvents);
+
+    script::ScriptEventCheckRequest signedRequest{};
+    signedRequest.eventType = 4;
+    signedRequest.descriptorSelector = 4;
+    signedRequest.predicateValue = 255;
+    const auto unsignedMismatch =
+        signedRuntime.runScriptEventCheck(signedRequest, predicateHost);
+    if (!expect(unsignedMismatch.status ==
+                    script::ScriptEventCheckStatus::not_found,
+                "selector 4 compares a signed descriptor byte, not its unsigned representation")) {
+        return false;
+    }
+    signedRequest.predicateValue = -1;
+    const auto signedMatch =
+        signedRuntime.runScriptEventCheck(signedRequest, predicateHost);
+    return expect(signedMatch.status ==
+                      script::ScriptEventCheckStatus::reserved_active,
+                  "selector 4 matches signed descriptor byte -1 against predicate -1");
+}
+
+bool testNativeSetGameEndSkipsRuinedStatesAndFailsClosedOnMissingArmyRows() {
+    engine::GameEngineRuntime alreadyRuined(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    alreadyRuined.state().enteredStateMaskA7EC = 0x01u;
+    alreadyRuined.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{true, false, false, false}};
+    script::ScriptEventRuntimeSnapshot emptyEvents{};
+    alreadyRuined.restoreNativeScriptEventSnapshot(emptyEvents);
+    RecordingGameEngineScriptEventHost predicateHost;
+    const auto skipped = alreadyRuined.runNativeSetGameEndPass(predicateHost);
+    if (!expect(static_cast<bool>(skipped)
+                    && skipped.newlyRuinedStateCount == 0u
+                    && skipped.states[0].entered
+                    && skipped.states[0].alreadyRuined
+                    && !skipped.states[0].soldierCount.has_value(),
+                "already-ruined entered state is skipped without reading incomplete BASE/ARMY data")) {
+        return false;
+    }
+
+    auto bases = makeComputerInroadBaseDataSnapshot(0u, 0, 1, 100);
+    auto states = makeComputerInroadStateDataSnapshot();
+    engine::GameEngineRuntime incomplete(game::MapState{}, 0);
+    if (!expect(incomplete.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && incomplete.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success,
+                "missing-army fixture retains complete BASE_DATA and STATE_DATA")) {
+        return false;
+    }
+    incomplete.state().enteredStateMaskA7EC = 0x01u;
+    incomplete.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    const auto missing = incomplete.runNativeSetGameEndPass(predicateHost);
+    return expect(!static_cast<bool>(missing)
+                      && missing.status ==
+                         engine::NativeSetGameEndStatus::soldier_total_unavailable
+                      && missing.failedStateIndex == 0
+                      && missing.newlyRuinedStateCount == 0u
+                      && incomplete.state().ruinStateFlagsA810.has_value()
+                      && !(*incomplete.state().ruinStateFlagsA810)[0],
+                  "missing ARMY_DATA rows leave the ruin flag untouched instead of guessing zero soldiers");
+}
+
 bool testEngineScriptEventCheckCommitsOneShotIntoLosslessRawDescriptor() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().stateLoopGateA850 = -1;
@@ -10449,6 +10658,9 @@ int main() {
         && testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder()
         && testProcess9NoWinnerDoesNotScheduleGameEndTransition()
         && testNativeFadeOutUsesTheThirtyNinthIncrementAndWinnerIdentity()
+        && testNativeSetGameEndMarksDefeatedEnteredStateAndChecksSelectorsFourAndSeven()
+        && testNativeExtraEventSelectorSevenChecksOnlyEnteredDifferentTeamRivals()
+        && testNativeSetGameEndSkipsRuinedStatesAndFailsClosedOnMissingArmyRows()
         && testProcess9ShellContinuesAfterNetworkClientTurnEndReturn()
         && testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs()
         && testProcess9ShellStopsWhenLogicalTurnEndPreflightFails()
@@ -10578,5 +10790,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 147 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 150 GameEngineRuntime test groups\n";
 }

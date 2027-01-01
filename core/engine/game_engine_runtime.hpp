@@ -67,7 +67,7 @@ public:
     // Outer GamePlay operations.
     virtual void updateCharacter() = 0;
     virtual void updateComputer() = 0;
-    virtual void setGameEnd() = 0;
+    virtual bool setGameEnd() = 0;
     virtual void bombardFunc() = 0;
     // Clears the platform's pending end-of-game notifications. This is the
     // presentation seam corresponding to ChangeBaseUser::clearQueue; adapters
@@ -84,6 +84,7 @@ public:
 enum class GamePlayProcess9Status {
     success,
     turn_end_failed,
+    game_end_failed,
     bomb_stage_failed
 };
 
@@ -1137,6 +1138,34 @@ struct NativeFadeOutPassResult {
     [[nodiscard]] bool completed() const noexcept {
         return status == NativeFadeOutStatus::result_route_selected ||
                status == NativeFadeOutStatus::game_over_route_selected;
+    }
+};
+
+enum class NativeSetGameEndStatus {
+    success,
+    entered_state_mask_unavailable,
+    ruin_flags_unavailable,
+    soldier_total_unavailable,
+    event_check_failed
+};
+
+struct NativeSetGameEndStateResult {
+    bool entered{false};
+    bool alreadyRuined{false};
+    std::optional<std::int32_t> soldierCount{};
+    std::optional<script::ScriptEventCheckResult> selector4EventCheck{};
+    std::optional<script::ScriptEventCheckResult> selector7EventCheck{};
+};
+
+struct NativeSetGameEndResult {
+    NativeSetGameEndStatus status{NativeSetGameEndStatus::entered_state_mask_unavailable};
+    std::array<NativeSetGameEndStateResult, game::kStateCount> states{};
+    std::optional<std::int32_t> failedStateIndex{};
+    std::optional<std::int32_t> failedSelector{};
+    std::size_t newlyRuinedStateCount{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeSetGameEndStatus::success;
     }
 };
 
@@ -7637,6 +7666,15 @@ public:
             mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
         const script::ScriptExpressionVariableInputs expressionVariables =
             currentScriptExpressionVariableInputs();
+        nativeRequest.enteredStateMaskA7EC = state_.enteredStateMaskA7EC;
+        nativeRequest.teamIndexByState = expressionVariables.teamIndexByState;
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount;
+             ++stateIndex) {
+            nativeRequest.soldierCountByState[stateIndex] =
+                expressionVariables.soldierCountByExpressionArgument[
+                    stateIndex + 1u];
+        }
         auto result = runtime.eventCheck(
             descriptors, nativeRequest, host, &scriptEventSnapshot_->eventFlags,
             state_.enteredStateMaskA7EC, &mainHeadBaseIndices,
@@ -7661,6 +7699,96 @@ public:
             return result;
         }
         scriptEventSnapshot_->queue = runtime.queue().copyState();
+        return result;
+    }
+
+    // SetGameEnd: for each entered faction that has not already been marked
+    // ruined, query native GetSoldier. A zero total writes A810 before polling
+    // the two native ExtraEvent selectors in their original order (4, then 7).
+    // State flags and successful queue reservations remain committed on later
+    // failure, matching the native routine's sequential side effects.
+    [[nodiscard]] NativeSetGameEndResult runNativeSetGameEndPass(
+        const script::ScriptEventPredicateHost& host) {
+        NativeSetGameEndResult result{};
+        if (!state_.enteredStateMaskA7EC.has_value()) {
+            result.status =
+                NativeSetGameEndStatus::entered_state_mask_unavailable;
+            return result;
+        }
+        if (!state_.ruinStateFlagsA810.has_value()) {
+            result.status = NativeSetGameEndStatus::ruin_flags_unavailable;
+            return result;
+        }
+
+        auto& ruinFlags = *state_.ruinStateFlagsA810;
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount;
+             ++stateIndex) {
+            auto& stateResult = result.states[stateIndex];
+            const std::uint32_t stateBit =
+                std::uint32_t{1} << static_cast<std::uint32_t>(stateIndex);
+            stateResult.entered =
+                (*state_.enteredStateMaskA7EC & stateBit) != 0u;
+            stateResult.alreadyRuined = ruinFlags[stateIndex];
+            if (!stateResult.entered || stateResult.alreadyRuined) {
+                continue;
+            }
+
+            const auto soldiers = mapRuntime_.nativeGetSoldierCount(
+                static_cast<std::int32_t>(stateIndex));
+            if (!soldiers.has_value()) {
+                result.status = NativeSetGameEndStatus::soldier_total_unavailable;
+                result.failedStateIndex =
+                    static_cast<std::int32_t>(stateIndex);
+                return result;
+            }
+            stateResult.soldierCount = *soldiers;
+            if (*soldiers != 0) {
+                continue;
+            }
+
+            ruinFlags[stateIndex] = true;
+            ++result.newlyRuinedStateCount;
+
+            script::ScriptEventCheckRequest selector4{};
+            selector4.eventType = 4;
+            selector4.descriptorSelector = 4;
+            selector4.predicateValue = static_cast<std::int32_t>(stateIndex);
+            selector4.auxiliaryValue = 0;
+            stateResult.selector4EventCheck =
+                runScriptEventCheck(selector4, host);
+
+            script::ScriptEventCheckRequest selector7{};
+            selector7.eventType = 4;
+            selector7.descriptorSelector = 7;
+            selector7.predicateValue = 0;
+            selector7.auxiliaryValue = 0;
+            stateResult.selector7EventCheck =
+                runScriptEventCheck(selector7, host);
+
+            const auto accepted = [](script::ScriptEventCheckStatus status) {
+                return status == script::ScriptEventCheckStatus::reserved_active ||
+                       status == script::ScriptEventCheckStatus::queued ||
+                       status == script::ScriptEventCheckStatus::not_found ||
+                       status == script::ScriptEventCheckStatus::winner_present;
+            };
+            if (!accepted(stateResult.selector4EventCheck->status)) {
+                result.status = NativeSetGameEndStatus::event_check_failed;
+                result.failedStateIndex =
+                    static_cast<std::int32_t>(stateIndex);
+                result.failedSelector = 4;
+                return result;
+            }
+            if (!accepted(stateResult.selector7EventCheck->status)) {
+                result.status = NativeSetGameEndStatus::event_check_failed;
+                result.failedStateIndex =
+                    static_cast<std::int32_t>(stateIndex);
+                result.failedSelector = 7;
+                return result;
+            }
+        }
+
+        result.status = NativeSetGameEndStatus::success;
         return result;
     }
 
@@ -7992,7 +8120,10 @@ public:
             return result;
         }
 
-        host.setGameEnd();
+        if (!host.setGameEnd()) {
+            result.status = GamePlayProcess9Status::game_end_failed;
+            return result;
+        }
         host.bombardFunc();
         result.bomb = runGamePlayPostLavaStage(host);
         switch (result.bomb.status) {
