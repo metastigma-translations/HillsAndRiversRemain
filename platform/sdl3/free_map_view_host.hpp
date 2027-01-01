@@ -709,6 +709,7 @@ public:
     void setMapResourceDirectory(const std::filesystem::path& directory) {
         if (mapResourceDirectory_ == directory) return;
         audio_.shutdown();
+        clearGameplaySpriteTextures();
         for (SDL_Texture*& texture : mapTileTextures_) {
             if (texture != nullptr) {
                 SDL_DestroyTexture(texture);
@@ -747,6 +748,70 @@ public:
 
     [[nodiscard]] const std::string& mapTextureStatus() const noexcept {
         return mapTextureStatus_;
+    }
+
+    // The resource preparation tool converts the original CgBI/PNG images to
+    // 32-bit alpha BMPs. SDL's built-in BMP loader keeps the executable free
+    // of SDL_image and runtime PNG dependencies.
+    [[nodiscard]] bool loadNativeGameplaySprites(
+        const std::filesystem::path& resourceDirectory) {
+        clearGameplaySpriteTextures();
+        if (renderer_ == nullptr || resourceDirectory.empty()) {
+            gameplaySpriteStatus_ =
+                "gameplay sprite loading requires an attached SDL renderer and resource root";
+            return false;
+        }
+
+        const auto loadTexture = [&](const char* filename,
+                                     SDL_Texture*& destination) {
+            const auto path = resourceDirectory / filename;
+            const std::string utf8Path = path.u8string();
+            SDL_Surface* surface = SDL_LoadBMP(utf8Path.c_str());
+            if (surface == nullptr) {
+                gameplaySpriteStatus_ = std::string(filename) +
+                    " could not be loaded: " + SDL_GetError();
+                return false;
+            }
+            SDL_Texture* texture =
+                SDL_CreateTextureFromSurface(renderer_, surface);
+            SDL_DestroySurface(surface);
+            if (texture == nullptr) {
+                gameplaySpriteStatus_ = std::string(filename) +
+                    " could not be uploaded: " + SDL_GetError();
+                return false;
+            }
+            (void)SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+            (void)SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+            destination = texture;
+            return true;
+        };
+
+        if (!loadTexture("base.bmp", baseNeutralTexture_)) {
+            clearGameplaySpriteTextures();
+            return false;
+        }
+        constexpr std::array<const char*, 4> baseFiles{{
+            "base_r.bmp", "base_b.bmp", "base_y.bmp", "base_p.bmp"
+        }};
+        constexpr std::array<const char*, 4> infantryFiles{{
+            "heisi_m_r.bmp", "heisi_m_b.bmp",
+            "heisi_m_y.bmp", "heisi_m_p.bmp"
+        }};
+        for (std::size_t state = 0; state < baseOwnerTextures_.size(); ++state) {
+            if (!loadTexture(baseFiles[state], baseOwnerTextures_[state]) ||
+                !loadTexture(infantryFiles[state], infantryTextures_[state])) {
+                clearGameplaySpriteTextures();
+                return false;
+            }
+        }
+
+        gameplaySpriteStatus_ =
+            "loaded original base and four owner-coloured infantry sprites";
+        return true;
+    }
+
+    [[nodiscard]] const std::string& gameplaySpriteStatus() const noexcept {
+        return gameplaySpriteStatus_;
     }
 
     // getAnimationFileName(6/12/13) resolves the native inbound/move/outbound
@@ -1459,6 +1524,7 @@ public:
     void destroyRenderer() noexcept {
         cancelEventTextPointer();
         clearEventTextRasterTextures();
+        clearGameplaySpriteTextures();
         if (skipButtonTexture_ != nullptr) {
             SDL_DestroyTexture(skipButtonTexture_);
             skipButtonTexture_ = nullptr;
@@ -7029,6 +7095,26 @@ private:
         }
     }
 
+    void clearGameplaySpriteTextures() noexcept {
+        if (baseNeutralTexture_ != nullptr) {
+            SDL_DestroyTexture(baseNeutralTexture_);
+            baseNeutralTexture_ = nullptr;
+        }
+        for (SDL_Texture*& texture : baseOwnerTextures_) {
+            if (texture != nullptr) {
+                SDL_DestroyTexture(texture);
+                texture = nullptr;
+            }
+        }
+        for (SDL_Texture*& texture : infantryTextures_) {
+            if (texture != nullptr) {
+                SDL_DestroyTexture(texture);
+                texture = nullptr;
+            }
+        }
+        gameplaySpriteStatus_.clear();
+    }
+
     void drawMap() {
         const auto* map = mapRuntime();
         if (map == nullptr || renderer_ == nullptr) return;
@@ -7098,28 +7184,57 @@ private:
             if (!position.has_value()) continue;
             const ScreenPoint point = toScreen(*position, width, height);
 
-            switch (base->ownerStateIndex) {
-            case 0:
-                (void)SDL_SetRenderDrawColor(renderer_, 219, 92, 83, 255);
-                break;
-            case 1:
-                (void)SDL_SetRenderDrawColor(renderer_, 89, 150, 218, 255);
-                break;
-            case 2:
-                (void)SDL_SetRenderDrawColor(renderer_, 222, 181, 85, 255);
-                break;
-            case 3:
-                (void)SDL_SetRenderDrawColor(renderer_, 165, 121, 206, 255);
-                break;
-            default:
-                (void)SDL_SetRenderDrawColor(renderer_, 155, 164, 174, 255);
-                break;
+            SDL_Texture* baseTexture = baseNeutralTexture_;
+            if (base->ownerStateIndex >= 0 &&
+                base->ownerStateIndex <
+                    static_cast<std::int32_t>(baseOwnerTextures_.size())) {
+                baseTexture = baseOwnerTextures_[static_cast<std::size_t>(
+                    base->ownerStateIndex)];
+            }
+            if (baseTexture != nullptr) {
+                // BASE_DATA native position is the map-node centre for this
+                // overlay. Keep road endpoints on the centre of the base art.
+                const SDL_FRect sprite{
+                    point.x - 16.0F, point.y - 16.0F, 32.0F, 32.0F
+                };
+                (void)SDL_RenderTexture(
+                    renderer_, baseTexture, nullptr, &sprite);
+            } else {
+                // Explicit fallback for old/incomplete resource folders.
+                switch (base->ownerStateIndex) {
+                case 0:
+                    (void)SDL_SetRenderDrawColor(renderer_, 219, 92, 83, 255);
+                    break;
+                case 1:
+                    (void)SDL_SetRenderDrawColor(renderer_, 89, 150, 218, 255);
+                    break;
+                case 2:
+                    (void)SDL_SetRenderDrawColor(renderer_, 222, 181, 85, 255);
+                    break;
+                case 3:
+                    (void)SDL_SetRenderDrawColor(renderer_, 165, 121, 206, 255);
+                    break;
+                default:
+                    (void)SDL_SetRenderDrawColor(renderer_, 155, 164, 174, 255);
+                    break;
+                }
+                const SDL_FRect node{
+                    point.x - 8.0F, point.y - 8.0F, 16.0F, 16.0F
+                };
+                (void)SDL_RenderFillRect(renderer_, &node);
             }
 
-            const SDL_FRect node{
-                point.x - 6.0F, point.y - 6.0F, 12.0F, 12.0F
-            };
-            (void)SDL_RenderFillRect(renderer_, &node);
+            std::int32_t garrisonTotal = 0;
+            for (const std::int32_t soldiers : base->soldierCounts) {
+                if (soldiers > 0) garrisonTotal += soldiers;
+            }
+            if (garrisonTotal > 0) {
+                char garrisonLabel[16]{};
+                std::snprintf(
+                    garrisonLabel, sizeof(garrisonLabel), "%d",
+                    garrisonTotal);
+                drawText(point.x + 14.0F, point.y + 8.0F, garrisonLabel);
+            }
 
             const bool activeBattle =
                 base->battleAttackerStateIndex.has_value() &&
@@ -7127,7 +7242,7 @@ private:
             if (activeBattle) {
                 (void)SDL_SetRenderDrawColor(renderer_, 255, 111, 82, 255);
                 const SDL_FRect battleRing{
-                    point.x - 12.0F, point.y - 12.0F, 24.0F, 24.0F
+                    point.x - 20.0F, point.y - 20.0F, 40.0F, 40.0F
                 };
                 (void)SDL_RenderRect(renderer_, &battleRing);
                 drawText(point.x + 8.0F, point.y + 7.0F, "B");
@@ -7136,13 +7251,13 @@ private:
             if (static_cast<std::int32_t>(baseIndex) == selectedBase_) {
                 (void)SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 255);
                 const SDL_FRect highlight{
-                    point.x - 10.0F, point.y - 10.0F, 20.0F, 20.0F
+                    point.x - 19.0F, point.y - 19.0F, 38.0F, 38.0F
                 };
                 (void)SDL_RenderRect(renderer_, &highlight);
             } else if (static_cast<std::int32_t>(baseIndex) == targetBase_) {
                 (void)SDL_SetRenderDrawColor(renderer_, 242, 179, 78, 255);
                 const SDL_FRect highlight{
-                    point.x - 10.0F, point.y - 10.0F, 20.0F, 20.0F
+                    point.x - 19.0F, point.y - 19.0F, 38.0F, 38.0F
                 };
                 (void)SDL_RenderRect(renderer_, &highlight);
             }
@@ -7190,10 +7305,31 @@ private:
             }
             const ScreenPoint point = toScreen(
                 position.point.x, position.point.y, width, height);
-            const SDL_FRect marker{
-                point.x - 4.0F, point.y - 4.0F, 8.0F, 8.0F
-            };
-            (void)SDL_RenderFillRect(renderer_, &marker);
+            SDL_Texture* infantryTexture = nullptr;
+            if (army->ownerStateIndex >= 0 &&
+                army->ownerStateIndex <
+                    static_cast<std::int32_t>(infantryTextures_.size())) {
+                infantryTexture = infantryTextures_[static_cast<std::size_t>(
+                    army->ownerStateIndex)];
+            }
+            if (infantryTexture != nullptr) {
+                const SDL_FRect sprite{
+                    point.x - 10.0F, point.y - 10.0F, 20.0F, 20.0F
+                };
+                (void)SDL_RenderTexture(
+                    renderer_, infantryTexture, nullptr, &sprite);
+            } else {
+                const SDL_FRect marker{
+                    point.x - 6.0F, point.y - 6.0F, 12.0F, 12.0F
+                };
+                (void)SDL_RenderFillRect(renderer_, &marker);
+            }
+            if (army->soldierCount > 0) {
+                char armyLabel[16]{};
+                std::snprintf(
+                    armyLabel, sizeof(armyLabel), "%d", army->soldierCount);
+                drawText(point.x + 9.0F, point.y + 6.0F, armyLabel);
+            }
         }
 
         // c_hit_001 uses the original cannon_001.png atlas embedded by the
@@ -8658,6 +8794,10 @@ private:
     std::array<SDL_Texture*, 16> mapTileTextures_{};
     std::size_t nextMapTileIndex_{0u};
     std::string mapTextureStatus_{};
+    SDL_Texture* baseNeutralTexture_{nullptr};
+    std::array<SDL_Texture*, 4> baseOwnerTextures_{};
+    std::array<SDL_Texture*, 4> infantryTextures_{};
+    std::string gameplaySpriteStatus_{};
     SDL_Texture* skipButtonTexture_{nullptr};
     SDL_Texture* logButtonTexture_{nullptr};
     SDL_Texture* eventTextWindowTexture_{nullptr};
