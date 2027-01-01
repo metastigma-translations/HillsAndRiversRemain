@@ -6467,7 +6467,7 @@ private:
             if (hold.active) {
                 const auto plan = resources::buildYasFrameDrawPlan(
                     *nativeHoldYas_, hold.frameIndex, hold.origins);
-                (void)drawYasFrame(plan, 176, 202, 255, width, height);
+                (void)drawYasFrame(plan, 255, 255, 255, width, height);
             }
         }
         if (nativeShieldYas_.has_value()) {
@@ -6475,7 +6475,7 @@ private:
             if (shield.active) {
                 const auto plan = resources::buildYasFrameDrawPlan(
                     *nativeShieldYas_, shield.frameIndex, shield.origins);
-                (void)drawYasFrame(plan, 171, 210, 255, width, height);
+                (void)drawYasFrame(plan, 255, 255, 255, width, height);
             }
         }
 
