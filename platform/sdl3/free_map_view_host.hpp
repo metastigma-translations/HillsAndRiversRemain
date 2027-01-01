@@ -323,7 +323,32 @@ public:
                     gameEndScreenVictory_ = true;
                     gameEndWinnerStateIndex_ = *winner;
                     gameEndActiveStateIndex_ = *active;
-                    statusText_ = "Game finished: Result route.";
+
+                    // The native Result scene calculates the points before
+                    // presenting the result. Reuse the Game-owned projections;
+                    // unknown raw inputs stay visibly unavailable.
+                    gameEndTimePoint_.reset();
+                    gameEndSoldierPoint_.reset();
+                    gameEndCombinedTotal_.reset();
+                    gameEndResultTier_.reset();
+                    gameEndResultMinutes_.reset();
+                    gameEndResultSeconds_.reset();
+                    const auto projection =
+                        game.calcResultPointProjectionAndRecordStoryTier();
+                    if (projection.has_value()) {
+                        gameEndTimePoint_ = projection->timePoint;
+                        gameEndSoldierPoint_ = projection->soldierPoint;
+                        gameEndCombinedTotal_ = projection->combinedTotal;
+                        gameEndResultTier_ = projection->resultTier;
+                    }
+                    const auto timeParts = game.calcResultTimeParts();
+                    if (timeParts.has_value()) {
+                        gameEndResultMinutes_ = timeParts->minutes;
+                        gameEndResultSeconds_ = timeParts->seconds;
+                    }
+                    statusText_ = projection.has_value()
+                        ? "Game finished: Result route and native score projection."
+                        : "Game finished: Result route; score inputs are incomplete.";
                     return engine::ProcessHandlerStatus::completed;
                 })) {
             lastRuntimeAttachError_ =
@@ -345,6 +370,12 @@ public:
                     gameEndScreenVictory_ = false;
                     gameEndWinnerStateIndex_ = *winner;
                     gameEndActiveStateIndex_ = *active;
+                    gameEndTimePoint_.reset();
+                    gameEndSoldierPoint_.reset();
+                    gameEndCombinedTotal_.reset();
+                    gameEndResultTier_.reset();
+                    gameEndResultMinutes_.reset();
+                    gameEndResultSeconds_.reset();
                     statusText_ = "Game finished: GameOver route.";
                     return engine::ProcessHandlerStatus::completed;
                 })) {
@@ -7384,7 +7415,7 @@ private:
 
         const float panelWidth = std::min(520.0F,
             std::max(260.0F, screenWidth - 36.0F));
-        const float panelHeight = 208.0F;
+        const float panelHeight = 252.0F;
         const SDL_FRect panel{
             (screenWidth - panelWidth) * 0.5F,
             (screenHeight - panelHeight) * 0.5F,
@@ -7401,9 +7432,37 @@ private:
             "Winner selector: " + std::to_string(gameEndWinnerStateIndex_));
         drawText(panel.x + 24.0F, panel.y + 102.0F,
             "Active State: " + std::to_string(gameEndActiveStateIndex_ + 1));
-        drawText(panel.x + 24.0F, panel.y + 146.0F,
-            "Winner gate and native fade-out routing are complete.");
-        drawText(panel.x + 24.0F, panel.y + 174.0F,
+        if (gameEndScreenVictory_) {
+            if (gameEndResultMinutes_.has_value() &&
+                gameEndResultSeconds_.has_value()) {
+                char resultTime[48]{};
+                std::snprintf(resultTime, sizeof(resultTime),
+                    "Time: %d:%02d",
+                    *gameEndResultMinutes_, *gameEndResultSeconds_);
+                drawText(panel.x + 24.0F, panel.y + 116.0F, resultTime);
+            } else {
+                drawText(panel.x + 24.0F, panel.y + 116.0F,
+                    "Time: unavailable (Game +0xA7FC is unknown)");
+            }
+            if (gameEndTimePoint_.has_value() &&
+                gameEndSoldierPoint_.has_value() &&
+                gameEndCombinedTotal_.has_value() &&
+                gameEndResultTier_.has_value()) {
+                drawText(panel.x + 24.0F, panel.y + 146.0F,
+                    "Time pts: " + std::to_string(*gameEndTimePoint_) +
+                    " | Soldier pts: " + std::to_string(*gameEndSoldierPoint_));
+                drawText(panel.x + 24.0F, panel.y + 176.0F,
+                    "Total: " + std::to_string(*gameEndCombinedTotal_) +
+                    " | Tier: " + std::to_string(*gameEndResultTier_));
+            } else {
+                drawText(panel.x + 24.0F, panel.y + 150.0F,
+                    "Native points unavailable: raw result inputs are incomplete.");
+            }
+        } else {
+            drawText(panel.x + 24.0F, panel.y + 124.0F,
+                "The active state did not match the winner selector.");
+        }
+        drawText(panel.x + 24.0F, panel.y + 218.0F,
             "Original Result/GameOver artwork and controls are not yet ported.");
     }
 
@@ -8405,6 +8464,12 @@ private:
     bool gameEndScreenVictory_{false};
     std::int32_t gameEndWinnerStateIndex_{-1};
     std::int32_t gameEndActiveStateIndex_{-1};
+    std::optional<std::int32_t> gameEndTimePoint_{};
+    std::optional<std::int32_t> gameEndSoldierPoint_{};
+    std::optional<std::int32_t> gameEndCombinedTotal_{};
+    std::optional<std::int32_t> gameEndResultTier_{};
+    std::optional<std::int32_t> gameEndResultMinutes_{};
+    std::optional<std::int32_t> gameEndResultSeconds_{};
     std::int32_t lastBattleFuncStatus_{0};
     bool gamePlayCallbackFailed_{false};
     std::optional<std::int32_t> lastRequestedSoundEffect_{};
