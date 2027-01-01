@@ -1897,6 +1897,10 @@ public:
             statusText_ =
                 "Winner state detected; completing the native GamePlay tail.";
         }
+        // updateCharacter() clears this latch on an ordinary process-9 pass.
+        // A SetGameEnd continuation resumes without that prefix, so a successful
+        // retry must clear the prior callback failure explicitly.
+        gamePlayCallbackFailed_ = false;
         return true;
     }
 

@@ -8204,7 +8204,8 @@ public:
 
         }
 
-        if (!host.setGameEnd()) {
+        if (!host.setGameEnd() ||
+            pendingSetGameEndEventCheck_.has_value()) {
             result.status = GamePlayProcess9Status::game_end_failed;
             return result;
         }
