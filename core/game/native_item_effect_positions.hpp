@@ -6,6 +6,7 @@
 #include "map_route_runtime.hpp"
 #include "../resources/yas_frame_draw_plan.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
