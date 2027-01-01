@@ -108,56 +108,73 @@ namespace army_path_geometry_detail {
         result.status = NativeArmyPathStatus::invalid_source_base;
         return result;
     }
-    if (army.nextBaseIndex < 0 ||
-        army.nextBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
-        result.status = NativeArmyPathStatus::invalid_target_base;
-        return result;
-    }
-    if (army.direction < 0 ||
-        army.direction >= static_cast<std::int32_t>(kArmySpeedRouteSelectorCount)) {
-        result.status = NativeArmyPathStatus::invalid_direction_selector;
-        return result;
-    }
-    if (army.chainIndex < 0 ||
-        army.chainIndex >= static_cast<std::int32_t>(kArmySpeedRouteSelectorCount)) {
-        result.status = NativeArmyPathStatus::invalid_chain_selector;
-        return result;
-    }
-
-    const auto sourceCenter =
-        army_path_geometry_detail::baseCenter(sourceBase);
-    const auto targetCenter =
-        army_path_geometry_detail::baseCenter(targetBase);
-    const auto sourceExit =
-        army_path_geometry_detail::routeOffsetPoint(sourceBase, army.direction);
-    const auto targetEntry =
-        army_path_geometry_detail::routeOffsetPoint(targetBase, army.chainIndex);
 
     const std::int64_t progress = army.movementProgress.rawValue();
     const std::int64_t segmentSpan = army.movementProgress.segmentSpan();
     const std::int64_t progressLimit = army.movementProgress.progressLimit();
+    const auto sourceCenter =
+        army_path_geometry_detail::baseCenter(sourceBase);
 
-    // GetArmyPath only selects endpoints from the two native comparisons.
-    // It does not validate the span/limit words; GetArmyPoint performs the
-    // division later, only for the currently selected segment.
     if (progress < segmentSpan) {
+        // Native GetArmyPath's source-exit branch reads only ARMY_DATA
+        // source +0x0C and direction +0x10. It does not touch destination
+        // +0x14 or chain +0x18 until the later route segments.
+        if (army.direction < 0 ||
+            army.direction >= static_cast<std::int32_t>(
+                kArmySpeedRouteSelectorCount)) {
+            result.status = NativeArmyPathStatus::invalid_direction_selector;
+            return result;
+        }
+        const auto sourceExit =
+            army_path_geometry_detail::routeOffsetPoint(sourceBase, army.direction);
         result.path = {
             sourceCenter.x, sourceCenter.y,
             sourceExit.x, sourceExit.y,
             NativeArmyPathSegment::source_exit
         };
-    } else if (progress < progressLimit - segmentSpan) {
-        result.path = {
-            sourceExit.x, sourceExit.y,
-            targetEntry.x, targetEntry.y,
-            NativeArmyPathSegment::road_middle
-        };
     } else {
-        result.path = {
-            targetEntry.x, targetEntry.y,
-            targetCenter.x, targetCenter.y,
-            NativeArmyPathSegment::target_entry
-        };
+        if (army.nextBaseIndex < 0 ||
+            army.nextBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            result.status = NativeArmyPathStatus::invalid_target_base;
+            return result;
+        }
+        if (army.chainIndex < 0 ||
+            army.chainIndex >= static_cast<std::int32_t>(
+                kArmySpeedRouteSelectorCount)) {
+            result.status = NativeArmyPathStatus::invalid_chain_selector;
+            return result;
+        }
+
+        const auto targetCenter =
+            army_path_geometry_detail::baseCenter(targetBase);
+        const auto targetEntry =
+            army_path_geometry_detail::routeOffsetPoint(targetBase, army.chainIndex);
+
+        if (progress < progressLimit - segmentSpan) {
+            // The middle road segment uses both source direction and the
+            // destination chain selector.
+            if (army.direction < 0 ||
+                army.direction >= static_cast<std::int32_t>(
+                    kArmySpeedRouteSelectorCount)) {
+                result.status = NativeArmyPathStatus::invalid_direction_selector;
+                return result;
+            }
+            const auto sourceExit =
+                army_path_geometry_detail::routeOffsetPoint(
+                    sourceBase, army.direction);
+            result.path = {
+                sourceExit.x, sourceExit.y,
+                targetEntry.x, targetEntry.y,
+                NativeArmyPathSegment::road_middle
+            };
+        } else {
+            // The target-entry segment uses only destination chain +0x18.
+            result.path = {
+                targetEntry.x, targetEntry.y,
+                targetCenter.x, targetCenter.y,
+                NativeArmyPathSegment::target_entry
+            };
+        }
     }
 
     result.status = NativeArmyPathStatus::success;
