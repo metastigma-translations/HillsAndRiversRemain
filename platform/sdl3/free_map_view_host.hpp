@@ -7233,11 +7233,40 @@ private:
                 if (soldiers > 0) garrisonTotal += soldiers;
             }
             if (garrisonTotal > 0) {
+                SDL_Texture* garrisonTexture = nullptr;
+                const bool ownedGarrison =
+                    base->ownerStateIndex >= 0 &&
+                    base->ownerStateIndex <
+                        static_cast<std::int32_t>(infantryTextures_.size());
+                if (ownedGarrison) {
+                    garrisonTexture = infantryTextures_[
+                        static_cast<std::size_t>(base->ownerStateIndex)];
+                } else {
+                    // Neutral civilians have no separate colour variant in
+                    // the staged art; tint the same original infantry shape
+                    // grey rather than assigning a fictitious faction.
+                    garrisonTexture = infantryTextures_[0];
+                    if (garrisonTexture != nullptr) {
+                        (void)SDL_SetTextureColorMod(
+                            garrisonTexture, 188, 198, 208);
+                    }
+                }
+                if (garrisonTexture != nullptr) {
+                    const SDL_FRect garrisonSprite{
+                        point.x - 22.0F, point.y + 10.0F, 12.0F, 12.0F
+                    };
+                    (void)SDL_RenderTexture(
+                        renderer_, garrisonTexture, nullptr, &garrisonSprite);
+                    if (!ownedGarrison) {
+                        (void)SDL_SetTextureColorMod(
+                            garrisonTexture, 255, 255, 255);
+                    }
+                }
                 char garrisonLabel[16]{};
                 std::snprintf(
                     garrisonLabel, sizeof(garrisonLabel), "%d",
                     garrisonTotal);
-                drawText(point.x + 14.0F, point.y + 8.0F, garrisonLabel);
+                drawText(point.x - 8.0F, point.y + 13.0F, garrisonLabel);
             }
 
             const bool activeBattle =
