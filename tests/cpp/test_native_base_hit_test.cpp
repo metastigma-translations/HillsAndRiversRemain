@@ -52,6 +52,34 @@ bool testEmptyAndUnavailableBaseCannotBeHit() {
                   "unknown BASE_DATA position remains unselectable");
 }
 
+bool testFourNativeArrowRegionsMatchDirectionSlots() {
+    const auto base = makeBase();
+    const float x = base.nativePosition84_88->worldX84;
+    const float y = base.nativePosition84_88->worldY88;
+    const auto up = game::nativeBaseDataArrowAtWorldPoint(base, x + 64.0F, y - 32.0F);
+    const auto down = game::nativeBaseDataArrowAtWorldPoint(base, x + 64.0F, y + 112.0F);
+    const auto left = game::nativeBaseDataArrowAtWorldPoint(base, x, y + 64.0F);
+    const auto right = game::nativeBaseDataArrowAtWorldPoint(base, x + 120.0F, y + 64.0F);
+    return expect(
+        up == game::NativeBaseArrowDirection::up &&
+        down == game::NativeBaseArrowDirection::down &&
+        left == game::NativeBaseArrowDirection::left &&
+        right == game::NativeBaseArrowDirection::right,
+        "four arrow regions map to native direction slots 0=up, 1=down, 2=left, 3=right");
+}
+
+bool testArrowRegionsRejectUnoccupiedAndNonFiniteInputs() {
+    auto base = makeBase();
+    base.baseTypeIndex = -1;
+    if (!expect(!game::nativeBaseDataArrowAtWorldPoint(base, 624.0F, 560.0F),
+                "empty BASE_DATA rows do not expose direction arrows")) return false;
+    base = makeBase();
+    return expect(
+        !game::nativeBaseDataArrowAtWorldPoint(base,
+            std::numeric_limits<float>::quiet_NaN(), 640.0F),
+        "non-finite arrow tap coordinates are rejected");
+}
+
 bool testInvalidPointCannotHit() {
     const auto base = makeBase();
     return expect(
@@ -68,6 +96,8 @@ int main() {
     if (!testNativeRectOriginAndInterior() ||
         !testNativeRectRejectsOutsideAndFarSideEdges() ||
         !testEmptyAndUnavailableBaseCannotBeHit() ||
+        !testFourNativeArrowRegionsMatchDirectionSlots() ||
+        !testArrowRegionsRejectUnoccupiedAndNonFiniteInputs() ||
         !testInvalidPointCannotHit()) {
         return 1;
     }
