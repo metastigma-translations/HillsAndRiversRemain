@@ -5663,6 +5663,16 @@ private:
             return;
         }
 
+        // ItemDrop has already committed the reward/inventory result inside
+        // GameEngineRuntime. Surface the native mode-3 ItemGet request here;
+        // the host then advances the +0xA880 full-inventory path to mode4/5.
+        if (capture.itemDrop.activeOwnerPresentationRequested &&
+            !presentNativeItemDrop(capture.itemDrop)) {
+            statusText_ =
+                "Native ItemDrop committed but its active-owner presentation request was malformed.";
+            return;
+        }
+
         const auto& preparation = capture.setBaseUserPreparation;
         const auto& notifications = preparation.setBaseUser.notifications;
         if (notifications.eventCheck.has_value()) {
