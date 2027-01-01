@@ -100,6 +100,11 @@ STORY_TITLE_PNG_FILES = (
     "title_cursor_001.png",
     "title_fog.png",
     "title_help_frame.png",
+    # Original StoryMenu/FreeMenu button atlases referenced by native code.
+    "English.lproj/freemap_back_button.png",
+    "English.lproj/freemap_no_button.png",
+    "English.lproj/freemap_ok_button.png",
+    "English.lproj/freemap_yes_button.png",
     "window_main01.png",
     "window_main02.png",
     "English.lproj/title_mode_select_001.png",
