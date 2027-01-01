@@ -149,7 +149,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                 )
             self.assertEqual((output / "c_hit_001.yas").read_bytes(), b"YAS\0fixture")
             for name in ("e_jiin_001.yas", "e_stco_001.yas", "e_bloc_002.yas"):
-                self.assertEqual((output / name).read_bytes(), b"YAS\\0fixture")
+                self.assertEqual((output / name).read_bytes(), b"YAS\0fixture")
 
             self.assertEqual(
                 (output / "English.lproj" / "Game.strings").read_bytes(),
@@ -227,7 +227,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "title.m4a").is_file())
             self.assertTrue((output / "se_picker.wav").is_file())
             for name in ("e_jiin_001.yas", "e_stco_001.yas", "e_bloc_002.yas"):
-                self.assertEqual((output / name).read_bytes(), b"YAS\\0fixture")
+                self.assertEqual((output / name).read_bytes(), b"YAS\0fixture")
             for name in ("base_flash.png", "effect_002.png", "effect_003.png", "effect_004.png", "sound_seekbar.png"):
                 self.assertTrue((output / name).is_file(), name)
             self.assertFalse(any(
