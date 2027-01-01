@@ -622,6 +622,8 @@ jobs:
             "English.lproj/b_start_001.yas",
             "RUN_GAME.bat",
             "RUN_GAME.txt",
+            "map_st00_0_0.pvr",
+            "map_st00_3_3.pvr",
             "map_fr32_0_0.pvr",
             "map_fr32_3_3.pvr",
             "c_hit_001.yas",
