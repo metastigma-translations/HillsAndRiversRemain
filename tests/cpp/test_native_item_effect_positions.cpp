@@ -114,6 +114,31 @@ bool testShieldUsesPositiveBaseShieldDurationsAndRawBaseOrigins() {
                   "Shield uses raw BASE_DATA +0x84/+0x88 origin without center offset");
 }
 
+bool testCastUsesEveryBaseOwnedByTheActingState() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
+    (void)runtime.setBaseTypeIndex(0, 0);
+    (void)runtime.setBaseOwnerStateIndex(0, 1);
+    (void)runtime.setBaseTypeIndex(1, 0);
+    (void)runtime.setBaseOwnerStateIndex(1, 2);
+    (void)runtime.setBaseOwnerStateIndex(2, 1);
+
+    const auto positions =
+        game::collectNativeOwnedBaseItemEffectPositions(runtime, 1);
+    if (!expect(static_cast<bool>(positions) && positions.origins.size() == 2u,
+                "cast selector collects every BASE_DATA row whose owner +0x04 matches the acting state")) {
+        return false;
+    }
+    const auto first = runtime.baseNativePosition(0);
+    const auto second = runtime.baseNativePosition(2);
+    return expect(first.has_value() && second.has_value() &&
+                  positions.origins[0].x == first->worldX84 &&
+                  positions.origins[0].y == first->worldY88 &&
+                  positions.origins[1].x == second->worldX84 &&
+                  positions.origins[1].y == second->worldY88,
+                  "cast selector uses raw BASE_DATA +0x84/+0x88 positions in native row order");
+}
+
 bool testMissingArmyImageFailsClosed() {
     game::MapState map{};
     game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
@@ -133,8 +158,9 @@ int main() {
     if (!testHoldUsesOnlyActiveHeldStateArmyRoutePoints() ||
         !testHoldSkipsRowsWithoutAMarchingRoute() ||
         !testShieldUsesPositiveBaseShieldDurationsAndRawBaseOrigins() ||
+        !testCastUsesEveryBaseOwnedByTheActingState() ||
         !testMissingArmyImageFailsClosed()) {
         return 1;
     }
-    std::cout << "[PASS] 4 native Hold/Shield position test groups\n";
+    std::cout << "[PASS] 5 native Hold/Shield/Cast position test groups\n";
 }
