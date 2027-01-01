@@ -1143,6 +1143,7 @@ bool testProcess9NoWinnerDoesNotScheduleGameEndTransition() {
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
     runtime.state().dialogExceptionValue = 0;
+    runtime.state().processSelector = 9;
     runtime.state().turnCountA7F8 = 4;
     runtime.state().stateLoopGateA850 = -1;
     runtime.state().enteredStateMaskA7EC = std::uint32_t{0};
