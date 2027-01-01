@@ -215,6 +215,16 @@ struct GameEngineGlobalsSnapshot {
     // This belongs to the portable process snapshot, not the native Game
     // object or its fixed-prefix suspend payload.
     std::optional<battle::NativeMt19937Snapshot> gameLocalRandom{};
+    std::optional<NativeSetGameEndPendingEventCheck>
+        pendingSetGameEndEventCheck{};
+};
+
+// Sidecar continuation for EventCheck work interrupted after Game +0xA810
+// was already written. This is runtime orchestration state, not a native Game
+// field or a suspend-payload word.
+struct NativeSetGameEndPendingEventCheck {
+    std::int32_t stateIndex{-1};
+    std::int32_t selector{4};
 };
 
 struct SceneUpdateResult {
@@ -6903,6 +6913,7 @@ public:
             // suspendLoad restores the saved four-byte image afterwards.
             state_.ruinStateFlagsA810 =
                 std::array<bool, 4>{{false, false, false, false}};
+            pendingSetGameEndEventCheck_.reset();
             (void)bombItemRuntimeState_.setMatchArmyIndex(-1);
             (void)bombItemRuntimeState_.setLossCounters({{0, 0}});
         }
@@ -7054,7 +7065,8 @@ public:
             eventTextRuntime_.copyState(),
             overrideMapRuntime_.snapshot(),
             overrideMapRewriteRuntime_.snapshot(),
-            copyGameLocalRandomSnapshot()
+            copyGameLocalRandomSnapshot(),
+            pendingSetGameEndEventCheck_
         };
     }
 
@@ -7077,6 +7089,7 @@ public:
         overrideMapRuntime_.restoreSnapshot(snapshot.mapFillOverrides);
         overrideMapRewriteRuntime_.restoreSnapshot(snapshot.mapRewriteOverrides);
         gameLocalRandomEngine_ = std::move(restoredGameRandom);
+        pendingSetGameEndEventCheck_ = snapshot.pendingSetGameEndEventCheck;
         return true;
     }
 
@@ -7704,9 +7717,9 @@ public:
 
     // SetGameEnd: for each entered faction that has not already been marked
     // ruined, query native GetSoldier. A zero total writes A810 before polling
-    // the two native ExtraEvent selectors in their original order (4, then 7).
-    // State flags and successful queue reservations remain committed on later
-    // failure, matching the native routine's sequential side effects.
+    // ExtraEvent selectors 4 then 7. If a reservation fails after that write,
+    // retain a sidecar continuation so the next Game::update resumes the exact
+    // failed selector instead of skipping the now-ruined faction.
     [[nodiscard]] NativeSetGameEndResult runNativeSetGameEndPass(
         const script::ScriptEventPredicateHost& host) {
         NativeSetGameEndResult result{};
@@ -7721,7 +7734,89 @@ public:
         }
 
         auto& ruinFlags = *state_.ruinStateFlagsA810;
-        for (std::size_t stateIndex = 0;
+        const auto accepted = [](script::ScriptEventCheckStatus status) {
+            return status == script::ScriptEventCheckStatus::reserved_active ||
+                   status == script::ScriptEventCheckStatus::queued ||
+                   status == script::ScriptEventCheckStatus::not_found ||
+                   status == script::ScriptEventCheckStatus::winner_present;
+        };
+        const auto runSelector = [&](std::size_t stateIndex,
+                                     std::int32_t selector) {
+            NativeSetGameEndPendingEventCheck pending{};
+            pending.stateIndex = static_cast<std::int32_t>(stateIndex);
+            pending.selector = selector;
+            pendingSetGameEndEventCheck_ = pending;
+
+            script::ScriptEventCheckRequest request{};
+            request.eventType = 4;
+            request.descriptorSelector = selector;
+            request.predicateValue = selector == 4
+                ? static_cast<std::int32_t>(stateIndex) : 0;
+            request.auxiliaryValue = 0;
+            const auto eventCheck = runScriptEventCheck(request, host);
+            auto& stateResult = result.states[stateIndex];
+            if (selector == 4) {
+                stateResult.selector4EventCheck = eventCheck;
+            } else {
+                stateResult.selector7EventCheck = eventCheck;
+            }
+            if (!accepted(eventCheck.status)) {
+                result.status = NativeSetGameEndStatus::event_check_failed;
+                result.failedStateIndex =
+                    static_cast<std::int32_t>(stateIndex);
+                result.failedSelector = selector;
+                return false;
+            }
+
+            if (selector == 4) {
+                pending.selector = 7;
+                pendingSetGameEndEventCheck_ = pending;
+            } else {
+                pendingSetGameEndEventCheck_.reset();
+            }
+            return true;
+        };
+
+        std::size_t firstStateToCheck = 0u;
+        if (pendingSetGameEndEventCheck_.has_value()) {
+            const auto pending = *pendingSetGameEndEventCheck_;
+            if (pending.stateIndex < 0 ||
+                pending.stateIndex >=
+                    static_cast<std::int32_t>(game::kStateCount) ||
+                (pending.selector != 4 && pending.selector != 7)) {
+                result.status = NativeSetGameEndStatus::event_check_failed;
+                result.failedStateIndex = pending.stateIndex;
+                result.failedSelector = pending.selector;
+                return result;
+            }
+            const auto stateIndex =
+                static_cast<std::size_t>(pending.stateIndex);
+            const std::uint32_t stateBit =
+                std::uint32_t{1} << static_cast<std::uint32_t>(stateIndex);
+            if (((*state_.enteredStateMaskA7EC & stateBit) == 0u) ||
+                !ruinFlags[stateIndex]) {
+                result.status = NativeSetGameEndStatus::event_check_failed;
+                result.failedStateIndex = pending.stateIndex;
+                result.failedSelector = pending.selector;
+                return result;
+            }
+
+            auto& stateResult = result.states[stateIndex];
+            stateResult.entered = true;
+            stateResult.alreadyRuined = true;
+            if (pending.selector == 4 &&
+                !runSelector(stateIndex, 4)) {
+                return result;
+            }
+            // If selector 4 was already accepted on an earlier frame, retry
+            // only selector 7; never enqueue the successful selector twice.
+            if (!runSelector(stateIndex, 7)) {
+                return result;
+            }
+            firstStateToCheck = stateIndex + 1u;
+        }
+
+        for (std::size_t stateIndex = firstStateToCheck;
              stateIndex < game::kStateCount;
              ++stateIndex) {
             auto& stateResult = result.states[stateIndex];
@@ -7750,42 +7845,11 @@ public:
             ruinFlags[stateIndex] = true;
             ++result.newlyRuinedStateCount;
 
-            script::ScriptEventCheckRequest selector4{};
-            selector4.eventType = 4;
-            selector4.descriptorSelector = 4;
-            selector4.predicateValue = static_cast<std::int32_t>(stateIndex);
-            selector4.auxiliaryValue = 0;
-            const auto accepted = [](script::ScriptEventCheckStatus status) {
-                return status == script::ScriptEventCheckStatus::reserved_active ||
-                       status == script::ScriptEventCheckStatus::queued ||
-                       status == script::ScriptEventCheckStatus::not_found ||
-                       status == script::ScriptEventCheckStatus::winner_present;
-            };
-
-            stateResult.selector4EventCheck =
-                runScriptEventCheck(selector4, host);
-            if (!accepted(stateResult.selector4EventCheck->status)) {
-                result.status = NativeSetGameEndStatus::event_check_failed;
-                result.failedStateIndex =
-                    static_cast<std::int32_t>(stateIndex);
-                result.failedSelector = 4;
+            if (!runSelector(stateIndex, 4)) {
                 return result;
             }
-
-            // Native order is strict: selector 7 is not polled if selector 4
-            // could not complete its EventCheck/ReserveScript operation.
-            script::ScriptEventCheckRequest selector7{};
-            selector7.eventType = 4;
-            selector7.descriptorSelector = 7;
-            selector7.predicateValue = 0;
-            selector7.auxiliaryValue = 0;
-            stateResult.selector7EventCheck =
-                runScriptEventCheck(selector7, host);
-            if (!accepted(stateResult.selector7EventCheck->status)) {
-                result.status = NativeSetGameEndStatus::event_check_failed;
-                result.failedStateIndex =
-                    static_cast<std::int32_t>(stateIndex);
-                result.failedSelector = 7;
+            // A successful selector 4 advances the continuation to selector 7.
+            if (!runSelector(stateIndex, 7)) {
                 return result;
             }
         }
@@ -9483,6 +9547,8 @@ private:
     game::SallyModeRuntimeState sallyModeRuntimeState_{};
     game::GameTurnCountdownRuntime turnEndCountdownRuntime_{};
     std::optional<script::ScriptEventRuntimeSnapshot> scriptEventSnapshot_{};
+    std::optional<NativeSetGameEndPendingEventCheck>
+        pendingSetGameEndEventCheck_{};
     script::ScriptEventTextRuntime eventTextRuntime_{};
     std::optional<script::ScriptEventControllerResult> lastNativeEventCtrlResult_{};
     std::optional<script::ScriptEventFlagCommandError>

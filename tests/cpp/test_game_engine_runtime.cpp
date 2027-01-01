@@ -1898,8 +1898,9 @@ bool testNativeSetGameEndStopsAfterSelectorFourQueueFailure() {
     RecordingGameEngineScriptEventHost predicateHost;
     const auto result = runtime.runNativeSetGameEndPass(predicateHost);
     const auto after = runtime.copyNativeScriptEventSnapshot();
+    const auto globalsAfterFailure = runtime.copyNativeGameGlobals();
 
-    return expect(!static_cast<bool>(result)
+    const bool firstFailure = expect(!static_cast<bool>(result)
                       && result.status ==
                           engine::NativeSetGameEndStatus::event_check_failed
                       && result.failedStateIndex == 0
@@ -1908,17 +1909,42 @@ bool testNativeSetGameEndStopsAfterSelectorFourQueueFailure() {
                       && result.states[0].selector4EventCheck->status ==
                           script::ScriptEventCheckStatus::queue_full_fallback_required
                       && !result.states[0].selector7EventCheck.has_value(),
-                  "selector-4 queue failure aborts before selector 7 is polled")
-        && expect(runtime.state().ruinStateFlagsA810.has_value()
+                  "selector-4 queue failure aborts before selector 7 is polled");
+    const bool ruinCommitted = expect(runtime.state().ruinStateFlagsA810.has_value()
                       && (*runtime.state().ruinStateFlagsA810)[0],
-                  "the native A810 ruin flag remains committed before EventCheck failure")
-        && expect(after.has_value()
+                  "the native A810 ruin flag remains committed before EventCheck failure");
+    const bool queueUnchanged = expect(after.has_value()
                       && after->queue.activeEventIndex == 99
                       && std::all_of(
                           after->queue.pendingEventIndices.begin(),
                           after->queue.pendingEventIndices.end(),
                           [](std::int32_t value) { return value == 99; }),
                   "a full native EventCheck queue is left unchanged on fail-closed exit");
+    const bool continuationSaved = expect(
+        globalsAfterFailure.pendingSetGameEndEventCheck.has_value()
+            && globalsAfterFailure.pendingSetGameEndEventCheck->stateIndex == 0
+            && globalsAfterFailure.pendingSetGameEndEventCheck->selector == 4,
+        "the failed selector 4 is retained as a runtime continuation");
+
+    if (!firstFailure || !ruinCommitted || !queueUnchanged ||
+        !continuationSaved || !after.has_value()) {
+        return false;
+    }
+
+    auto releasedQueue = *after;
+    releasedQueue.queue.activeEventIndex = -1;
+    releasedQueue.queue.pendingEventIndices.fill(-1);
+    runtime.restoreNativeScriptEventSnapshot(releasedQueue);
+    const auto resumed = runtime.runNativeSetGameEndPass(predicateHost);
+    const auto globalsAfterResume = runtime.copyNativeGameGlobals();
+
+    return expect(static_cast<bool>(resumed)
+                      && resumed.states[0].alreadyRuined
+                      && resumed.states[0].selector4EventCheck.has_value()
+                      && resumed.states[0].selector7EventCheck.has_value(),
+                  "the next SetGameEnd frame resumes selectors 4 then 7 even though A810 is already set")
+        && expect(!globalsAfterResume.pendingSetGameEndEventCheck.has_value(),
+                  "a fully completed selector pair clears the runtime continuation");
 }
 
 bool testNativeSetGameEndSkipsRuinedStatesAndFailsClosedOnMissingArmyRows() {
