@@ -179,7 +179,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             # dat/yas/png/English/m4a/wav containers include Story/title resources.
             self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 6)
-            self.assertEqual(manifest["extracted_file_count"], 133)
+            self.assertEqual(manifest["extracted_file_count"], 135)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(len(manifest["story_pvr_tiles"]), 16)
             self.assertEqual(
@@ -212,6 +212,8 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                 (output / "English.lproj" / "title_mode_select_001.png").read_bytes()[:8],
                 bytes([137, 80, 78, 71, 13, 10, 26, 10]),
             )
+            self.assertTrue((output / "copyright.bmp").is_file())
+            self.assertTrue((output / "logo.bmp").is_file())
             self.assertTrue((output / "title_back_001.bmp").is_file())
             self.assertTrue((output / "English.lproj" / "title_mode_select_001.bmp").is_file())
             self.assertTrue((output / "English.lproj" / "title_lite.yas").is_file())
@@ -327,7 +329,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             self.assertEqual(manifest["source_mode"], "expanded_game_filesystem")
             self.assertEqual(manifest["repository_storage_containers_expanded"], [])
-            self.assertEqual(len(manifest["loose_game_files_copied"]), 133)
+            self.assertEqual(len(manifest["loose_game_files_copied"]), 135)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(len(manifest["story_pvr_tiles"]), 16)
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
