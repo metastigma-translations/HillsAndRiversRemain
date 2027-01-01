@@ -605,15 +605,20 @@ std::optional<TitleSelection> runTitleMenu(
 
         const SDL_FRect panel = generalPicker
             ? SDL_FRect{145.0F, 184.0F, 190.0F, 126.0F}
-            : (storyMenuOpen || freeMenuOpen)
+            : (freeMenuOpen)
                 ? SDL_FRect{265.0F, 180.0F, 205.0F, 110.0F}
                 : (explainOpen || optionOpen || tutorialUnavailableOpen ||
                 storyActionUnavailableOpen)
                     ? SDL_FRect{250.0F, 180.0F, 220.0F, 110.0F}
                     : SDL_FRect{258.0F, 124.0F, 212.0F, 180.0F};
-        if (generalPicker || storyMenuOpen || freeMenuOpen ||
-            explainOpen || optionOpen || tutorialUnavailableOpen ||
-            storyActionUnavailableOpen) {
+        if (storyMenuOpen) {
+            // StoryMenu::draw() uses the scene-wide Base fade; do not put a
+            // small opaque card over its three source-atlas button rows.
+            const SDL_FRect fullCanvas{0.0F, 0.0F, 480.0F, 320.0F};
+            (void)SDL_SetRenderDrawColor(renderer, 0, 0, 0, 104);
+            (void)SDL_RenderFillRect(renderer, &fullCanvas);
+        } else if (generalPicker || freeMenuOpen || explainOpen || optionOpen ||
+                   tutorialUnavailableOpen || storyActionUnavailableOpen) {
             (void)SDL_SetRenderDrawColor(renderer, 8, 11, 18, 188);
             (void)SDL_RenderFillRect(renderer, &panel);
         }
