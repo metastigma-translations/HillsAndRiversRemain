@@ -1,6 +1,7 @@
 #include "../../core/game/native_base_hit_test.hpp"
 
 #include <iostream>
+#include <limits>
 
 using namespace hills_and_rivers;
 
