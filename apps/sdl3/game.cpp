@@ -149,7 +149,7 @@ struct TitleAssets {
     MenuTexture logo{};
     MenuTexture copyright{};
     MenuTexture helpFrame{};
-    MenuTexture storyBackButton{};
+    MenuTexture storyLoadButton{};
     MenuTexture modeSelect001{};
     MenuTexture modeSelect002{};
     MenuTexture modeSelect004{};
@@ -159,7 +159,7 @@ struct TitleAssets {
         logo.destroy();
         copyright.destroy();
         helpFrame.destroy();
-        storyBackButton.destroy();
+        storyLoadButton.destroy();
         modeSelect001.destroy();
         modeSelect002.destroy();
         modeSelect004.destroy();
@@ -179,9 +179,8 @@ bool loadTitleAssets(
         renderer, resourceRoot / "title_cursor_001.bmp", assets.cursor);
     const bool helpFrame = loadBmpTexture(
         renderer, resourceRoot / "title_help_frame.bmp", assets.helpFrame);
-    const bool storyBackButton = loadBmpTexture(
-        renderer, english / "freemap_back_button.bmp",
-        assets.storyBackButton);
+    const bool storyLoadButton = loadBmpTexture(
+        renderer, english / "load_button.bmp", assets.storyLoadButton);
     const bool mode001 = loadBmpTexture(
         renderer, english / "title_mode_select_001.bmp",
         assets.modeSelect001);
@@ -191,7 +190,7 @@ bool loadTitleAssets(
     const bool mode004 = loadBmpTexture(
         renderer, english / "title_mode_select_004.bmp",
         assets.modeSelect004);
-    return logo && copyright && cursor && helpFrame && storyBackButton &&
+    return logo && copyright && cursor && helpFrame && storyLoadButton &&
         mode001 && mode002 && mode004;
 }
 
@@ -344,8 +343,17 @@ std::optional<TitleSelection> runTitleMenu(
     constexpr SDL_FRect nativeStartButton{
         221.0F, 187.0F, 256.0F, 64.0F
     };
+    // StoryMenu's original load_button atlas has three 256x64
+    // labelled rows. Keep this SDL arrangement within the native 480x320
+    // title canvas; native pixel-exact child layout is still being ported.
+    constexpr std::array<SDL_FRect, 3> storyMenuButtons{{
+        {212.0F, 64.0F, 256.0F, 64.0F},
+        {212.0F, 132.0F, 256.0F, 64.0F},
+        {212.0F, 200.0F, 256.0F, 64.0F}
+    }};
+    constexpr SDL_FRect storyBackRect{354.0F, 270.0F, 112.0F, 32.0F};
     constexpr std::array<SDL_FRect, 2> submenuButtons{{
-        nativeStartButton,
+        {288.0F, 190.0F, 176.0F, 26.0F},
         {365.0F, 270.0F, 105.0F, 28.0F}
     }};
     constexpr std::array<SDL_FRect, 4> generalButtons{{
@@ -362,6 +370,8 @@ std::optional<TitleSelection> runTitleMenu(
     bool explainOpen = false;
     bool optionOpen = false;
     bool tutorialUnavailableOpen = false;
+    bool storyActionUnavailableOpen = false;
+    bool storyUnavailableIsResume = false;
     bool generalPicker = false;
     std::int32_t generalId = 0;
     Uint64 nextAnimationTick = SDL_GetTicks();
@@ -392,19 +402,51 @@ std::optional<TitleSelection> runTitleMenu(
                     continue;
                 }
 
-                if (explainOpen || optionOpen || tutorialUnavailableOpen) {
+                if (explainOpen || optionOpen || tutorialUnavailableOpen ||
+                    storyActionUnavailableOpen) {
                     if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE ||
                         key == SDLK_RETURN || key == SDLK_SPACE) {
                         explainOpen = false;
                         optionOpen = false;
                         tutorialUnavailableOpen = false;
+                        storyActionUnavailableOpen = false;
                     }
                     continue;
                 }
 
-                if (storyMenuOpen || freeMenuOpen) {
+                if (storyMenuOpen) {
                     if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE) {
                         storyMenuOpen = false;
+                        submenuSelected = 0;
+                    } else if (key == SDLK_UP || key == SDLK_LEFT) {
+                        submenuSelected = (submenuSelected + 3) % 4;
+                    } else if (key == SDLK_DOWN || key == SDLK_RIGHT) {
+                        submenuSelected = (submenuSelected + 1) % 4;
+                    } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER ||
+                               key == SDLK_SPACE) {
+                        switch (submenuSelected) {
+                        case 0: // Load data
+                            storyUnavailableIsResume = false;
+                            storyActionUnavailableOpen = true;
+                            break;
+                        case 1: // New
+                            generalPicker = true;
+                            storyMenuOpen = false;
+                            break;
+                        case 2: // Resume
+                            storyUnavailableIsResume = true;
+                            storyActionUnavailableOpen = true;
+                            break;
+                        default: // Back
+                            storyMenuOpen = false;
+                            submenuSelected = 0;
+                            break;
+                        }
+                    }
+                    continue;
+                }
+                if (freeMenuOpen) {
+                    if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE) {
                         freeMenuOpen = false;
                         submenuSelected = 0;
                     } else if (key == SDLK_UP || key == SDLK_LEFT) {
@@ -414,18 +456,13 @@ std::optional<TitleSelection> runTitleMenu(
                     } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER ||
                                key == SDLK_SPACE) {
                         if (submenuSelected == 0) {
-                            if (storyMenuOpen) {
-                                generalPicker = true;
-                                storyMenuOpen = false;
-                            } else {
-                                result = TitleSelection{
-                                    MenuAction::freeMap, generalId
-                                };
-                                running = false;
-                            }
+                            result = TitleSelection{
+                                MenuAction::freeMap, generalId
+                            };
+                            running = false;
                         } else {
-                            storyMenuOpen = false;
                             freeMenuOpen = false;
+                            submenuSelected = 0;
                         }
                     }
                     continue;
@@ -447,7 +484,7 @@ std::optional<TitleSelection> runTitleMenu(
                     switch (mode) {
                     case 0:
                         storyMenuOpen = true;
-                        submenuSelected = 0;
+                        submenuSelected = 1;
                         break;
                     case 1:
                         freeMenuOpen = true;
@@ -493,27 +530,42 @@ std::optional<TitleSelection> runTitleMenu(
                     }
                     continue;
                 }
-                if (explainOpen || optionOpen || tutorialUnavailableOpen) {
+                if (explainOpen || optionOpen || tutorialUnavailableOpen ||
+                    storyActionUnavailableOpen) {
                     explainOpen = false;
                     optionOpen = false;
                     tutorialUnavailableOpen = false;
+                    storyActionUnavailableOpen = false;
                     continue;
                 }
-                if (storyMenuOpen || freeMenuOpen) {
-                    if (pointInside(x, y, submenuButtons[0])) {
+                if (storyMenuOpen) {
+                    if (pointInside(x, y, storyBackRect)) {
+                        storyMenuOpen = false;
                         submenuSelected = 0;
-                        if (storyMenuOpen) {
+                        continue;
+                    }
+                    for (std::size_t index = 0;
+                         index < storyMenuButtons.size(); ++index) {
+                        if (!pointInside(x, y, storyMenuButtons[index])) continue;
+                        submenuSelected = static_cast<int>(index);
+                        if (index == 1u) {
                             generalPicker = true;
                             storyMenuOpen = false;
                         } else {
-                            result = TitleSelection{
-                                MenuAction::freeMap, generalId
-                            };
-                            running = false;
+                            storyUnavailableIsResume = index == 2u;
+                            storyActionUnavailableOpen = true;
                         }
+                        break;
+                    }
+                    continue;
+                }
+                if (freeMenuOpen) {
+                    if (pointInside(x, y, submenuButtons[0])) {
+                        result = TitleSelection{MenuAction::freeMap, generalId};
+                        running = false;
                     } else if (pointInside(x, y, submenuButtons[1])) {
-                        storyMenuOpen = false;
                         freeMenuOpen = false;
+                        submenuSelected = 0;
                     }
                     continue;
                 }
@@ -521,7 +573,7 @@ std::optional<TitleSelection> runTitleMenu(
                     const std::int32_t mode =
                         nativeModeIds[static_cast<std::size_t>(selected)];
                     switch (mode) {
-                    case 0: storyMenuOpen = true; submenuSelected = 0; break;
+                    case 0: storyMenuOpen = true; submenuSelected = 1; break;
                     case 1: freeMenuOpen = true; submenuSelected = 0; break;
                     case 5: tutorialUnavailableOpen = true; break;
                     default: break;
@@ -555,11 +607,13 @@ std::optional<TitleSelection> runTitleMenu(
             ? SDL_FRect{145.0F, 184.0F, 190.0F, 126.0F}
             : (storyMenuOpen || freeMenuOpen)
                 ? SDL_FRect{265.0F, 180.0F, 205.0F, 110.0F}
-                : (explainOpen || optionOpen || tutorialUnavailableOpen)
+                : (explainOpen || optionOpen || tutorialUnavailableOpen ||
+                storyActionUnavailableOpen)
                     ? SDL_FRect{250.0F, 180.0F, 220.0F, 110.0F}
                     : SDL_FRect{258.0F, 124.0F, 212.0F, 180.0F};
         if (generalPicker || storyMenuOpen || freeMenuOpen ||
-            explainOpen || optionOpen || tutorialUnavailableOpen) {
+            explainOpen || optionOpen || tutorialUnavailableOpen ||
+            storyActionUnavailableOpen) {
             (void)SDL_SetRenderDrawColor(renderer, 8, 11, 18, 188);
             (void)SDL_RenderFillRect(renderer, &panel);
         }
@@ -573,15 +627,25 @@ std::optional<TitleSelection> runTitleMenu(
             drawMenuButton(renderer, generalButtons[2], "START", true, true);
             drawMenuButton(renderer, generalButtons[3], "BACK", false, true);
         } else if (storyMenuOpen) {
-            // StoryMenu's Start Game image and Return atlas are original
-            // resources. The child controls' native placement/UV/callback
-            // state is still incomplete; these are explicit handoff targets.
-            drawTextureRegion(
-                renderer, assets.modeSelect004,
-                SDL_FRect{0.0F, 0.0F, 256.0F, 64.0F},
-                nativeStartButton);
-            drawTexture(renderer, assets.storyBackButton,
-                submenuButtons[1]);
+            // Native StoryMenu::createButton loads load_button.png. Its
+            // 256x512 atlas contains Load data / New / Resume, each with
+            // normal and selected 256x64 rows. Save/Resume remain fail-closed
+            // until the Windows Story save adapter is present.
+            constexpr std::array<int, 3> normalRows{{0, 128, 256}};
+            constexpr std::array<int, 3> selectedRows{{64, 192, 320}};
+            for (std::size_t index = 0; index < storyMenuButtons.size(); ++index) {
+                const bool enabled = index == 1u;
+                const int sourceY = enabled &&
+                    submenuSelected == static_cast<int>(index)
+                    ? selectedRows[index] : normalRows[index];
+                drawTextureRegion(
+                    renderer, assets.storyLoadButton,
+                    SDL_FRect{0.0F, static_cast<float>(sourceY), 256.0F, 64.0F},
+                    storyMenuButtons[index],
+                    enabled ? 255 : 118);
+            }
+            drawMenuButton(renderer, storyBackRect, "BACK",
+                submenuSelected == 3, true);
         } else if (freeMenuOpen) {
             // FreeMenu is not ported yet. Keep its diagnostic route separate
             // instead of reusing StoryMenu art and presenting it as native.
@@ -590,6 +654,12 @@ std::optional<TitleSelection> runTitleMenu(
                 "OPEN FREE MAP", submenuSelected == 0, true);
             drawMenuButton(renderer, submenuButtons[1],
                 "BACK", submenuSelected == 1, true);
+        } else if (storyActionUnavailableOpen) {
+            drawCenteredText(renderer, 360.0F, 199.0F,
+                storyUnavailableIsResume ? "RESUME" : "LOAD DATA");
+            drawCenteredText(renderer, 360.0F, 224.0F,
+                "Windows Story save data is not connected yet.");
+            drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
         } else if (tutorialUnavailableOpen) {
             drawCenteredText(renderer, 360.0F, 199.0F, "TUTORIAL");
             drawCenteredText(renderer, 360.0F, 224.0F,
