@@ -56,7 +56,7 @@ bool loadPngTexture(
     auto loaded = hills_and_rivers::platform::sdl3::loadSdlPngTexture(
         renderer, path, SDL_SCALEMODE_LINEAR);
     if (!loaded) {
-        std::fprintf(stderr, "%s\\n", loaded.error.c_str());
+        std::fprintf(stderr, "%s\n", loaded.error.c_str());
         return false;
     }
     output.width = loaded.width;
@@ -166,23 +166,23 @@ bool loadTitleAssets(
     const std::filesystem::path& resourceRoot,
     TitleAssets& assets) {
     const auto english = resourceRoot / "English.lproj";
-    const bool logo = loadPngTexture
+    const bool logo = loadPngTexture(
         renderer, resourceRoot / "logo.png", assets.logo);
-    const bool copyright = loadPngTexture
+    const bool copyright = loadPngTexture(
         renderer, resourceRoot / "copyright.png", assets.copyright);
-    const bool cursor = loadPngTexture
+    const bool cursor = loadPngTexture(
         renderer, resourceRoot / "title_cursor_001.png", assets.cursor);
-    const bool helpFrame = loadPngTexture
+    const bool helpFrame = loadPngTexture(
         renderer, resourceRoot / "title_help_frame.png", assets.helpFrame);
-    const bool storyLoadButton = loadPngTexture
+    const bool storyLoadButton = loadPngTexture(
         renderer, english / "load_button.png", assets.storyLoadButton);
-    const bool mode001 = loadPngTexture
+    const bool mode001 = loadPngTexture(
         renderer, english / "title_mode_select_001.png",
         assets.modeSelect001);
-    const bool mode002 = loadPngTexture
+    const bool mode002 = loadPngTexture(
         renderer, english / "title_mode_select_002.png",
         assets.modeSelect002);
-    const bool mode004 = loadPngTexture
+    const bool mode004 = loadPngTexture(
         renderer, english / "title_mode_select_004.png",
         assets.modeSelect004);
     return logo && copyright && cursor && helpFrame && storyLoadButton &&
