@@ -1931,6 +1931,15 @@ bool testNativeSetGameEndResumesAfterUnknownWinnerState() {
                 "GameEngineGlobalsSnapshot restores the pending SetGameEnd continuation")) {
         return false;
     }
+    if (!expect(restoredRuntime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && restoredRuntime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && restoredRuntime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "the matching GameWorld STATE_DATA/BASE_DATA/ARMY_DATA snapshots are restored separately")) {
+        return false;
+    }
     const auto restoredEvents = restoredRuntime.copyNativeScriptEventSnapshot();
     if (!expect(restoredEvents.has_value()
                     && restoredRuntime.copyNativeGameGlobals()
