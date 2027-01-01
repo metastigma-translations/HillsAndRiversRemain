@@ -571,7 +571,7 @@ std::optional<TitleSelection> runTitleMenu(
             // it is a separate texture layer behind the Start Game artwork.
             if (assets.helpFrame.texture != nullptr) {
                 drawTexture(renderer, assets.helpFrame,
-                    SDL_FRect{214.0F, 64.0F, 240.0F, 244.0F}, 242);
+                    SDL_FRect{214.0F, 240.0F, 244.0F, 64.0F}, 242);
             }
             for (std::size_t index = 0; index < mainButtons.size(); ++index) {
                 const std::int32_t row = nativeModeRows[index];
