@@ -1495,8 +1495,31 @@ bool testStoryFactoryLoadsMapStageAndSchedulesOpeningEvents() {
                   "the first Story stage selects map.dat section zero")
         && expect(runtime.state().ruinStateFlagsA810 ==
                       std::optional<std::array<bool, 4>>{
-                          std::array<bool, 4>{{false, false, false, false}}},
-                  "fresh Story GameStart(false) initializes all four ruin flags")
+                          std::array<bool, 4>{{false, false, false, false}}}
+                  && runtime.state().rawWordA7F4 ==
+                      std::optional<std::int32_t>{100}
+                  && runtime.state().rawWordA7FC ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().rawWordsA814 ==
+                      std::optional<std::array<std::int32_t, 5>>{
+                          std::array<std::int32_t, 5>{{0, 0, 0, 0, 0}}}
+                  && runtime.state().rawByteA828 ==
+                      std::optional<std::uint8_t>{0}
+                  && runtime.state().rawWordAC3C ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().rawWordAC40 ==
+                      std::optional<std::int32_t>{60}
+                  && runtime.state().turnCountA7F8 ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().stateLoopGateA850 ==
+                      std::optional<std::int32_t>{-1}
+                  && runtime.turnEndCountdownRuntime().value() == 0
+                  && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
+                      std::optional<std::int32_t>{-1}
+                  && runtime.bombItemRuntimeState().rawFields().lossCounters ==
+                      std::optional<std::array<std::int32_t, 2>>{
+                          std::array<std::int32_t, 2>{{0, 0}}},
+                  "fresh Story GameStart(false) applies the native false-start reset matrix")
         && expect(!runtime.state().enteredStateMaskA7EC.has_value(),
                   "Story does not inherit the unrelated Free Map participant mask")
         && expect(runtime.state().dialogExceptionValue ==
