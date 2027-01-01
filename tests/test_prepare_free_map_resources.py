@@ -100,7 +100,16 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                 *MODULE.STORY_TITLE_PNG_FILES,
                 *MODULE.STORY_STAGE_PNG_FILES,
             ):
-                archive.writestr(name, png)
+                if name == "English.lproj/load_button.png":
+                    # Preserve the real StoryMenu atlas dimensions so the
+                    # 256x64 Load/New/Resume source crops stay in bounds.
+                    atlas_rgba = bytes((0x40, 0x20, 0x80, 0xFF)) * (256 * 512)
+                    archive.writestr(
+                        name,
+                        make_standard_png_rgba(atlas_rgba, width=256, height=512),
+                    )
+                else:
+                    archive.writestr(name, png)
 
         with zipfile.ZipFile(
             app / "English.lproj.zip", "w", compression=zipfile.ZIP_DEFLATED
@@ -222,6 +231,15 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                 "English.lproj/freemap_yes_button.bmp",
             ):
                 self.assertTrue((output / name).is_file(), name)
+            load_button_bmp = (
+                output / "English.lproj" / "load_button.bmp"
+            ).read_bytes()
+            self.assertEqual(int.from_bytes(
+                load_button_bmp[18:22], "little", signed=True
+            ), 256)
+            self.assertEqual(int.from_bytes(
+                load_button_bmp[22:26], "little", signed=True
+            ), 512)
             self.assertTrue((output / "title_back_001.bmp").is_file())
             for name in (
                 "title_cha_001.bmp", "title_black_white.bmp",
