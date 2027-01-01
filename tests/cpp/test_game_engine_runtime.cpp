@@ -4420,25 +4420,41 @@ bool testEngineRunStartScriptQueueFullUsesNativeDirectActivationFallback() {
     for (std::size_t slot = 0; slot < snapshot.queue.pendingEventIndices.size(); ++slot) {
         snapshot.queue.pendingEventIndices[slot] = static_cast<std::int32_t>(slot + 1u);
     }
-    snapshot.queue.deferredStartIndex = 99;
+    snapshot.queue.deferredStartIndex = 3;
     snapshot.queue.scriptFuncContinuationGateB48 = 0;
     runtime.restoreNativeScriptEventSnapshot(snapshot);
+    runtime.state().dialogExceptionValue = 2;
+    struct TutorialRecorder final : script::ScriptTutorialMessageHost {
+        explicit TutorialRecorder(engine::GameEngineRuntime& value) : runtime(&value) {}
+        engine::GameEngineRuntime* runtime;
+        mutable std::vector<std::int32_t> messages{};
+        mutable std::optional<std::int32_t> activeIndexAtCallback{};
+        void setTutorialMessageNo(std::int32_t messageNo) const override {
+            messages.push_back(messageNo);
+            const auto before = runtime->copyNativeScriptEventSnapshot();
+            if (before.has_value()) activeIndexAtCallback = before->queue.activeEventIndex;
+        }
+    } tutorialHost{runtime};
 
-    const auto result = runtime.runNativeScriptStart();
+    const auto result = runtime.runNativeScriptStart(&tutorialHost);
     const auto after = runtime.copyNativeScriptEventSnapshot();
     return expect(result.has_value()
                       && result->status ==
                           script::ScriptRunStartStatus::deferred_event_activated
                       && result->queueFullFallbackUsed
+                      && result->tutorialMessageNo == 16
+                      && tutorialHost.messages == std::vector<std::int32_t>{16}
+                      && tutorialHost.activeIndexAtCallback == 0
                       && result->scriptFuncContinuationGateEnabled,
                   "RunStartScript uses native direct activation when its queue is full")
         && expect(after.has_value()
-                      && after->queue.activeEventIndex == 99
+                      && after->queue.activeEventIndex == 3
                       && after->queue.commandCursor == std::optional<std::int32_t>{0}
                       && after->queue.operationState == -1
                       && after->queue.skipTarget11C == -1
                       && after->queue.pendingEventIndices == snapshot.queue.pendingEventIndices
                       && after->queue.deferredStartIndex == -1
+                      && after->queue.tutorialEventIndexB44 == 3
                       && after->queue.scriptFuncContinuationGateB48 == 1,
                   "fallback activates the deferred event, preserves queued indices, clears +0x118 and sets +0xB48");
 }

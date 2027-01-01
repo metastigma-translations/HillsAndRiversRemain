@@ -3821,7 +3821,7 @@ private:
             lastRuntimeAttachError_ = "Free Map runtime is not attached.";
             return false;
         }
-        const auto startScript = runtime_->runNativeScriptStart();
+        const auto startScript = runtime_->runNativeScriptStart(this);
         if (!startScript.has_value()) {
             lastRuntimeAttachError_ =
                 "Native RunStartScript requires a loaded Script event snapshot.";
