@@ -572,20 +572,24 @@ std::optional<TitleSelection> runTitleMenu(
             drawMenuButton(renderer, generalButtons[1], ">", false, true);
             drawMenuButton(renderer, generalButtons[2], "START", true, true);
             drawMenuButton(renderer, generalButtons[3], "BACK", false, true);
-        } else if (storyMenuOpen || freeMenuOpen) {
-            // The original title assets provide the Start Game button. The
-            // Windows Story bootstrap remains a separate handoff after this
-            // child-menu action; Continue/save restoration is not fabricated.
+        } else if (storyMenuOpen) {
+            // StoryMenu's Start Game image and Return atlas are original
+            // resources. The child controls' native placement/UV/callback
+            // state is still incomplete; these are explicit handoff targets.
             drawTextureRegion(
                 renderer, assets.modeSelect004,
                 SDL_FRect{0.0F, 0.0F, 256.0F, 64.0F},
                 nativeStartButton);
-            // StoryMenu's original button texture is the 256x64
-            // freemap_back_button atlas. Its native child-button placement
-            // and selected-state UV are not fully ported yet; keep the
-            // temporary handoff hit target but use the real original art.
             drawTexture(renderer, assets.storyBackButton,
                 submenuButtons[1]);
+        } else if (freeMenuOpen) {
+            // FreeMenu is not ported yet. Keep its diagnostic route separate
+            // instead of reusing StoryMenu art and presenting it as native.
+            drawCenteredText(renderer, 360.0F, 192.0F, "FREE MODE");
+            drawMenuButton(renderer, submenuButtons[0],
+                "OPEN FREE MAP", submenuSelected == 0, true);
+            drawMenuButton(renderer, submenuButtons[1],
+                "BACK", submenuSelected == 1, true);
         } else if (tutorialUnavailableOpen) {
             drawCenteredText(renderer, 360.0F, 199.0F, "TUTORIAL");
             drawCenteredText(renderer, 360.0F, 224.0F,
