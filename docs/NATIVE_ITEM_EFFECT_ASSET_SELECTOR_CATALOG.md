@@ -32,13 +32,13 @@ Implementation:
 - tests/cpp/test_native_item_effect_asset_catalog.cpp checks all 13 valid selectors, missing selector 7, and atlas mismatch rejection.
 - The Windows SDL3 workflow explicitly builds and runs this regression target.
 
-This catalog documents the confirmed asset selectors and the currently integrated live SDL presentation paths. It does not claim that every ItemEffect category (for example selectors 0–5, 8 and 9) is already wired into the live gameplay renderer.
+This catalog documents the confirmed selector assets and live SDL presentation paths. The current connected one-shot set is selectors 0–4, 8 and 9; selectors 5 and 6 remain dedicated Shield and Teleporter paths.
 
 ## Hold and Shield live presentation — 2027-01-01
 
 ARMv7 `ItemEffect::playHold()` calls selector 10 with loop mode 2, resolving to `e_stco_001.yas` / `effect_002.png`. `ItemEffect::playShield()` calls selector 11 with loop mode 2, resolving to `e_bloc_002.yas` / `effect_003.png`.
 
-`Game::getHoldPositions()` supplies the draw-origin vector from current moving ARMY_DATA routes owned by states whose STATE_DATA Hold timer at `+0x3C[4]` is positive. Each origin comes from `GetArmyPoint`; it is not a base-center marker. `Game::getShieldPositions()` scans the complete 100-row BASE_DATA array and appends raw `+0x84/+0x88` positions for every row whose `+0x30` Shield duration is positive. The native scan tests the timer directly; it does not first test the base-type/occupied field at `+0x00`.
+`Game::getHoldPositions()` scans all 30 ARMY_DATA rows. For each non-sentinel owner, it reads that owner's STATE_DATA Hold timer at `+0x3C[4]` and, when positive, appends `GetArmyPoint` for the row. It does not filter on soldier count, destination or progress; stationary rows with negative progress use GetArmyPath's source-exit endpoint (the source base center). `Game::getShieldPositions()` scans the complete 100-row BASE_DATA array and appends raw `+0x84/+0x88` positions for every row whose `+0x30` Shield duration is positive. The native scan tests the timer directly; it does not first test the base-type/occupied field at `+0x00`.
 
 The SDL host now loads the two original YAS resources from the loose EXE resource root, verifies each YAS texture-name slot against the native selector catalog, and owns one looping `YasAnimationCursor` per ItemEffect. Each current YAS frame is expanded across the current native position vector by `buildYasFrameDrawPlan`; source/destination rectangles, UV flips and modulation remain sourced from the original YAS records. The native Hold projection does not filter on soldier count, destination presence or stationary progress. The engine's Game-update hook advances the two animation cursors once per update and the renderer draws all positions. Missing live source fields clear the corresponding presentation list instead of leaving stale markers. The new Windows regression targets exercise multi-position cursor timing and native Hold/Shield position collection.
 
@@ -54,17 +54,20 @@ The runtime now publishes a generation-tagged selector-1 presentation request af
 
 The Windows loose-resource staging now includes `e_cast_001.yas` alongside `effect_004.png`; it is copied from the expanded app tree or expanded from companion storage as a loose root file. The EXE continues to read ordinary resources beside itself and does not open ZIP containers.
 
-## Generic Game::UseItem one-shot ItemEffect selectors 1-4 — 2027-01-01
+## Generic Game::UseItem one-shot ItemEffect selectors 0-4, 8 and 9 — 2027-01-01
 
-The ARMv7 `Game::UseItem` dispatcher sends generic item categories 1 through 4 through the same owned-base position collection and `ItemEffect::play(int)` call. The raw item ID is passed as the selector; `ItemEffect::play(int)` selects playback mode 1 (`play_once_and_hide`). The confirmed clips are:
+The ARMv7 `Game::UseItem` dispatcher passes the normalized item category (the item ID modulo ten) to `ItemEffect::play(int)`, which selects playback mode 1 (`play_once_and_hide`). It is not the raw tiered inventory ID.
 
-| Raw selector | Item category | YAS | Atlas |
-|---:|---|---|---|
-| 1 | Battle | e_cast_001.yas | effect_004.png |
-| 2 | Offense | e_atta_001.yas | effect_001.png |
-| 3 | Defense | e_defe_001.yas | effect_002.png |
-| 4 | Hold | e_stin_001.yas | effect_002.png |
+| Selector | Category | Native position API | YAS | Atlas |
+|---:|---|---|---|---|
+| 0 | Speed-up | `setPositions`: all bases owned by acting state | e_hors_001.yas | effect_002.png |
+| 1 | Battle | `setPositions`: all bases owned by acting state | e_cast_001.yas | effect_004.png |
+| 2 | Offense | `setPositions`: all bases owned by acting state | e_atta_001.yas | effect_001.png |
+| 3 | Defense | `setPositions`: all bases owned by acting state | e_defe_001.yas | effect_002.png |
+| 4 | Hold item | `setPositions`: all bases owned by acting state | e_stin_001.yas | effect_002.png |
+| 8 | Field HQ | `setPosition`: selected base | e_sodo_001.yas | effect_001.png |
+| 9 | Draft | `setPosition`: selected base | e_merc_001.yas | effect_003.png |
 
-The position list scans BASE_DATA in native row order, selecting records whose owner field `+0x04` equals the acting state and appending raw `+0x84/+0x88` origins. The engine publishes the raw selector after the 31st ItemUsed pass; the SDL adapter consumes it, resolves only a confirmed loaded selector clip, and renders one shared one-shot cursor across all owned-base origins. It does not normalize the selector by tier or substitute another YAS if an item ID has no catalog entry.
+For selectors 0–4, the native position vector scans BASE_DATA in row order, selects records whose owner field `+0x04` equals the acting state and appends raw `+0x84/+0x88` origins. Selectors 8 and 9 call `setPosition` and use the exact selected BASE_DATA row, not the entire faction's base list. The runtime publishes the normalized selector and, for selectors 8/9, the selected base index after the 31st ItemUsed pass. The SDL adapter resolves only a confirmed loaded selector clip; it does not substitute another YAS when a selector is unsupported.
 
-The loose Windows runtime staging includes all four YAS files. Together with the separate Hold selector10 (`e_stco_001.yas`) and Shield selector11 (`e_bloc_002.yas`) loops, both original `effect_002.png` and `effect_004.png` now have live ItemEffect consumers using the original YAS source/destination rectangles, UV flips and modulation.
+The loose Windows runtime stages all seven one-shot clips as ordinary root files. Hold selector10 (`e_stco_001.yas`) and Shield selector11 (`e_bloc_002.yas`) remain separate looping visuals. The render path consumes each YAS record's source/destination rectangles, UV flips and modulation without hand-authored crops.
