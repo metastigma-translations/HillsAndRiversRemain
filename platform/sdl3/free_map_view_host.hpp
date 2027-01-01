@@ -259,6 +259,101 @@ public:
             return false;
         }
         if (!runtime.registerProcessHandler(
+                10,
+                [this](engine::GameEngineRuntime& game,
+                       engine::GameEngineHost&) {
+                    const auto reset = game.applyNativeUpdateGameEnd();
+                    if (!reset) {
+                        statusText_ =
+                            "Native updateGameEnd paused: ARMY_DATA row " +
+                            std::to_string(reset.firstMissingArmySlot.value_or(0)) +
+                            " is not available; no partial army reset was committed.";
+                        return engine::ProcessHandlerStatus::failed;
+                    }
+                    gameEndScreenVisible_ = false;
+                    statusText_ =
+                        "Native updateGameEnd reset all 30 ARMY_DATA rows; process 11 fade-out begins.";
+                    return engine::ProcessHandlerStatus::completed;
+                })) {
+            lastRuntimeAttachError_ =
+                "Failed to register native GameEnd process 10.";
+            return false;
+        }
+        if (!runtime.registerProcessHandler(
+                11,
+                [this](engine::GameEngineRuntime& game,
+                       engine::GameEngineHost&) {
+                    const auto pass = game.advanceNativeFadeOutPass();
+                    if (!pass) {
+                        statusText_ =
+                            "Native fade-out paused (runtime status " +
+                            std::to_string(static_cast<int>(pass.status)) +
+                            "); required winner/progress state is unavailable.";
+                        return engine::ProcessHandlerStatus::failed;
+                    }
+                    if (!pass.completed()) {
+                        statusText_ =
+                            "Native fade-out update " +
+                            std::to_string(pass.progressAfter.value_or(0)) +
+                            " / 39.";
+                        return engine::ProcessHandlerStatus::completed;
+                    }
+                    statusText_ = pass.status ==
+                        engine::NativeFadeOutStatus::result_route_selected
+                        ? "Native fade-out selected the Result route (process 18)."
+                        : "Native fade-out selected the GameOver route (process 19).";
+                    return engine::ProcessHandlerStatus::completed;
+                })) {
+            lastRuntimeAttachError_ =
+                "Failed to register native fade-out process 11.";
+            return false;
+        }
+        if (!runtime.registerProcessHandler(
+                18,
+                [this](engine::GameEngineRuntime& game,
+                       engine::GameEngineHost&) {
+                    const auto winner = game.state().stateLoopGateA850;
+                    const auto active = game.state().activeStateIndexA7E8;
+                    if (!winner.has_value() || !active.has_value() ||
+                        *winner != *active) {
+                        statusText_ = "Result route reached without a matching winner/active-state pair.";
+                        return engine::ProcessHandlerStatus::failed;
+                    }
+                    gameEndScreenVisible_ = true;
+                    gameEndScreenVictory_ = true;
+                    gameEndWinnerStateIndex_ = *winner;
+                    gameEndActiveStateIndex_ = *active;
+                    statusText_ = "Game finished: Result route.";
+                    return engine::ProcessHandlerStatus::completed;
+                })) {
+            lastRuntimeAttachError_ =
+                "Failed to register the SDL Result presentation handler.";
+            return false;
+        }
+        if (!runtime.registerProcessHandler(
+                19,
+                [this](engine::GameEngineRuntime& game,
+                       engine::GameEngineHost&) {
+                    const auto winner = game.state().stateLoopGateA850;
+                    const auto active = game.state().activeStateIndexA7E8;
+                    if (!winner.has_value() || !active.has_value() ||
+                        *winner == *active) {
+                        statusText_ = "GameOver route reached without a distinct winner/active-state pair.";
+                        return engine::ProcessHandlerStatus::failed;
+                    }
+                    gameEndScreenVisible_ = true;
+                    gameEndScreenVictory_ = false;
+                    gameEndWinnerStateIndex_ = *winner;
+                    gameEndActiveStateIndex_ = *active;
+                    statusText_ = "Game finished: GameOver route.";
+                    return engine::ProcessHandlerStatus::completed;
+                })) {
+            lastRuntimeAttachError_ =
+                "Failed to register the SDL GameOver presentation handler.";
+            return false;
+        }
+
+        if (!runtime.registerProcessHandler(
                 13,
                 [this](engine::GameEngineRuntime& game,
                        engine::GameEngineHost&) {
@@ -1711,8 +1806,14 @@ public:
         if (runtime_ != nullptr &&
             runtime_->state().stateLoopGateA850.has_value() &&
             *runtime_->state().stateLoopGateA850 != -1) {
-            statusText_ = "Native winner flag is set; result-scene transition is not connected yet.";
+            statusText_ = "Winner state detected; completing the native GamePlay tail.";
         }
+    }
+
+    void clearGameEndNotifications() override {
+        // This is the SDL's visible capture-notification cache, not the
+        // original ChangeBaseUser deque (which is not yet represented here).
+        lastCapturePopupText_.clear();
     }
 
     void bombardFunc() override {
@@ -2775,6 +2876,7 @@ public:
 
     // GamePlatformServices.
     void onPlatformEvent(const PlatformEvent& event) override {
+        if (gameEndScreenVisible_) return;
         if (stageConfigVisible_) {
             handleStageConfigEvent(event);
             return;
@@ -7266,7 +7368,43 @@ private:
         if (stageConfigVisible_) {
             drawStageConfigPanel(width, height);
         }
+        if (gameEndScreenVisible_) {
+            drawGameEndPanel(width, height);
+        }
         (void)SDL_RenderPresent(renderer_);
+    }
+
+    void drawGameEndPanel(int width, int height) {
+        if (renderer_ == nullptr) return;
+        const float screenWidth = static_cast<float>(std::max(1, width));
+        const float screenHeight = static_cast<float>(std::max(1, height));
+        const SDL_FRect dimmer{0.0F, 0.0F, screenWidth, screenHeight};
+        (void)SDL_SetRenderDrawColor(renderer_, 2, 5, 10, 205);
+        (void)SDL_RenderFillRect(renderer_, &dimmer);
+
+        const float panelWidth = std::min(520.0F,
+            std::max(260.0F, screenWidth - 36.0F));
+        const float panelHeight = 208.0F;
+        const SDL_FRect panel{
+            (screenWidth - panelWidth) * 0.5F,
+            (screenHeight - panelHeight) * 0.5F,
+            panelWidth, panelHeight
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 10, 17, 28, 255);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 134, 181, 207, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 240, 244, 249, 255);
+        drawText(panel.x + 24.0F, panel.y + 24.0F,
+            gameEndScreenVictory_ ? "RESULT" : "GAME OVER");
+        drawText(panel.x + 24.0F, panel.y + 72.0F,
+            "Winner selector: " + std::to_string(gameEndWinnerStateIndex_));
+        drawText(panel.x + 24.0F, panel.y + 102.0F,
+            "Active State: " + std::to_string(gameEndActiveStateIndex_ + 1));
+        drawText(panel.x + 24.0F, panel.y + 146.0F,
+            "Winner gate and native fade-out routing are complete.");
+        drawText(panel.x + 24.0F, panel.y + 174.0F,
+            "Original Result/GameOver artwork and controls are not yet ported.");
     }
 
     void drawWarInfoPanel(int width, int height) {
@@ -8263,6 +8401,10 @@ private:
     std::uint64_t lastAutomaticBattleUpdateMs_{0u};
     std::int32_t selectedComputerState_{1};
     std::string lastCapturePopupText_{};
+    bool gameEndScreenVisible_{false};
+    bool gameEndScreenVictory_{false};
+    std::int32_t gameEndWinnerStateIndex_{-1};
+    std::int32_t gameEndActiveStateIndex_{-1};
     std::int32_t lastBattleFuncStatus_{0};
     bool gamePlayCallbackFailed_{false};
     std::optional<std::int32_t> lastRequestedSoundEffect_{};

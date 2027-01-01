@@ -979,6 +979,9 @@ struct RecordingGamePlayProcess9Host final : engine::GamePlayProcess9Host {
     void updateComputer() override { calls.push_back("computer"); }
     void setGameEnd() override { calls.push_back("set-game-end"); }
     void bombardFunc() override { calls.push_back("bombard"); }
+    void clearGameEndNotifications() override {
+        calls.push_back("clear-game-end-notifications");
+    }
 
     void playSoundEffect(std::int32_t effectIndex) override {
         calls.push_back("sound-" + std::to_string(effectIndex));
@@ -1069,13 +1072,105 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
                       && result.turnEndReturnedForNetworkClient == false
                       && result.turnEnd.speedUpArmyRefreshResults[0].status ==
                          game::SpeedUpExpiryArmyRefreshStatus::success
-                      && result.bomb.status == game::BombItemUpdateStatus::not_active,
-                  "process-9 shell completes the local pass with native Army refresh")
+                      && result.bomb.status == game::BombItemUpdateStatus::not_active
+                      && result.gameEndTransitionScheduled
+                      && runtime.state().processSelector == 10
+                      && runtime.state().rawWordA890 ==
+                         std::optional<std::int32_t>{0},
+                  "process-9 shell finishes Bomb/WarInfo before scheduling native process 10")
         && expect(host.calls == std::vector<std::string>{
                       "character", "computer", "sound-3", "event-4-1-0-0",
                       "turn-end-bombard", "script-value-10", "event-check-5",
-                      "set-game-end", "bombard", "lava", "war-info"},
-                  "process-9 shell preserves native order without a fake Speed-up host callback");
+                      "set-game-end", "bombard", "lava", "war-info",
+                      "clear-game-end-notifications"},
+                  "process-9 shell clears its presentation notifications only after the native GamePlay tail");
+}
+
+bool testProcess9NoWinnerDoesNotScheduleGameEndTransition() {
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    runtime.state().dialogExceptionValue = 0;
+    runtime.state().turnCountA7F8 = 4;
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().enteredStateMaskA7EC = std::uint32_t{0};
+    runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0);
+    runtime.state().rawWordA890 = 17;
+    runtime.turnEndCountdownRuntime().restoreSuspendValue(1);
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{0, 0}},
+        -1
+    });
+    if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+            emptyNativeArmySnapshot())) return false;
+    RecordingGamePlayProcess9Host host;
+    const auto result = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv7, false, host);
+    return expect(static_cast<bool>(result)
+                      && !result.gameEndTransitionScheduled
+                      && runtime.state().processSelector == 9
+                      && runtime.state().rawWordA890 ==
+                         std::optional<std::int32_t>{17},
+                  "A850=-1 leaves the normal process-9 loop and A890 untouched")
+        && expect(std::find(host.calls.begin(), host.calls.end(),
+                            "clear-game-end-notifications") == host.calls.end(),
+                  "the no-winner path does not clear pending end notifications");
+}
+
+bool testNativeFadeOutUsesTheThirtyNinthIncrementAndWinnerIdentity() {
+    engine::GameEngineRuntime winner(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    winner.state().processSelector = 11;
+    winner.state().rawWordA890 = 37;
+    winner.state().stateLoopGateA850 = 2;
+    winner.state().activeStateIndexA7E8 = 2;
+    const auto held = winner.advanceNativeFadeOutPass();
+    if (!expect(static_cast<bool>(held)
+                    && held.status == engine::NativeFadeOutStatus::progressing
+                    && held.progressBefore == std::optional<std::int32_t>{37}
+                    && held.progressAfter == std::optional<std::int32_t>{38}
+                    && winner.state().processSelector == 11,
+                "fade-out remains in process 11 while the incremented A890 is 38")) {
+        return false;
+    }
+    const auto resultRoute = winner.advanceNativeFadeOutPass();
+    if (!expect(static_cast<bool>(resultRoute)
+                    && resultRoute.status ==
+                       engine::NativeFadeOutStatus::result_route_selected
+                    && resultRoute.progressAfter ==
+                       std::optional<std::int32_t>{39}
+                    && resultRoute.destinationProcess == 18
+                    && winner.state().processSelector == 18,
+                "the 39th fade-out increment selects Result when A850 equals A7E8")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime loser(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    loser.state().rawWordA890 = 38;
+    loser.state().stateLoopGateA850 = 3;
+    loser.state().activeStateIndexA7E8 = 2;
+    const auto gameOverRoute = loser.advanceNativeFadeOutPass();
+    if (!expect(static_cast<bool>(gameOverRoute)
+                    && gameOverRoute.status ==
+                       engine::NativeFadeOutStatus::game_over_route_selected
+                    && gameOverRoute.destinationProcess == 19
+                    && loser.state().processSelector == 19,
+                "the 39th fade-out increment selects GameOver when A850 differs from A7E8")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime incomplete(game::MapState{}, 0);
+    incomplete.state().rawWordA890 = 38;
+    incomplete.state().stateLoopGateA850 = 0;
+    const auto missingActive = incomplete.advanceNativeFadeOutPass();
+    return expect(!static_cast<bool>(missingActive)
+                      && missingActive.status ==
+                         engine::NativeFadeOutStatus::active_state_unavailable
+                      && incomplete.state().rawWordA890 ==
+                         std::optional<std::int32_t>{38}
+                      && incomplete.state().processSelector == 0,
+                  "unknown active state is rejected before the terminal fade tick mutates the scene");
 }
 
 bool testProcess9ShellContinuesAfterNetworkClientTurnEndReturn() {
@@ -10352,6 +10447,8 @@ int main() {
         && testLogicalTurnEndRejectsIncompleteArmyBeforeAnyEntryCallback()
         && testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime()
         && testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder()
+        && testProcess9NoWinnerDoesNotScheduleGameEndTransition()
+        && testNativeFadeOutUsesTheThirtyNinthIncrementAndWinnerIdentity()
         && testProcess9ShellContinuesAfterNetworkClientTurnEndReturn()
         && testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs()
         && testProcess9ShellStopsWhenLogicalTurnEndPreflightFails()
@@ -10481,5 +10578,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 145 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 147 GameEngineRuntime test groups\n";
 }

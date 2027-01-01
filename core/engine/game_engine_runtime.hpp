@@ -69,6 +69,10 @@ public:
     virtual void updateComputer() = 0;
     virtual void setGameEnd() = 0;
     virtual void bombardFunc() = 0;
+    // Clears the platform's pending end-of-game notifications. This is the
+    // presentation seam corresponding to ChangeBaseUser::clearQueue; adapters
+    // must not claim native deque parity unless they actually own that queue.
+    virtual void clearGameEndNotifications() = 0;
 
     // Remaining TurnEndFunc tail services. Script::getTimerMax is the
     // native ARMv6/ARMv7 constant implemented by the core timer helper.
@@ -91,6 +95,7 @@ struct GamePlayProcess9Result {
     bool logicalTurnEndCalled{false};
     bool computerUpdateCalled{false};
     bool turnEndReturnedForNetworkClient{false};
+    bool gameEndTransitionScheduled{false};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == GamePlayProcess9Status::success;
@@ -1104,6 +1109,34 @@ struct NativeUpdateGameEndResult {
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == NativeUpdateGameEndStatus::success;
+    }
+};
+
+enum class NativeFadeOutStatus {
+    progressing,
+    result_route_selected,
+    game_over_route_selected,
+    progress_unavailable,
+    winner_unavailable,
+    active_state_unavailable,
+    progress_overflow
+};
+
+struct NativeFadeOutPassResult {
+    NativeFadeOutStatus status{NativeFadeOutStatus::progress_unavailable};
+    std::optional<std::int32_t> progressBefore{};
+    std::optional<std::int32_t> progressAfter{};
+    std::optional<std::int32_t> destinationProcess{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeFadeOutStatus::progressing ||
+               status == NativeFadeOutStatus::result_route_selected ||
+               status == NativeFadeOutStatus::game_over_route_selected;
+    }
+
+    [[nodiscard]] bool completed() const noexcept {
+        return status == NativeFadeOutStatus::result_route_selected ||
+               status == NativeFadeOutStatus::game_over_route_selected;
     }
 };
 
@@ -6889,6 +6922,53 @@ public:
         return result;
     }
 
+    // Process 11 / updateFadeOut advances Game +0xA890 once per Game update.
+    // The native routine holds while the incremented value is <= 38; at 39 it
+    // routes to Result (18) when winner == active state, otherwise GameOver (19).
+    // We require all three raw inputs rather than inventing a default route.
+    [[nodiscard]] NativeFadeOutPassResult advanceNativeFadeOutPass() noexcept {
+        NativeFadeOutPassResult result{};
+        if (!state_.rawWordA890.has_value()) {
+            result.status = NativeFadeOutStatus::progress_unavailable;
+            return result;
+        }
+        if (!state_.stateLoopGateA850.has_value() ||
+            *state_.stateLoopGateA850 == -1) {
+            result.status = NativeFadeOutStatus::winner_unavailable;
+            return result;
+        }
+        if (!state_.activeStateIndexA7E8.has_value() ||
+            *state_.activeStateIndexA7E8 < 0 ||
+            *state_.activeStateIndexA7E8 >=
+                static_cast<std::int32_t>(game::kStateCount)) {
+            result.status = NativeFadeOutStatus::active_state_unavailable;
+            return result;
+        }
+        const std::int32_t before = *state_.rawWordA890;
+        if (before == std::numeric_limits<std::int32_t>::max()) {
+            result.status = NativeFadeOutStatus::progress_overflow;
+            return result;
+        }
+        const std::int32_t after = before + 1;
+        result.progressBefore = before;
+        result.progressAfter = after;
+        state_.rawWordA890 = after;
+        if (after <= 38) {
+            result.status = NativeFadeOutStatus::progressing;
+            return result;
+        }
+
+        const bool activeStateWon =
+            *state_.stateLoopGateA850 == *state_.activeStateIndexA7E8;
+        const std::int32_t destination = activeStateWon ? 18 : 19;
+        state_.processSelector = destination;
+        result.destinationProcess = destination;
+        result.status = activeStateWon
+            ? NativeFadeOutStatus::result_route_selected
+            : NativeFadeOutStatus::game_over_route_selected;
+        return result;
+    }
+
     // Raw Game globals used by the post-lava Bomb item stage. A live Game
     // adapter must hydrate/commit these projections from its owning snapshot.
     [[nodiscard]] game::BombItemRuntimeState& bombItemRuntimeState() noexcept {
@@ -7924,6 +8004,19 @@ public:
         default:
             result.status = GamePlayProcess9Status::bomb_stage_failed;
             break;
+        }
+
+        // updateGamePlay's winner gate is its final transition tail. Keep it
+        // after Bomb/WarInfo; do not jump to process 10 from setGameEnd().
+        // The native ChangeBaseUser deque is not modelled by this runtime, so
+        // the host clears only its own pending presentation notifications.
+        if (result.status == GamePlayProcess9Status::success &&
+            state_.stateLoopGateA850.has_value() &&
+            *state_.stateLoopGateA850 != -1) {
+            host.clearGameEndNotifications();
+            state_.rawWordA890 = 0;
+            state_.processSelector = 10;
+            result.gameEndTransitionScheduled = true;
         }
         return result;
     }
