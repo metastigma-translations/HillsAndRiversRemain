@@ -434,6 +434,12 @@ bool runStory(
         std::fprintf(stderr, "Story base/infantry sprites unavailable: %s\n",
             gameHost.gameplaySpriteStatus().c_str());
     }
+    if (!gameHost.loadNativeMapTextures()) {
+        std::fprintf(stderr, "Story map_st terrain tiles unavailable: %s\n",
+            gameHost.mapTextureStatus().c_str());
+    } else {
+        std::fprintf(stdout, "%s\n", gameHost.mapTextureStatus().c_str());
+    }
 
     while (application.iterate()) {
         gameHost.updateAudio();
