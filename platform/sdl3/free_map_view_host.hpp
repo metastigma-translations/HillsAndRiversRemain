@@ -3056,11 +3056,7 @@ public:
         } else if (event.code == SDLK_RETURN ||
                    event.code == SDLK_KP_ENTER ||
                    event.code == SDLK_SPACE) {
-            if (selectVisible_) {
-                statusText_ = "This Script selection opcode is not implemented yet.";
-            } else {
-                commitSelectedRoute();
-            }
+            commitSelectedRoute();
         }
     }
 
