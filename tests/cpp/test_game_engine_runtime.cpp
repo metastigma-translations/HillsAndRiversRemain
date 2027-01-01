@@ -2262,6 +2262,8 @@ bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
         engine::GameEngineRuntime* runtime;
         RecordingGameEngineScriptEventHost* predicateHost;
         bool publishMissingInputs{false};
+        bool setGameEndCallbackCalled{false};
+        std::optional<engine::NativeSetGameEndStatus> setGameEndStatus{};
     };
     RetryContext context{&runtime, &predicateHost, false};
     RecordingGamePlayProcess9Host host;
@@ -2288,28 +2290,42 @@ bool testProcess9RetriesMissingA810WithoutRepeatingTurnEndPrefix() {
             retry.runtime->state().stateLoopGateA850 = -1;
             retry.runtime->state().ruinStateFlagsA810.reset();
         }
-        return static_cast<bool>(
-            retry.runtime->runNativeSetGameEndPass(*retry.predicateHost));
+        retry.setGameEndCallbackCalled = true;
+        const auto result =
+            retry.runtime->runNativeSetGameEndPass(*retry.predicateHost);
+        retry.setGameEndStatus = result.status;
+        return static_cast<bool>(result);
     };
 
     const auto first = runtime.runGamePlayProcess9(
         battle::NativeBattleSlice::armv7, false, host);
     const bool phasePendingAfterFirst =
         runtime.hasPendingProcess9SetGameEndPhase();
+    const std::string firstStatusDetail =
+        "missing-A810 frame: process9=" +
+        std::to_string(static_cast<int>(first.status)) +
+        " turnEnd=" + std::to_string(static_cast<int>(first.turnEnd.status)) +
+        " logical=" + std::to_string(static_cast<int>(first.logicalTurnEnd.status)) +
+        " nativeSetGameEnd=" +
+        (context.setGameEndStatus.has_value()
+            ? std::to_string(static_cast<int>(*context.setGameEndStatus))
+            : std::string("not-called"));
     const bool statusIsGameEndFailure = expect(
         first.status == engine::GamePlayProcess9Status::game_end_failed,
-        "missing-A810 first frame must fail specifically in SetGameEnd");
+        firstStatusDetail);
     const bool logicalTurnEndRan = expect(first.logicalTurnEndCalled,
         "missing-A810 fixture must complete the preceding logical turnEnd");
     const bool computerUpdateRan = expect(first.computerUpdateCalled,
         "missing-A810 fixture must complete the preceding Computer update");
+    const bool callbackWasReached = expect(context.setGameEndCallbackCalled,
+        "process 9 must reach the SetGameEnd callback after its completed prefix");
     const bool retryPhaseSaved = expect(phasePendingAfterFirst,
         "failed SetGameEnd must persist process-9 continuation phase");
     const bool noSelectorContinuation = expect(
         !runtime.hasPendingSetGameEndEventCheck(),
         "missing A810 must fail before an individual EventCheck selector is pending");
     if (!statusIsGameEndFailure || !logicalTurnEndRan || !computerUpdateRan ||
-        !retryPhaseSaved || !noSelectorContinuation) {
+        !callbackWasReached || !retryPhaseSaved || !noSelectorContinuation) {
         return false;
     }
 
