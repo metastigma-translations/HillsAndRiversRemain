@@ -225,6 +225,7 @@ struct GameEngineGlobalsSnapshot {
     std::optional<battle::NativeMt19937Snapshot> gameLocalRandom{};
     std::optional<NativeSetGameEndPendingEventCheck>
         pendingSetGameEndEventCheck{};
+    bool process9SetGameEndPhasePending{false};
 };
 
 struct SceneUpdateResult {
@@ -1603,6 +1604,10 @@ public:
     [[nodiscard]] const GameEngineState& state() const noexcept { return state_; }
     [[nodiscard]] bool hasPendingSetGameEndEventCheck() const noexcept {
         return pendingSetGameEndEventCheck_.has_value();
+    }
+    [[nodiscard]] bool hasPendingProcess9SetGameEndPhase() const noexcept {
+        return process9SetGameEndPhasePending_ ||
+               pendingSetGameEndEventCheck_.has_value();
     }
 
     [[nodiscard]] game::MapRouteRuntime& mapRuntime() noexcept {
@@ -6917,6 +6922,7 @@ public:
             state_.ruinStateFlagsA810 =
                 std::array<bool, 4>{{false, false, false, false}};
             pendingSetGameEndEventCheck_.reset();
+            process9SetGameEndPhasePending_ = false;
             (void)bombItemRuntimeState_.setMatchArmyIndex(-1);
             (void)bombItemRuntimeState_.setLossCounters({{0, 0}});
         }
@@ -7069,7 +7075,8 @@ public:
             overrideMapRuntime_.snapshot(),
             overrideMapRewriteRuntime_.snapshot(),
             copyGameLocalRandomSnapshot(),
-            pendingSetGameEndEventCheck_
+            pendingSetGameEndEventCheck_,
+            process9SetGameEndPhasePending_
         };
     }
 
@@ -7093,6 +7100,8 @@ public:
         overrideMapRewriteRuntime_.restoreSnapshot(snapshot.mapRewriteOverrides);
         gameLocalRandomEngine_ = std::move(restoredGameRandom);
         pendingSetGameEndEventCheck_ = snapshot.pendingSetGameEndEventCheck;
+        process9SetGameEndPhasePending_ =
+            snapshot.process9SetGameEndPhasePending;
         return true;
     }
 
@@ -8136,7 +8145,8 @@ public:
         // process-9 prefix (character/AI/TurnEndFunc) has already completed.
         // Resume at the failed EventCheck and continue with Bombard only after
         // the host confirms that the pending SetGameEnd continuation finished.
-        if (!pendingSetGameEndEventCheck_.has_value()) {
+        if (!process9SetGameEndPhasePending_ &&
+            !pendingSetGameEndEventCheck_.has_value()) {
             host.updateCharacter();
 
             const bool networkMode =
@@ -8209,9 +8219,11 @@ public:
 
         if (!host.setGameEnd() ||
             pendingSetGameEndEventCheck_.has_value()) {
+            process9SetGameEndPhasePending_ = true;
             result.status = GamePlayProcess9Status::game_end_failed;
             return result;
         }
+        process9SetGameEndPhasePending_ = false;
         host.bombardFunc();
         result.bomb = runGamePlayPostLavaStage(host);
         switch (result.bomb.status) {
@@ -9571,6 +9583,7 @@ private:
     std::optional<script::ScriptEventRuntimeSnapshot> scriptEventSnapshot_{};
     std::optional<NativeSetGameEndPendingEventCheck>
         pendingSetGameEndEventCheck_{};
+    bool process9SetGameEndPhasePending_{false};
     script::ScriptEventTextRuntime eventTextRuntime_{};
     std::optional<script::ScriptEventControllerResult> lastNativeEventCtrlResult_{};
     std::optional<script::ScriptEventFlagCommandError>

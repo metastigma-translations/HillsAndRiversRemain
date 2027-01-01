@@ -1870,8 +1870,8 @@ public:
             gamePlayCallbackFailed_ = true;
             return false;
         }
-        const bool resumedPendingEventCheck =
-            runtime_->hasPendingSetGameEndEventCheck();
+        const bool resumedSetGameEndPhase =
+            runtime_->hasPendingProcess9SetGameEndPhase();
         const auto result = runtime_->runNativeSetGameEndPass(*this);
         if (!result) {
             gamePlayCallbackFailed_ = true;
@@ -1900,10 +1900,12 @@ public:
                 "Winner state detected; completing the native GamePlay tail.";
         }
         // updateCharacter() clears this latch on an ordinary process-9 pass.
-        // A resumed continuation skips that prefix, so clear the previous
-        // SetGameEnd failure only after the pending EventChecks all succeeded.
-        // Do not erase a fresh movement/AI failure from an ordinary process-9 pass.
-        if (resumedPendingEventCheck) {
+        // Any SetGameEnd retry skips Character/Computer/TurnEndFunc, even
+        // when the original failure occurred before an EventCheck continuation
+        // could be identified (for example, missing A810 or ARMY_DATA).
+        // Clear only the old SetGameEnd callback error, never a new ordinary
+        // movement/AI error from this frame.
+        if (resumedSetGameEndPhase) {
             gamePlayCallbackFailed_ = false;
         }
         return true;
