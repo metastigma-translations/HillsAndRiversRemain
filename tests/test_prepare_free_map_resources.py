@@ -129,7 +129,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             # dat/yas/png/English/m4a/wav containers expand to 64 loose files.
             self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 6)
-            self.assertEqual(manifest["extracted_file_count"], 64)
+            self.assertEqual(manifest["extracted_file_count"], 67)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(
                 (output / "map_fr32_0_0.pvr").stat().st_size, 174900
@@ -141,13 +141,16 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
             self.assertEqual((output / "map.dat").read_bytes(), b"map-fixture")
             self.assertEqual((output / "cannon_001.png").read_bytes(), bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"fixture")
-            for name in ("base_flash.png", "effect_002.png", "effect_004.png", "sound_seekbar.png"):
+            for name in ("base_flash.png", "effect_002.png", "effect_003.png", "effect_004.png", "sound_seekbar.png"):
                 self.assertEqual(
                     (output / name).read_bytes()[:8],
                     bytes([137, 80, 78, 71, 13, 10, 26, 10]),
                     f"{name} must be staged as a loose root PNG",
                 )
             self.assertEqual((output / "c_hit_001.yas").read_bytes(), b"YAS\0fixture")
+            for name in ("e_jiin_001.yas", "e_stco_001.yas", "e_bloc_002.yas"):
+                self.assertEqual((output / name).read_bytes(), b"YAS\\0fixture")
+
             self.assertEqual(
                 (output / "English.lproj" / "Game.strings").read_bytes(),
                 b"localized:Game.strings",
@@ -214,7 +217,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             self.assertEqual(manifest["source_mode"], "expanded_game_filesystem")
             self.assertEqual(manifest["repository_storage_containers_expanded"], [])
-            self.assertEqual(len(manifest["loose_game_files_copied"]), 63)
+            self.assertEqual(len(manifest["loose_game_files_copied"]), 66)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
             self.assertEqual(
