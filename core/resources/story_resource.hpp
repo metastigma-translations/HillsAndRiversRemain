@@ -140,7 +140,8 @@ enum class StoryMapResourceError {
     file_open_failed,
     file_read_failed,
     invalid_indexed_container,
-    no_story_sections
+    no_story_sections,
+    wrong_story_section_count
 };
 
 // Story map.dat has thirteen indexed sections. Unlike freemap.dat, it must not
@@ -179,6 +180,11 @@ public:
         if (view_.sectionCount() == 0u) {
             close();
             error_ = StoryMapResourceError::no_story_sections;
+            return error_;
+        }
+        if (view_.sectionCount() != kStoryMapSectionCount) {
+            close();
+            error_ = StoryMapResourceError::wrong_story_section_count;
             return error_;
         }
         error_ = StoryMapResourceError::none;
