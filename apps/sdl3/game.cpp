@@ -148,6 +148,7 @@ struct TitleAssets {
     MenuTexture cursor{};
     MenuTexture logo{};
     MenuTexture copyright{};
+    MenuTexture helpFrame{};
     MenuTexture modeSelect001{};
     MenuTexture modeSelect002{};
     MenuTexture modeSelect004{};
@@ -156,6 +157,7 @@ struct TitleAssets {
         cursor.destroy();
         logo.destroy();
         copyright.destroy();
+        helpFrame.destroy();
         modeSelect001.destroy();
         modeSelect002.destroy();
         modeSelect004.destroy();
@@ -173,6 +175,8 @@ bool loadTitleAssets(
         renderer, resourceRoot / "copyright.bmp", assets.copyright);
     const bool cursor = loadBmpTexture(
         renderer, resourceRoot / "title_cursor_001.bmp", assets.cursor);
+    const bool helpFrame = loadBmpTexture(
+        renderer, resourceRoot / "title_help_frame.bmp", assets.helpFrame);
     const bool mode001 = loadBmpTexture(
         renderer, english / "title_mode_select_001.bmp",
         assets.modeSelect001);
@@ -182,7 +186,8 @@ bool loadTitleAssets(
     const bool mode004 = loadBmpTexture(
         renderer, english / "title_mode_select_004.bmp",
         assets.modeSelect004);
-    return logo && copyright && cursor && mode001 && mode002 && mode004;
+    return logo && copyright && cursor && helpFrame &&
+        mode001 && mode002 && mode004;
 }
 
 enum class MenuAction {
@@ -562,6 +567,12 @@ std::optional<TitleSelection> runTitleMenu(
                     "Windows option controls are not connected");
             drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
         } else {
+            // TitlePicker::drawHelpFrame uses the original right-side frame;
+            // it is a separate texture layer behind the Start Game artwork.
+            if (assets.helpFrame.texture != nullptr) {
+                drawTexture(renderer, assets.helpFrame,
+                    SDL_FRect{214.0F, 64.0F, 240.0F, 244.0F}, 242);
+            }
             for (std::size_t index = 0; index < mainButtons.size(); ++index) {
                 const std::int32_t row = nativeModeRows[index];
                 const bool inPrimaryAtlas = row < 6;
