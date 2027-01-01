@@ -8473,6 +8473,7 @@ bool testNativeComputerUseItemSelectionPassAndCooldownLifecycle() {
                       && castRequest.has_value()
                       && castRequest->selector == 1
                       && castRequest->stateIndex == 1
+                      && castRequest->baseIndex == -1
                       && castRequest->generation == 1u
                       && !partial.mapRuntime().copyNativeStateDataSnapshot(noRawState)
                       && !partialStateData.hasNativeRecordSnapshot(),
