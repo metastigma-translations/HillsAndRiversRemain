@@ -731,8 +731,8 @@ public:
             return true;
         };
 
-        // Game::UseItem sends category selectors 0..4 through setPositions;
-        // category selectors 8 and 9 use setPosition on one selected base.
+        // Game::UseItem sends selectors 0..4 through setPositions;
+        // selectors 8 and 9 use setPosition on one selected base.
         constexpr std::array<std::int32_t, 7> oneShotSelectors{{
             0, 1, 2, 3, 4, 8, 9
         }};
@@ -818,18 +818,19 @@ public:
             itemEffectRequest->generation != lastNativeItemEffectPresentationGeneration_) {
             const resources::YasAnimationResource* selectorAnimation = nullptr;
             switch (itemEffectRequest->selector) {
+            case 0:
             case 1:
             case 2:
             case 3:
             case 4:
-                selectorAnimation = &*nativeItemUseYas_[
-                    static_cast<std::size_t>(itemEffectRequest->selector - 1)];
-                break;
-            case 10:
-                selectorAnimation = &*nativeHoldYas_;
-                break;
-            case 11:
-                selectorAnimation = &*nativeShieldYas_;
+            case 8:
+            case 9:
+                if (nativeItemUseYas_[
+                        static_cast<std::size_t>(itemEffectRequest->selector)]
+                        .has_value()) {
+                    selectorAnimation = &*nativeItemUseYas_[
+                        static_cast<std::size_t>(itemEffectRequest->selector)];
+                }
                 break;
             case 12:
                 if (teleporterMoveYas_.has_value()) {
@@ -845,13 +846,17 @@ public:
                 break;
             }
 
-            // ItemEffect::play(int) receives the raw selector supplied by
-            // Game::UseItem. Do not normalize its tier or substitute another
-            // clip when a selector has no confirmed YAS asset in this host.
+            // ItemEffect::play(int) receives Game::UseItem's category selector.
+            // Tier IDs have already been reduced by the native dispatcher; do
+            // not substitute a different clip when a selector is unsupported.
             if (selectorAnimation != nullptr) {
                 auto itemPositions =
-                    game::collectNativeOwnedBaseItemEffectPositions(
-                        runtime_->mapRuntime(), itemEffectRequest->stateIndex);
+                    (itemEffectRequest->selector == 8 ||
+                     itemEffectRequest->selector == 9)
+                        ? game::collectNativeSingleBaseItemEffectPosition(
+                              runtime_->mapRuntime(), itemEffectRequest->baseIndex)
+                        : game::collectNativeOwnedBaseItemEffectPositions(
+                              runtime_->mapRuntime(), itemEffectRequest->stateIndex);
                 if (itemPositions) {
                     if (itemPositions.origins.empty()) {
                         genericItemEffectAnimation_.setOrigins({});
@@ -6545,22 +6550,22 @@ private:
         }
 
         // Game::UseItem's generic ItemEffect renders one YAS frame at
-        // every owned-base position using the raw selector and mode 1.
+        // every native position using its category selector and mode 1.
         const auto generic = genericItemEffectAnimation_.snapshot();
         const resources::YasAnimationResource* genericResource = nullptr;
         switch (activeNativeItemEffectSelector_) {
+        case 0:
         case 1:
         case 2:
         case 3:
         case 4:
-            genericResource = &*nativeItemUseYas_[
-                static_cast<std::size_t>(activeNativeItemEffectSelector_ - 1)];
-            break;
-        case 10:
-            genericResource = nativeHoldYas_.has_value() ? &*nativeHoldYas_ : nullptr;
-            break;
-        case 11:
-            genericResource = nativeShieldYas_.has_value() ? &*nativeShieldYas_ : nullptr;
+        case 8:
+        case 9:
+            genericResource = nativeItemUseYas_[
+                static_cast<std::size_t>(activeNativeItemEffectSelector_)].has_value()
+                ? &*nativeItemUseYas_[
+                    static_cast<std::size_t>(activeNativeItemEffectSelector_)]
+                : nullptr;
             break;
         case 12:
             genericResource = teleporterMoveYas_.has_value() ? &*teleporterMoveYas_ : nullptr;
@@ -7502,7 +7507,7 @@ private:
     std::string teleporterAnimationResourceStatus_{};
     bool teleporterYasAssetsLoaded_{false};
     bool teleporterNativeSequenceActive_{false};
-    std::array<std::optional<resources::YasAnimationResource>, 4>
+    std::array<std::optional<resources::YasAnimationResource>, 10>
         nativeItemUseYas_{};
     std::optional<resources::YasAnimationResource> nativeHoldYas_{};
     std::optional<resources::YasAnimationResource> nativeShieldYas_{};
