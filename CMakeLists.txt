@@ -366,6 +366,14 @@ if(HNR_BUILD_SDL3_PLATFORM)
             -Wall -Wextra -Werror -pedantic)
     endif()
 
+    add_executable(test_native_item_drop_replacement
+        tests/cpp/test_native_item_drop_replacement.cpp)
+    target_compile_features(test_native_item_drop_replacement PRIVATE cxx_std_17)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_native_item_drop_replacement PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     add_executable(test_event_name_id_lookup
         tests/cpp/test_event_name_id_lookup.cpp)
     target_compile_features(test_event_name_id_lookup PRIVATE cxx_std_17)
@@ -401,6 +409,8 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_test(NAME script-yes-no-choice COMMAND test_script_yes_no_choice)
     add_test(NAME native-free-map-stage-config
         COMMAND test_native_free_map_stage_config)
+    add_test(NAME native-item-drop-replacement
+        COMMAND test_native_item_drop_replacement)
     add_test(NAME event-name-id-lookup COMMAND test_event_name_id_lookup)
     add_test(NAME native-sound-effect-catalog
         COMMAND test_native_sound_effect_catalog)
