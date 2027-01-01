@@ -1304,11 +1304,21 @@ public:
     // ItemText template while its native [sec]/[rate]/[num] macro is unresolved.
     [[nodiscard]] bool presentNativeItemDrop(
         const engine::NativeItemDropResult& result) {
-        if (!result.requestedDialogMode.has_value() ||
+        if (result.status != engine::NativeItemDropStatus::success ||
+            !result.activeOwnerPresentationRequested ||
+            result.inventoryStateIndex < 0 ||
+            result.inventoryStateIndex >=
+                static_cast<std::int32_t>(game::kStateCount) ||
+            !result.requestedDialogMode.has_value() ||
             *result.requestedDialogMode != 3 ||
             !result.requestedItemGetStyle.has_value() ||
             *result.requestedItemGetStyle != 4 ||
-            !result.requestedGameA884.has_value()) {
+            !result.requestedGameA880.has_value() ||
+            (*result.requestedGameA880 != 0 &&
+             *result.requestedGameA880 != 1) ||
+            (*result.requestedGameA880 != 0) != result.inventoryFull ||
+            !result.requestedGameA884.has_value() ||
+            *result.requestedGameA884 < 0) {
             return false;
         }
 
@@ -7697,8 +7707,9 @@ private:
             itemGetRewardItemId_ < 0) {
             statusText_ =
                 "Native ReplaceItem cannot open: reward owner or item ID is unavailable.";
-            itemFullMessageVisible_ = false;
-            itemGetInventoryFull_ = false;
+            // Keep the FullItemMessage on screen when its source inventory
+            // is unavailable; hiding it would silently discard the pending
+            // reward. A later input may retry once the projection is restored.
             return false;
         }
 
@@ -7871,7 +7882,9 @@ private:
             (void)SDL_RenderRect(renderer_, &panel);
             const float left = panel.x + 16.0F;
             (void)SDL_SetRenderDrawColor(renderer_, 238, 242, 247, 255);
-            drawText(left, panel.y + 14.0F, "Item acquired");
+            drawText(
+                left, panel.y + 14.0F,
+                itemGetInventoryFull_ ? "Item reward" : "Item acquired");
             drawWrappedText(itemGetName_, left, panel.y + 36.0F,
                             panel.w - 32.0F, 2u);
             float nextY = panel.y + 68.0F;
