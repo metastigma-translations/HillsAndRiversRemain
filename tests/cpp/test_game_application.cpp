@@ -2232,6 +2232,111 @@ bool testFactoryPreservesResourceAndMapIdErrors() {
                   "missing freemap.dat returns an explicit resource error");
 }
 
+bool testFreeMapViewHostFullInventoryReplacementFlow() {
+    const auto makeFullInventory = [] {
+        game::StateDataItemInventorySnapshot inventory{};
+        for (auto& row : inventory) row.fill(-1);
+        inventory[0] = {{1, 4, 8, 12, 16}};
+        return inventory;
+    };
+    const auto makeDropRequest = [] {
+        engine::NativeItemDropResult result{};
+        result.status = engine::NativeItemDropStatus::success;
+        result.inventoryStateIndex = 0;
+        result.inventoryFull = true;
+        result.requestedDialogMode = 3;
+        result.requestedItemGetStyle = 4;
+        result.requestedGameA880 = 1;
+        result.requestedGameA884 = 25;
+        result.requestedSendStateData = true;
+        return result;
+    };
+    const auto sendKey = [](platform::sdl3::FreeMapViewHost& host,
+                            SDL_Keycode key) {
+        platform::sdl3::PlatformEvent event{};
+        event.type = platform::sdl3::PlatformEventType::key_down;
+        event.code = key;
+        host.onPlatformEvent(event);
+    };
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.attachRuntime(runtime),
+                "ItemDrop replacement host attaches to a Free Map runtime")
+        || !expect(runtime.mapRuntime().stateDataRuntime()
+                       .setItemInventorySnapshot(makeFullInventory()),
+                   "the active player's five-slot inventory is installed")) {
+        return false;
+    }
+
+    const auto drop = makeDropRequest();
+    if (!expect(host.presentNativeItemDrop(drop) && host.itemGetVisible(),
+                "native ItemDrop request opens the ItemGet presentation")) {
+        return false;
+    }
+
+    sendKey(host, SDLK_RETURN);
+    if (!expect(!host.itemGetVisible() && host.itemFullMessageVisible()
+                    && !host.itemReplacementVisible(),
+                "dismissing ItemGet advances to the native FullItemMessage stage")) {
+        return false;
+    }
+
+    sendKey(host, SDLK_RETURN);
+    if (!expect(!host.itemFullMessageVisible() && host.itemReplacementVisible()
+                    && host.itemReplacementSelectedSlot() == 0,
+                "dismissing FullItemMessage opens ReplaceItem with raw slot0 selected")) {
+        return false;
+    }
+
+    sendKey(host, SDLK_DOWN);
+    sendKey(host, SDLK_DOWN);
+    if (!expect(host.itemReplacementSelectedSlot() == 2,
+                "ReplaceItem keyboard selection moves through the five raw slots")) {
+        return false;
+    }
+
+    sendKey(host, SDLK_RETURN);
+    const auto replaced =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const game::StateDataItemInventorySlots expectedRow{{
+        1, 4, 25, 12, 16
+    }};
+    if (!expect(!host.itemReplacementVisible()
+                    && replaced.has_value()
+                    && (*replaced)[0] == expectedRow,
+                "confirming ReplaceItem commits the reward into the selected raw slot only")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime cancelRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    platform::sdl3::FreeMapViewHost cancelHost;
+    if (!expect(cancelHost.attachRuntime(cancelRuntime),
+                "the cancellation host attaches independently")
+        || !expect(cancelRuntime.mapRuntime().stateDataRuntime()
+                       .setItemInventorySnapshot(makeFullInventory()),
+                   "the cancellation inventory fixture is installed")
+        || !expect(cancelHost.presentNativeItemDrop(drop),
+                   "the cancellation flow accepts the same native ItemDrop result")) {
+        return false;
+    }
+    sendKey(cancelHost, SDLK_RETURN);
+    sendKey(cancelHost, SDLK_RETURN);
+    if (!expect(cancelHost.itemReplacementVisible(),
+                "the cancellation flow reaches ReplaceItem")) {
+        return false;
+    }
+    sendKey(cancelHost, SDLK_ESCAPE);
+    const auto cancelled =
+        cancelRuntime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    return expect(!cancelHost.itemReplacementVisible()
+                      && cancelled.has_value()
+                      && *cancelled == makeFullInventory(),
+                  "cancelling ReplaceItem leaves all five original inventory slots unchanged");
+}
+
 bool testFreeMapViewHostStageConfigGatesInventoryAndStartup() {
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
@@ -3267,6 +3372,7 @@ int main() {
         && testFactoryRejectsMalformedSaveDataSkipBeforeEventDataInit()
         && testFactoryRejectsInvalidNativeBaseDataSnapshot()
         && testFactoryPreservesResourceAndMapIdErrors()
+        && testFreeMapViewHostFullInventoryReplacementFlow()
         && testFreeMapViewHostStageConfigGatesInventoryAndStartup()
         && testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine()
         && testFreeMapViewHostAcceptsOnlyFourParticipantBits()
@@ -3281,5 +3387,5 @@ int main() {
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 46 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 47 GameApplication bootstrap and Free Map startup test groups\n";
 }
