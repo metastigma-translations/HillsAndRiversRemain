@@ -430,7 +430,7 @@ def validate_prepared_resources(output_root: Path) -> None:
     if (output_root / "freemap.dat").stat().st_size == 0:
         raise ValueError("freemap.dat is empty")
 
-    for relative in YAS_FILES:
+    for relative in (*YAS_FILES, *STORY_STAGE_YAS_FILES):
         if (output_root / relative).read_bytes()[:4] != b"YAS\0":
             raise ValueError(f"{relative} has an invalid YAS signature")
 
@@ -870,7 +870,8 @@ def prepare_free_map_resources(
         raise ValueError("native audio catalog order differs from runtime requirements")
     png_files = catalogued_required_png_files(source_app_directory)
     expected_png_files = (
-        *PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES, *STORY_TITLE_PNG_FILES
+        *PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES,
+        *STORY_TITLE_PNG_FILES, *STORY_STAGE_PNG_FILES
     )
     if png_files != expected_png_files:
         raise ValueError("native PNG catalog inventory differs from runtime requirements")
