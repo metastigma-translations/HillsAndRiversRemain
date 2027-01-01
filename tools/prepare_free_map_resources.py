@@ -1113,7 +1113,7 @@ def prepare_free_map_resources(
         + "MAIN GAME — STORY MODE:\n"
         "1. Copy hnr_sdl3_game.exe (Win32/x86 or x64) into this folder.\n"
         "2. Double-click RUN_GAME.bat to open the original title/menu assets.\n"
-        "3. Choose New Story and select the starting General.\n\n"
+        "3. Choose Story Mode, select New in the Story menu, then select the starting General.\n\n"
         "FREE MAP — SEPARATE POST-STORY MODE:\n"
         "Copy hnr_sdl3_free_map_viewer.exe and use RUN_VIEWER.bat only when\n"
         "you explicitly want the Free Map diagnostic/post-story mode.\n\n"
