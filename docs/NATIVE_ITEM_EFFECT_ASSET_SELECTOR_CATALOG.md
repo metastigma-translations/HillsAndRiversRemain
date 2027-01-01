@@ -33,3 +33,15 @@ Implementation:
 - The Windows SDL3 workflow explicitly builds and runs this regression target.
 
 This catalog does not claim that every ItemEffect category is already connected to the live SDL process/render loop. In particular, the original Hold and Shield visual-position collection and their separate ItemEffect lifecycle still need an engine-owned presentation handoff before they can be rendered without inventing state.
+
+## Hold and Shield live presentation — 2027-01-01
+
+ARMv7 `ItemEffect::playHold()` calls selector 10 with loop mode 2, resolving to `e_stco_001.yas` / `effect_002.png`. `ItemEffect::playShield()` calls selector 11 with loop mode 2, resolving to `e_bloc_002.yas` / `effect_003.png`.
+
+`Game::getHoldPositions()` supplies the draw-origin vector from current moving ARMY_DATA routes owned by states whose STATE_DATA Hold timer at `+0x3C[4]` is positive. Each origin comes from `GetArmyPoint`; it is not a base-center marker. `Game::getShieldPositions()` scans occupied BASE_DATA rows and supplies their raw `+0x84/+0x88` positions when the Shield duration at `+0x30` is positive.
+
+The SDL host now loads the two original YAS resources from the loose EXE resource root, verifies each YAS texture-name slot against the native selector catalog, and owns one looping `YasAnimationCursor` per ItemEffect. Each current YAS frame is expanded across the current native position vector by `buildYasFrameDrawPlan`; source/destination rectangles, UV flips and modulation remain sourced from the original YAS records. The engine's Game-update hook advances the two animation cursors once per update and the renderer draws all positions. Missing live source fields clear the corresponding presentation list instead of leaving stale markers. The new Windows regression targets exercise multi-position cursor timing and native Hold/Shield position collection.
+
+Resource staging now includes `e_jiin_001.yas` (Teleporter inbound), `e_stco_001.yas` (Hold), and `e_bloc_002.yas` (Shield), alongside `effect_003.png`. Both the already-expanded game tree and companion-repository storage representation produce these as ordinary loose files beside the Windows EXE; the runtime EXE does not open ZIP containers.
+
+The implementation is integrated into the PR branch, but the current Windows x86/x64 CI run is still queued; a successful compile/runtime test is not claimed until that run completes.
