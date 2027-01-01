@@ -3095,7 +3095,7 @@ This exposed and corrected a real SDL Teleporter resource mismatch: native playT
 
 The new test target is included in CMake and the Windows SDL3 workflow. No main changes were made. PR #1 remains the active implementation branch. The catalog and inbound selector correction are committed on implementation/battlefunc-movement-pass; the corresponding GitHub Actions run was not yet visible when this handoff was updated.
 
-Still open: connect the original Hold and Shield ItemEffect position lists and animation lifecycle to the live engine/SDL process owner. Their native positions are not simply the selected base: Hold collects active enemy army positions and the Shield visual collects active shielded base/army positions. Do not replace those lists with a guessed base-center marker.
+Superseded by the completed Hold/Shield presentation integration recorded below; the remaining selector-specific item visuals are outside the current connected set.
 
 ## Native Hold and Shield ItemEffect presentation — 2027-01-01
 
