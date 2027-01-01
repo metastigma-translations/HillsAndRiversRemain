@@ -1,0 +1,113 @@
+#include "../../core/game/native_item_effect_animation.hpp"
+#include "../../core/game/native_item_effect_positions.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <vector>
+
+using namespace hills_and_rivers;
+
+namespace {
+
+bool expect(bool condition, const char* message) {
+    if (!condition) std::cerr << "[FAIL] " << message << '\n';
+    return condition;
+}
+
+resources::YasAnimationResource makeLoopResource() {
+    resources::YasAnimationResource resource{};
+    resource.frames.resize(2u);
+    resource.frames[0].durationTicks = 1u;
+    resource.frames[1].durationTicks = 2u;
+    return resource;
+}
+
+bool testOneCursorDrawsAtAllNativeOrigins() {
+    const auto resource = makeLoopResource();
+    game::NativeMultiPositionItemEffectAnimation animation;
+    const std::vector<resources::YasAnimationDrawOrigin> origins{
+        {240.0F, 160.0F}, {400.0F, 304.0F}, {560.0F, 448.0F}
+    };
+    if (!expect(animation.start(resource, origins),
+                "animation starts with a nonempty native position list")) {
+        return false;
+    }
+    const auto first = animation.snapshot();
+    if (!expect(first.active && first.frameIndex == 0u &&
+                first.origins.size() == 3u,
+                "one loop cursor owns all three draw positions")) {
+        return false;
+    }
+    if (!expect(animation.updateOneNativeTick() ==
+                    resources::YasPlaybackUpdate::advanced_frame,
+                "first native tick advances the shared cursor")) {
+        return false;
+    }
+    const auto second = animation.snapshot();
+    return expect(second.active && second.frameIndex == 1u &&
+                  second.origins == origins,
+                  "all origins retain the same current frame");
+}
+
+bool testPositionRefreshDoesNotRestartActiveFrame() {
+    const auto resource = makeLoopResource();
+    game::NativeMultiPositionItemEffectAnimation animation;
+    if (!expect(animation.start(resource, {{10.0F, 20.0F}}),
+                "animation starts")) return false;
+    (void)animation.updateOneNativeTick();
+    const std::vector<resources::YasAnimationDrawOrigin> refreshed{
+        {30.0F, 40.0F}, {50.0F, 60.0F}
+    };
+    animation.setOrigins(refreshed);
+    const auto snapshot = animation.snapshot();
+    return expect(snapshot.active && snapshot.frameIndex == 1u &&
+                  snapshot.origins == refreshed,
+                  "changing native positions preserves the current frame");
+}
+
+bool testEmptyPositionListClosesAndCanRestart() {
+    const auto resource = makeLoopResource();
+    game::NativeMultiPositionItemEffectAnimation animation;
+    if (!expect(animation.start(resource, {{10.0F, 20.0F}}),
+                "animation starts")) return false;
+    animation.setOrigins({});
+    if (!expect(!animation.snapshot().active &&
+                animation.updateOneNativeTick() ==
+                    resources::YasPlaybackUpdate::not_started,
+                "empty native position list closes the visual owner")) {
+        return false;
+    }
+    animation.setOrigins({{70.0F, 80.0F}});
+    return expect(animation.snapshot().active &&
+                  animation.snapshot().frameIndex == 0u,
+                  "a new affected object list restarts from the first frame");
+}
+
+bool testInvalidStartAndExplicitResetFailClosed() {
+    resources::YasAnimationResource empty{};
+    game::NativeMultiPositionItemEffectAnimation animation;
+    if (!expect(!animation.start(empty, {{1.0F, 2.0F}}),
+                "empty YAS resource cannot start")) return false;
+    const auto resource = makeLoopResource();
+    if (!expect(animation.start(resource, {{1.0F, 2.0F}}),
+                "valid resource starts")) return false;
+    animation.reset();
+    return expect(!animation.snapshot().active &&
+                  animation.snapshot().origins.empty(),
+                  "reset releases the borrowed resource and positions");
+}
+
+} // namespace
+
+int main() {
+    if (!testOneCursorDrawsAtAllNativeOrigins() ||
+        !testPositionRefreshDoesNotRestartActiveFrame() ||
+        !testEmptyPositionListClosesAndCanRestart() ||
+        !testInvalidStartAndExplicitResetFailClosed()) {
+        return 1;
+    }
+    std::cout << "[PASS] 4 native multi-position ItemEffect test groups\n";
+    return 0;
+}
