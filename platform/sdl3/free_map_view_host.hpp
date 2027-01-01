@@ -7695,8 +7695,9 @@ private:
         (void)SDL_SetRenderDrawColor(renderer_, 92, 142, 168, 255);
         (void)SDL_RenderRect(renderer_, &panel);
         (void)SDL_SetRenderDrawColor(renderer_, 236, 242, 247, 255);
-        drawText(panel.x + 14.0F, panel.y + 12.0F,
-            tutorialVisible ? "Tutorial" : "Win requirements");
+        if (!tutorialVisible) {
+            drawText(panel.x + 14.0F, panel.y + 12.0F, "Win requirements");
+        }
         (void)drawWrappedText(
             visibleText, panel.x + 14.0F, panel.y + 34.0F,
             panel.w - 28.0F, 4u);
