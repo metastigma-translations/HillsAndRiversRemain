@@ -1484,6 +1484,7 @@ struct NativeItemEffectPresentationRequest {
     std::uint64_t generation{0};
     std::int32_t selector{-1};
     std::int32_t stateIndex{-1};
+    std::int32_t baseIndex{-1};
 };
 
 struct PendingNativeItemUse {
@@ -9205,19 +9206,24 @@ public:
             }
         }
 
-        // Game::UseItem's generic ItemEffect branch draws the raw item selector's
-        // YAS over the BASE_DATA +0x84/+0x88 positions owned by this state.
-        // Keep a generation-tagged request after ItemUsed releases its slot;
-        // the platform consumes it on the next Game update.
-        if (result.itemCategory >= 1 && result.itemCategory <= 4) {
+        // Game::UseItem receives the category selector (itemId % 10).
+        // Categories 0..4 collect all owned BASE_DATA positions; categories
+        // 8 and 9 call ItemEffect::setPosition for the selected base.
+        if ((result.itemCategory >= 0 && result.itemCategory <= 4) ||
+            result.itemCategory == 8 || result.itemCategory == 9) {
             ++nativeItemEffectPresentationGeneration_;
             if (nativeItemEffectPresentationGeneration_ == 0u) {
                 ++nativeItemEffectPresentationGeneration_;
             }
+            const std::int32_t presentationBase =
+                (result.itemCategory == 8 || result.itemCategory == 9)
+                    ? pending.baseIndex : -1;
             nativeItemEffectPresentationRequest_ =
                 NativeItemEffectPresentationRequest{
-                    nativeItemEffectPresentationGeneration_, pending.itemId,
-                    result.stateIndex
+                    nativeItemEffectPresentationGeneration_,
+                    result.itemCategory,
+                    result.stateIndex,
+                    presentationBase
                 };
         }
 
