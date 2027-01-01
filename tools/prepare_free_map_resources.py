@@ -141,7 +141,7 @@ REQUIRED_FILES = (
     *(f"English.lproj/{name}" for name in ENGLISH_FILES),
     *AUDIO_FILES,
 )
-GENERATED_NAMES = ("resource_manifest.json", "RUN_VIEWER.txt", "RUN_VIEWER.bat")
+GENERATED_NAMES = ("resource_manifest.json", "RUN_VIEWER.txt", "RUN_VIEWER.bat", *GAMEPLAY_SPRITE_BMP_FILES)
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
 
