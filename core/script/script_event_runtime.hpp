@@ -70,9 +70,9 @@ enum class ScriptEventQueueStatus {
     queued,
     no_active_event,
     active_event_ended,
-    activated_queue_full_fallback,
     queue_full_fallback_required,
-    invalid_event_index
+    invalid_event_index,
+    activated_queue_full_fallback
 };
 
 struct ScriptEventQueueResult {
