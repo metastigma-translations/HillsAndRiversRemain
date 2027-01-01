@@ -583,6 +583,8 @@ jobs:
             "map_fr32_0_0.pvr",
             "map_fr32_3_3.pvr",
             "c_hit_001.yas",
+            "e_hors_001.yas",
+            "e_merc_001.yas",
             "e_sodo_001.yas",
             "e_cast_001.yas",
             "e_atta_001.yas",
