@@ -101,5 +101,5 @@ int main() {
         !testInvalidPointCannotHit()) {
         return 1;
     }
-    std::cout << "[PASS] 4 native BASE_DATA hit-test groups\n";
+    std::cout << "[PASS] 6 native BASE_DATA hit-test groups\n";
 }
