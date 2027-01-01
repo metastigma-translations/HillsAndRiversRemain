@@ -109,11 +109,21 @@ STORY_TITLE_PNG_FILES = (
 STORY_TITLE_BMP_FILES = tuple(
     str(Path(name).with_suffix(".bmp")) for name in STORY_TITLE_PNG_FILES
 )
+STORY_STAGE_YAS_FILES = tuple(
+    f"English.lproj/stage{index:02d}.yas" for index in range(1, 11)
+)
+STORY_STAGE_PNG_FILES = tuple(
+    f"English.lproj/stage{index:02d}_01.png" for index in range(1, 11)
+)
+STORY_STAGE_BMP_FILES = tuple(
+    str(Path(name).with_suffix(".bmp")) for name in STORY_STAGE_PNG_FILES
+)
 STORY_STAGE_FILES = (
     "map.dat",
     "stage.dat",
     "English.lproj/title_lite.yas",
     "English.lproj/b_start_001.yas",
+    *STORY_STAGE_YAS_FILES,
 )
 M4A_FILES = (
     "title.m4a",
@@ -179,13 +189,15 @@ REQUIRED_FILES = (
     *PNG_FILES,
     *GAMEPLAY_SPRITE_PNG_FILES,
     *STORY_TITLE_PNG_FILES,
+    *STORY_STAGE_PNG_FILES,
     *(f"English.lproj/{name}" for name in ENGLISH_FILES),
     *AUDIO_FILES,
 )
 GENERATED_NAMES = (
     "resource_manifest.json", "RUN_GAME.txt", "RUN_GAME.bat",
     "RUN_VIEWER.txt", "RUN_VIEWER.bat",
-    *GAMEPLAY_SPRITE_BMP_FILES, *STORY_TITLE_BMP_FILES
+    *GAMEPLAY_SPRITE_BMP_FILES, *STORY_TITLE_BMP_FILES,
+    *STORY_STAGE_BMP_FILES
 )
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
@@ -388,6 +400,7 @@ def convert_gameplay_sprite_pngs_to_bmp(
     for png_name, bmp_name in (
         *zip(GAMEPLAY_SPRITE_PNG_FILES, GAMEPLAY_SPRITE_BMP_FILES),
         *zip(STORY_TITLE_PNG_FILES, STORY_TITLE_BMP_FILES),
+        *zip(STORY_STAGE_PNG_FILES, STORY_STAGE_BMP_FILES),
     ):
         source = resource_root / png_name
         width, height, rgba = _decode_gameplay_sprite_png(source)
@@ -421,7 +434,10 @@ def validate_prepared_resources(output_root: Path) -> None:
         if (output_root / relative).read_bytes()[:4] != b"YAS\0":
             raise ValueError(f"{relative} has an invalid YAS signature")
 
-    for relative in (*PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES, *STORY_TITLE_PNG_FILES):
+    for relative in (
+        *PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES,
+        *STORY_TITLE_PNG_FILES, *STORY_STAGE_PNG_FILES
+    ):
         if (output_root / relative).read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
             raise ValueError(f"{relative} has an invalid PNG signature")
 
@@ -606,7 +622,10 @@ def catalogued_required_png_files(source_app_directory: Path) -> tuple[str, ...]
             if path.suffix.lower() == ".png":
                 found.add(within_app)
 
-    expected = (*PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES, *STORY_TITLE_PNG_FILES)
+    expected = (
+        *PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES,
+        *STORY_TITLE_PNG_FILES, *STORY_STAGE_PNG_FILES
+    )
     missing = sorted(set(expected) - found)
     if missing:
         raise ValueError(
