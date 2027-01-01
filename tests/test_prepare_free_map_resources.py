@@ -221,7 +221,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "English.lproj" / "stage10_01.bmp").is_file())
             self.assertEqual(
                 (output / "English.lproj" / "stage01.yas").read_bytes(),
-                b"YAS\\x00title-fixture",
+                b"YAS\x00title-fixture",
             )
             self.assertEqual(
                 (output / "cannon_001.png").read_bytes()[:8],
