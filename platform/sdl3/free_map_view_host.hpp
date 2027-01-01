@@ -301,8 +301,10 @@ public:
                         // its completion tail. The queue stays deferred here;
                         // EventCtrl dispatches the event on a later update.
                         const auto started = game.runNativeScriptStart();
-                        if (!started.has_value()) {
-                            statusText_ = "Story opening event could not be released: Script state is unavailable.";
+                        if (!started.has_value() || !static_cast<bool>(*started)) {
+                            statusText_ = started.has_value()
+                                ? "Story opening event could not be released: RunStartScript returned a failure status."
+                                : "Story opening event could not be released: Script state is unavailable.";
                             return engine::ProcessHandlerStatus::failed;
                         }
                         if (game.setProcessSelector(1) !=
