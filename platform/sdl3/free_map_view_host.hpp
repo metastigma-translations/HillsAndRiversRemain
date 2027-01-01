@@ -980,7 +980,7 @@ public:
         }
         titleAnimation_ = *loaded.resource;
         if (!titleAnimationCursor_.start(
-                *titleAnimation_, resources::YasPlaybackMode::loop)) {
+                *titleAnimation_, resources::YasPlaybackMode::hold_last_frame)) {
             titleAnimation_.reset();
             titleAnimationStatus_ =
                 "title_mov.yas has no playable frames.";
