@@ -63,6 +63,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             *MODULE.PNG_FILES,
             *MODULE.GAMEPLAY_SPRITE_PNG_FILES,
             *MODULE.STORY_TITLE_PNG_FILES,
+            *MODULE.STORY_STAGE_PNG_FILES,
         ):
             catalog_lines.append(
                 f"file,Payload/国破れて山河.app/{name},{name},.png,2048,,,"
@@ -97,6 +98,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                 *MODULE.PNG_FILES,
                 *MODULE.GAMEPLAY_SPRITE_PNG_FILES,
                 *MODULE.STORY_TITLE_PNG_FILES,
+                *MODULE.STORY_STAGE_PNG_FILES,
             ):
                 archive.writestr(name, png)
 
@@ -108,7 +110,10 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
                     "English.lproj/" + name,
                     ("localized:" + name).encode("ascii"),
                 )
-            for name in ("title_lite.yas", "b_start_001.yas"):
+            for name in (
+                "title_lite.yas", "b_start_001.yas",
+                *MODULE.STORY_STAGE_YAS_FILES,
+            ):
                 archive.writestr(
                     "English.lproj/" + name,
                     b"YAS\\x00title-fixture",
@@ -174,7 +179,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             # dat/yas/png/English/m4a/wav containers include Story/title resources.
             self.assertEqual(len(manifest["repository_storage_containers_expanded"]), 6)
-            self.assertEqual(manifest["extracted_file_count"], 113)
+            self.assertEqual(manifest["extracted_file_count"], 133)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(len(manifest["story_pvr_tiles"]), 16)
             self.assertEqual(
@@ -210,6 +215,10 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "title_back_001.bmp").is_file())
             self.assertTrue((output / "English.lproj" / "title_mode_select_001.bmp").is_file())
             self.assertTrue((output / "English.lproj" / "title_lite.yas").is_file())
+            self.assertTrue((output / "English.lproj" / "stage01.yas").is_file())
+            self.assertTrue((output / "English.lproj" / "stage10.yas").is_file())
+            self.assertTrue((output / "English.lproj" / "stage01_01.bmp").is_file())
+            self.assertTrue((output / "English.lproj" / "stage10_01.bmp").is_file())
             self.assertEqual(
                 (output / "cannon_001.png").read_bytes()[:8],
                 bytes([137, 80, 78, 71, 13, 10, 26, 10]),
@@ -217,7 +226,8 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertEqual(
                 len(manifest["derived_gameplay_sprite_bitmaps"]),
                 len(MODULE.GAMEPLAY_SPRITE_BMP_FILES) +
-                len(MODULE.STORY_TITLE_BMP_FILES),
+                len(MODULE.STORY_TITLE_BMP_FILES) +
+                len(MODULE.STORY_STAGE_BMP_FILES),
             )
             for name in MODULE.GAMEPLAY_SPRITE_BMP_FILES:
                 bitmap = (output / name).read_bytes()
@@ -313,7 +323,7 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
 
             self.assertEqual(manifest["source_mode"], "expanded_game_filesystem")
             self.assertEqual(manifest["repository_storage_containers_expanded"], [])
-            self.assertEqual(len(manifest["loose_game_files_copied"]), 113)
+            self.assertEqual(len(manifest["loose_game_files_copied"]), 133)
             self.assertEqual(len(manifest["pvr_map_tiles"]), 16)
             self.assertEqual(len(manifest["story_pvr_tiles"]), 16)
             self.assertEqual((output / "freemap.dat").read_bytes(), b"free-map-fixture")
@@ -331,6 +341,10 @@ class PrepareFreeMapResourcesTests(unittest.TestCase):
             self.assertTrue((output / "title_back_001.bmp").is_file())
             self.assertTrue((output / "English.lproj" / "title_mode_select_001.bmp").is_file())
             self.assertTrue((output / "English.lproj" / "title_lite.yas").is_file())
+            self.assertTrue((output / "English.lproj" / "stage01.yas").is_file())
+            self.assertTrue((output / "English.lproj" / "stage10.yas").is_file())
+            self.assertTrue((output / "English.lproj" / "stage01_01.bmp").is_file())
+            self.assertTrue((output / "English.lproj" / "stage10_01.bmp").is_file())
             self.assertTrue((output / "title.m4a").is_file())
             self.assertTrue((output / "se_picker.wav").is_file())
             for name in MODULE.GAMEPLAY_SPRITE_BMP_FILES:
