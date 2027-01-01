@@ -977,7 +977,10 @@ struct RecordingGamePlayProcess9Host final : engine::GamePlayProcess9Host {
     bool pendingBombEffects{false};
     void updateCharacter() override { calls.push_back("character"); }
     void updateComputer() override { calls.push_back("computer"); }
-    void setGameEnd() override { calls.push_back("set-game-end"); }
+    bool setGameEnd() override {
+        calls.push_back("set-game-end");
+        return true;
+    }
     void bombardFunc() override { calls.push_back("bombard"); }
     void clearGameEndNotifications() override {
         calls.push_back("clear-game-end-notifications");
