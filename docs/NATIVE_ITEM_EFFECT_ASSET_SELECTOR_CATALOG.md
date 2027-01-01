@@ -53,3 +53,18 @@ ARMv7 `Game::UseItem` passes selector 1 through `ItemEffect::play(int)`. That ov
 The runtime now publishes a generation-tagged selector-1 presentation request after the 31st ItemUsed update for a category-1 Battle item. The SDL host consumes that request, projects the matching BASE_DATA origin list, plays the original cast YAS once across all origins with one shared cursor, then hides it on native completion. The source rectangles, destination rectangles, signed UV flips, modulation and per-frame timing remain owned by the YAS records. A regression in `test_game_engine_runtime.cpp` checks the selector/state/generation request, and the position tests check multiple owned-base origins and their raw positions.
 
 The Windows loose-resource staging now includes `e_cast_001.yas` alongside `effect_004.png`; it is copied from the expanded app tree or expanded from companion storage as a loose root file. The EXE continues to read ordinary resources beside itself and does not open ZIP containers.
+
+## Generic Game::UseItem one-shot ItemEffect selectors 1-4 — 2027-01-01
+
+The ARMv7 `Game::UseItem` dispatcher sends generic item categories 1 through 4 through the same owned-base position collection and `ItemEffect::play(int)` call. The raw item ID is passed as the selector; `ItemEffect::play(int)` selects playback mode 1 (`play_once_and_hide`). The confirmed clips are:
+
+| Raw selector | Item category | YAS | Atlas |
+|---:|---|---|---|
+| 1 | Battle | e_cast_001.yas | effect_004.png |
+| 2 | Offense | e_atta_001.yas | effect_001.png |
+| 3 | Defense | e_defe_001.yas | effect_002.png |
+| 4 | Hold | e_stin_001.yas | effect_002.png |
+
+The position list scans BASE_DATA in native row order, selecting records whose owner field `+0x04` equals the acting state and appending raw `+0x84/+0x88` origins. The engine publishes the raw selector after the 31st ItemUsed pass; the SDL adapter consumes it, resolves only a confirmed loaded selector clip, and renders one shared one-shot cursor across all owned-base origins. It does not normalize the selector by tier or substitute another YAS if an item ID has no catalog entry.
+
+The loose Windows runtime staging includes all four YAS files. Together with the separate Hold selector10 (`e_stco_001.yas`) and Shield selector11 (`e_bloc_002.yas`) loops, both original `effect_002.png` and `effect_004.png` now have live ItemEffect consumers using the original YAS source/destination rectangles, UV flips and modulation.
