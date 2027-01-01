@@ -34,6 +34,7 @@ MAP32_TILE_COORDINATES = tuple(
     (x, y) for y in range(4) for x in range(4)
 )
 YAS_FILES = (
+    "title_mov.yas",
     "c_tar_001.yas",
     "c_sho_001.yas",
     "c_hit_001.yas",
@@ -77,6 +78,36 @@ GAMEPLAY_SPRITE_PNG_FILES = (
 )
 GAMEPLAY_SPRITE_BMP_FILES = tuple(
     str(Path(name).with_suffix(".bmp")) for name in GAMEPLAY_SPRITE_PNG_FILES
+)
+
+# Actual title/menu art used by the primary Story entry flow. The English
+# localization directory is part of the original loose app filesystem.
+STORY_TITLE_PNG_FILES = (
+    "title_back_001.png",
+    "title_black_bg.png",
+    "title_black_white.png",
+    "title_cha_001.png",
+    "title_cursor_001.png",
+    "title_fog.png",
+    "title_help_frame.png",
+    "window_main01.png",
+    "window_main02.png",
+    "English.lproj/title_mode_select_001.png",
+    "English.lproj/title_mode_select_002.png",
+    "English.lproj/title_mode_select_004.png",
+    "English.lproj/title_name_001.png",
+    "English.lproj/title_name_lite_001.png",
+    "English.lproj/menu_button_top.png",
+    "English.lproj/b_start_001.png",
+)
+STORY_TITLE_BMP_FILES = tuple(
+    str(Path(name).with_suffix(".bmp")) for name in STORY_TITLE_PNG_FILES
+)
+STORY_STAGE_FILES = (
+    "map.dat",
+    "stage.dat",
+    "English.lproj/title_lite.yas",
+    "English.lproj/b_start_001.yas",
 )
 M4A_FILES = (
     "title.m4a",
@@ -125,6 +156,8 @@ WAV_FILES = (
 AUDIO_FILES = (*M4A_FILES, *WAV_FILES)
 ENGLISH_FILES = (
     "Game.strings",
+    "Introduction.strings",
+    *(f"StoryTxt{index:02d}.strings" for index in range(10)),
     "CommonSentence.strings",
     "Chara.strings",
     "Item.strings",
@@ -135,13 +168,18 @@ ENGLISH_FILES = (
 )
 REQUIRED_FILES = (
     "freemap.dat",
+    *STORY_STAGE_FILES,
     *YAS_FILES,
     *PNG_FILES,
     *GAMEPLAY_SPRITE_PNG_FILES,
+    *STORY_TITLE_PNG_FILES,
     *(f"English.lproj/{name}" for name in ENGLISH_FILES),
     *AUDIO_FILES,
 )
-GENERATED_NAMES = ("resource_manifest.json", "RUN_VIEWER.txt", "RUN_VIEWER.bat", *GAMEPLAY_SPRITE_BMP_FILES)
+GENERATED_NAMES = (
+    "resource_manifest.json", "RUN_VIEWER.txt", "RUN_VIEWER.bat",
+    *GAMEPLAY_SPRITE_BMP_FILES, *STORY_TITLE_BMP_FILES
+)
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
 
@@ -340,8 +378,9 @@ def convert_gameplay_sprite_pngs_to_bmp(
     resource_root: Path,
 ) -> list[dict[str, Any]]:
     generated: list[dict[str, Any]] = []
-    for png_name, bmp_name in zip(
-        GAMEPLAY_SPRITE_PNG_FILES, GAMEPLAY_SPRITE_BMP_FILES
+    for png_name, bmp_name in (
+        *zip(GAMEPLAY_SPRITE_PNG_FILES, GAMEPLAY_SPRITE_BMP_FILES),
+        *zip(STORY_TITLE_PNG_FILES, STORY_TITLE_BMP_FILES),
     ):
         source = resource_root / png_name
         width, height, rgba = _decode_gameplay_sprite_png(source)
@@ -375,7 +414,7 @@ def validate_prepared_resources(output_root: Path) -> None:
         if (output_root / relative).read_bytes()[:4] != b"YAS\0":
             raise ValueError(f"{relative} has an invalid YAS signature")
 
-    for relative in (*PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES):
+    for relative in (*PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES, *STORY_TITLE_PNG_FILES):
         if (output_root / relative).read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
             raise ValueError(f"{relative} has an invalid PNG signature")
 
@@ -509,6 +548,7 @@ def catalogued_required_png_files(source_app_directory: Path) -> tuple[str, ...]
         )
 
     app_relative_path = source_app_directory.relative_to(repository_root).as_posix()
+    prefix = PurePosixPath(app_relative_path)
     found: set[str] = set()
     with catalog_path.open("r", encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
@@ -518,12 +558,14 @@ def catalogued_required_png_files(source_app_directory: Path) -> tuple[str, ...]
             if not relative_path:
                 continue
             path = PurePosixPath(relative_path)
-            if path.parent.as_posix() != app_relative_path:
+            try:
+                within_app = path.relative_to(prefix).as_posix()
+            except ValueError:
                 continue
             if path.suffix.lower() == ".png":
-                found.add(path.name)
+                found.add(within_app)
 
-    expected = (*PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES)
+    expected = (*PNG_FILES, *GAMEPLAY_SPRITE_PNG_FILES, *STORY_TITLE_PNG_FILES)
     missing = sorted(set(expected) - found)
     if missing:
         raise ValueError(
