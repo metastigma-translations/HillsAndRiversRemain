@@ -7626,7 +7626,9 @@ bool testGameEngineFieldHqItemUsedCompletesOnPass31() {
                       std::optional<std::int32_t>{14}
                       && runtime.state().processSelector == 9
                       && !runtime.pendingNativeItemUse().has_value(),
-                  "Field HQ increments category8 usage and returns to gameplay process9");
+                  "Field HQ increments category8 usage and returns to gameplay process9")
+        && expect(runtime.nativeItemEffectPresentationRequest().has_value() && runtime.nativeItemEffectPresentationRequest()->selector == 8 && runtime.nativeItemEffectPresentationRequest()->stateIndex == 0 && runtime.nativeItemEffectPresentationRequest()->baseIndex == 7,
+                   "Field HQ increments category8 usage and returns to gameplay process9 presentation request is selector/base-specific");
 }
 
 
@@ -7933,7 +7935,9 @@ bool testGameEngineDraftItemUsedCompletesOnPass31() {
                   "Draft increments category9's STATE_DATA item-use counter")
         && expect(runtime.state().processSelector == 9
                       && !runtime.pendingNativeItemUse().has_value(),
-                  "successful Draft returns process13 to gameplay process9");
+                  "successful Draft returns process13 to gameplay process9")
+        && expect(runtime.nativeItemEffectPresentationRequest().has_value() && runtime.nativeItemEffectPresentationRequest()->selector == 9 && runtime.nativeItemEffectPresentationRequest()->stateIndex == 0 && runtime.nativeItemEffectPresentationRequest()->baseIndex == 7,
+                   "successful Draft returns process13 to gameplay process9 presentation request is selector/base-specific");
 }
 
 bool testGameEngineItemUsedRetainsActiveInventoryForTeleporterArmy() {
