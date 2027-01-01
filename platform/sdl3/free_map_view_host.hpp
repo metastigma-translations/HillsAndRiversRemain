@@ -4845,6 +4845,19 @@ private:
         return std::nullopt;
     }
 
+    [[nodiscard]] std::optional<game::NativeBaseArrowDirection>
+    nativeArrowAtScreenPoint(
+        std::int32_t sourceBaseIndex,
+        float screenX, float screenY) const noexcept {
+        const auto* map = mapRuntime();
+        if (map == nullptr) return std::nullopt;
+        const auto* base = map->baseRuntime().base(sourceBaseIndex);
+        const auto world = mapWorldPointAtScreen(screenX, screenY);
+        if (base == nullptr || !world.has_value()) return std::nullopt;
+        return game::nativeBaseDataArrowAtWorldPoint(
+            *base, world->x, world->y);
+    }
+
     [[nodiscard]] bool baseHasActiveBattle(
         std::int32_t baseIndex) const noexcept {
         if (runtime_ == nullptr) return false;
@@ -4898,6 +4911,33 @@ private:
         int width = 0;
         int height = 0;
         if (!SDL_GetRenderOutputSize(renderer_, &width, &height)) return;
+
+        // Native singleTapEnd tests the four directional arrows before the
+        // ordinary BASE_DATA destination hit. Preserve that input priority.
+        if (selectedBase_ >= 0 && !baseHasActiveBattle(selectedBase_)) {
+            const auto arrow = nativeArrowAtScreenPoint(selectedBase_, x, y);
+            if (arrow.has_value()) {
+                const auto direction = static_cast<std::int32_t>(*arrow);
+                const auto neighbor = game::lookupNeighborBase(
+                    map->map(), selectedBase_, direction);
+                if (!neighbor) {
+                    statusText_ =
+                        "The selected direction has no occupied neighboring base.";
+                    return;
+                }
+                targetBase_ = static_cast<std::int32_t>(
+                    *neighbor.neighborBaseIndex);
+                routePreviewDirection_ = direction;
+                if (manualSendActive_) {
+                    commitSelectedRoute();
+                } else {
+                    statusText_ =
+                        "Native direction arrow selected Base " +
+                        std::to_string(targetBase_) + ".";
+                }
+                return;
+            }
+        }
 
         const auto nearestBase = baseAtScreenPoint(x, y);
         if (!nearestBase.has_value()) {
