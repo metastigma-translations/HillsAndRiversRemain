@@ -690,8 +690,6 @@ GameApplicationCreateResult GameApplication::createFromStoryFiles(
     state.activeStateIndexA7E8 = 0;
     state.processSelector = 0;      // IntroductionText is the Story entry process.
     state.mapIndexA7E0 = static_cast<std::int32_t>(storyStageIndex);
-    state.turnCountA7F8 = 0;
-    state.stateLoopGateA850 = -1;
     state.rawWordA890 = 0;
     state.scriptTimerFlagsA710 = std::uint8_t{0};
     state.scriptTimerValueA714 = 0;
