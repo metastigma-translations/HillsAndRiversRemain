@@ -20,11 +20,13 @@ class NativeMultiPositionItemEffectAnimation {
 public:
     [[nodiscard]] bool start(
         const resources::YasAnimationResource& resource,
-        std::vector<resources::YasAnimationDrawOrigin> origins) noexcept {
+        std::vector<resources::YasAnimationDrawOrigin> origins,
+        resources::YasPlaybackMode mode = resources::YasPlaybackMode::loop) noexcept {
         resource_ = &resource;
+        playbackMode_ = mode;
         origins_ = std::move(origins);
         active_ = !origins_.empty() &&
-            cursor_.start(resource, resources::YasPlaybackMode::loop);
+            cursor_.start(resource, playbackMode_);
         if (!active_) origins_.clear();
         return active_;
     }
@@ -41,8 +43,7 @@ public:
             return;
         }
         if (!active_ && resource_ != nullptr) {
-            active_ = cursor_.start(
-                *resource_, resources::YasPlaybackMode::loop);
+            active_ = cursor_.start(*resource_, playbackMode_);
         }
     }
 
@@ -69,12 +70,14 @@ public:
         cursor_.stop();
         active_ = false;
         resource_ = nullptr;
+        playbackMode_ = resources::YasPlaybackMode::loop;
         origins_.clear();
     }
 
 private:
     const resources::YasAnimationResource* resource_{nullptr};
     resources::YasAnimationCursor cursor_{};
+    resources::YasPlaybackMode playbackMode_{resources::YasPlaybackMode::loop};
     std::vector<resources::YasAnimationDrawOrigin> origins_{};
     bool active_{false};
 };
