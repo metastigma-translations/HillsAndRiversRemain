@@ -451,12 +451,17 @@ std::optional<TitleSelection> runTitleMenu(
                     case 5:
                         tutorialUnavailableOpen = true;
                         break;
+                    case 6:
+                        explainOpen = true;
+                        break;
+                    case 7:
+                        optionOpen = true;
+                        break;
                     case 2:
                     case 4:
-                    case 6:
-                    case 7:
                     default:
-                        // These native child/service paths are not connected yet.
+                        // Epilogue and Network require native service paths
+                        // that are not connected in the Windows entrypoint.
                         break;
                     }
                 } else if (key == SDLK_ESCAPE) {
