@@ -1601,6 +1601,9 @@ public:
 
     [[nodiscard]] GameEngineState& state() noexcept { return state_; }
     [[nodiscard]] const GameEngineState& state() const noexcept { return state_; }
+    [[nodiscard]] bool hasPendingSetGameEndEventCheck() const noexcept {
+        return pendingSetGameEndEventCheck_.has_value();
+    }
 
     [[nodiscard]] game::MapRouteRuntime& mapRuntime() noexcept {
         return mapRuntime_;
