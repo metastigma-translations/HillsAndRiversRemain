@@ -2,6 +2,7 @@
 
 #include "../../core/engine/game_engine_runtime.hpp"
 #include "../../core/resources/item_localization.hpp"
+#include "../../core/resources/binary_plist_string_table.hpp"
 #include "../../core/resources/pvr_texture_image.hpp"
 #include "../../core/resources/native_sound_effect_catalog.hpp"
 #include "../../core/resources/native_background_music_catalog.hpp"
@@ -86,11 +87,14 @@ public:
         destroyRenderer();
     }
 
-    [[nodiscard]] bool attachRuntime(engine::GameEngineRuntime& runtime) {
+    [[nodiscard]] bool attachRuntime(
+        engine::GameEngineRuntime& runtime,
+        bool storyMode = false) {
         runtime_ = &runtime;
-        // GameStart(false) builds the initial Free Map win-requirements text
-        // with selector100. Preserve an already restored selector.
-        if (!runtime.state().rawWordA7F4.has_value()) {
+        storyMode_ = storyMode;
+        if (!storyMode_ && !runtime.state().rawWordA7F4.has_value()) {
+            // GameStart(false) in Free Map builds its initial WinInfo text
+            // with selector100. Story mode does not use this resource.
             runtime.state().rawWordA7F4 = 100;
         }
         warInfoLookupKey_.reset();
@@ -163,51 +167,57 @@ public:
         teleporterPromptReturnsToMap_ = false;
         teleporterProcess15Tap_.cancel();
 
-        // This host starts a fresh Free Map session. When invoked directly
-        // by a test or diagnostic caller, seed the same unmodified native
-        // StageConfig/TeamConfig item-count default as GameApplication.
-        if (!runtime.state().freeMapInitialItemCountA82C.has_value()) {
-            runtime.state().freeMapInitialItemCountA82C =
-                game::nativeDefaultFreeMapInitialItemCount(
-                    runtime.mapRuntime().map().actualMapId);
-        }
-
-        // A supplied participant mask may start immediately only when every
-        // entered state's General is already owned. Otherwise retain the mask
-        // but show the General picker rather than invoking SetFreeItem with an
-        // invented or missing General ID.
-        participantSetupMask_ =
-            enteredStateMaskA7EC_.value_or(std::uint32_t{0x01u});
-        for (std::size_t stateIndex = 0;
-             stateIndex < game::kStateCount; ++stateIndex) {
-            if (runtime.state().stateGeneralIdsA14[stateIndex].has_value()) {
-                participantSetupGeneralIds_[stateIndex] =
-                    *runtime.state().stateGeneralIdsA14[stateIndex];
+        if (!storyMode_) {
+            // Free Map only: native TeamConfig/StageConfig and SetFreeItem path.
+            if (!runtime.state().freeMapInitialItemCountA82C.has_value()) {
+                runtime.state().freeMapInitialItemCountA82C =
+                    game::nativeDefaultFreeMapInitialItemCount(
+                        runtime.mapRuntime().map().actualMapId);
             }
-        }
-        if (enteredStateMaskA7EC_.has_value()) {
-            runtime.state().enteredStateMaskA7EC = *enteredStateMaskA7EC_;
-        }
 
-        if (stageConfigScreenEnabled_) {
-            const auto stageDefaults = game::nativeDefaultFreeMapStageConfig(
-                runtime.mapRuntime().map().actualMapId);
-            stageConfigSelection_.difficultyIndex =
-                runtime.state().difficultyIndexA7F0.value_or(
-                    stageDefaults.difficultyIndex);
-            stageConfigSelection_.initialItemCount =
-                runtime.state().freeMapInitialItemCountA82C.value_or(
-                    stageDefaults.initialItemCount);
-            if (!stageConfigSelection_.valid()) {
-                lastRuntimeAttachError_ =
-                    "Fresh Free Map StageConfig has an invalid native difficulty or item count.";
+            participantSetupMask_ =
+                enteredStateMaskA7EC_.value_or(std::uint32_t{0x01u});
+            for (std::size_t stateIndex = 0;
+                 stateIndex < game::kStateCount; ++stateIndex) {
+                if (runtime.state().stateGeneralIdsA14[stateIndex].has_value()) {
+                    participantSetupGeneralIds_[stateIndex] =
+                        *runtime.state().stateGeneralIdsA14[stateIndex];
+                }
+            }
+            if (enteredStateMaskA7EC_.has_value()) {
+                runtime.state().enteredStateMaskA7EC = *enteredStateMaskA7EC_;
+            }
+
+            if (stageConfigScreenEnabled_) {
+                const auto stageDefaults = game::nativeDefaultFreeMapStageConfig(
+                    runtime.mapRuntime().map().actualMapId);
+                stageConfigSelection_.difficultyIndex =
+                    runtime.state().difficultyIndexA7F0.value_or(
+                        stageDefaults.difficultyIndex);
+                stageConfigSelection_.initialItemCount =
+                    runtime.state().freeMapInitialItemCountA82C.value_or(
+                        stageDefaults.initialItemCount);
+                if (!stageConfigSelection_.valid()) {
+                    lastRuntimeAttachError_ =
+                        "Fresh Free Map StageConfig has an invalid native difficulty or item count.";
+                    return false;
+                }
+                stageConfigVisible_ = true;
+                statusText_ =
+                    "Stage settings ready. Left/Right changes difficulty; Up/Down changes starting items; Enter continues.";
+            } else if (!beginParticipantSetupOrStart()) {
                 return false;
             }
-            stageConfigVisible_ = true;
-            statusText_ =
-                "Stage settings ready. Left/Right changes difficulty; Up/Down changes starting items; Enter continues.";
-        } else if (!beginParticipantSetupOrStart()) {
-            return false;
+        } else {
+            // Story factory has already supplied the selected player's General
+            // and Story stage defaults. Never open Free Map TeamConfig or run
+            // SetFreeItem here.
+            stageConfigVisible_ = false;
+            participantSetupVisible_ = false;
+            storyIntroAcknowledged_ = false;
+            storyStageAcknowledged_ = false;
+            storyStartAnimationAcknowledged_ = false;
+            statusText_ = "Story stage 1 — Introduction";
         }
 
         // Native GameSceneInit stores 0.5f in Game+A644. A resumed Game
@@ -217,10 +227,116 @@ public:
             runtime.state().cameraScaleA644 = 0.5F;
         }
 
-        // Free Map process selector 9 is the gameplay update. Each SDL frame
-        // now advances the owned native army table and dispatches its Script
-        // EventCheck/ArmyArrival tail through this same host.
-        if (runtime.setProcessSelector(9) !=
+        if (storyMode_) {
+            if (runtime.setProcessSelector(0) !=
+                engine::ProcessSelectorStatus::success) {
+                lastRuntimeAttachError_ =
+                    "Story Introduction process selector 0 is unavailable.";
+                return false;
+            }
+            if (!runtime.registerProcessHandler(
+                    0,
+                    [this](engine::GameEngineRuntime& game,
+                           engine::GameEngineHost&) {
+                        if (!storyIntroAcknowledged_) {
+                            return engine::ProcessHandlerStatus::completed;
+                        }
+                        game.state().rawWordA890 = 0;
+                        if (game.setProcessSelector(2) !=
+                            engine::ProcessSelectorStatus::success) {
+                            statusText_ = "Story Introduction could not enter FadeIn process 2.";
+                            return engine::ProcessHandlerStatus::failed;
+                        }
+                        statusText_ = "Story map transition — FadeIn.";
+                        return engine::ProcessHandlerStatus::completed;
+                    })) {
+                lastRuntimeAttachError_ = "Could not register Story Introduction process 0.";
+                return false;
+            }
+            if (!runtime.registerProcessHandler(
+                    2,
+                    [this](engine::GameEngineRuntime& game,
+                           engine::GameEngineHost&) {
+                        const std::int32_t next =
+                            game.state().rawWordA890.value_or(0) + 1;
+                        game.state().rawWordA890 = next;
+                        if (next <= 37) {
+                            return engine::ProcessHandlerStatus::completed;
+                        }
+                        game.state().rawWordA890 = 0;
+                        if (game.setProcessSelector(4) !=
+                            engine::ProcessSelectorStatus::success) {
+                            statusText_ = "Story FadeIn could not enter MapView process 4.";
+                            return engine::ProcessHandlerStatus::failed;
+                        }
+                        statusText_ = "Story map transition — MapView.";
+                        return engine::ProcessHandlerStatus::completed;
+                    })) {
+                lastRuntimeAttachError_ = "Could not register Story FadeIn process 2.";
+                return false;
+            }
+            if (!runtime.registerProcessHandler(
+                    4,
+                    [this](engine::GameEngineRuntime& game,
+                           engine::GameEngineHost&) {
+                        if (game.setProcessSelector(3) !=
+                            engine::ProcessSelectorStatus::success) {
+                            statusText_ = "Story MapView could not enter stage animation process 3.";
+                            return engine::ProcessHandlerStatus::failed;
+                        }
+                        statusText_ = "Story stage map ready — continue to the opening event.";
+                        return engine::ProcessHandlerStatus::completed;
+                    })) {
+                lastRuntimeAttachError_ = "Could not register Story MapView process 4.";
+                return false;
+            }
+            if (!runtime.registerProcessHandler(
+                    3,
+                    [this](engine::GameEngineRuntime& game,
+                           engine::GameEngineHost&) {
+                        if (!storyStageAcknowledged_) {
+                            return engine::ProcessHandlerStatus::completed;
+                        }
+                        // Native updateStageAnimation calls RunStartScript at
+                        // its completion tail. The queue stays deferred here;
+                        // EventCtrl dispatches the event on a later update.
+                        const auto started = game.runNativeScriptStart();
+                        if (!started.has_value()) {
+                            statusText_ = "Story opening event could not be released: Script state is unavailable.";
+                            return engine::ProcessHandlerStatus::failed;
+                        }
+                        if (game.setProcessSelector(1) !=
+                            engine::ProcessSelectorStatus::success) {
+                            statusText_ = "Story stage animation could not enter process 1.";
+                            return engine::ProcessHandlerStatus::failed;
+                        }
+                        statusText_ = "Story opening event — waiting for Script/EventText.";
+                        return engine::ProcessHandlerStatus::completed;
+                    })) {
+                lastRuntimeAttachError_ = "Could not register Story stage animation process 3.";
+                return false;
+            }
+            if (!runtime.registerProcessHandler(
+                    1,
+                    [this](engine::GameEngineRuntime& game,
+                           engine::GameEngineHost&) {
+                        if (game.setProcessSelector(8) !=
+                            engine::ProcessSelectorStatus::success) {
+                            statusText_ = "Story opening event could not enter start-animation process 8.";
+                            return engine::ProcessHandlerStatus::failed;
+                        }
+                        statusText_ = "Story opening event complete — start animation.";
+                        return engine::ProcessHandlerStatus::completed;
+                    })) {
+                lastRuntimeAttachError_ = "Could not register Story pre-event process 1.";
+                return false;
+            }
+        }
+
+        // Both Story and Free Map enter native GamePlay at process 9. Story
+        // reaches it only after its Introduction, deferred type-1 event and
+        // start-animation handoff; Free Map starts there after TeamConfig.
+        if (runtime.setProcessSelector(storyMode_ ? 0 : 9) !=
             engine::ProcessSelectorStatus::success) {
             lastRuntimeAttachError_ =
                 "Free Map process selector 9 is outside the native dispatch table.";
@@ -704,6 +820,17 @@ public:
     loadItemLocalization(
         const std::filesystem::path& englishLprojDirectory) {
         return itemLocalization_.loadEnglishDirectory(englishLprojDirectory);
+    }
+
+    [[nodiscard]] resources::BinaryPlistStringTableStatus
+    loadStoryIntroductionText(
+        const std::filesystem::path& englishLprojDirectory) {
+        storyIntroductionText_.clear();
+        const auto status = storyIntroductionText_.loadFile(
+            englishLprojDirectory / "Introduction.strings");
+        storyIntroductionLoaded_ =
+            status == resources::BinaryPlistStringTableStatus::success;
+        return status;
     }
 
     void setMapResourceDirectory(const std::filesystem::path& directory) {
@@ -1774,7 +1901,19 @@ public:
                 std::string(SDL_GetError());
         }
     }
-    void updateStartAnimation() override {}
+    void updateStartAnimation() override {
+        if (!storyMode_ || !storyStartAnimationAcknowledged_ ||
+            runtime_ == nullptr) {
+            return;
+        }
+        storyStartAnimationAcknowledged_ = false;
+        if (runtime_->setProcessSelector(9) !=
+            engine::ProcessSelectorStatus::success) {
+            statusText_ = "Story start animation could not enter gameplay process 9.";
+            return;
+        }
+        statusText_ = "Story gameplay started.";
+    }
     void eventCtrl() override {}
     void updateFlagAnimation() override {}
     [[nodiscard]] bool updateDialog() override {
@@ -2300,7 +2439,8 @@ public:
     }
 
     [[nodiscard]] bool scriptIsRunning() const override {
-        if (stageConfigVisible_ || participantSetupVisible_) return true;
+        if (!storyMode_ &&
+            (stageConfigVisible_ || participantSetupVisible_)) return true;
         if (runtime_ == nullptr) return false;
         const auto snapshot = runtime_->copyNativeScriptEventSnapshot();
         return snapshot.has_value() &&
@@ -2310,14 +2450,17 @@ public:
     void drawCurrentScene() override {
         if (renderer_ == nullptr) return;
         drawMap();
+        if (storyMode_) drawStoryPresentation();
     }
 
     script::ScriptCommandExecutionHost* scriptCommandExecutionHost() override {
-        return (stageConfigVisible_ || participantSetupVisible_) ? nullptr : this;
+        return (!storyMode_ &&
+            (stageConfigVisible_ || participantSetupVisible_)) ? nullptr : this;
     }
 
     script::ScriptEventControllerServices* scriptEventControllerServices() override {
-        return (stageConfigVisible_ || participantSetupVisible_) ? nullptr : this;
+        return (!storyMode_ &&
+            (stageConfigVisible_ || participantSetupVisible_)) ? nullptr : this;
     }
 
     script::ScriptCommonRandomHost* scriptCommonRandomHost() override {
@@ -3094,6 +3237,36 @@ public:
     // GamePlatformServices.
     void onPlatformEvent(const PlatformEvent& event) override {
         if (gameEndTransitionActive_ || gameEndScreenVisible_) return;
+        if (storyMode_ && runtime_ != nullptr) {
+            const std::int32_t process = runtime_->state().processSelector;
+            const bool acknowledge =
+                (event.type == PlatformEventType::key_down &&
+                 !event.repeat &&
+                 (event.code == SDLK_RETURN || event.code == SDLK_KP_ENTER ||
+                  event.code == SDLK_SPACE)) ||
+                (event.type == PlatformEventType::mouse_button_up &&
+                 event.code == SDL_BUTTON_LEFT) ||
+                event.type == PlatformEventType::touch_up;
+            if (acknowledge && process == 0) {
+                storyIntroAcknowledged_ = true;
+                return;
+            }
+            if (acknowledge && process == 3) {
+                storyStageAcknowledged_ = true;
+                return;
+            }
+            if (acknowledge && process == 8) {
+                storyStartAnimationAcknowledged_ = true;
+                return;
+            }
+            if (process == 0 || process == 3 || process == 8) {
+                if (event.type == PlatformEventType::key_down &&
+                    (event.code == SDLK_ESCAPE || event.code == SDLK_BACKSPACE)) {
+                    statusText_ = "Story presentation is waiting for Enter or a tap.";
+                }
+                return;
+            }
+        }
         if (stageConfigVisible_) {
             handleStageConfigEvent(event);
             return;
@@ -6738,6 +6911,63 @@ private:
         (void)SDL_RenderDebugText(renderer_, x, y, value.c_str());
     }
 
+    void drawStoryPresentation() {
+        if (!storyMode_ || runtime_ == nullptr ||
+            runtime_->state().processSelector == 9) return;
+        int width = 0;
+        int height = 0;
+        if (!SDL_GetRenderOutputSize(renderer_, &width, &height)) return;
+        const SDL_FRect panel{
+            static_cast<float>(width) * 0.12F,
+            static_cast<float>(height) * 0.66F,
+            static_cast<float>(width) * 0.76F,
+            static_cast<float>(height) * 0.28F
+        };
+        (void)SDL_SetRenderDrawColor(renderer_, 8, 13, 22, 224);
+        (void)SDL_RenderFillRect(renderer_, &panel);
+        (void)SDL_SetRenderDrawColor(renderer_, 218, 198, 155, 255);
+        (void)SDL_RenderRect(renderer_, &panel);
+
+        const std::int32_t process = runtime_->state().processSelector;
+        if (process == 0) {
+            drawText(panel.x + 22.0F, panel.y + 22.0F, "STORY — INTRODUCTION");
+            const auto intro = storyIntroductionLoaded_
+                ? storyIntroductionText_.find(
+                    std::to_string(runtime_->state().mapIndexA7E0.value_or(0)))
+                : std::nullopt;
+            if (intro.has_value()) {
+                (void)drawWrappedText(
+                    *intro, panel.x + 22.0F, panel.y + 54.0F,
+                    panel.w - 44.0F, 5u);
+            } else {
+                drawText(panel.x + 22.0F, panel.y + 54.0F,
+                    "Introduction.strings key is unavailable.");
+            }
+            drawText(panel.x + 22.0F, panel.y + panel.h - 24.0F,
+                "Enter / Space / tap — continue");
+        } else if (process == 2 || process == 4) {
+            drawText(panel.x + 22.0F, panel.y + 28.0F,
+                process == 2 ? "STORY — FADE IN" : "STORY — MAP VIEW");
+        } else if (process == 3) {
+            drawText(panel.x + 22.0F, panel.y + 22.0F, "STORY — OPENING EVENT");
+            drawText(panel.x + 22.0F, panel.y + 54.0F,
+                "The map's immediate setup event has completed.");
+            drawText(panel.x + 22.0F, panel.y + 74.0F,
+                "Continue to release the deferred opening event.");
+            drawText(panel.x + 22.0F, panel.y + panel.h - 24.0F,
+                "Enter / Space / tap — continue");
+        } else if (process == 1) {
+            drawText(panel.x + 22.0F, panel.y + 28.0F,
+                "STORY — RUNNING OPENING EVENT");
+        } else if (process == 8) {
+            drawText(panel.x + 22.0F, panel.y + 22.0F, "STORY — START");
+            drawText(panel.x + 22.0F, panel.y + 54.0F,
+                "Opening dialogue has finished. Begin the first turn.");
+            drawText(panel.x + 22.0F, panel.y + panel.h - 24.0F,
+                "Enter / Space / tap — start");
+        }
+    }
+
     std::size_t drawWrappedText(
         std::string_view value,
         float x,
@@ -8804,6 +9034,12 @@ private:
     game::NativeFreeMapStageConfigSelection stageConfigSelection_{};
     bool stageConfigScreenEnabled_{false};
     bool stageConfigVisible_{false};
+    bool storyMode_{false};
+    bool storyIntroAcknowledged_{false};
+    bool storyStageAcknowledged_{false};
+    bool storyStartAnimationAcknowledged_{false};
+    bool storyIntroductionLoaded_{false};
+    resources::BinaryPlistStringTable storyIntroductionText_{};
     std::uint32_t participantSetupMask_{0x01u};
     std::array<std::int32_t, game::kStateCount>
         participantSetupGeneralIds_{{-1, -1, -1, -1}};
