@@ -1818,6 +1818,64 @@ bool testNativeExtraEventSelectorSevenChecksOnlyEnteredDifferentTeamRivals() {
                   "selector 4 matches signed descriptor byte -1 against predicate -1");
 }
 
+bool testNativeSetGameEndStopsAfterSelectorFourQueueFailure() {
+    using namespace game::base_data_native_snapshot_detail;
+
+    auto bases = makeComputerInroadBaseDataSnapshot(0u, 0, 1, 100);
+    auto states = makeComputerInroadStateDataSnapshot();
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(states) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeBaseDataSnapshot(bases) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot()),
+                "selector-4 failure fixture imports complete state/base/army data")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+
+    script::ScriptEventRuntimeSnapshot events{};
+    events.queue.activeEventIndex = 99;
+    events.queue.pendingEventIndices.fill(99);
+    auto selector4 = makeNativeTimerEventDescriptor(4, 4, 0, 0);
+    selector4[19] = 0;
+    auto selector7 = makeNativeTimerEventDescriptor(4, 7, 0, 0);
+    selector7[19] = 0;
+    events.descriptorTable.descriptors = {selector4, selector7};
+    runtime.restoreNativeScriptEventSnapshot(events);
+
+    RecordingGameEngineScriptEventHost predicateHost;
+    const auto result = runtime.runNativeSetGameEndPass(predicateHost);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+
+    return expect(!static_cast<bool>(result)
+                      && result.status ==
+                          engine::NativeSetGameEndStatus::event_check_failed
+                      && result.failedStateIndex == 0
+                      && result.failedSelector == 4
+                      && result.states[0].selector4EventCheck.has_value()
+                      && result.states[0].selector4EventCheck->status ==
+                          script::ScriptEventCheckStatus::queue_full_fallback_required
+                      && !result.states[0].selector7EventCheck.has_value(),
+                  "selector-4 queue failure aborts before selector 7 is polled")
+        && expect(runtime.state().ruinStateFlagsA810.has_value()
+                      && (*runtime.state().ruinStateFlagsA810)[0],
+                  "the native A810 ruin flag remains committed before EventCheck failure")
+        && expect(after.has_value()
+                      && after->queue.activeEventIndex == 99
+                      && std::all_of(
+                          after->queue.pendingEventIndices.begin(),
+                          after->queue.pendingEventIndices.end(),
+                          [](std::int32_t value) { return value == 99; }),
+                  "a full native EventCheck queue is left unchanged on fail-closed exit");
+}
+
 bool testNativeSetGameEndSkipsRuinedStatesAndFailsClosedOnMissingArmyRows() {
     engine::GameEngineRuntime alreadyRuined(
         game::MapState{}, game::kNativeArmyDataRecordCount);
@@ -10663,6 +10721,7 @@ int main() {
         && testNativeFadeOutUsesTheThirtyNinthIncrementAndWinnerIdentity()
         && testNativeSetGameEndMarksDefeatedEnteredStateAndChecksSelectorsFourAndSeven()
         && testNativeExtraEventSelectorSevenChecksOnlyEnteredDifferentTeamRivals()
+        && testNativeSetGameEndStopsAfterSelectorFourQueueFailure()
         && testNativeSetGameEndSkipsRuinedStatesAndFailsClosedOnMissingArmyRows()
         && testProcess9ShellContinuesAfterNetworkClientTurnEndReturn()
         && testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs()
@@ -10793,5 +10852,5 @@ int main() {
         && testNativeItemDropUsesGameRandomGuardThresholdsAndRawInventory();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 150 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 151 GameEngineRuntime test groups\n";
 }

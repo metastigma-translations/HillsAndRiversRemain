@@ -7755,23 +7755,15 @@ public:
             selector4.descriptorSelector = 4;
             selector4.predicateValue = static_cast<std::int32_t>(stateIndex);
             selector4.auxiliaryValue = 0;
-            stateResult.selector4EventCheck =
-                runScriptEventCheck(selector4, host);
-
-            script::ScriptEventCheckRequest selector7{};
-            selector7.eventType = 4;
-            selector7.descriptorSelector = 7;
-            selector7.predicateValue = 0;
-            selector7.auxiliaryValue = 0;
-            stateResult.selector7EventCheck =
-                runScriptEventCheck(selector7, host);
-
             const auto accepted = [](script::ScriptEventCheckStatus status) {
                 return status == script::ScriptEventCheckStatus::reserved_active ||
                        status == script::ScriptEventCheckStatus::queued ||
                        status == script::ScriptEventCheckStatus::not_found ||
                        status == script::ScriptEventCheckStatus::winner_present;
             };
+
+            stateResult.selector4EventCheck =
+                runScriptEventCheck(selector4, host);
             if (!accepted(stateResult.selector4EventCheck->status)) {
                 result.status = NativeSetGameEndStatus::event_check_failed;
                 result.failedStateIndex =
@@ -7779,6 +7771,16 @@ public:
                 result.failedSelector = 4;
                 return result;
             }
+
+            // Native order is strict: selector 7 is not polled if selector 4
+            // could not complete its EventCheck/ReserveScript operation.
+            script::ScriptEventCheckRequest selector7{};
+            selector7.eventType = 4;
+            selector7.descriptorSelector = 7;
+            selector7.predicateValue = 0;
+            selector7.auxiliaryValue = 0;
+            stateResult.selector7EventCheck =
+                runScriptEventCheck(selector7, host);
             if (!accepted(stateResult.selector7EventCheck->status)) {
                 result.status = NativeSetGameEndStatus::event_check_failed;
                 result.failedStateIndex =
