@@ -6924,8 +6924,6 @@ public:
     void applyNativeGameStart(bool resume) noexcept {
         if (!resume) {
             state_.rawWordA7F4 = 100;
-            state_.activeStateIndexA7E8 =
-                state_.activeStateIndexA7E8.value_or(0);
             state_.turnCountA7F8 = 0;
             state_.rawWordA7FC = 0;
             state_.stateLoopGateA850 = -1;
