@@ -1871,7 +1871,9 @@ public:
             return;
         }
         const auto mapIndex = runtime_->state().mapIndexA7E0;
-        if (!mapIndex.has_value() || *mapIndex < 0 || *mapIndex >= 40) {
+        const int maximumMapIndex = storyMode_ ? 9 : 39;
+        if (!mapIndex.has_value() || *mapIndex < 0 ||
+            *mapIndex > maximumMapIndex) {
             mapTextureStatus_ = "native map selector is unavailable or invalid";
             return;
         }
@@ -1879,8 +1881,13 @@ public:
         const int tileX = static_cast<int>(tileIndex % 4u);
         const int tileY = static_cast<int>(tileIndex / 4u);
         char fileName[64]{};
-        std::snprintf(fileName, sizeof(fileName),
-            "map_fr%02d_%d_%d.pvr", *mapIndex + 1, tileX, tileY);
+        if (storyMode_) {
+            std::snprintf(fileName, sizeof(fileName),
+                "map_st%02d_%d_%d.pvr", *mapIndex, tileX, tileY);
+        } else {
+            std::snprintf(fileName, sizeof(fileName),
+                "map_fr%02d_%d_%d.pvr", *mapIndex + 1, tileX, tileY);
+        }
         auto loaded = resources::loadPvrTextureImage(
             mapResourceDirectory_ / fileName);
         if (!loaded) {
