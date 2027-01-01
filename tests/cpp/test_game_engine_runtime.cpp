@@ -1121,7 +1121,7 @@ bool testProcess9SetGameEndFailureStopsBeforeBombardAndTransition() {
 
     return expect(result.status == engine::GamePlayProcess9Status::game_end_failed
                       && !result.gameEndTransitionScheduled
-                      && !result.logicalTurnEndCalled == false
+                      && result.logicalTurnEndCalled
                       && result.turnEnd.logicalTurnEndExecuted
                       && runtime.state().processSelector == 9
                       && runtime.state().rawWordA890 ==
@@ -3662,15 +3662,19 @@ bool testGameEngineNativeResultPointProjectionRequiresBothInputsAndSnapshotsThem
 
     engine::GameEngineRuntime missingTime(makeOccupiedMap(), 0);
     (void)missingTime.bombItemRuntimeState().setLossCounters({{17, 24}});
-    if (!expect(!missingTime.calcResultPointProjection().has_value(),
-                "result projection stays unavailable while Game +0xA7FC is unknown")) {
+    if (!expect(!missingTime.calcResultPointProjection().has_value()
+                    && missingTime.calcSoldierPoint() ==
+                        std::optional<std::int32_t>{3},
+                "known A808 soldier points remain available when A7FC time is unknown")) {
         return false;
     }
 
     engine::GameEngineRuntime missingSoldier(makeOccupiedMap(), 0);
     missingSoldier.state().rawWordA7FC = 20999;
-    if (!expect(!missingSoldier.calcResultPointProjection().has_value(),
-                "result projection stays unavailable while Game +0xA808 is unknown")) {
+    if (!expect(!missingSoldier.calcResultPointProjection().has_value()
+                    && missingSoldier.calcTimePoint() ==
+                        std::optional<std::int32_t>{10},
+                "known A7FC time points remain available when A808 loss counters are unknown")) {
         return false;
     }
 

@@ -349,11 +349,14 @@ public:
                     gameEndResultTier_.reset();
                     gameEndResultMinutes_.reset();
                     gameEndResultSeconds_.reset();
+                    // Keep independently known components visible. The
+                    // combined native projection still requires both A7FC
+                    // playtime and A808 loss counters.
+                    gameEndTimePoint_ = game.calcTimePoint();
+                    gameEndSoldierPoint_ = game.calcSoldierPoint();
                     const auto projection =
                         game.calcResultPointProjectionAndRecordStoryTier();
                     if (projection.has_value()) {
-                        gameEndTimePoint_ = projection->timePoint;
-                        gameEndSoldierPoint_ = projection->soldierPoint;
                         gameEndCombinedTotal_ = projection->combinedTotal;
                         gameEndResultTier_ = projection->resultTier;
                     }
@@ -364,7 +367,7 @@ public:
                     }
                     statusText_ = projection.has_value()
                         ? "Game finished: Result route and native score projection."
-                        : "Game finished: Result route; score inputs are incomplete.";
+                        : "Game finished: Result route; partial known score components are shown.";
                     return engine::ProcessHandlerStatus::completed;
                 })) {
             lastRuntimeAttachError_ =
@@ -7618,19 +7621,27 @@ private:
                 drawText(panel.x + 24.0F, panel.y + 116.0F,
                     "Time: unavailable (Game +0xA7FC is unknown)");
             }
-            if (gameEndTimePoint_.has_value() &&
-                gameEndSoldierPoint_.has_value() &&
-                gameEndCombinedTotal_.has_value() &&
-                gameEndResultTier_.has_value()) {
+            if (gameEndTimePoint_.has_value() ||
+                gameEndSoldierPoint_.has_value()) {
                 drawText(panel.x + 24.0F, panel.y + 146.0F,
-                    "Time pts: " + std::to_string(*gameEndTimePoint_) +
-                    " | Soldier pts: " + std::to_string(*gameEndSoldierPoint_));
+                    "Time pts: " +
+                    (gameEndTimePoint_.has_value()
+                        ? std::to_string(*gameEndTimePoint_) : "unavailable") +
+                    " | Soldier pts: " +
+                    (gameEndSoldierPoint_.has_value()
+                        ? std::to_string(*gameEndSoldierPoint_) : "unavailable"));
+            } else {
+                drawText(panel.x + 24.0F, panel.y + 146.0F,
+                    "Component points unavailable: native inputs are missing.");
+            }
+            if (gameEndCombinedTotal_.has_value() &&
+                gameEndResultTier_.has_value()) {
                 drawText(panel.x + 24.0F, panel.y + 176.0F,
                     "Total: " + std::to_string(*gameEndCombinedTotal_) +
                     " | Tier: " + std::to_string(*gameEndResultTier_));
             } else {
-                drawText(panel.x + 24.0F, panel.y + 150.0F,
-                    "Native points unavailable: raw result inputs are incomplete.");
+                drawText(panel.x + 24.0F, panel.y + 176.0F,
+                    "Total and tier unavailable: both native inputs are required.");
             }
         } else {
             drawText(panel.x + 24.0F, panel.y + 124.0F,
