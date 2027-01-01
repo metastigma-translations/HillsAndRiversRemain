@@ -296,8 +296,12 @@ struct RecordingHost final : engine::GameEngineHost {
     mutable std::vector<std::string> calls;
     bool dialogActive{false};
     bool scriptRunning{false};
+    std::size_t itemEffectPresentationUpdates{0u};
 
     void updateFlagAnimation() override { calls.push_back("flags"); }
+    void updateNativeItemEffectPresentation() override {
+        ++itemEffectPresentationUpdates;
+    }
     bool updateDialog() override {
         calls.push_back("dialog");
         return dialogActive;
@@ -349,6 +353,43 @@ bool testTextureGateUsesStrictGreaterThanFifteenAndStillDraws() {
                   "Game +0xA690 resets to zero when its increment exceeds 2147483644")
         && expect(frameDrawOrder,
                   "manager draw follows the texture-loading update");
+}
+
+bool testNativeItemEffectPresentationTicksOncePerGameUpdate() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    RecordingHost host;
+
+    runtime.state().gameSceneGateValue = 15;
+    const auto textureGate = runtime.update(host);
+    if (!expect(textureGate.disposition ==
+                    engine::SceneUpdateDisposition::texture_loading &&
+                host.itemEffectPresentationUpdates == 0u,
+                "texture-loading Game::update does not enter the GameScene ItemEffect owner")) {
+        return false;
+    }
+
+    runtime.state().gameSceneGateValue = 16;
+    host.dialogActive = true;
+    const auto dialogBlocked = runtime.update(host);
+    if (!expect(dialogBlocked.disposition ==
+                    engine::SceneUpdateDisposition::dialog_blocked &&
+                host.itemEffectPresentationUpdates == 1u,
+                "native ItemEffect advances before the dialog early return")) {
+        return false;
+    }
+
+    host.dialogActive = false;
+    if (!runtime.registerProcessHandler(
+            0, [](engine::GameEngineRuntime&, engine::GameEngineHost&) {
+                return engine::ProcessHandlerStatus::completed;
+            })) {
+        return false;
+    }
+    const auto normal = runtime.update(host);
+    return expect(normal.disposition ==
+                      engine::SceneUpdateDisposition::process_completed &&
+                  host.itemEffectPresentationUpdates == 2u,
+                  "one native ItemEffect update occurs on every admitted Game::update");
 }
 
 bool testNormalGameSceneOrderAndRegisteredHandler() {
@@ -10288,6 +10329,7 @@ bool testNativeComputerArmyUpdateRunsAutomaticallyAndHonorsAdmissionGates() {
 int main() {
     const bool passed =
         testTextureGateUsesStrictGreaterThanFifteenAndStillDraws()
+        && testNativeItemEffectPresentationTicksOncePerGameUpdate()
         && testNormalGameSceneOrderAndRegisteredHandler()
         && testDialogBlocksExceptModeFive()
         && testProcessEightBypassesEventControllerAndScriptGate()
