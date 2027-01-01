@@ -15,6 +15,8 @@
 #include "../../core/game/map_route_runtime.hpp"
 #include "../../core/game/native_map_view_transform.hpp"
 #include "../../core/game/native_teleporter_animation.hpp"
+#include "../../core/game/native_item_effect_animation.hpp"
+#include "../../core/game/native_item_effect_positions.hpp"
 #include "../../core/game/native_cannon_animation.hpp"
 #include "../../core/game/native_bomb_animation.hpp"
 #include "../../core/game/native_deferred_map_tap.hpp"
@@ -134,6 +136,8 @@ public:
         lavaCannonFallbackUntilMs_ = 0u;
         teleporterAnimationSequence_.reset();
         teleporterNativeSequenceActive_ = false;
+        holdItemEffectAnimation_.reset();
+        shieldItemEffectAnimation_.reset();
         teleporterEffectVisible_ = false;
         teleporterPromptVisible_ = false;
         teleporterDestinationSelectionVisible_ = false;
@@ -672,6 +676,159 @@ public:
                 " Original effect atlases are embedded for textured SDL frames.";
         }
         return true;
+    }
+
+
+    // Native Game::updateItemEffect uses selector 10 for Hold and 11 for
+    // Shield. Both ItemEffect::play calls use mode 2 (one shared looping
+    // cursor); each YAS frame is expanded at every native position.
+    [[nodiscard]] bool loadNativeItemEffectAnimationResources(
+        const std::filesystem::path& resourceDirectory) {
+        nativeItemEffectYasAssetsLoaded_ = false;
+        nativeHoldYas_.reset();
+        nativeShieldYas_.reset();
+        nativeItemEffectAnimationMissingAtlases_.clear();
+        nativeItemEffectAnimationResourceStatus_.clear();
+        holdItemEffectAnimation_.reset();
+        shieldItemEffectAnimation_.reset();
+
+        const auto* holdAsset =
+            resources::nativeItemEffectAssetForSelector(10);
+        const auto* shieldAsset =
+            resources::nativeItemEffectAssetForSelector(11);
+        if (holdAsset == nullptr || shieldAsset == nullptr) {
+            nativeItemEffectAnimationResourceStatus_ =
+                "Native Hold/Shield selector catalog is incomplete.";
+            return false;
+        }
+
+        const auto hold = resources::loadYasAnimationFile(
+            resourceDirectory / std::string(holdAsset->animationFileName));
+        if (!hold) {
+            nativeItemEffectAnimationResourceStatus_ =
+                std::string(holdAsset->animationFileName) +
+                " failed to load (YAS status " +
+                std::to_string(static_cast<int>(hold.error)) + ").";
+            return false;
+        }
+        if (!resources::yasAnimationUsesNativeItemEffectAsset(
+                *hold.resource, *holdAsset)) {
+            nativeItemEffectAnimationResourceStatus_ =
+                std::string(holdAsset->animationFileName) +
+                " does not reference its native " +
+                std::string(holdAsset->textureFileName) + " atlas.";
+            return false;
+        }
+
+        const auto shield = resources::loadYasAnimationFile(
+            resourceDirectory / std::string(shieldAsset->animationFileName));
+        if (!shield) {
+            nativeItemEffectAnimationResourceStatus_ =
+                std::string(shieldAsset->animationFileName) +
+                " failed to load (YAS status " +
+                std::to_string(static_cast<int>(shield.error)) + ").";
+            return false;
+        }
+        if (!resources::yasAnimationUsesNativeItemEffectAsset(
+                *shield.resource, *shieldAsset)) {
+            nativeItemEffectAnimationResourceStatus_ =
+                std::string(shieldAsset->animationFileName) +
+                " does not reference its native " +
+                std::string(shieldAsset->textureFileName) + " atlas.";
+            return false;
+        }
+
+        nativeHoldYas_ = std::move(*hold.resource);
+        nativeShieldYas_ = std::move(*shield.resource);
+        nativeItemEffectYasAssetsLoaded_ = true;
+
+        const auto inspectEmbeddedAtlas =
+            [this](const resources::YasAnimationResource& animation) {
+                for (const std::string& textureName : animation.textureNames) {
+                    if (textureName.empty() || hasEmbeddedYasAtlas(textureName)) {
+                        continue;
+                    }
+                    if (std::find(
+                            nativeItemEffectAnimationMissingAtlases_.begin(),
+                            nativeItemEffectAnimationMissingAtlases_.end(),
+                            textureName) ==
+                        nativeItemEffectAnimationMissingAtlases_.end()) {
+                        nativeItemEffectAnimationMissingAtlases_.push_back(
+                            textureName);
+                    }
+                }
+            };
+        inspectEmbeddedAtlas(*nativeHoldYas_);
+        inspectEmbeddedAtlas(*nativeShieldYas_);
+
+        nativeItemEffectAnimationResourceStatus_ =
+            "Native Hold selector 10 loaded " +
+            std::to_string(nativeHoldYas_->frames.size()) +
+            " frames; Shield selector 11 loaded " +
+            std::to_string(nativeShieldYas_->frames.size()) + " frames.";
+        if (!nativeItemEffectAnimationMissingAtlases_.empty()) {
+            nativeItemEffectAnimationResourceStatus_ +=
+                " Missing embedded atlas: ";
+            for (std::size_t i = 0;
+                 i < nativeItemEffectAnimationMissingAtlases_.size(); ++i) {
+                if (i != 0u) nativeItemEffectAnimationResourceStatus_ += ", ";
+                nativeItemEffectAnimationResourceStatus_ +=
+                    nativeItemEffectAnimationMissingAtlases_[i];
+            }
+            nativeItemEffectAnimationResourceStatus_ +=
+                "; SDL uses the original YAS frame geometry fallback.";
+        } else {
+            nativeItemEffectAnimationResourceStatus_ +=
+                " Original effect_002/effect_003 atlases are embedded.";
+        }
+        return true;
+    }
+
+    [[nodiscard]] const std::string&
+    nativeItemEffectAnimationResourceStatus() const noexcept {
+        return nativeItemEffectAnimationResourceStatus_;
+    }
+
+    // GameEngineRuntime calls this once per Game::update, including while
+    // EventText blocks the current process handler. The owned map/runtime
+    // remains the only source of active Hold/Shield timers and draw origins.
+    void updateNativeItemEffectPresentation() override {
+        if (runtime_ == nullptr || !nativeItemEffectYasAssetsLoaded_ ||
+            !nativeHoldYas_.has_value() || !nativeShieldYas_.has_value()) {
+            return;
+        }
+
+        auto hold = game::collectNativeHoldEffectPositions(
+            runtime_->mapRuntime());
+        if (hold) {
+            if (hold.origins.empty()) {
+                holdItemEffectAnimation_.setOrigins({});
+            } else if (!holdItemEffectAnimation_.snapshot().active) {
+                (void)holdItemEffectAnimation_.start(
+                    *nativeHoldYas_, std::move(hold.origins));
+            } else {
+                holdItemEffectAnimation_.setOrigins(std::move(hold.origins));
+            }
+            if (holdItemEffectAnimation_.snapshot().active) {
+                (void)holdItemEffectAnimation_.updateOneNativeTick();
+            }
+        }
+
+        auto shield = game::collectNativeShieldEffectPositions(
+            runtime_->mapRuntime());
+        if (shield) {
+            if (shield.origins.empty()) {
+                shieldItemEffectAnimation_.setOrigins({});
+            } else if (!shieldItemEffectAnimation_.snapshot().active) {
+                (void)shieldItemEffectAnimation_.start(
+                    *nativeShieldYas_, std::move(shield.origins));
+            } else {
+                shieldItemEffectAnimation_.setOrigins(std::move(shield.origins));
+            }
+            if (shieldItemEffectAnimation_.snapshot().active) {
+                (void)shieldItemEffectAnimation_.updateOneNativeTick();
+            }
+        }
     }
 
 
@@ -6207,6 +6364,25 @@ private:
             drawText(hit.x + 18.0F, hit.y - 8.0F, "Lava Cannon");
         }
 
+        // ItemEffect::drawHold / drawShield submit one YAS frame at
+        // every position in their native vector, sharing one cursor per effect.
+        if (nativeHoldYas_.has_value()) {
+            const auto hold = holdItemEffectAnimation_.snapshot();
+            if (hold.active) {
+                const auto plan = resources::buildYasFrameDrawPlan(
+                    *nativeHoldYas_, hold.frameIndex, hold.origins);
+                (void)drawYasFrame(plan, 176, 202, 255, width, height);
+            }
+        }
+        if (nativeShieldYas_.has_value()) {
+            const auto shield = shieldItemEffectAnimation_.snapshot();
+            if (shield.active) {
+                const auto plan = resources::buildYasFrameDrawPlan(
+                    *nativeShieldYas_, shield.frameIndex, shield.origins);
+                (void)drawYasFrame(plan, 171, 210, 255, width, height);
+            }
+        }
+
         if (teleporterEffectVisible_ &&
             teleporterEffectSourceBase_ >= 0 &&
             teleporterEffectDestinationBase_ >= 0) {
@@ -7113,6 +7289,13 @@ private:
     std::string teleporterAnimationResourceStatus_{};
     bool teleporterYasAssetsLoaded_{false};
     bool teleporterNativeSequenceActive_{false};
+    std::optional<resources::YasAnimationResource> nativeHoldYas_{};
+    std::optional<resources::YasAnimationResource> nativeShieldYas_{};
+    game::NativeMultiPositionItemEffectAnimation holdItemEffectAnimation_{};
+    game::NativeMultiPositionItemEffectAnimation shieldItemEffectAnimation_{};
+    std::vector<std::string> nativeItemEffectAnimationMissingAtlases_{};
+    std::string nativeItemEffectAnimationResourceStatus_{};
+    bool nativeItemEffectYasAssetsLoaded_{false};
     float cameraOffsetX_{0.0F};
     float cameraOffsetY_{0.0F};
     float targetCameraOffsetX_{0.0F};
