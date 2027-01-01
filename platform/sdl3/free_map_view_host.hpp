@@ -840,16 +840,6 @@ public:
                         static_cast<std::size_t>(itemEffectRequest->selector)];
                 }
                 break;
-            case 12:
-                if (teleporterMoveYas_.has_value()) {
-                    selectorAnimation = &*teleporterMoveYas_;
-                }
-                break;
-            case 13:
-                if (teleporterOutboundYas_.has_value()) {
-                    selectorAnimation = &*teleporterOutboundYas_;
-                }
-                break;
             default:
                 break;
             }
@@ -6574,12 +6564,6 @@ private:
                 ? &*nativeItemUseYas_[
                     static_cast<std::size_t>(activeNativeItemEffectSelector_)]
                 : nullptr;
-            break;
-        case 12:
-            genericResource = teleporterMoveYas_.has_value() ? &*teleporterMoveYas_ : nullptr;
-            break;
-        case 13:
-            genericResource = teleporterOutboundYas_.has_value() ? &*teleporterOutboundYas_ : nullptr;
             break;
         default:
             break;
