@@ -4912,33 +4912,6 @@ private:
         int height = 0;
         if (!SDL_GetRenderOutputSize(renderer_, &width, &height)) return;
 
-        // Native singleTapEnd tests the four directional arrows before the
-        // ordinary BASE_DATA destination hit. Preserve that input priority.
-        if (selectedBase_ >= 0 && !baseHasActiveBattle(selectedBase_)) {
-            const auto arrow = nativeArrowAtScreenPoint(selectedBase_, x, y);
-            if (arrow.has_value()) {
-                const auto direction = static_cast<std::int32_t>(*arrow);
-                const auto neighbor = game::lookupNeighborBase(
-                    map->map(), selectedBase_, direction);
-                if (!neighbor) {
-                    statusText_ =
-                        "The selected direction has no occupied neighboring base.";
-                    return;
-                }
-                targetBase_ = static_cast<std::int32_t>(
-                    *neighbor.neighborBaseIndex);
-                routePreviewDirection_ = direction;
-                if (manualSendActive_) {
-                    commitSelectedRoute();
-                } else {
-                    statusText_ =
-                        "Native direction arrow selected Base " +
-                        std::to_string(targetBase_) + ".";
-                }
-                return;
-            }
-        }
-
         const auto nearestBase = baseAtScreenPoint(x, y);
         if (!nearestBase.has_value()) {
             statusText_ =
@@ -4978,6 +4951,33 @@ private:
         int width = 0;
         int height = 0;
         if (!SDL_GetRenderOutputSize(renderer_, &width, &height)) return;
+
+        // Native singleTapEnd tests the four directional arrows before the
+        // ordinary BASE_DATA destination hit. Preserve that input priority.
+        if (selectedBase_ >= 0 && !baseHasActiveBattle(selectedBase_)) {
+            const auto arrow = nativeArrowAtScreenPoint(selectedBase_, x, y);
+            if (arrow.has_value()) {
+                const auto direction = static_cast<std::int32_t>(*arrow);
+                const auto neighbor = game::lookupNeighborBase(
+                    map->map(), selectedBase_, direction);
+                if (!neighbor) {
+                    statusText_ =
+                        "The selected direction has no occupied neighboring base.";
+                    return;
+                }
+                targetBase_ = static_cast<std::int32_t>(
+                    *neighbor.neighborBaseIndex);
+                routePreviewDirection_ = direction;
+                if (manualSendActive_) {
+                    commitSelectedRoute();
+                } else {
+                    statusText_ =
+                        "Native direction arrow selected Base " +
+                        std::to_string(targetBase_) + ".";
+                }
+                return;
+            }
+        }
 
         const auto nearestBase = baseAtScreenPoint(x, y);
         if (!nearestBase.has_value()) {
@@ -6120,6 +6120,77 @@ private:
         }
     }
 
+    void drawNativeDirectionArrows(int width, int height) {
+        const auto* map = mapRuntime();
+        if (map == nullptr || selectedBase_ < 0 ||
+            baseHasActiveBattle(selectedBase_)) {
+            return;
+        }
+        const auto source = map->baseNativePosition(selectedBase_);
+        if (!source.has_value()) return;
+
+        struct ArrowVisual {
+            game::NativeBaseArrowDirection direction;
+            float centerOffsetX;
+            float centerOffsetY;
+            float tipX;
+            float tipY;
+        };
+        constexpr ArrowVisual arrows[] = {
+            {game::NativeBaseArrowDirection::up, 64.0F, -32.0F, 0.0F, -9.0F},
+            {game::NativeBaseArrowDirection::down, 64.0F, 112.0F, 0.0F, 9.0F},
+            {game::NativeBaseArrowDirection::left, 0.0F, 64.0F, -9.0F, 0.0F},
+            {game::NativeBaseArrowDirection::right, 120.0F, 64.0F, 9.0F, 0.0F}
+        };
+        for (const ArrowVisual& arrow : arrows) {
+            const auto neighbor = game::lookupNeighborBase(
+                map->map(), selectedBase_,
+                static_cast<std::int32_t>(arrow.direction));
+            const ScreenPoint center = toScreen(
+                source->worldX84 + arrow.centerOffsetX,
+                source->worldY88 + arrow.centerOffsetY,
+                width, height);
+            const ScreenPoint tip{
+                center.x + arrow.tipX,
+                center.y + arrow.tipY
+            };
+            (void)SDL_SetRenderDrawColor(
+                renderer_,
+                neighbor ? 255 : 128,
+                neighbor ? 224 : 136,
+                neighbor ? 142 : 148,
+                255);
+            if (arrow.direction == game::NativeBaseArrowDirection::up ||
+                arrow.direction == game::NativeBaseArrowDirection::down) {
+                const float sign =
+                    arrow.direction == game::NativeBaseArrowDirection::up
+                        ? -1.0F : 1.0F;
+                (void)SDL_RenderLine(
+                    renderer_, center.x, center.y - sign * 7.0F,
+                    center.x, tip.y);
+                (void)SDL_RenderLine(
+                    renderer_, tip.x, tip.y,
+                    tip.x - 6.0F, tip.y - sign * 7.0F);
+                (void)SDL_RenderLine(
+                    renderer_, tip.x, tip.y,
+                    tip.x + 6.0F, tip.y - sign * 7.0F);
+            } else {
+                const float sign =
+                    arrow.direction == game::NativeBaseArrowDirection::left
+                        ? -1.0F : 1.0F;
+                (void)SDL_RenderLine(
+                    renderer_, center.x - sign * 7.0F, center.y,
+                    tip.x, center.y);
+                (void)SDL_RenderLine(
+                    renderer_, tip.x, tip.y,
+                    tip.x - sign * 7.0F, tip.y - 6.0F);
+                (void)SDL_RenderLine(
+                    renderer_, tip.x, tip.y,
+                    tip.x - sign * 7.0F, tip.y + 6.0F);
+            }
+        }
+    }
+
     void drawMap() {
         const auto* map = mapRuntime();
         if (map == nullptr || renderer_ == nullptr) return;
@@ -6243,6 +6314,8 @@ private:
             std::snprintf(label, sizeof(label), "%02zu", baseIndex);
             drawText(point.x + 8.0F, point.y - 5.0F, label);
         }
+
+        drawNativeDirectionArrows(width, height);
 
         // Render each moving army at GetArmyPoint's actual three-segment
         // path position. This deliberately does not draw a straight source to
