@@ -1098,6 +1098,7 @@ bool testProcess9SetGameEndFailureStopsBeforeBombardAndTransition() {
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
     runtime.state().dialogExceptionValue = 0;
+    runtime.state().processSelector = 9;
     runtime.state().turnCountA7F8 = 7;
     runtime.state().stateLoopGateA850 = 0;
     runtime.state().enteredStateMaskA7EC = std::uint32_t{1};

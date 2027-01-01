@@ -2264,8 +2264,11 @@ bool testFreeMapViewHostFullInventoryReplacementFlow() {
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
     platform::sdl3::FreeMapViewHost host;
-    if (!expect(host.attachRuntime(runtime),
-                "ItemDrop replacement host attaches to a Free Map runtime")
+    if (!expect(runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0)
+                    && host.setEnteredStateMaskA7EC(0x01u),
+                "the already-started Free Map fixture owns active State 0 and its General")
+        || !expect(host.attachRuntime(runtime),
+                "ItemDrop replacement host attaches after active participant setup")
         || !expect(runtime.mapRuntime().stateDataRuntime()
                        .setItemInventorySnapshot(makeFullInventory()),
                    "the active player's five-slot inventory is installed")) {
@@ -2315,8 +2318,11 @@ bool testFreeMapViewHostFullInventoryReplacementFlow() {
     engine::GameEngineRuntime cancelRuntime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
     platform::sdl3::FreeMapViewHost cancelHost;
-    if (!expect(cancelHost.attachRuntime(cancelRuntime),
-                "the cancellation host attaches independently")
+    if (!expect(cancelRuntime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0)
+                    && cancelHost.setEnteredStateMaskA7EC(0x01u),
+                "the cancellation fixture owns an active participant and General")
+        || !expect(cancelHost.attachRuntime(cancelRuntime),
+                "the cancellation host attaches independently after participant setup")
         || !expect(cancelRuntime.mapRuntime().stateDataRuntime()
                        .setItemInventorySnapshot(makeFullInventory()),
                    "the cancellation inventory fixture is installed")
