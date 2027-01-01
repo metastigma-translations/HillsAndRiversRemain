@@ -1051,6 +1051,7 @@ def prepare_free_map_resources(
         encoding="utf-8", newline="\n"
     )
     write_viewer_batch(output_directory)
+    write_game_batch(output_directory)
     return manifest
 
 
