@@ -243,6 +243,21 @@ public:
                                 : "");
                         return engine::ProcessHandlerStatus::failed;
                     }
+                    if (gameplay.gameEndTransitionScheduled) {
+                        // The native process-9 winner gate is its final update
+                        // tail. Freeze input, pending taps and zoom before the
+                        // next frame is dispatched through process 10.
+                        gameEndTransitionActive_ = true;
+                        gameplayMapTap_.cancel();
+                        teleporterProcess15Tap_.cancel();
+                        nativeMapViewZoom_.cancel();
+                        mapPointerGesture_ = {};
+                        mapScrollActive_ = false;
+                        manualSendActive_ = false;
+                        selectedArmySlot_ = -1;
+                        selectedSoldierCount_ = 0;
+                        return engine::ProcessHandlerStatus::completed;
+                    }
 
                     // Test-build pacing only: native AttackAnimation timing is
                     // not yet owned by this SDL host. Never advance battles
@@ -319,6 +334,7 @@ public:
                         statusText_ = "Result route reached without a matching winner/active-state pair.";
                         return engine::ProcessHandlerStatus::failed;
                     }
+                    gameEndTransitionActive_ = true;
                     gameEndScreenVisible_ = true;
                     gameEndScreenVictory_ = true;
                     gameEndWinnerStateIndex_ = *winner;
@@ -366,6 +382,7 @@ public:
                         statusText_ = "GameOver route reached without a distinct winner/active-state pair.";
                         return engine::ProcessHandlerStatus::failed;
                     }
+                    gameEndTransitionActive_ = true;
                     gameEndScreenVisible_ = true;
                     gameEndScreenVictory_ = false;
                     gameEndWinnerStateIndex_ = *winner;
@@ -2918,7 +2935,7 @@ public:
 
     // GamePlatformServices.
     void onPlatformEvent(const PlatformEvent& event) override {
-        if (gameEndScreenVisible_) return;
+        if (gameEndTransitionActive_ || gameEndScreenVisible_) return;
         if (stageConfigVisible_) {
             handleStageConfigEvent(event);
             return;
@@ -8474,6 +8491,7 @@ private:
     std::uint64_t lastAutomaticBattleUpdateMs_{0u};
     std::int32_t selectedComputerState_{1};
     std::string lastCapturePopupText_{};
+    bool gameEndTransitionActive_{false};
     bool gameEndScreenVisible_{false};
     bool gameEndScreenVictory_{false};
     std::int32_t gameEndWinnerStateIndex_{-1};
