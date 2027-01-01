@@ -2264,15 +2264,10 @@ bool testFreeMapViewHostStageConfigGatesInventoryAndStartup() {
     const auto inventoryBefore =
         runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
     const auto queueBefore = runtime.copyNativeScriptEventSnapshot();
-    if (!expect(inventoryBefore.has_value()
-                    && std::all_of(
-                        inventoryBefore->begin(), inventoryBefore->end(),
-                        [](const auto& row) {
-                            return std::all_of(
-                                row.begin(), row.end(),
-                                [](std::int32_t item) { return item == -1; });
-                        }),
-                "the unconfirmed StageConfig has not generated any items")
+    if (!expect(!inventoryBefore.has_value()
+                    && !runtime.mapRuntime().stateDataRuntime()
+                            .hasItemInventoryProjection(),
+                "the unconfirmed StageConfig has not generated any inventory projection")
         || !expect(queueBefore.has_value()
                     && queueBefore->queue.deferredStartIndex == 1
                     && queueBefore->queue.pendingEventIndices[0] == -1
@@ -3286,5 +3281,5 @@ int main() {
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 45 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 46 GameApplication bootstrap and Free Map startup test groups\n";
 }
