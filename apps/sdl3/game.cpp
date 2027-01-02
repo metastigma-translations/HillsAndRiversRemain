@@ -912,14 +912,16 @@ bool runStory(
             return false;
         }
         const auto localization = gameHost.loadEnglishLocalization(
-            resourceRoot / "English.lproj", 0);
+            resourceRoot / "English.lproj",
+            static_cast<std::int32_t>(stageIndex));
         if (!localization.gameLoaded() ||
             !localization.commonSentenceLoaded() ||
             localization.storyText !=
                 hills_and_rivers::resources::EventTextTableLoadStatus::loaded ||
             !localization.charaLoaded()) {
             std::fprintf(stderr,
-                "Story localization is incomplete (Game=%d, CommonSentence=%d, StoryTxt00=%d, Chara=%d).\n",
+                "Story stage %zu localization is incomplete (Game=%d, CommonSentence=%d, StoryTxt=%d, Chara=%d).\n",
+                stageIndex + 1u,
                 static_cast<int>(localization.game),
                 static_cast<int>(localization.commonSentence),
                 static_cast<int>(localization.storyText),

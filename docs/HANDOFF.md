@@ -3328,3 +3328,9 @@ The earlier SDL port incorrectly rendered `copyright.png` under the publisher lo
 - Default parser calls and Free Map remain strict and continue returning `native_nonadvancing_mode3_prefix` for unsupported controls. The Story factory exposes a provenance boolean when this recovery was used.
 - Synthetic tests cover control 7 and 11, exact prefix counts and cursor offsets, successful bounded event parsing, and rejection of the same inputs through the default/Free Map policy or mismatched Story section indexes.
 - This is a Windows Story compatibility recovery based on the saved three-pack-identical layout manifest, not a claim that the original ARM loader's counter bug is fixed or that live campaign play has been visually verified. Nested gameplay command handlers remain subject to their own implementation coverage.
+
+
+### Per-stage Story event text tables — 2027-01-02
+
+- Corrected the Story campaign loop to pass the active zero-based stage index into `loadEnglishLocalization()`. The previous fixed index 0 kept requesting `StoryTxt00.strings` after the map and `stageNN.yas` had advanced.
+- The event-text catalog formats selector 2 as `StoryTxt%02d.strings`; Story stages now request their matching `StoryTxt00` through `StoryTxt09` table.
