@@ -235,8 +235,14 @@ titleMenuAnimatedRows(
     const auto count = static_cast<long long>(modeIds.size());
     const auto rawBase = static_cast<long long>(lowerPosition);
     const auto base = (rawBase % count + count) % count;
-    const float fraction = std::clamp(
+    float fraction = std::clamp(
         scrollPosition - lowerPosition, 0.0F, 1.0F);
+    // An exact non-zero integer is the completed end of that scroll step,
+    // not the beginning of a new animation. Keep the final native slot
+    // geometry for that frame instead of snapping back to its start.
+    if (fraction == 0.0F && scrollPosition != 0.0F) {
+        fraction = 1.0F;
+    }
     const auto sequence = titleMenuSequence(
         modeIds, static_cast<std::size_t>(base));
 
