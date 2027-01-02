@@ -26,6 +26,27 @@ bool testKeyboard() {
                   && out.deviceId == 11 && out.repeat, "keyboard fields preserved");
 }
 
+bool testFullscreenShortcuts() {
+    SDL_KeyboardEvent key{};
+    key.key = SDLK_F11;
+    if (!expect(isWindowFullscreenShortcut(key), "F11 toggles fullscreen")) {
+        return false;
+    }
+    key.key = SDLK_RETURN;
+    key.mod = SDL_KMOD_LALT;
+    if (!expect(isWindowFullscreenShortcut(key), "Alt+Enter toggles fullscreen")) {
+        return false;
+    }
+    key.mod = SDL_KMOD_SHIFT;
+    if (!expect(!isWindowFullscreenShortcut(key), "Shift+Enter does not toggle")) {
+        return false;
+    }
+    key.key = SDLK_F11;
+    key.repeat = true;
+    return expect(!isWindowFullscreenShortcut(key),
+        "repeated keydown does not toggle fullscreen again");
+}
+
 bool testMouseMotion() {
     SDL_Event event{};
     event.type = SDL_EVENT_MOUSE_MOTION;
@@ -154,10 +175,11 @@ bool testCancelledTouchIsNotSyntheticRelease() {
 } // namespace
 
 int main() {
-    const bool passed = testKeyboard() && testMouseMotion() && testTouch()
-        && testWindowFiltering() && testResizeAndFocus() && testGamepad()
-        && testInputCancellation() && testCancelledTouchIsNotSyntheticRelease();
+    const bool passed = testKeyboard() && testFullscreenShortcuts()
+        && testMouseMotion() && testTouch() && testWindowFiltering()
+        && testResizeAndFocus() && testGamepad() && testInputCancellation()
+        && testCancelledTouchIsNotSyntheticRelease();
     if (!passed) return 1;
-    std::cout << "[PASS] 8 SDL3 platform event test groups\n";
+    std::cout << "[PASS] 9 SDL3 platform event test groups\n";
     return 0;
 }
