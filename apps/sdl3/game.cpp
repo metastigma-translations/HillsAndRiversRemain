@@ -888,6 +888,11 @@ bool runStory(
                 static_cast<int>(created.scriptEventInitError));
             return false;
         }
+        if (created.storyMode3CompatibilityRecoveryUsed) {
+            std::fprintf(stdout,
+                "Story section %zu: bounded mode-3 compatibility recovery enabled.\n",
+                stageIndex + 1u);
+        }
 
         GameApplication& application = *created.application;
         application.gameRuntime().state().resultTierHistoryA854 =

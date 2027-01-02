@@ -168,6 +168,13 @@ bool testStoryMode3CompatibilityRecoveryIsNarrowAndBounded() {
     const auto recovered6 = script::loadFreeMapScriptEvents(
         section6, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
 
+    const auto section7 = makeMap(7u, sevenEntryTail, 6u);
+    const auto section8 = makeMap(7u, sevenEntryTail, 7u);
+    const auto recovered7 = script::loadFreeMapScriptEvents(
+        section7, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+    const auto recovered8 = script::loadFreeMapScriptEvents(
+        section8, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+
     const auto elevenEntryTail = makeEventTail(11u, eventPayload);
     const auto section9 = makeMap(11u, elevenEntryTail, 8u);
     const auto recovered9 = script::loadFreeMapScriptEvents(
@@ -191,6 +198,16 @@ bool testStoryMode3CompatibilityRecoveryIsNarrowAndBounded() {
                       recovered6.snapshot.rawPrefixEntries.size() == 7u &&
                       recovered6.snapshot.descriptorTable.descriptors.size() == 1u,
                   "Story section6 control7 uses seven prefix entries and a bounded 256-read directory parse")
+        && expect(static_cast<bool>(recovered7) &&
+                      recovered7.directory.storyMode3CompatibilityRecovery &&
+                      recovered7.directory.prefixEntryCount == 7u &&
+                      recovered7.directory.eventCount == 1u,
+                  "Story section7 control7 uses the same bounded compatibility path")
+        && expect(static_cast<bool>(recovered8) &&
+                      recovered8.directory.storyMode3CompatibilityRecovery &&
+                      recovered8.directory.prefixEntryCount == 7u &&
+                      recovered8.directory.eventCount == 1u,
+                  "Story section8 control7 uses the same bounded compatibility path")
         && expect(static_cast<bool>(recovered9) &&
                       recovered9.directory.storyMode3CompatibilityRecovery &&
                       recovered9.directory.prefixEntryCount == 11u &&
@@ -1617,6 +1634,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 46 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 47 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
