@@ -632,6 +632,7 @@ jobs:
             "English.lproj/title_mode_select_001.png",
             "English.lproj/menu_button_top.png",
             "English.lproj/Introduction.strings",
+            "English.lproj/Config.strings",
             "English.lproj/ExplainMode.strings",
             "English.lproj/StoryTxt00.strings",
             "English.lproj/StoryTxt09.strings",
