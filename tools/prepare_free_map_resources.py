@@ -173,6 +173,7 @@ WAV_FILES = (
 AUDIO_FILES = (*M4A_FILES, *WAV_FILES)
 ENGLISH_FILES = (
     "Game.strings",
+    "Config.strings",
     "ExplainMode.strings",
     "Introduction.strings",
     *(f"StoryTxt{index:02d}.strings" for index in range(10)),
