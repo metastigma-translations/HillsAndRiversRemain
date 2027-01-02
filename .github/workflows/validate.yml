@@ -566,7 +566,8 @@ jobs:
           test_native_item_effect_positions
           test_game_engine_runtime
           test_native_base_hit_test
-          test_native_audio_assets test_native_deferred_map_tap
+          test_native_audio_assets test_sdl3_audio_volume_preference_store
+          test_native_deferred_map_tap
           test_event_name_id_lookup test_script_yes_no_choice
           test_native_free_map_stage_config test_native_item_drop_replacement
           test_story_resources test_title_menu_help_text test_png_image
