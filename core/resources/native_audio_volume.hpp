@@ -15,6 +15,31 @@ inline constexpr float kNativeAudioSliderWidth = 238.0F;
 inline constexpr float kNativeAudioSliderHeight = 16.0F;
 inline constexpr float kNativeAudioSliderKnobWidth = 16.0F;
 
+// Native Scene::Config layout from the original ARMv6/ARMv7 Mach-O.
+inline constexpr float kNativeConfigCanvasWidth = 480.0F;
+inline constexpr float kNativeConfigCanvasHeight = 320.0F;
+inline constexpr float kNativeConfigSwitchX = 370.0F;
+inline constexpr float kNativeConfigSwitchWidth = 102.0F;
+inline constexpr float kNativeConfigSwitchHeight = 37.0F;
+inline constexpr float kNativeConfigSwitchKnobWidth = 64.0F;
+inline constexpr float kNativeConfigSwitchKnobHeight = 27.0F;
+inline constexpr float kNativeConfigOrientationSwitchY = 74.0F;
+inline constexpr float kNativeConfigSeSwitchY = 172.0F;
+inline constexpr float kNativeConfigBgmSwitchY = 225.0F;
+inline constexpr float kNativeConfigBackX = 382.0F;
+inline constexpr float kNativeConfigBackY = 275.0F;
+inline constexpr float kNativeConfigBackWidth = 90.0F;
+inline constexpr float kNativeConfigBackHeight = 41.0F;
+
+// Native Config::drawText() placement constants.
+inline constexpr float kNativeConfigLabelX = 218.0F;
+inline constexpr float kNativeConfigVolumeLabelY = 14.0F;
+inline constexpr float kNativeConfigOrientationLabelY = 84.0F;
+inline constexpr float kNativeConfigSeLabelY = 182.0F;
+inline constexpr float kNativeConfigBgmLabelY = 235.0F;
+inline constexpr float kNativeConfigTitleX = 225.0F;
+inline constexpr float kNativeConfigTitleY = 130.0F;
+
 [[nodiscard]] constexpr float clampNativeCommonAudioVolume(
     float volume) noexcept {
     if (!(volume >= 0.0F)) return 0.0F;
