@@ -3301,3 +3301,11 @@ The native `drawMenu` literal pool also contains the 226.0 x-anchor separately f
 ### Title copyright placement correction — 2027-01-02
 
 The earlier SDL port incorrectly rendered `copyright.png` under the publisher logo during the Boot splash. The original Mach-O separates these responsibilities: `Scene::Boot::drawLogo()` at ARMv7 0xE0E4 draws the logo texture; `Scene::Title::drawCopyright()` at 0x55578 is a distinct title-scene method. `Scene::Title::drawPicker()` (0x555A4) calls `TitlePicker::draw()` and then `drawCopyright()` at 0x55628. The copyright draw uses `Texture::drawEff(0.0F, 302.875F)`, with the image's intrinsic dimensions. The SDL port now omits copyright from the Boot loop and draws the loaded `copyright.png` at that exact logical position after the TitlePicker content, matching the original bottom-of-menu placement. Resource staging keeps the image at the app root; the preparation-script comment was corrected accordingly.
+
+
+### Windows Boot logo centering and title BGM connection — 2027-01-02
+
+- The Boot logo was horizontally centered but used the hard-coded vertical anchor `y=112`. Replaced that placement with a tested 480×320 center-fit geometry helper. The previous 340×170 maximum fit bounds and aspect ratio are preserved; the complete rendered logo rectangle is now centered at (240,160).
+- Connected the existing native BGM catalog and SDL3 playback path to the title scene: after the Boot splash, catalog track 0 (`title.m4a`) starts and its stream is serviced during the title loop. Missing audio hardware/decoder is non-fatal and does not prevent entering Story or Free Map. Playback is stopped before SDL shutdown.
+- Regression coverage checks the exact centered rectangle, fit bounds, and invalid-dimension behavior.
+- Next implementation target remains gameplay progression: replace the stage-zero-only Story runner with the confirmed native next-stage map/resource transition, keeping stage state and stage-specific animations in the same live application. The current patch does not claim that stage 1→2 progression is already connected.

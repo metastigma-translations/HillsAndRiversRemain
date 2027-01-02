@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 #include <vector>
 
 namespace hills_and_rivers::platform::sdl3 {
@@ -33,6 +34,37 @@ struct TitleCopyrightRect {
     float width{0.0F};
     float height{0.0F};
 };
+
+struct TitleBootLogoRect {
+    float x{0.0F};
+    float y{0.0F};
+    float width{0.0F};
+    float height{0.0F};
+};
+
+[[nodiscard]] inline TitleBootLogoRect titleBootLogoGeometry(
+    float textureWidth,
+    float textureHeight) noexcept {
+    if (!(textureWidth > 0.0F) || !(textureHeight > 0.0F)) return {};
+
+    constexpr float kCanvasWidth = 480.0F;
+    constexpr float kCanvasHeight = 320.0F;
+    constexpr float kMaximumLogoWidth = 340.0F;
+    constexpr float kMaximumLogoHeight = 170.0F;
+    const float scale = std::min({
+        1.0F,
+        kMaximumLogoWidth / textureWidth,
+        kMaximumLogoHeight / textureHeight
+    });
+    const float width = textureWidth * scale;
+    const float height = textureHeight * scale;
+    return {
+        (kCanvasWidth - width) * 0.5F,
+        (kCanvasHeight - height) * 0.5F,
+        width,
+        height
+    };
+}
 
 [[nodiscard]] inline TitleCopyrightRect titleCopyrightGeometry(
     float textureWidth,

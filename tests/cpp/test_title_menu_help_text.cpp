@@ -13,6 +13,7 @@ using hills_and_rivers::platform::sdl3::buildTitleMenuModeList;
 using hills_and_rivers::platform::sdl3::titleMenuSequence;
 using hills_and_rivers::platform::sdl3::titleMenuRowGeometry;
 using hills_and_rivers::platform::sdl3::titleCopyrightGeometry;
+using hills_and_rivers::platform::sdl3::titleBootLogoGeometry;
 using hills_and_rivers::resources::BinaryPlistStringTableStatus;
 
 namespace {
@@ -119,6 +120,19 @@ bool testFiveRowSequenceAndNativeGeometry() {
     return true;
 }
 
+bool testBootLogoIsCenteredInTheTitleCanvas() {
+    const auto logo = titleBootLogoGeometry(400.0F, 200.0F);
+    return expect(logo.width == 340.0F && logo.height == 170.0F,
+                  "Boot logo keeps the existing maximum fit bounds")
+        && expect(logo.x == 70.0F && logo.y == 75.0F,
+                  "Boot logo is centered in the complete 480x320 title canvas")
+        && expect(logo.x + logo.width * 0.5F == 240.0F &&
+                  logo.y + logo.height * 0.5F == 160.0F,
+                  "Boot logo center equals the logical screen center")
+        && expect(titleBootLogoGeometry(0.0F, 100.0F).width == 0.0F,
+                  "invalid logo dimensions yield an empty render rectangle");
+}
+
 bool testCopyrightUsesNativeTitleScenePosition() {
     const auto rect = titleCopyrightGeometry(480.0F, 18.0F);
     return expect(rect.x == 0.0F && rect.y == 302.875F,
@@ -151,6 +165,7 @@ int main() {
         testNativeTitleModeIdsResolveTheOriginalHelpKeys()
         && testNativeModeListUsesSaveDataOrderAndUnconditionalTutorial()
         && testFiveRowSequenceAndNativeGeometry()
+        && testBootLogoIsCenteredInTheTitleCanvas()
         && testCopyrightUsesNativeTitleScenePosition()
         && testLocalizedHelpTextLoadsAndFollowsTheSelectedMode();
     if (passed) {

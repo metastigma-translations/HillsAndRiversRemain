@@ -4,6 +4,7 @@
 #include "../../platform/sdl3/windows_event_text_rasterizer.hpp"
 #include "../../platform/sdl3/free_map_view_host.hpp"
 #include "../../platform/sdl3/sdl3_png_texture.hpp"
+#include "../../platform/sdl3/sdl3_audio_host.hpp"
 #include "../../core/game/free_map_item_inventory_runtime.hpp"
 
 #include <SDL3/SDL.h>
@@ -24,6 +25,7 @@
 namespace {
 
 using hills_and_rivers::platform::sdl3::FreeMapViewHost;
+using hills_and_rivers::platform::sdl3::Sdl3AudioHost;
 using hills_and_rivers::platform::sdl3::TitleMenuHelpText;
 using hills_and_rivers::resources::BinaryPlistStringTableStatus;
 using hills_and_rivers::platform::sdl3::GameApplication;
@@ -391,22 +393,32 @@ std::optional<TitleSelection> runTitleMenu(
         (void)SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         (void)SDL_RenderClear(renderer);
 
-        const float logoScale = std::min({
-            1.0F,
-            340.0F / static_cast<float>(std::max(1, assets.logo.width)),
-            170.0F / static_cast<float>(std::max(1, assets.logo.height))
-        });
-        const float logoWidth = static_cast<float>(assets.logo.width) * logoScale;
-        const float logoHeight = static_cast<float>(assets.logo.height) * logoScale;
+        const auto logoRect =
+            hills_and_rivers::platform::sdl3::titleBootLogoGeometry(
+                static_cast<float>(assets.logo.width),
+                static_cast<float>(assets.logo.height));
         drawTexture(renderer, assets.logo,
             SDL_FRect{
-                (480.0F - logoWidth) * 0.5F,
-                112.0F - logoHeight * 0.5F,
-                logoWidth, logoHeight
+                logoRect.x, logoRect.y,
+                logoRect.width, logoRect.height
             },
             fade);
         SDL_RenderPresent(renderer);
         SDL_Delay(33);
+    }
+
+    // The native Manager BGM catalog maps index 0 to title.m4a. Start it
+    // when the Boot splash has transitioned into the title scene; audio is
+    // optional so a machine without a playback device can still reach the game.
+    Sdl3AudioHost titleAudio;
+    if (titleAudio.initialize(resourceRoot)) {
+        if (!titleAudio.playBackgroundMusic(0)) {
+            std::fprintf(stderr, "Title BGM unavailable: %s\n",
+                titleAudio.lastError().c_str());
+        }
+    } else {
+        std::fprintf(stderr, "Title audio unavailable: %s\n",
+            titleAudio.lastError().c_str());
     }
 
     // TitlePicker::createList filters SaveData::Mode in its native order.
@@ -688,6 +700,8 @@ std::optional<TitleSelection> runTitleMenu(
             }
         }
 
+        titleAudio.updateBackgroundMusic();
+
         const Uint64 now = SDL_GetTicks();
         while (now >= nextAnimationTick) {
             titleHost.advanceTitleAnimation();
@@ -835,6 +849,8 @@ std::optional<TitleSelection> runTitleMenu(
         SDL_Delay(4);
     }
 
+    titleAudio.stopBackgroundMusic();
+    titleAudio.shutdown();
     assets.destroy();
     titleHost.destroyRenderer();
     SDL_DestroyWindow(window);
