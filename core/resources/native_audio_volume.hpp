@@ -23,9 +23,10 @@ inline constexpr float kNativeConfigSwitchWidth = 102.0F;
 inline constexpr float kNativeConfigSwitchHeight = 37.0F;
 inline constexpr float kNativeConfigSwitchKnobWidth = 64.0F;
 inline constexpr float kNativeConfigSwitchKnobHeight = 27.0F;
-inline constexpr float kNativeConfigOrientationSwitchY = 74.0F;
+// Config row order as shown in the original iOS screen: BGM, SE, rotation lock.
+inline constexpr float kNativeConfigBgmSwitchY = 74.0F;
 inline constexpr float kNativeConfigSeSwitchY = 172.0F;
-inline constexpr float kNativeConfigBgmSwitchY = 225.0F;
+inline constexpr float kNativeConfigOrientationSwitchY = 225.0F;
 inline constexpr float kNativeConfigBackX = 382.0F;
 inline constexpr float kNativeConfigBackY = 275.0F;
 inline constexpr float kNativeConfigBackWidth = 90.0F;
@@ -34,11 +35,10 @@ inline constexpr float kNativeConfigBackHeight = 41.0F;
 // Native Config::drawText() placement constants.
 inline constexpr float kNativeConfigLabelX = 218.0F;
 inline constexpr float kNativeConfigVolumeLabelY = 14.0F;
-inline constexpr float kNativeConfigOrientationLabelY = 84.0F;
+inline constexpr float kNativeConfigBgmLabelY = 84.0F;
+inline constexpr float kNativeConfigPriorityLabelY = 130.0F;
 inline constexpr float kNativeConfigSeLabelY = 182.0F;
-inline constexpr float kNativeConfigBgmLabelY = 235.0F;
-inline constexpr float kNativeConfigTitleX = 225.0F;
-inline constexpr float kNativeConfigTitleY = 130.0F;
+inline constexpr float kNativeConfigRotateLabelY = 235.0F;
 
 [[nodiscard]] constexpr float clampNativeCommonAudioVolume(
     float volume) noexcept {
