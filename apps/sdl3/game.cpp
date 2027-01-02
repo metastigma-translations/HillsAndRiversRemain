@@ -38,6 +38,9 @@ using hills_and_rivers::resources::BinaryPlistStringTableStatus;
 using hills_and_rivers::platform::sdl3::GameApplication;
 using hills_and_rivers::platform::sdl3::GameApplicationCreateError;
 using hills_and_rivers::platform::sdl3::ApplicationConfig;
+using hills_and_rivers::platform::sdl3::isWindowFullscreenShortcut;
+using hills_and_rivers::platform::sdl3::toggleWindowFullscreen;
+using hills_and_rivers::resources::BinaryPlistStringTable;
 
 constexpr int kWindowWidth = 960;
 constexpr int kWindowHeight = 640;
@@ -103,6 +106,59 @@ void drawTextureRegion(
     (void)SDL_SetTextureAlphaMod(texture.texture, alpha);
     (void)SDL_RenderTexture(renderer, texture.texture, &source, &destination);
     (void)SDL_SetTextureAlphaMod(texture.texture, 255);
+}
+
+bool createRasterizedTextTexture(
+    SDL_Renderer* renderer,
+    std::string_view text,
+    int fontPixelHeight,
+    MenuTexture& output) {
+    output.destroy();
+    if (renderer == nullptr || text.empty()) return false;
+    const auto raster =
+        hills_and_rivers::platform::sdl3::WindowsEventTextRasterizer::
+            rasterizeUtf8(text, fontPixelHeight);
+    if (!raster.has_value() || raster->rgba.empty() ||
+        raster->width <= 0 || raster->height <= 0) {
+        return false;
+    }
+
+    SDL_Texture* texture = SDL_CreateTexture(
+        renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+        raster->width, raster->height);
+    if (texture == nullptr ||
+        !SDL_UpdateTexture(
+            texture, nullptr, raster->rgba.data(), raster->width * 4)) {
+        if (texture != nullptr) SDL_DestroyTexture(texture);
+        return false;
+    }
+    (void)SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+    (void)SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+    output.texture = texture;
+    output.width = raster->width;
+    output.height = raster->height;
+    return true;
+}
+
+void drawConfigText(
+    SDL_Renderer* renderer,
+    const MenuTexture& texture,
+    float x,
+    float y) {
+    if (renderer == nullptr || texture.texture == nullptr) return;
+    const SDL_FRect destination{
+        x, y, static_cast<float>(texture.width),
+        static_cast<float>(texture.height)
+    };
+    SDL_FRect shadow = destination;
+    shadow.x += 1.0F;
+    shadow.y += 1.0F;
+    (void)SDL_SetTextureColorMod(texture.texture, 0, 0, 0);
+    (void)SDL_SetTextureAlphaMod(texture.texture, 160);
+    (void)SDL_RenderTexture(renderer, texture.texture, nullptr, &shadow);
+    (void)SDL_SetTextureColorMod(texture.texture, 255, 255, 255);
+    (void)SDL_SetTextureAlphaMod(texture.texture, 255);
+    drawTexture(renderer, texture, destination);
 }
 
 bool rasterizeTitleHelpText(
@@ -245,25 +301,38 @@ void drawTitleOptionSwitch(
     bool enabled) {
     if (renderer == nullptr || texture.texture == nullptr) return;
 
-    // sound_switch.png is a control atlas. Draw its 102x37 frame separately,
-    // then draw only the 64x27 silver thumb (not the adjacent ON/OFF lettering).
-    const SDL_FRect frameSource{0.0F, 0.0F, 102.0F, 37.0F};
+    // Native sound_switch.png has a 102x37 gold frame and a lower strip
+    // containing ON text, the movable thumb, and OFF text. Draw the active
+    // state label and thumb from their original atlas regions.
+    constexpr SDL_FRect frameSource{0.0F, 0.0F, 102.0F, 37.0F};
+    constexpr SDL_FRect onLabelSource{0.0F, 64.0F, 52.0F, 27.0F};
+    constexpr SDL_FRect knobSource{52.0F, 64.0F, 64.0F, 27.0F};
+    constexpr SDL_FRect offLabelSource{116.0F, 64.0F, 64.0F, 27.0F};
     drawTextureRegion(renderer, texture, frameSource, nativeTouchRect);
 
-    constexpr float kNativeSwitchKnobWidth =
+    constexpr float knobWidth =
         hills_and_rivers::resources::kNativeConfigSwitchKnobWidth;
-    constexpr float kNativeSwitchKnobHeight =
+    constexpr float knobHeight =
         hills_and_rivers::resources::kNativeConfigSwitchKnobHeight;
-    constexpr SDL_FRect knobSource{52.0F, 64.0F, 64.0F, 27.0F};
-    const float travel = std::max(
-        0.0F, nativeTouchRect.w - kNativeSwitchKnobWidth);
-    const SDL_FRect knobDestination{
-        nativeTouchRect.x + (enabled ? travel : 0.0F),
-        nativeTouchRect.y + (nativeTouchRect.h - kNativeSwitchKnobHeight) * 0.5F,
-        kNativeSwitchKnobWidth,
-        kNativeSwitchKnobHeight
-    };
-    drawTextureRegion(renderer, texture, knobSource, knobDestination);
+    constexpr float knobTravel = 38.0F;
+    const float knobY = nativeTouchRect.y +
+        (nativeTouchRect.h - knobHeight) * 0.5F;
+
+    if (enabled) {
+        drawTextureRegion(renderer, texture, onLabelSource, SDL_FRect{
+            nativeTouchRect.x, knobY, 52.0F, knobHeight
+        });
+        drawTextureRegion(renderer, texture, knobSource, SDL_FRect{
+            nativeTouchRect.x + knobTravel, knobY, knobWidth, knobHeight
+        });
+    } else {
+        drawTextureRegion(renderer, texture, offLabelSource, SDL_FRect{
+            nativeTouchRect.x + knobTravel, knobY, 64.0F, knobHeight
+        });
+        drawTextureRegion(renderer, texture, knobSource, SDL_FRect{
+            nativeTouchRect.x, knobY, knobWidth, knobHeight
+        });
+    }
 }
 
 void drawTitleOptionBack(
@@ -272,8 +341,7 @@ void drawTitleOptionBack(
     const SDL_FRect& destination,
     bool selected) {
     if (renderer == nullptr || texture.texture == nullptr) return;
-    // The 256x64 atlas contains two 128x64 Return-button states side by side.
-    // Select the bright frame only while the Back row has keyboard focus.
+    // Each half of the 256x64 atlas is one complete native Back state.
     const SDL_FRect source{
         selected ? 128.0F : 0.0F, 0.0F, 128.0F, 64.0F
     };
@@ -349,6 +417,12 @@ struct TitleAssets {
     MenuTexture soundFace{};
     MenuTexture soundSwitch{};
     MenuTexture optionsBack{};
+    BinaryPlistStringTable configStrings{};
+    MenuTexture configVolumeText{};
+    MenuTexture configBgmText{};
+    std::array<MenuTexture, 2> configPriorityText{};
+    MenuTexture configSeText{};
+    MenuTexture configRotateText{};
 
     void destroy() noexcept {
         cursor.destroy();
@@ -366,8 +440,47 @@ struct TitleAssets {
         soundFace.destroy();
         soundSwitch.destroy();
         optionsBack.destroy();
+        configVolumeText.destroy();
+        configBgmText.destroy();
+        for (MenuTexture& line : configPriorityText) line.destroy();
+        configSeText.destroy();
+        configRotateText.destroy();
     }
 };
+
+bool createConfigTextAssets(
+    SDL_Renderer* renderer,
+    TitleAssets& assets) {
+    const auto volume = assets.configStrings.find("Volume");
+    const auto bgm = assets.configStrings.find("Bgm");
+    const auto priority = assets.configStrings.find("Priority");
+    const auto effects = assets.configStrings.find("Se");
+    const auto rotate = assets.configStrings.find("Rotate");
+    if (!volume || !bgm || !priority || !effects || !rotate) return false;
+
+    const std::size_t lineBreak = priority->find_first_of("\r\n");
+    if (lineBreak == std::string_view::npos) return false;
+    const std::string_view firstLine = priority->substr(0, lineBreak);
+    std::size_t secondStart = lineBreak;
+    while (secondStart < priority->size() &&
+           ((*priority)[secondStart] == '\r' ||
+            (*priority)[secondStart] == '\n')) {
+        ++secondStart;
+    }
+    const std::string_view secondLine = priority->substr(secondStart);
+    return createRasterizedTextTexture(
+               renderer, *volume, 16, assets.configVolumeText) &&
+        createRasterizedTextTexture(
+               renderer, *bgm, 16, assets.configBgmText) &&
+        createRasterizedTextTexture(
+               renderer, firstLine, 10, assets.configPriorityText[0]) &&
+        createRasterizedTextTexture(
+               renderer, secondLine, 10, assets.configPriorityText[1]) &&
+        createRasterizedTextTexture(
+               renderer, *effects, 16, assets.configSeText) &&
+        createRasterizedTextTexture(
+               renderer, *rotate, 16, assets.configRotateText);
+}
 
 bool loadTitleAssets(
     SDL_Renderer* renderer,
@@ -407,13 +520,22 @@ bool loadTitleAssets(
     const bool helpText = assets.helpText.loadFile(
         english / "ExplainMode.strings") ==
         BinaryPlistStringTableStatus::success;
+    const bool configStrings = assets.configStrings.loadFile(
+        english / "Config.strings") ==
+        BinaryPlistStringTableStatus::success;
+    const bool configText = configStrings &&
+        createConfigTextAssets(renderer, assets);
     if (!helpText) {
         std::fprintf(stderr,
             "Unable to load English.lproj/ExplainMode.strings for the title menu.\\n");
     }
+    if (!configText) {
+        std::fprintf(stderr,
+            "Unable to load/rasterize native English.lproj/Config.strings.\\n");
+    }
     return logo && copyright && cursor && helpFrame && storyLoadButton &&
         mode001 && mode002 && mode004 && soundSeekbar && soundFace &&
-        soundSwitch && optionsBack && helpText;
+        soundSwitch && optionsBack && helpText && configText;
 }
 
 enum class MenuAction {
@@ -604,11 +726,11 @@ std::optional<TitleSelection> runTitleMenu(
     constexpr SDL_FRect optionsSliderHitArea{
         218.0F, 27.0F, 247.0F, 40.0F
     };
-    // Native Config switch touch rectangles are 102x37. Their confirmed
-    // origins are x=370 with rows y=74 (orientation), 172 (SE), 225 (BGM).
-    constexpr SDL_FRect optionsOrientationSwitch{
+    // Native Config switch touch rectangles are 102x37. The first row
+    // is BGM, the second is SE, and the third is orientation lock.
+    constexpr SDL_FRect optionsBgmButton{
         hills_and_rivers::resources::kNativeConfigSwitchX,
-        hills_and_rivers::resources::kNativeConfigOrientationSwitchY,
+        hills_and_rivers::resources::kNativeConfigBgmSwitchY,
         hills_and_rivers::resources::kNativeConfigSwitchWidth,
         hills_and_rivers::resources::kNativeConfigSwitchHeight
     };
@@ -618,25 +740,18 @@ std::optional<TitleSelection> runTitleMenu(
         hills_and_rivers::resources::kNativeConfigSwitchWidth,
         hills_and_rivers::resources::kNativeConfigSwitchHeight
     };
-    constexpr SDL_FRect optionsBgmButton{
+    constexpr SDL_FRect optionsOrientationSwitch{
         hills_and_rivers::resources::kNativeConfigSwitchX,
-        hills_and_rivers::resources::kNativeConfigBgmSwitchY,
+        hills_and_rivers::resources::kNativeConfigOrientationSwitchY,
         hills_and_rivers::resources::kNativeConfigSwitchWidth,
         hills_and_rivers::resources::kNativeConfigSwitchHeight
     };
-    // Config::createButton() sets the real freemap_back_button hit rectangle.
+    // Native artwork and hit rect share the confirmed 90x41 Back geometry.
     constexpr SDL_FRect optionsBackButton{
         hills_and_rivers::resources::kNativeConfigBackX,
         hills_and_rivers::resources::kNativeConfigBackY,
         hills_and_rivers::resources::kNativeConfigBackWidth,
         hills_and_rivers::resources::kNativeConfigBackHeight
-    };
-    // The 128x64 atlas frame is drawn at half scale; the larger native
-    // rectangle above remains the independent touch/click hit area.
-    constexpr SDL_FRect optionsBackArtwork{
-        hills_and_rivers::resources::kNativeConfigBackX,
-        hills_and_rivers::resources::kNativeConfigBackY,
-        64.0F, 32.0F
     };
 
     hills_and_rivers::platform::sdl3::TitleMenuScrollState menuScroll{};
@@ -873,9 +988,9 @@ std::optional<TitleSelection> runTitleMenu(
                     if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE) {
                         closeOptions();
                     } else if (key == SDLK_UP) {
-                        optionsSelectedRow = (optionsSelectedRow + 3) % 4;
+                        optionsSelectedRow = (optionsSelectedRow + 4) % 5;
                     } else if (key == SDLK_DOWN) {
-                        optionsSelectedRow = (optionsSelectedRow + 1) % 4;
+                        optionsSelectedRow = (optionsSelectedRow + 1) % 5;
                     } else if (key == SDLK_LEFT || key == SDLK_RIGHT ||
                                key == SDLK_KP_MINUS || key == SDLK_KP_PLUS) {
                         const int direction =
@@ -897,7 +1012,7 @@ std::optional<TitleSelection> runTitleMenu(
                                key == SDLK_SPACE) {
                         if (optionsSelectedRow == 1) toggleOptionsBgm();
                         else if (optionsSelectedRow == 2) toggleOptionsSe();
-                        else if (optionsSelectedRow == 3) closeOptions();
+                        else if (optionsSelectedRow == 4) closeOptions();
                     }
                     continue;
                 }
@@ -1132,7 +1247,9 @@ std::optional<TitleSelection> runTitleMenu(
         }
         (void)SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         (void)SDL_RenderClear(renderer);
-        (void)titleHost.drawTitleAnimationFrame(480, 320);
+        if (!optionOpen) {
+            (void)titleHost.drawTitleAnimationFrame(480, 320);
+        }
 
         const SDL_FRect panel = generalPicker
             ? SDL_FRect{145.0F, 184.0F, 190.0F, 126.0F}
@@ -1202,48 +1319,52 @@ std::optional<TitleSelection> runTitleMenu(
                 "The native Tutorial Manager path is not yet ported.");
             drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
         } else if (optionOpen) {
-            // All controls below use the original loose PNGs from the app tree.
-            // sound_face.png is the Config face-panel over the live title
-            // animation, not a full-canvas background. Draw at native pixel
-            // dimensions so the lower BGM/Back rows stay on the title scene.
+            // Scene::Config is a separate full-canvas screen, not a panel over
+            // TitlePicker. Its original 480x320 sound_face artwork fills the
+            // logical viewport and the Config.strings labels are rasterized
+            // with the Windows system-font adapter.
             drawTexture(renderer, assets.soundFace, SDL_FRect{
                 0.0F, 0.0F,
-                static_cast<float>(assets.soundFace.width),
-                static_cast<float>(assets.soundFace.height)
+                hills_and_rivers::resources::kNativeConfigCanvasWidth,
+                hills_and_rivers::resources::kNativeConfigCanvasHeight
             });
             drawTitleOptionSlider(
                 renderer, assets.soundSeekbar, optionsSlider,
                 audioPreferences.volume);
-            // The Windows build cannot rotate the viewport. Keep the native
-            // orientation control visible in its original row, fixed enabled.
-            drawCenteredText(renderer,
+            drawConfigText(renderer, assets.configVolumeText,
                 hills_and_rivers::resources::kNativeConfigLabelX,
-                hills_and_rivers::resources::kNativeConfigVolumeLabelY, "VOLUME");
-            drawCenteredText(renderer,
+                hills_and_rivers::resources::kNativeConfigVolumeLabelY);
+            drawConfigText(renderer, assets.configBgmText,
                 hills_and_rivers::resources::kNativeConfigLabelX,
-                hills_and_rivers::resources::kNativeConfigOrientationLabelY,
-                "FIX ORIENTATION");
-            drawCenteredText(renderer,
-                hills_and_rivers::resources::kNativeConfigLabelX,
-                hills_and_rivers::resources::kNativeConfigSeLabelY,
-                "SOUND EFFECTS");
-            drawCenteredText(renderer,
-                hills_and_rivers::resources::kNativeConfigLabelX,
-                hills_and_rivers::resources::kNativeConfigBgmLabelY, "BGM");
-            drawCenteredText(renderer,
+                hills_and_rivers::resources::kNativeConfigBgmLabelY);
+            drawConfigText(renderer, assets.configPriorityText[0],
                 hills_and_rivers::resources::kNativeConfigTitleX,
-                hills_and_rivers::resources::kNativeConfigTitleY, "OPTIONS");
-            drawTitleOptionSwitch(
-                renderer, assets.soundSwitch, optionsOrientationSwitch, true);
-            drawTitleOptionSwitch(
-                renderer, assets.soundSwitch, optionsSeButton,
-                audioPreferences.soundEffectsEnabled);
+                hills_and_rivers::resources::kNativeConfigPriorityLabelY);
+            drawConfigText(renderer, assets.configPriorityText[1],
+                hills_and_rivers::resources::kNativeConfigTitleX,
+                hills_and_rivers::resources::kNativeConfigPriorityLabelY + 13.0F);
+            drawConfigText(renderer, assets.configSeText,
+                hills_and_rivers::resources::kNativeConfigLabelX,
+                hills_and_rivers::resources::kNativeConfigSeLabelY);
+            drawConfigText(renderer, assets.configRotateText,
+                hills_and_rivers::resources::kNativeConfigLabelX,
+                hills_and_rivers::resources::kNativeConfigRotateLabelY);
+
             drawTitleOptionSwitch(
                 renderer, assets.soundSwitch, optionsBgmButton,
                 audioPreferences.bgmEnabled);
+            drawTitleOptionSwitch(
+                renderer, assets.soundSwitch, optionsSeButton,
+                audioPreferences.soundEffectsEnabled);
+            // Windows has a fixed landscape viewport. Preserve the stored
+            // CommonConfig orientation state visually but do not offer a
+            // rotation action that the platform cannot honor.
+            drawTitleOptionSwitch(
+                renderer, assets.soundSwitch, optionsOrientationSwitch,
+                audioPreferences.fixOrientation);
             drawTitleOptionBack(
-                renderer, assets.optionsBack, optionsBackArtwork,
-                optionsSelectedRow == 3);
+                renderer, assets.optionsBack, optionsBackButton,
+                optionsSelectedRow == 4);
             if (optionsSaveFailed) {
                 drawCenteredText(renderer, 280.0F, 237.0F,
                     "PREFERENCE SAVE FAILED");
@@ -1304,17 +1425,17 @@ std::optional<TitleSelection> runTitleMenu(
                 renderer, assets.helpTextLines, assets.helpTextLineCount);
         }
 
-        // Scene::Title::drawPicker() calls drawCopyright() after TitlePicker.
-        // ARMv7 0x55578 passes (0.0F, 302.875F) to Texture::drawEff(), which
-        // preserves the copyright texture's native dimensions.
-        const auto copyrightRect =
-            hills_and_rivers::platform::sdl3::titleCopyrightGeometry(
-                static_cast<float>(assets.copyright.width),
-                static_cast<float>(assets.copyright.height));
-        drawTexture(renderer, assets.copyright, SDL_FRect{
-            copyrightRect.x, copyrightRect.y,
-            copyrightRect.width, copyrightRect.height
-        });
+        // TitlePicker's copyright belongs to the title screen, not Config.
+        if (!optionOpen) {
+            const auto copyrightRect =
+                hills_and_rivers::platform::sdl3::titleCopyrightGeometry(
+                    static_cast<float>(assets.copyright.width),
+                    static_cast<float>(assets.copyright.height));
+            drawTexture(renderer, assets.copyright, SDL_FRect{
+                copyrightRect.x, copyrightRect.y,
+                copyrightRect.width, copyrightRect.height
+            });
+        }
 
         SDL_RenderPresent(renderer);
         SDL_Delay(4);
