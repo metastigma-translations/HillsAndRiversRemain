@@ -27,6 +27,22 @@ struct TitleMenuRow {
     float scale{1.0F};
 };
 
+struct TitleCopyrightRect {
+    float x{0.0F};
+    float y{0.0F};
+    float width{0.0F};
+    float height{0.0F};
+};
+
+[[nodiscard]] inline TitleCopyrightRect titleCopyrightGeometry(
+    float textureWidth,
+    float textureHeight) noexcept {
+    // Scene::Title::drawCopyright() at ARMv7 0x55578 calls Texture::drawEff
+    // with an X origin of 0 and the exact Y literal 0x43970000 (302.875).
+    // drawEff uses the texture's intrinsic logical width and height.
+    return {0.0F, 302.875F, textureWidth, textureHeight};
+}
+
 [[nodiscard]] inline std::vector<std::int32_t> buildTitleMenuModeList(
     const TitleModeFlags& flags) {
     std::vector<std::int32_t> ids;

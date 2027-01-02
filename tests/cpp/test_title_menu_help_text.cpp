@@ -12,6 +12,7 @@ using hills_and_rivers::platform::sdl3::TitleModeFlags;
 using hills_and_rivers::platform::sdl3::buildTitleMenuModeList;
 using hills_and_rivers::platform::sdl3::titleMenuSequence;
 using hills_and_rivers::platform::sdl3::titleMenuRowGeometry;
+using hills_and_rivers::platform::sdl3::titleCopyrightGeometry;
 using hills_and_rivers::resources::BinaryPlistStringTableStatus;
 
 namespace {
@@ -118,6 +119,14 @@ bool testFiveRowSequenceAndNativeGeometry() {
     return true;
 }
 
+bool testCopyrightUsesNativeTitleScenePosition() {
+    const auto rect = titleCopyrightGeometry(480.0F, 18.0F);
+    return expect(rect.x == 0.0F && rect.y == 302.875F,
+                  "copyright uses native Title::drawCopyright coordinates")
+        && expect(rect.width == 480.0F && rect.height == 18.0F,
+                  "copyright keeps the texture's native dimensions");
+}
+
 bool testLocalizedHelpTextLoadsAndFollowsTheSelectedMode() {
     TitleMenuHelpText helpText;
     if (!expect(
@@ -142,6 +151,7 @@ int main() {
         testNativeTitleModeIdsResolveTheOriginalHelpKeys()
         && testNativeModeListUsesSaveDataOrderAndUnconditionalTutorial()
         && testFiveRowSequenceAndNativeGeometry()
+        && testCopyrightUsesNativeTitleScenePosition()
         && testLocalizedHelpTextLoadsAndFollowsTheSelectedMode();
     if (passed) {
         std::cout << "All title menu help text tests passed\n";

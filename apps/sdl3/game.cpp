@@ -371,9 +371,8 @@ std::optional<TitleSelection> runTitleMenu(
     std::optional<TitleSelection> result;
     bool running = true;
 
-    // Scene::Boot draws the original logo/copyright textures before it asks
-    // Manager to switch to Scene::Title. Keep this as a separate scene phase;
-    // it is not part of the title menu or the Story bootstrap.
+    // Boot::drawLogo() draws the publisher logo alone. The native copyright
+    // texture belongs to Scene::Title::drawCopyright(), called by drawPicker().
     for (int tick = 0; tick < 48 && running; ++tick) {
         SDL_Event event{};
         while (SDL_PollEvent(&event)) {
@@ -404,15 +403,6 @@ std::optional<TitleSelection> runTitleMenu(
                 (480.0F - logoWidth) * 0.5F,
                 112.0F - logoHeight * 0.5F,
                 logoWidth, logoHeight
-            },
-            fade);
-        const float copyrightWidth = static_cast<float>(assets.copyright.width);
-        const float copyrightHeight = static_cast<float>(assets.copyright.height);
-        drawTexture(renderer, assets.copyright,
-            SDL_FRect{
-                (480.0F - copyrightWidth) * 0.5F,
-                292.0F - copyrightHeight,
-                copyrightWidth, copyrightHeight
             },
             fade);
         SDL_RenderPresent(renderer);
@@ -828,6 +818,18 @@ std::optional<TitleSelection> runTitleMenu(
             drawTitleHelpText(
                 renderer, assets.helpTextLines, assets.helpTextLineCount);
         }
+
+        // Scene::Title::drawPicker() calls drawCopyright() after TitlePicker.
+        // ARMv7 0x55578 passes (0.0F, 302.875F) to Texture::drawEff(), which
+        // preserves the copyright texture's native dimensions.
+        const auto copyrightRect =
+            hills_and_rivers::platform::sdl3::titleCopyrightGeometry(
+                static_cast<float>(assets.copyright.width),
+                static_cast<float>(assets.copyright.height));
+        drawTexture(renderer, assets.copyright, SDL_FRect{
+            copyrightRect.x, copyrightRect.y,
+            copyrightRect.width, copyrightRect.height
+        });
 
         SDL_RenderPresent(renderer);
         SDL_Delay(4);

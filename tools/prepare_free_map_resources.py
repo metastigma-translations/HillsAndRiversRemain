@@ -84,8 +84,8 @@ GAMEPLAY_SPRITE_PNG_FILES = (
 # Actual title/menu art used by the primary Story entry flow. The English
 # localization directory is part of the original loose app filesystem.
 STORY_TITLE_PNG_FILES = (
-    # Boot::drawLogo uses the original company logo and copyright artwork
-    # before Manager::setNextScene(Title). Keep both in the loose EXE folder.
+    # Boot::drawLogo uses logo.png. copyright.png is drawn later by
+    # Scene::Title::drawCopyright() along the bottom of the main title menu.
     "copyright.png",
     "logo.png",
     "title_back_001.png",
