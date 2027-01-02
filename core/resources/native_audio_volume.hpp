@@ -36,6 +36,7 @@ inline constexpr float kNativeConfigBackHeight = 41.0F;
 inline constexpr float kNativeConfigLabelX = 218.0F;
 inline constexpr float kNativeConfigVolumeLabelY = 14.0F;
 inline constexpr float kNativeConfigBgmLabelY = 84.0F;
+inline constexpr float kNativeConfigPriorityX = 225.0F;
 inline constexpr float kNativeConfigPriorityLabelY = 130.0F;
 inline constexpr float kNativeConfigSeLabelY = 182.0F;
 inline constexpr float kNativeConfigRotateLabelY = 235.0F;
