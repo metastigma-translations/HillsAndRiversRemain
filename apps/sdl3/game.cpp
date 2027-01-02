@@ -1,4 +1,5 @@
 #include "../../platform/sdl3/game_application.hpp"
+#include "../../platform/sdl3/sdl3_application.hpp"
 #include "../../platform/sdl3/title_menu_help_text.hpp"
 #include "../../platform/sdl3/title_menu_layout.hpp"
 #include "../../platform/sdl3/windows_event_text_rasterizer.hpp"
@@ -505,7 +506,7 @@ std::optional<TitleSelection> runTitleMenu(
             } else if (event.type == SDL_EVENT_KEY_DOWN &&
                        isWindowFullscreenShortcut(event.key)) {
                 if (!toggleWindowFullscreen(window)) {
-                    std::fprintf(stderr, "Fullscreen toggle failed: %s\\n",
+                    std::fprintf(stderr, "Fullscreen toggle failed: %s\n",
                         SDL_GetError());
                 }
             }
@@ -840,7 +841,7 @@ std::optional<TitleSelection> runTitleMenu(
             if (event.type == SDL_EVENT_KEY_DOWN &&
                 isWindowFullscreenShortcut(event.key)) {
                 if (!toggleWindowFullscreen(window)) {
-                    std::fprintf(stderr, "Fullscreen toggle failed: %s\\n",
+                    std::fprintf(stderr, "Fullscreen toggle failed: %s\n",
                         SDL_GetError());
                 }
                 continue;
@@ -1196,7 +1197,6 @@ std::optional<TitleSelection> runTitleMenu(
                 "The native Tutorial Manager path is not yet ported.");
             drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
         } else if (optionOpen) {
-            // Scene::Config's original sound-face artwork is the screen base.
             // All controls below use the original loose PNGs from the app tree.
             // sound_face.png is the Config face-panel over the live title
             // animation, not a full-canvas background. Draw at native pixel
