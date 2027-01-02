@@ -1338,10 +1338,10 @@ std::optional<TitleSelection> runTitleMenu(
                 hills_and_rivers::resources::kNativeConfigLabelX,
                 hills_and_rivers::resources::kNativeConfigBgmLabelY);
             drawConfigText(renderer, assets.configPriorityText[0],
-                hills_and_rivers::resources::kNativeConfigTitleX,
+                hills_and_rivers::resources::kNativeConfigPriorityX,
                 hills_and_rivers::resources::kNativeConfigPriorityLabelY);
             drawConfigText(renderer, assets.configPriorityText[1],
-                hills_and_rivers::resources::kNativeConfigTitleX,
+                hills_and_rivers::resources::kNativeConfigPriorityX,
                 hills_and_rivers::resources::kNativeConfigPriorityLabelY + 13.0F);
             drawConfigText(renderer, assets.configSeText,
                 hills_and_rivers::resources::kNativeConfigLabelX,
