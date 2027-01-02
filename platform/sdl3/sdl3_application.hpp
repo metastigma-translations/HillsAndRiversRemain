@@ -33,6 +33,12 @@ struct ApplicationConfig {
     SDL_WindowFlags windowFlags{SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY};
 };
 
+// F11 and Alt+Enter toggle borderless desktop fullscreen for both the title
+// window and the GameApplication-owned Story/Free windows.
+[[nodiscard]] bool isWindowFullscreenShortcut(
+    const SDL_KeyboardEvent& event) noexcept;
+[[nodiscard]] bool toggleWindowFullscreen(SDL_Window* window) noexcept;
+
 class ApplicationHost {
 public:
     virtual ~ApplicationHost() = default;
