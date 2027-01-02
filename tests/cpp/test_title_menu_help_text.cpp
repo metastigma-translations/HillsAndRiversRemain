@@ -186,17 +186,19 @@ bool testTitleMenuTextureRowsInterpolateAcrossNativeSlots() {
         && expect(halfway[3].modeId == 1 && halfway[3].y == 185.0F &&
                   halfway[3].scale == 0.9F,
                   "the next texture grows toward the central selection slot")
-        && expect(next[1].modeId == 0 && next[1].y == 117.0F &&
-                  next[1].scale == 0.6F,
-                  "the previous selected texture completes its upward transition")
-        && expect(next[2].modeId == 1 && next[2].y == 141.0F &&
-                  next[2].scale == 0.8F,
-                  "the next texture reaches the former selected row")
-        && expect(next[3].modeId == 5 && next[3].y == 165.0F &&
-                  next[3].scale == 1.0F,
-                  "the new selected texture lands at the native focus position")
-        && expect(initial[5].y > 269.0F && next[5].y == 245.0F,
-                  "the sixth texture enters from below without popping at wraparound");
+        && expect(next[1].modeId == 0 && next[1].y == 141.0F &&
+                  next[1].scale == 0.8F,
+                  "the previous selected texture settles in the upper native row")
+        && expect(next[2].modeId == 1 && next[2].y == 165.0F &&
+                  next[2].scale == 1.0F,
+                  "the next texture lands on the central focus row after one step")
+        && expect(next[3].modeId == 5 && next[3].y == 205.0F &&
+                  next[3].scale == 0.8F,
+                  "the following texture settles in the lower native row")
+        && expect(initial[5].y > 269.0F && halfway[5].y < initial[5].y &&
+                  next[4].modeId == 7 && next[4].y == 245.0F &&
+                  next[5].y > 269.0F,
+                  "the entering texture hands off to the fifth row at the scroll boundary");
 }
 
 bool testBootLogoIsCenteredInTheTitleCanvas() {
