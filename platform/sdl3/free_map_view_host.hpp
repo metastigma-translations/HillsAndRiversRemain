@@ -8,6 +8,7 @@
 #include "../../core/resources/native_background_music_catalog.hpp"
 #include "../../core/resources/yas_frame_draw_plan.hpp"
 #include "../../core/resources/native_item_effect_asset_catalog.hpp"
+#include "../../core/resources/story_resource.hpp"
 #include "../../core/engine/manager_runtime.hpp"
 #include "../../core/battle/native_mt19937.hpp"
 #include "../../core/game/map_navigation.hpp"
