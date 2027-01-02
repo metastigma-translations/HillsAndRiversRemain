@@ -131,6 +131,33 @@ Exact key CFString address-materialization instructions in `save()`:
 
 The method sends the four setters; this note does not claim that a separate `synchronize` call occurs at each save.
 
+## Native Config screen geometry and loose artwork
+
+The original in-app `Scene::Config` screen is a 480×320 scene. Its Windows SDL3 implementation reads the original PNGs directly from the expanded resource tree:
+
+- `sound_face.png` — full-screen Config background (`Scene::Config::drawBackground()`).
+- `sound_seekbar.png` — volume slider artwork (`Scene::Config::createSlider()`).
+- `English.lproj/sound_switch.png` — switch/button artwork (`Scene::Config::createSwitch()`).
+- `English.lproj/freemap_back_button.png` — Back button, bound to `Config+0x1BC` and the guarded save path below.
+
+No ZIP is a runtime input. `resourceRoot` is the loose game resource directory beside the EXE; localized artwork is under `English.lproj`.
+
+Confirmed geometry from the original ARMv6/ARMv7 implementation:
+
+| Element | Native geometry (x, y, w, h) | Evidence |
+|---|---:|---|
+| Volume slider | 225, 39, 238, 16 | `Scene::Config::createSlider()` |
+| Orientation switch hit box | 370, 74, 102, 37 | `Scene::Config::createSwitch()` + `Control::Switch::getTouchRect()` |
+| SE switch hit box | 370, 172, 102, 37 | same |
+| BGM switch hit box | 370, 225, 102, 37 | same |
+| Back button | 382, 275, 90, 41 | `Scene::Config::createButton()` → `Control::Button::rect(CGRect)` |
+| Switch knob drawing area | 64×27 | `Control::Switch::drawButton()` constants |
+| Switch outer/touch area | 102×37 | `Control::Switch::drawFrame()` / `getTouchRect()` constants |
+
+`Scene::Config::drawText()` places its five text textures at `(218,14)`, `(218,84)`, `(218,182)`, `(218,235)`, and `(225,130)`. The Windows build keeps the orientation row visible but noninteractive because its viewport is fixed in landscape; BGM, SE, volume and Back remain interactive.
+
+`Scene::Config` paired function entries: ARMv7 `createSlider 0x8F618`, `createSwitch 0x8F764`, `createButton 0x8FA40`, `drawText 0x8FDAC`, `drawBackground 0x8FE6C`; ARMv6 `0x90F98`, `0x910E4`, `0x913C0`, `0x9172C`, `0x917F0`, respectively.
+
 ## In-app Config scene and live Manager propagation
 
 The separate in-game `Scene::Config` switch callbacks update `CommonConfig` fields and immediately call the corresponding `Manager` method(s):
