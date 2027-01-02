@@ -861,113 +861,141 @@ std::optional<TitleSelection> runTitleMenu(
 bool runStory(
     const std::filesystem::path& resourceRoot,
     std::int32_t playerGeneralId) {
-    FreeMapViewHost gameHost;
-    auto created = GameApplication::createFromStoryFiles(
-        resourceRoot / "map.dat",
-        resourceRoot / "stage.dat",
-        0u,
-        playerGeneralId,
-        kStorySceneId,
-        kArmySlotCount,
-        gameHost,
-        gameHost,
-        gameHost);
-    if (!created) {
-        std::fprintf(stderr,
-            "Story startup failed (error=%d, map=%d, stage=%d, events=%d, init=%d).\n",
-            static_cast<int>(created.error),
-            static_cast<int>(created.mapStateError),
-            static_cast<int>(created.storyStageDataError),
-            static_cast<int>(created.scriptEventError),
-            static_cast<int>(created.scriptEventInitError));
-        return false;
-    }
+    std::array<std::int32_t,
+        hills_and_rivers::resources::kStoryStageCount> campaignResultTierHistory{};
 
-    GameApplication& application = *created.application;
-    if (!gameHost.attachRuntime(application.gameRuntime(), true)) {
-        std::fprintf(stderr, "Story runtime startup failed: %s\n",
-            gameHost.lastRuntimeAttachError().c_str());
-        return false;
-    }
+    for (std::size_t stageIndex = 0;
+         stageIndex < hills_and_rivers::resources::kStoryStageCount;) {
+        FreeMapViewHost gameHost;
+        auto created = GameApplication::createFromStoryFiles(
+            resourceRoot / "map.dat",
+            resourceRoot / "stage.dat",
+            stageIndex,
+            playerGeneralId,
+            kStorySceneId,
+            kArmySlotCount,
+            gameHost,
+            gameHost,
+            gameHost);
+        if (!created) {
+            std::fprintf(stderr,
+                "Story stage %zu startup failed (error=%d, map=%d, stage=%d, events=%d, init=%d).\n",
+                stageIndex + 1u,
+                static_cast<int>(created.error),
+                static_cast<int>(created.mapStateError),
+                static_cast<int>(created.storyStageDataError),
+                static_cast<int>(created.scriptEventError),
+                static_cast<int>(created.scriptEventInitError));
+            return false;
+        }
 
-    const auto introStatus = gameHost.loadStoryIntroductionText(
-        resourceRoot / "English.lproj");
-    if (introStatus !=
-        hills_and_rivers::resources::BinaryPlistStringTableStatus::success) {
-        std::fprintf(stderr, "Introduction.strings could not be loaded (status=%d).\n",
-            static_cast<int>(introStatus));
-        return false;
-    }
-    const auto localization = gameHost.loadEnglishLocalization(
-        resourceRoot / "English.lproj", 0);
-    if (!localization.gameLoaded() ||
-        !localization.commonSentenceLoaded() ||
-        localization.storyText !=
-            hills_and_rivers::resources::EventTextTableLoadStatus::loaded ||
-        !localization.charaLoaded()) {
-        std::fprintf(stderr,
-            "Story localization is incomplete (Game=%d, CommonSentence=%d, StoryTxt00=%d, Chara=%d).\n",
-            static_cast<int>(localization.game),
-            static_cast<int>(localization.commonSentence),
-            static_cast<int>(localization.storyText),
-            static_cast<int>(localization.chara));
-        return false;
-    }
-    (void)gameHost.loadItemLocalization(resourceRoot / "English.lproj");
-    gameHost.setMapResourceDirectory(resourceRoot);
+        GameApplication& application = *created.application;
+        application.gameRuntime().state().resultTierHistoryA854 =
+            campaignResultTierHistory;
+        if (!gameHost.attachRuntime(application.gameRuntime(), true)) {
+            std::fprintf(stderr, "Story runtime startup failed: %s\n",
+                gameHost.lastRuntimeAttachError().c_str());
+            return false;
+        }
 
-    ApplicationConfig config{};
-    config.title = "Hills and Rivers Remain";
-    config.width = kWindowWidth;
-    config.height = kWindowHeight;
-    if (!application.start(config)) {
-        std::fprintf(stderr, "Story SDL startup failed: %s\n",
-            application.lastError().c_str());
-        return false;
-    }
-    if (!gameHost.attachWindow(application.window())) {
-        std::fprintf(stderr, "Story renderer startup failed: %s\n",
-            gameHost.lastRendererError().c_str());
-        application.shutdown();
-        return false;
-    }
-    const auto shutdownStoryApplication = [&]() {
-        gameHost.destroyRenderer();
-        gameHost.shutdownAudio();
-        application.shutdown();
-    };
-    if (!gameHost.loadStoryStageAnimation(resourceRoot, 0u)) {
-        std::fprintf(stderr, "Story stage01 animation unavailable: %s\n",
-            gameHost.storyAnimationResourceStatus().c_str());
-        shutdownStoryApplication();
-        return false;
-    }
-    if (!gameHost.loadStoryStartAnimation(resourceRoot)) {
-        std::fprintf(stderr, "Story start animation unavailable: %s\n",
-            gameHost.storyAnimationResourceStatus().c_str());
-        shutdownStoryApplication();
-        return false;
-    }
-    if (!gameHost.loadNativeGameplaySprites(resourceRoot)) {
-        std::fprintf(stderr, "Story base/infantry sprites unavailable: %s\n",
-            gameHost.gameplaySpriteStatus().c_str());
-        shutdownStoryApplication();
-        return false;
-    }
-    if (!gameHost.loadNativeMapTextures()) {
-        std::fprintf(stderr, "Story map_st terrain tiles unavailable: %s\n",
-            gameHost.mapTextureStatus().c_str());
-        shutdownStoryApplication();
-        return false;
-    }
-    std::fprintf(stdout, "%s\n", gameHost.mapTextureStatus().c_str());
+        const auto introStatus = gameHost.loadStoryIntroductionText(
+            resourceRoot / "English.lproj");
+        if (introStatus !=
+            hills_and_rivers::resources::BinaryPlistStringTableStatus::success) {
+            std::fprintf(stderr, "Introduction.strings could not be loaded (status=%d).\n",
+                static_cast<int>(introStatus));
+            return false;
+        }
+        const auto localization = gameHost.loadEnglishLocalization(
+            resourceRoot / "English.lproj", 0);
+        if (!localization.gameLoaded() ||
+            !localization.commonSentenceLoaded() ||
+            localization.storyText !=
+                hills_and_rivers::resources::EventTextTableLoadStatus::loaded ||
+            !localization.charaLoaded()) {
+            std::fprintf(stderr,
+                "Story localization is incomplete (Game=%d, CommonSentence=%d, StoryTxt00=%d, Chara=%d).\n",
+                static_cast<int>(localization.game),
+                static_cast<int>(localization.commonSentence),
+                static_cast<int>(localization.storyText),
+                static_cast<int>(localization.chara));
+            return false;
+        }
+        (void)gameHost.loadItemLocalization(resourceRoot / "English.lproj");
+        gameHost.setMapResourceDirectory(resourceRoot);
 
-    while (application.iterate()) {
-        gameHost.updateAudio();
+        ApplicationConfig config{};
+        config.title = "Hills and Rivers Remain — Story " +
+            std::to_string(stageIndex + 1u);
+        config.width = kWindowWidth;
+        config.height = kWindowHeight;
+        if (!application.start(config)) {
+            std::fprintf(stderr, "Story SDL startup failed: %s\n",
+                application.lastError().c_str());
+            return false;
+        }
+        if (!gameHost.attachWindow(application.window())) {
+            std::fprintf(stderr, "Story renderer startup failed: %s\n",
+                gameHost.lastRendererError().c_str());
+            application.shutdown();
+            return false;
+        }
+        const auto shutdownStoryApplication = [&]() {
+            gameHost.destroyRenderer();
+            gameHost.shutdownAudio();
+            application.shutdown();
+        };
+        if (!gameHost.loadStoryStageAnimation(resourceRoot, stageIndex)) {
+            std::fprintf(stderr, "Story stage%02zu animation unavailable: %s\n",
+                stageIndex + 1u,
+                gameHost.storyAnimationResourceStatus().c_str());
+            shutdownStoryApplication();
+            return false;
+        }
+        if (!gameHost.loadStoryStartAnimation(resourceRoot)) {
+            std::fprintf(stderr, "Story start animation unavailable: %s\n",
+                gameHost.storyAnimationResourceStatus().c_str());
+            shutdownStoryApplication();
+            return false;
+        }
+        if (!gameHost.loadNativeGameplaySprites(resourceRoot)) {
+            std::fprintf(stderr, "Story base/infantry sprites unavailable: %s\n",
+                gameHost.gameplaySpriteStatus().c_str());
+            shutdownStoryApplication();
+            return false;
+        }
+        if (!gameHost.loadNativeMapTextures()) {
+            std::fprintf(stderr, "Story map_st%02zu terrain tiles unavailable: %s\n",
+                stageIndex,
+                gameHost.mapTextureStatus().c_str());
+            shutdownStoryApplication();
+            return false;
+        }
+        std::fprintf(stdout, "Story stage %zu: %s\n",
+            stageIndex + 1u, gameHost.mapTextureStatus().c_str());
+
+        while (application.iterate()) {
+            gameHost.updateAudio();
+            if (gameHost.storyNextStageRequested() ||
+                gameHost.gameEndExitRequested()) {
+                break;
+            }
+        }
+
+        const bool nextStageRequested =
+            gameHost.storyNextStageRequested();
+        const bool exitRequested =
+            gameHost.gameEndExitRequested();
+        campaignResultTierHistory =
+            application.gameRuntime().state().resultTierHistoryA854;
+        shutdownStoryApplication();
+
+        if (exitRequested || !nextStageRequested) {
+            return true;
+        }
+
+        ++stageIndex;
     }
-    gameHost.destroyRenderer();
-    gameHost.shutdownAudio();
-    application.shutdown();
     return true;
 }
 
@@ -1015,7 +1043,10 @@ bool runFreeMap(const std::filesystem::path& resourceRoot) {
     }
     (void)gameHost.loadNativeGameplaySprites(resourceRoot);
     (void)gameHost.loadNativeMapTextures();
-    while (application.iterate()) gameHost.updateAudio();
+    while (application.iterate()) {
+        gameHost.updateAudio();
+        if (gameHost.gameEndExitRequested()) break;
+    }
     gameHost.destroyRenderer();
     gameHost.shutdownAudio();
     application.shutdown();

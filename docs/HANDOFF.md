@@ -3309,3 +3309,13 @@ The earlier SDL port incorrectly rendered `copyright.png` under the publisher lo
 - Connected the existing native BGM catalog and SDL3 playback path to the title scene: after the Boot splash, catalog track 0 (`title.m4a`) starts and its stream is serviced during the title loop. Missing audio hardware/decoder is non-fatal and does not prevent entering Story or Free Map. Playback is stopped before SDL shutdown.
 - Regression coverage checks the exact centered rectangle, fit bounds, and invalid-dimension behavior.
 - Next implementation target remains gameplay progression: replace the stage-zero-only Story runner with the confirmed native next-stage map/resource transition, keeping stage state and stage-specific animations in the same live application. The current patch does not claim that stage 1→2 progression is already connected.
+
+
+### Story Result acknowledgement and per-stage Windows handoff — 2027-01-02
+
+- Fixed a live input dead-end: the Result/GameOver overlay previously returned early whenever \`gameEndTransitionActive_\` was set, so Enter/Space/click/tap could never acknowledge it. Result acknowledgement is now handled before the transition input lock.
+- Added an explicit Story result action decision with regression coverage: ordinary victory requests the next Story section; GameOver exits the current Story session; the final stage / process-21 Congraturation exits as campaign complete; invalid stage indexes are rejected.
+- Registered the Story process-21 Congraturation presentation, and the result overlay now shows the relevant acknowledgement instruction.
+- The Windows campaign runner now recreates its GameApplication for the next \`map.dat\` section after Result acknowledgement. Each stage loads its own \`stageNN.yas\` and stage-indexed \`map_stNN_*.pvr\` set; the ten-entry result-tier history is carried forward between those stage sessions.
+- This is an explicit application-level stage handoff, not yet the native in-place \`GameStart(false) → LoadMapData(true)\` implementation. It intentionally preserves only the confirmed result-tier history across application instances; full SaveData/NSUserDefaults campaign persistence and exact same-instance Game object reset remain open.
+- Known parser blocker is unchanged: \`map.dat\` sections 6–9 (zero-based indexes 5–8) still fail the supplied mode-3/control-7-or-11 loader path. The Windows runner now reports the exact stage and loader error rather than silently staying on stage 1. This handoff does not claim all ten stages are playable.

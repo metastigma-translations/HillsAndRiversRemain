@@ -27,6 +27,7 @@
 #include "../../core/game/native_deferred_map_tap.hpp"
 #include "../../core/game/native_lava_cannon_animation.hpp"
 #include "../../core/game/native_base_cursor_effect.hpp"
+#include "../../core/game/story_campaign_progression.hpp"
 #include "../../core/events/event_text_message_lookup.hpp"
 #include "../../core/events/event_text_page_queue.hpp"
 #include "../../core/events/native_event_text_animation.hpp"
@@ -517,6 +518,7 @@ public:
                     gameEndTransitionActive_ = true;
                     gameEndScreenVisible_ = true;
                     gameEndScreenVictory_ = true;
+                    gameEndScreenCampaignComplete_ = false;
                     gameEndWinnerStateIndex_ = *winner;
                     gameEndActiveStateIndex_ = *active;
 
@@ -568,6 +570,7 @@ public:
                     gameEndTransitionActive_ = true;
                     gameEndScreenVisible_ = true;
                     gameEndScreenVictory_ = false;
+                    gameEndScreenCampaignComplete_ = false;
                     gameEndWinnerStateIndex_ = *winner;
                     gameEndActiveStateIndex_ = *active;
                     gameEndTimePoint_.reset();
@@ -581,6 +584,52 @@ public:
                 })) {
             lastRuntimeAttachError_ =
                 "Failed to register the SDL GameOver presentation handler.";
+            return false;
+        }
+
+        if (!runtime.registerProcessHandler(
+                21,
+                [this](engine::GameEngineRuntime& game,
+                       engine::GameEngineHost&) {
+                    if (!storyMode_) {
+                        statusText_ = "Congraturation process 21 is only valid for Story mode.";
+                        return engine::ProcessHandlerStatus::failed;
+                    }
+                    const auto winner = game.state().stateLoopGateA850;
+                    const auto active = game.state().activeStateIndexA7E8;
+                    if (!winner.has_value() || !active.has_value() ||
+                        *winner != *active) {
+                        statusText_ = "Congraturation reached without a matching winner/active-state pair.";
+                        return engine::ProcessHandlerStatus::failed;
+                    }
+                    gameEndTransitionActive_ = true;
+                    gameEndScreenVisible_ = true;
+                    gameEndScreenVictory_ = true;
+                    gameEndScreenCampaignComplete_ = true;
+                    gameEndWinnerStateIndex_ = *winner;
+                    gameEndActiveStateIndex_ = *active;
+                    gameEndTimePoint_ = game.calcTimePoint();
+                    gameEndSoldierPoint_ = game.calcSoldierPoint();
+                    gameEndCombinedTotal_.reset();
+                    gameEndResultTier_.reset();
+                    const auto projection =
+                        game.calcResultPointProjectionAndRecordStoryTier();
+                    if (projection.has_value()) {
+                        gameEndCombinedTotal_ = projection->combinedTotal;
+                        gameEndResultTier_ = projection->resultTier;
+                    }
+                    const auto timeParts = game.calcResultTimeParts();
+                    gameEndResultMinutes_.reset();
+                    gameEndResultSeconds_.reset();
+                    if (timeParts.has_value()) {
+                        gameEndResultMinutes_ = timeParts->minutes;
+                        gameEndResultSeconds_ = timeParts->seconds;
+                    }
+                    statusText_ = "Story campaign completed: Congraturation process 21.";
+                    return engine::ProcessHandlerStatus::completed;
+                })) {
+            lastRuntimeAttachError_ =
+                "Failed to register native Story Congraturation process 21.";
             return false;
         }
 
@@ -823,6 +872,14 @@ public:
 
     [[nodiscard]] const std::string& lastRuntimeAttachError() const noexcept {
         return lastRuntimeAttachError_;
+    }
+
+    [[nodiscard]] bool storyNextStageRequested() const noexcept {
+        return storyNextStageRequested_;
+    }
+
+    [[nodiscard]] bool gameEndExitRequested() const noexcept {
+        return gameEndExitRequested_;
     }
 
     [[nodiscard]] bool participantSetupVisible() const noexcept {
@@ -3517,7 +3574,48 @@ public:
 
     // GamePlatformServices.
     void onPlatformEvent(const PlatformEvent& event) override {
-        if (gameEndTransitionActive_ || gameEndScreenVisible_) return;
+        if (gameEndScreenVisible_) {
+            const bool acknowledge =
+                (event.type == PlatformEventType::key_down &&
+                 !event.repeat &&
+                 (event.code == SDLK_RETURN || event.code == SDLK_KP_ENTER ||
+                  event.code == SDLK_SPACE)) ||
+                (event.type == PlatformEventType::mouse_button_up &&
+                 event.code == SDL_BUTTON_LEFT) ||
+                event.type == PlatformEventType::touch_up;
+            if (acknowledge) {
+                if (!storyMode_ || runtime_ == nullptr) {
+                    gameEndExitRequested_ = true;
+                    statusText_ = "Game result acknowledged; leaving the current game session.";
+                    return;
+                }
+                const auto action = game::resolveStoryCampaignResultAction(
+                    gameEndScreenVictory_,
+                    gameEndScreenCampaignComplete_,
+                    runtime_->state().mapIndexA7E0.value_or(-1),
+                    resources::kStoryStageCount);
+                switch (action) {
+                case game::StoryCampaignResultAction::next_stage:
+                    storyNextStageRequested_ = true;
+                    statusText_ = "Story Result acknowledged; loading the next Story map section.";
+                    break;
+                case game::StoryCampaignResultAction::campaign_complete:
+                    gameEndExitRequested_ = true;
+                    statusText_ = "Story campaign complete; leaving the campaign session.";
+                    break;
+                case game::StoryCampaignResultAction::exit_after_result:
+                    gameEndExitRequested_ = true;
+                    statusText_ = "Story GameOver acknowledged; leaving the campaign session.";
+                    break;
+                case game::StoryCampaignResultAction::invalid_stage:
+                    gameEndExitRequested_ = true;
+                    statusText_ = "Story Result has an invalid stage index; refusing to load an unknown map section.";
+                    break;
+                }
+            }
+            return;
+        }
+        if (gameEndTransitionActive_) return;
         if (storyMode_ && runtime_ != nullptr) {
             const std::int32_t process = runtime_->state().processSelector;
             const bool acknowledge =
@@ -8346,7 +8444,8 @@ private:
         (void)SDL_RenderRect(renderer_, &panel);
         (void)SDL_SetRenderDrawColor(renderer_, 240, 244, 249, 255);
         drawText(panel.x + 24.0F, panel.y + 24.0F,
-            gameEndScreenVictory_ ? "RESULT" : "GAME OVER");
+            gameEndScreenCampaignComplete_ ? "CONGRATULATIONS" :
+                (gameEndScreenVictory_ ? "RESULT" : "GAME OVER"));
         drawText(panel.x + 24.0F, panel.y + 72.0F,
             "Winner selector: " + std::to_string(gameEndWinnerStateIndex_));
         drawText(panel.x + 24.0F, panel.y + 102.0F,
@@ -8389,8 +8488,18 @@ private:
             drawText(panel.x + 24.0F, panel.y + 124.0F,
                 "The active state did not match the winner selector.");
         }
+        drawText(panel.x + 24.0F, panel.y + 192.0F,
+            "Original Result/GameOver artwork is not yet ported.");
+        const char* acknowledgementText = "Enter / Space / tap — close game";
+        if (storyMode_) {
+            acknowledgementText = gameEndScreenCampaignComplete_
+                ? "Enter / Space / tap — finish campaign"
+                : (gameEndScreenVictory_
+                    ? "Enter / Space / tap — next Story stage"
+                    : "Enter / Space / tap — exit Story");
+        }
         drawText(panel.x + 24.0F, panel.y + 218.0F,
-            "Original Result/GameOver artwork and controls are not yet ported.");
+            acknowledgementText);
     }
 
     void drawWarInfoPanel(int width, int height) {
@@ -9419,6 +9528,9 @@ private:
     bool gameEndTransitionActive_{false};
     bool gameEndScreenVisible_{false};
     bool gameEndScreenVictory_{false};
+    bool gameEndScreenCampaignComplete_{false};
+    bool storyNextStageRequested_{false};
+    bool gameEndExitRequested_{false};
     std::int32_t gameEndWinnerStateIndex_{-1};
     std::int32_t gameEndActiveStateIndex_{-1};
     std::optional<std::int32_t> gameEndTimePoint_{};

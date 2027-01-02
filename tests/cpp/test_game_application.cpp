@@ -3,6 +3,7 @@
 #include "../../platform/sdl3/save_data_skip_file_store.hpp"
 #include "../../platform/sdl3/audio_volume_preference_store.hpp"
 #include "../../core/game/native_base_cursor_effect.hpp"
+#include "../../core/game/story_campaign_progression.hpp"
 
 #include <algorithm>
 #include <array>
@@ -26,6 +27,34 @@ bool expect(bool condition, const std::string& message) {
         return false;
     }
     return true;
+}
+
+bool testStoryCampaignResultAcknowledgementRoutes() {
+    using game::StoryCampaignResultAction;
+    return expect(
+            game::resolveStoryCampaignResultAction(true, false, 0, 10) ==
+                StoryCampaignResultAction::next_stage,
+            "a Story victory before the final section requests the next stage")
+        && expect(
+            game::resolveStoryCampaignResultAction(true, false, 8, 10) ==
+                StoryCampaignResultAction::next_stage,
+            "stage index 8 still advances to the tenth Story section")
+        && expect(
+            game::resolveStoryCampaignResultAction(true, true, 9, 10) ==
+                StoryCampaignResultAction::campaign_complete,
+            "native Congraturation acknowledgement finishes the campaign")
+        && expect(
+            game::resolveStoryCampaignResultAction(true, false, 9, 10) ==
+                StoryCampaignResultAction::campaign_complete,
+            "the last Story section cannot advance beyond the ten-stage table")
+        && expect(
+            game::resolveStoryCampaignResultAction(false, false, 3, 10) ==
+                StoryCampaignResultAction::exit_after_result,
+            "GameOver acknowledgement exits without advancing the campaign")
+        && expect(
+            game::resolveStoryCampaignResultAction(true, false, 10, 10) ==
+                StoryCampaignResultAction::invalid_stage,
+            "an invalid Story stage is never used to construct the next map");
 }
 
 struct RecordingServices final : platform::sdl3::GamePlatformServices {
@@ -3616,7 +3645,8 @@ bool testFreeMapAudioSettingsControl() {
 
 int main() {
     const bool passed =
-        testGameApplicationOwnsTwoPhaseSuspendResumeBridge()
+        testStoryCampaignResultAcknowledgementRoutes()
+        && testGameApplicationOwnsTwoPhaseSuspendResumeBridge()
         && testGameApplicationLoadsNativeStoryAndFreeSuspendKeys()
         && testGameApplicationClearsPreferenceOnlyAfterSuccessfulPostMapRestore()
         && testGameApplicationOwnsSharedPreferenceStoreThroughRestoreRetry()
@@ -3673,5 +3703,5 @@ int main() {
         && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 47 GameApplication bootstrap and Free Map startup test groups\n";
+    std::cout << "[PASS] 48 GameApplication bootstrap, Story campaign and Free Map startup test groups\n";
 }
