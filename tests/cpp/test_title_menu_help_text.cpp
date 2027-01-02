@@ -68,9 +68,9 @@ bool testNativeTitleModeIdsResolveTheOriginalHelpKeys() {
 
 bool testNativeModeListUsesSaveDataOrderAndUnconditionalTutorial() {
     const auto ids = buildTitleMenuModeList(TitleModeFlags{});
-    constexpr std::array<std::int32_t, 4> expected{{0, 1, 5, 7}};
+    constexpr std::array<std::int32_t, 5> expected{{0, 1, 5, 6, 7}};
     if (!expect(ids.size() == expected.size(),
-                "Windows title defaults expose Story, Free, Tutorial and Options")) {
+                "Windows title defaults expose Story, Free, Tutorial, Description and Options")) {
         return false;
     }
     for (std::size_t i = 0; i < expected.size(); ++i) {
@@ -83,6 +83,7 @@ bool testNativeModeListUsesSaveDataOrderAndUnconditionalTutorial() {
     TitleModeFlags noModes{};
     noModes.story = false;
     noModes.free = false;
+    noModes.description = false;
     noModes.options = false;
     const auto tutorialOnly = buildTitleMenuModeList(noModes);
     return expect(
@@ -93,7 +94,7 @@ bool testNativeModeListUsesSaveDataOrderAndUnconditionalTutorial() {
 bool testFiveRowSequenceAndNativeGeometry() {
     const auto ids = buildTitleMenuModeList(TitleModeFlags{});
     const auto sequence = titleMenuSequence(ids, 0u);
-    constexpr std::array<std::int32_t, 5> expected{{5, 7, 0, 1, 5}};
+    constexpr std::array<std::int32_t, 5> expected{{6, 7, 0, 1, 5}};
     for (std::size_t i = 0; i < expected.size(); ++i) {
         if (!expect(sequence[i] == expected[i],
                     "five menu rows wrap around selected TitlePicker item")) {
@@ -122,6 +123,26 @@ bool testFiveRowSequenceAndNativeGeometry() {
     return true;
 }
 
+
+bool testIosOptionsSelectionShowsDescriptionAndStoryNeighbors() {
+    const auto ids = buildTitleMenuModeList(TitleModeFlags{});
+    const auto sequence = titleMenuSequence(ids, ids.size() - 1u);
+    constexpr std::array<std::int32_t, 5> expected{{
+        5, 6, 7, 0, 1
+    }};
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        if (!expect(sequence[i] == expected[i],
+                    "Options selection has the same surrounding modes as the iOS title screenshot")) {
+            return false;
+        }
+    }
+    const auto descriptionRow = titleMenuRowGeometry(1u);
+    const auto optionsRow = titleMenuRowGeometry(2u);
+    const auto storyRow = titleMenuRowGeometry(3u);
+    return expect(descriptionRow.y == 141.0F &&
+                  optionsRow.y == 165.0F && storyRow.y == 205.0F,
+                  "Description, Options and Story occupy the three visible rows");
+}
 
 bool testTitleMenuWheelAndSwipeDriveTheSameScrollState() {
     TitleMenuScrollState wheel{};
@@ -253,6 +274,7 @@ int main() {
         testNativeTitleModeIdsResolveTheOriginalHelpKeys()
         && testNativeModeListUsesSaveDataOrderAndUnconditionalTutorial()
         && testFiveRowSequenceAndNativeGeometry()
+        && testIosOptionsSelectionShowsDescriptionAndStoryNeighbors()
         && testTitleMenuWheelAndSwipeDriveTheSameScrollState()
         && testTitleMenuTextureRowsInterpolateAcrossNativeSlots()
         && testBootLogoIsCenteredInTheTitleCanvas()
