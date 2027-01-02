@@ -8,6 +8,7 @@
 #include "../../core/game/free_map_item_inventory_runtime.hpp"
 
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_touch.h>
 
 #include <algorithm>
 #include <array>
@@ -458,7 +459,8 @@ std::optional<TitleSelection> runTitleMenu(
         {194.0F, 281.0F, 92.0F, 24.0F}
     }};
 
-    int selected = 0; // Story Mode is the first native TitlePicker entry.
+    hills_and_rivers::platform::sdl3::TitleMenuScrollState menuScroll{};
+    menuScroll.reset(0); // Story Mode is the first native TitlePicker entry.
     int submenuSelected = 0;
     bool storyMenuOpen = false;
     bool freeMenuOpen = false;
@@ -470,6 +472,121 @@ std::optional<TitleSelection> runTitleMenu(
     bool generalPicker = false;
     std::int32_t generalId = 0;
     Uint64 nextAnimationTick = SDL_GetTicks();
+
+    bool mouseMenuPointerActive = false;
+    bool touchPointerActive = false;
+    bool touchMenuDragEligible = false;
+    SDL_FingerID activeTouchFinger = 0;
+
+    const auto mainTitlePickerActive = [&]() {
+        return !generalPicker && !storyMenuOpen && !freeMenuOpen &&
+            !explainOpen && !optionOpen && !tutorialUnavailableOpen &&
+            !storyActionUnavailableOpen;
+    };
+
+    const auto activateSelectedTitleMode = [&]() {
+        const std::size_t selectedIndex =
+            menuScroll.selectedIndex(nativeModeIds.size());
+        const std::int32_t mode = nativeModeIds[selectedIndex];
+        switch (mode) {
+        case 0:
+            storyMenuOpen = true;
+            submenuSelected = 1;
+            break;
+        case 1:
+            freeMenuOpen = true;
+            submenuSelected = 0;
+            break;
+        case 5:
+            tutorialUnavailableOpen = true;
+            break;
+        case 6:
+            explainOpen = true;
+            break;
+        case 7:
+            optionOpen = true;
+            break;
+        case 2:
+        case 4:
+        default:
+            // Epilogue and Network still require their native service paths.
+            break;
+        }
+    };
+
+    const auto handleTitleTap = [&](float x, float y) {
+        if (generalPicker) {
+            if (pointInside(x, y, generalButtons[0])) {
+                generalId = (generalId + kGeneralCount - 1) % kGeneralCount;
+            } else if (pointInside(x, y, generalButtons[1])) {
+                generalId = (generalId + 1) % kGeneralCount;
+            } else if (pointInside(x, y, generalButtons[2])) {
+                result = TitleSelection{MenuAction::story, generalId};
+                running = false;
+            } else if (pointInside(x, y, generalButtons[3])) {
+                generalPicker = false;
+                storyMenuOpen = true;
+            }
+            return;
+        }
+        if (explainOpen || optionOpen || tutorialUnavailableOpen ||
+            storyActionUnavailableOpen) {
+            explainOpen = false;
+            optionOpen = false;
+            tutorialUnavailableOpen = false;
+            storyActionUnavailableOpen = false;
+            return;
+        }
+        if (storyMenuOpen) {
+            if (pointInside(x, y, storyBackRect)) {
+                storyMenuOpen = false;
+                submenuSelected = 0;
+                return;
+            }
+            for (std::size_t index = 0;
+                 index < storyMenuButtons.size(); ++index) {
+                if (!pointInside(x, y, storyMenuButtons[index])) continue;
+                submenuSelected = static_cast<int>(index);
+                if (index == 1u) {
+                    generalPicker = true;
+                    storyMenuOpen = false;
+                } else {
+                    storyUnavailableIsResume = index == 2u;
+                    storyActionUnavailableOpen = true;
+                }
+                return;
+            }
+            return;
+        }
+        if (freeMenuOpen) {
+            if (pointInside(x, y, submenuButtons[0])) {
+                result = TitleSelection{MenuAction::freeMap, generalId};
+                running = false;
+            } else if (pointInside(x, y, submenuButtons[1])) {
+                freeMenuOpen = false;
+                submenuSelected = 0;
+            }
+            return;
+        }
+
+        if (nativeModeIds.size() == 1u) {
+            if (pointInside(x, y, nativeStartButton) &&
+                nativeModeIds.front() == 5) {
+                tutorialUnavailableOpen = true;
+            }
+            return;
+        }
+
+        // A tap anywhere in the visible title list confirms the item currently
+        // centered by the scroll gesture. Tapping neighboring rows never moves
+        // the selection; movement is exclusively wheel/swipe/keyboard driven.
+        constexpr SDL_FRect menuTapArea{210.0F, 142.0F, 260.0F, 88.0F};
+        if (pointInside(x, y, menuTapArea)) {
+            activateSelectedTitleMode();
+        }
+    };
+
+    Uint64 previousScrollTick = SDL_GetTicks();
 
     while (running) {
         SDL_Event event{};
@@ -564,128 +681,121 @@ std::optional<TitleSelection> runTitleMenu(
                 }
 
                 if (key == SDLK_UP || key == SDLK_LEFT) {
-                    selected = (selected +
-                        static_cast<int>(nativeModeIds.size()) - 1) %
-                        static_cast<int>(nativeModeIds.size());
+                    menuScroll.scrollBy(-1.0F);
                 } else if (key == SDLK_DOWN || key == SDLK_RIGHT) {
-                    selected = (selected + 1) %
-                        static_cast<int>(nativeModeIds.size());
+                    menuScroll.scrollBy(1.0F);
                 } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER ||
                            key == SDLK_SPACE) {
-                    // TitlePicker selection and Start Game are distinct:
-                    // arrows/taps move the highlighted entry; confirm starts it.
-                    const std::int32_t mode =
-                        nativeModeIds[static_cast<std::size_t>(selected)];
-                    switch (mode) {
-                    case 0:
-                        storyMenuOpen = true;
-                        submenuSelected = 1;
-                        break;
-                    case 1:
-                        freeMenuOpen = true;
-                        submenuSelected = 0;
-                        break;
-                    case 5:
-                        tutorialUnavailableOpen = true;
-                        break;
-                    case 6:
-                        explainOpen = true;
-                        break;
-                    case 7:
-                        optionOpen = true;
-                        break;
-                    case 2:
-                    case 4:
-                    default:
-                        // Epilogue and Network require native service paths
-                        // that are not connected in the Windows entrypoint.
-                        break;
-                    }
+                    activateSelectedTitleMode();
                 } else if (key == SDLK_ESCAPE) {
                     result = TitleSelection{MenuAction::exit, generalId};
                     running = false;
                 }
             }
 
-            if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
-                event.button.button == SDL_BUTTON_LEFT) {
+            if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+                if (mainTitlePickerActive()) {
+                    float wheelY = event.wheel.y;
+                    if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) {
+                        wheelY = -wheelY;
+                    }
+                    if (std::abs(wheelY) < 0.001F) {
+                        menuScroll.finishWheel();
+                    } else {
+                        menuScroll.scrollBy(-wheelY);
+                    }
+                }
+                continue;
+            }
+
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                event.button.button == SDL_BUTTON_LEFT &&
+                event.button.which != SDL_TOUCH_MOUSEID) {
                 const float x = event.button.x * 0.5F;
                 const float y = event.button.y * 0.5F;
-                if (generalPicker) {
-                    if (pointInside(x, y, generalButtons[0])) {
-                        generalId = (generalId + kGeneralCount - 1) % kGeneralCount;
-                    } else if (pointInside(x, y, generalButtons[1])) {
-                        generalId = (generalId + 1) % kGeneralCount;
-                    } else if (pointInside(x, y, generalButtons[2])) {
-                        result = TitleSelection{MenuAction::story, generalId};
-                        running = false;
-                    } else if (pointInside(x, y, generalButtons[3])) {
-                        generalPicker = false;
-                        storyMenuOpen = true;
-                    }
-                    continue;
+                if (mainTitlePickerActive() &&
+                    x >= 205.0F && y >= 112.0F && y <= 270.0F) {
+                    mouseMenuPointerActive = true;
+                    menuScroll.beginPointer(y);
                 }
-                if (explainOpen || optionOpen || tutorialUnavailableOpen ||
-                    storyActionUnavailableOpen) {
-                    explainOpen = false;
-                    optionOpen = false;
-                    tutorialUnavailableOpen = false;
-                    storyActionUnavailableOpen = false;
-                    continue;
-                }
-                if (storyMenuOpen) {
-                    if (pointInside(x, y, storyBackRect)) {
-                        storyMenuOpen = false;
-                        submenuSelected = 0;
-                        continue;
-                    }
-                    for (std::size_t index = 0;
-                         index < storyMenuButtons.size(); ++index) {
-                        if (!pointInside(x, y, storyMenuButtons[index])) continue;
-                        submenuSelected = static_cast<int>(index);
-                        if (index == 1u) {
-                            generalPicker = true;
-                            storyMenuOpen = false;
-                        } else {
-                            storyUnavailableIsResume = index == 2u;
-                            storyActionUnavailableOpen = true;
-                        }
-                        break;
-                    }
-                    continue;
-                }
-                if (freeMenuOpen) {
-                    if (pointInside(x, y, submenuButtons[0])) {
-                        result = TitleSelection{MenuAction::freeMap, generalId};
-                        running = false;
-                    } else if (pointInside(x, y, submenuButtons[1])) {
-                        freeMenuOpen = false;
-                        submenuSelected = 0;
-                    }
-                    continue;
-                }
-                if (nativeModeIds.size() == 1u &&
-                    pointInside(x, y, nativeStartButton)) {
-                    const std::int32_t mode = nativeModeIds.front();
-                    if (mode == 5) tutorialUnavailableOpen = true;
+                continue;
+            }
+
+            if (event.type == SDL_EVENT_MOUSE_MOTION &&
+                event.motion.which != SDL_TOUCH_MOUSEID &&
+                mouseMenuPointerActive &&
+                (event.motion.state & SDL_BUTTON_LMASK) != 0u) {
+                menuScroll.movePointer(event.motion.y * 0.5F);
+                continue;
+            }
+
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                event.button.button == SDL_BUTTON_LEFT &&
+                event.button.which != SDL_TOUCH_MOUSEID) {
+                const float x = event.button.x * 0.5F;
+                const float y = event.button.y * 0.5F;
+                if (mouseMenuPointerActive) {
+                    const bool dragged = menuScroll.endPointer();
+                    mouseMenuPointerActive = false;
+                    if (!dragged) handleTitleTap(x, y);
                 } else {
-                    // Five wrapped neighbors are drawn; native clipping exposes
-                    // only the three central rows shown in the original title UI.
-                    const int count = static_cast<int>(nativeModeIds.size());
-                    for (std::size_t row = 1u; row <= 3u; ++row) {
-                        if (!pointInside(x, y, mainButtons[row])) continue;
-                        const int delta = static_cast<int>(row) - 2;
-                        selected = (selected + delta + count) % count;
-                        break;
-                    }
+                    handleTitleTap(x, y);
                 }
+                continue;
+            }
+
+            if (event.type == SDL_EVENT_FINGER_DOWN) {
+                touchPointerActive = true;
+                activeTouchFinger = event.tfinger.fingerID;
+                const float x = event.tfinger.x * 480.0F;
+                const float y = event.tfinger.y * 320.0F;
+                touchMenuDragEligible = mainTitlePickerActive() &&
+                    x >= 205.0F && y >= 112.0F && y <= 270.0F;
+                if (touchMenuDragEligible) menuScroll.beginPointer(y);
+                continue;
+            }
+
+            if (event.type == SDL_EVENT_FINGER_MOTION &&
+                touchPointerActive &&
+                event.tfinger.fingerID == activeTouchFinger &&
+                touchMenuDragEligible) {
+                menuScroll.movePointer(event.tfinger.y * 320.0F);
+                continue;
+            }
+
+            if (event.type == SDL_EVENT_FINGER_UP &&
+                touchPointerActive &&
+                event.tfinger.fingerID == activeTouchFinger) {
+                const float x = event.tfinger.x * 480.0F;
+                const float y = event.tfinger.y * 320.0F;
+                const bool dragged = touchMenuDragEligible
+                    ? menuScroll.endPointer() : false;
+                touchPointerActive = false;
+                touchMenuDragEligible = false;
+                if (!dragged) handleTitleTap(x, y);
+                continue;
+            }
+
+            if (event.type == SDL_EVENT_FINGER_CANCELED &&
+                touchPointerActive &&
+                event.tfinger.fingerID == activeTouchFinger) {
+                if (touchMenuDragEligible) (void)menuScroll.endPointer();
+                touchPointerActive = false;
+                touchMenuDragEligible = false;
+                continue;
             }
         }
 
         if (!running) break;
 
+        const Uint64 scrollNow = SDL_GetTicks();
+        const float scrollDeltaSeconds =
+            static_cast<float>(scrollNow - previousScrollTick) / 1000.0F;
+        previousScrollTick = scrollNow;
+        menuScroll.update(scrollDeltaSeconds);
+
         const std::int32_t selectedMode =
-            nativeModeIds[static_cast<std::size_t>(selected)];
+            nativeModeIds[menuScroll.selectedIndex(nativeModeIds.size())];
         if (assets.helpTextMode != selectedMode) {
             const auto help = assets.helpText.forMode(selectedMode);
             if (help.has_value() &&
@@ -792,33 +902,35 @@ std::optional<TitleSelection> runTitleMenu(
                 SDL_FRect{0.0F, 0.0F, 256.0F, 64.0F},
                 nativeStartButton);
         } else {
-            const auto sequence =
-                hills_and_rivers::platform::sdl3::titleMenuSequence(
-                    nativeModeIds, static_cast<std::size_t>(selected));
+            const auto animatedRows =
+                hills_and_rivers::platform::sdl3::titleMenuAnimatedRows(
+                    nativeModeIds, menuScroll.position);
 
-            // Native TitlePicker draws the cursor before the clipped menu rows.
+            // The cursor remains on the focus line while the textured labels
+            // scroll through the five native scale/position slots underneath.
             if (assets.cursor.texture != nullptr) {
                 drawTexture(renderer, assets.cursor,
                     SDL_FRect{207.0F, 171.0F, 35.0F, 35.0F});
             }
 
-            // The public original screenshot shows three central entries;
-            // the two outer neighbors are clipped away by the TitlePicker pass.
             const SDL_Rect nativeMenuClip{0, 142, 480, 88};
             (void)SDL_SetRenderClipRect(renderer, &nativeMenuClip);
-            for (std::size_t row = 0; row < sequence.size(); ++row) {
-                const std::int32_t mode = sequence[row];
-                const bool inPrimaryAtlas = mode < 6;
+            for (const auto& row : animatedRows) {
+                if (row.modeId < 0) continue;
+                const bool inPrimaryAtlas = row.modeId < 6;
                 const MenuTexture& atlas = inPrimaryAtlas
                     ? assets.modeSelect001 : assets.modeSelect002;
-                const std::int32_t atlasRow = inPrimaryAtlas ? mode : mode - 6;
+                const std::int32_t atlasRow =
+                    inPrimaryAtlas ? row.modeId : row.modeId - 6;
                 const SDL_FRect sourceRect{
                     0.0F, static_cast<float>(atlasRow * 40),
                     225.0F, 40.0F
                 };
+                const SDL_FRect destination{
+                    row.x, row.y, row.width, row.height
+                };
                 drawTextureRegion(
-                    renderer, atlas, sourceRect, mainButtons[row],
-                    row == 2u ? 255 : 220);
+                    renderer, atlas, sourceRect, destination, row.alpha);
             }
             (void)SDL_SetRenderClipRect(renderer, nullptr);
 

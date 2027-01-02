@@ -14,6 +14,8 @@ using hills_and_rivers::platform::sdl3::titleMenuSequence;
 using hills_and_rivers::platform::sdl3::titleMenuRowGeometry;
 using hills_and_rivers::platform::sdl3::titleCopyrightGeometry;
 using hills_and_rivers::platform::sdl3::titleBootLogoGeometry;
+using hills_and_rivers::platform::sdl3::TitleMenuScrollState;
+using hills_and_rivers::platform::sdl3::titleMenuAnimatedRows;
 using hills_and_rivers::resources::BinaryPlistStringTableStatus;
 
 namespace {
@@ -120,6 +122,83 @@ bool testFiveRowSequenceAndNativeGeometry() {
     return true;
 }
 
+
+bool testTitleMenuWheelAndSwipeDriveTheSameScrollState() {
+    TitleMenuScrollState wheel{};
+    wheel.reset(0);
+    wheel.scrollBy(1.0F);
+    if (!expect(wheel.selectedIndex(4u) == 1u,
+                "one downward wheel step selects the next menu entry")) {
+        return false;
+    }
+    wheel.update(0.04F);
+    if (!expect(wheel.position > 0.0F && wheel.position < 1.0F,
+                "wheel navigation animates instead of snapping the textures")) {
+        return false;
+    }
+    wheel.update(0.1F);
+    if (!expect(wheel.position == 1.0F,
+                "scroll easing settles on the selected native item")) {
+        return false;
+    }
+
+    TitleMenuScrollState swipe{};
+    swipe.reset(0);
+    swipe.beginPointer(200.0F);
+    swipe.movePointer(168.0F);
+    if (!expect(swipe.selectedIndex(4u) == 1u,
+                "an upward 32-pixel finger drag advances one menu item")) {
+        return false;
+    }
+    if (!expect(swipe.endPointer(),
+                "a swipe is distinguished from a tap and cannot activate a row")) {
+        return false;
+    }
+    swipe.update(0.1F);
+    if (!expect(swipe.position == 1.0F,
+                "released swipe snaps to the nearest menu entry")) {
+        return false;
+    }
+
+    TitleMenuScrollState tap{};
+    tap.reset(2);
+    tap.beginPointer(165.0F);
+    tap.movePointer(162.0F);
+    return expect(!tap.endPointer(),
+                  "a short finger movement remains a tap, not a scroll")
+        && expect(tap.selectedIndex(4u) == 2u,
+                  "a tap leaves the currently centered menu item selected");
+}
+
+bool testTitleMenuTextureRowsInterpolateAcrossNativeSlots() {
+    const auto ids = buildTitleMenuModeList(TitleModeFlags{});
+    const auto initial = titleMenuAnimatedRows(ids, 0.0F);
+    const auto halfway = titleMenuAnimatedRows(ids, 0.5F);
+    const auto next = titleMenuAnimatedRows(ids, 1.0F);
+
+    return expect(initial[1].modeId == 7 &&
+                  initial[1].y == 141.0F &&
+                  initial[1].scale == 0.8F,
+                  "unscrolled texture rows begin at their original native positions")
+        && expect(halfway[2].modeId == 0 && halfway[2].y == 153.0F &&
+                  halfway[2].scale == 0.9F,
+                  "the focused texture slides between native rows during scrolling")
+        && expect(halfway[3].modeId == 1 && halfway[3].y == 185.0F &&
+                  halfway[3].scale == 0.9F,
+                  "the next texture grows toward the central selection slot")
+        && expect(next[1].modeId == 0 && next[1].y == 117.0F &&
+                  next[1].scale == 0.6F,
+                  "the previous selected texture completes its upward transition")
+        && expect(next[2].modeId == 1 && next[2].y == 141.0F &&
+                  next[2].scale == 0.8F,
+                  "the next texture reaches the former selected row")
+        && expect(next[3].modeId == 5 && next[3].y == 165.0F &&
+                  next[3].scale == 1.0F,
+                  "the new selected texture lands at the native focus position")
+        && expect(initial[5].y > 269.0F && next[5].y == 245.0F,
+                  "the sixth texture enters from below without popping at wraparound");
+}
+
 bool testBootLogoIsCenteredInTheTitleCanvas() {
     const auto logo = titleBootLogoGeometry(400.0F, 200.0F);
     const auto nativeLogo = titleBootLogoGeometry(512.0F, 64.0F);
@@ -172,6 +251,8 @@ int main() {
         testNativeTitleModeIdsResolveTheOriginalHelpKeys()
         && testNativeModeListUsesSaveDataOrderAndUnconditionalTutorial()
         && testFiveRowSequenceAndNativeGeometry()
+        && testTitleMenuWheelAndSwipeDriveTheSameScrollState()
+        && testTitleMenuTextureRowsInterpolateAcrossNativeSlots()
         && testBootLogoIsCenteredInTheTitleCanvas()
         && testCopyrightUsesNativeTitleScenePosition()
         && testLocalizedHelpTextLoadsAndFollowsTheSelectedMode();

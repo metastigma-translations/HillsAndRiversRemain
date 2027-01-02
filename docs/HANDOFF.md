@@ -3341,3 +3341,14 @@ The earlier SDL port incorrectly rendered `copyright.png` under the publisher lo
 - Inspected the original `logo.png` inside the companion resource archive. It is a 512×64 CgBI PNG; the nontransparent alpha bounds cover the complete 512×64 image, so transparent padding does not shift the visible artwork.
 - With the current native-fit limit, the logical SDL rectangle is exactly (x=70, y=138.75, width=340, height=42.5), centered at (240,160) on the 480×320 canvas.
 - Added a regression assertion for these exact original-resource dimensions and geometry. A live Windows screenshot is still needed to verify the complete scene scaling on the target display.
+
+
+### TitlePicker wheel/swipe scrolling and tap confirmation — 2027-01-02
+
+- Removed click-on-neighbor-row selection. The title menu selection now changes through wheel, vertical pointer drag, touch swipe, or keyboard arrows; tapping the visible title-list band confirms only the currently centered item.
+- Added a shared scroll state for wheel and touch. Finger movement tracks the list continuously; release snaps to the nearest row. Wheel steps and keyboard navigation ease the menu textures through the five native Y/scale slots rather than replacing the selected atlas row in one frame.
+- SDL3 touch events are handled directly, and virtual mouse events tagged `SDL_TOUCH_MOUSEID` are ignored so a single touch is never delivered twice.
+- The existing textured mode-select atlases and source rectangles are retained. The renderer interpolates the row positions/scales and introduces the incoming sixth row below the clip as the list wraps.
+- Regression tests cover wheel selection, swipe-vs-tap threshold, easing/settling, and texture positions at 0%, 50%, and 100% of a menu transition.
+- Controller/joystick navigation is intentionally unchanged and not connected in this pass.
+- Next: connect the confirmed `SaveData::Stage`, `NewStage`, first-clear and FreeMap purchase entitlement records to persistent Windows state and map selection; keep those stores distinct.
