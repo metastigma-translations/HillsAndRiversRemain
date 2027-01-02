@@ -428,14 +428,6 @@ std::optional<TitleSelection> runTitleMenu(
     const std::vector<std::int32_t> nativeModeIds =
         hills_and_rivers::platform::sdl3::buildTitleMenuModeList(
             hills_and_rivers::platform::sdl3::TitleModeFlags{});
-    std::array<SDL_FRect, 5> mainButtons{};
-    for (std::size_t row = 0; row < mainButtons.size(); ++row) {
-        const auto geometry =
-            hills_and_rivers::platform::sdl3::titleMenuRowGeometry(row);
-        mainButtons[row] = SDL_FRect{
-            geometry.x, geometry.y, geometry.width, geometry.height
-        };
-    }
     constexpr SDL_FRect nativeStartButton{
         221.0F, 187.0F, 256.0F, 64.0F
     };

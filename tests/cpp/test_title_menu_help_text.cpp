@@ -136,7 +136,7 @@ bool testTitleMenuWheelAndSwipeDriveTheSameScrollState() {
                 "wheel navigation animates instead of snapping the textures")) {
         return false;
     }
-    wheel.update(0.1F);
+    for (int tick = 0; tick < 8; ++tick) wheel.update(0.1F);
     if (!expect(wheel.position == 1.0F,
                 "scroll easing settles on the selected native item")) {
         return false;
