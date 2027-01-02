@@ -104,6 +104,35 @@ void drawTextureRegion(
     (void)SDL_SetTextureAlphaMod(texture.texture, 255);
 }
 
+void drawTextureCover(
+    SDL_Renderer* renderer,
+    const MenuTexture& texture,
+    const SDL_FRect& destination) {
+    if (renderer == nullptr || texture.texture == nullptr ||
+        texture.width <= 0 || texture.height <= 0 ||
+        !(destination.w > 0.0F) || !(destination.h > 0.0F)) {
+        return;
+    }
+
+    // Fill the complete destination without changing the source image's
+    // proportions. Crop only the excess dimension, as a cover/fill operation.
+    const float sourceWidth = static_cast<float>(texture.width);
+    const float sourceHeight = static_cast<float>(texture.height);
+    const float sourceAspect = sourceWidth / sourceHeight;
+    const float destinationAspect = destination.w / destination.h;
+    SDL_FRect source{
+        0.0F, 0.0F, sourceWidth, sourceHeight
+    };
+    if (sourceAspect > destinationAspect) {
+        source.w = sourceHeight * destinationAspect;
+        source.x = (sourceWidth - source.w) * 0.5F;
+    } else if (sourceAspect < destinationAspect) {
+        source.h = sourceWidth / destinationAspect;
+        source.y = (sourceHeight - source.h) * 0.5F;
+    }
+    drawTextureRegion(renderer, texture, source, destination);
+}
+
 bool rasterizeTitleHelpText(
     SDL_Renderer* renderer,
     std::string_view value,
@@ -244,34 +273,42 @@ void drawTitleOptionSwitch(
     bool enabled,
     bool selected) {
     if (renderer == nullptr || texture.texture == nullptr) return;
-    // Control::Switch::getTouchRect() returns 102x37. Its native drawButton()
-    // draws the 64x27 sound_switch artwork and moves it across the 38px track
-    // according to the switch state; the PNG is one image, not a guessed
-    // two-frame atlas.
+
+    // sound_switch.png is a 256x128 atlas, not a single 64x27 sprite.
+    // The top-left 102x37 region is the switch frame. The movable silver
+    // control is the 64x27 region in the lower strip; it travels 38px.
+    const SDL_FRect frameSource{0.0F, 0.0F, 102.0F, 37.0F};
+    drawTextureRegion(renderer, texture, frameSource, nativeTouchRect,
+        static_cast<Uint8>(selected ? 255 : 238));
+
     constexpr float kNativeSwitchKnobWidth =
         hills_and_rivers::resources::kNativeConfigSwitchKnobWidth;
     constexpr float kNativeSwitchKnobHeight =
         hills_and_rivers::resources::kNativeConfigSwitchKnobHeight;
+    constexpr SDL_FRect knobSource{42.0F, 64.0F, 64.0F, 27.0F};
     const float travel = std::max(
         0.0F, nativeTouchRect.w - kNativeSwitchKnobWidth);
-    const SDL_FRect knob{
+    const SDL_FRect knobDestination{
         nativeTouchRect.x + (enabled ? travel : 0.0F),
         nativeTouchRect.y + (nativeTouchRect.h - kNativeSwitchKnobHeight) * 0.5F,
         kNativeSwitchKnobWidth,
         kNativeSwitchKnobHeight
     };
-    drawTexture(renderer, texture, knob,
-        static_cast<Uint8>(selected ? 255 : 220));
+    drawTextureRegion(renderer, texture, knobSource, knobDestination);
 }
 
 void drawTitleOptionBack(
     SDL_Renderer* renderer,
     const MenuTexture& texture,
-    const SDL_FRect& destination) {
+    const SDL_FRect& destination,
+    bool selected) {
     if (renderer == nullptr || texture.texture == nullptr) return;
-    // Config::createButton() obtains this exact texture for Config+0x1BC;
-    // the same button owns the guarded touchEnd -> CommonConfig::save path.
-    drawTexture(renderer, texture, destination);
+    // The 256x64 atlas contains two 128x64 Return-button states side by side.
+    // Select the bright frame only while the Back row has keyboard focus.
+    const SDL_FRect source{
+        selected ? 128.0F : 0.0F, 0.0F, 128.0F, 64.0F
+    };
+    drawTextureRegion(renderer, texture, source, destination);
 }
 
 void drawTitleOptionSlider(
@@ -1179,7 +1216,7 @@ std::optional<TitleSelection> runTitleMenu(
         } else if (optionOpen) {
             // Scene::Config's original sound-face artwork is the screen base.
             // All controls below use the original loose PNGs from the app tree.
-            drawTexture(renderer, assets.soundFace, SDL_FRect{
+            drawTextureCover(renderer, assets.soundFace, SDL_FRect{
                 0.0F, 0.0F,
                 hills_and_rivers::resources::kNativeConfigCanvasWidth,
                 hills_and_rivers::resources::kNativeConfigCanvasHeight
@@ -1215,7 +1252,9 @@ std::optional<TitleSelection> runTitleMenu(
             drawTitleOptionSwitch(
                 renderer, assets.soundSwitch, optionsBgmButton,
                 audioPreferences.bgmEnabled, optionsSelectedRow == 1);
-            drawTitleOptionBack(renderer, assets.optionsBack, optionsBackButton);
+            drawTitleOptionBack(
+                renderer, assets.optionsBack, optionsBackButton,
+                optionsSelectedRow == 3);
             if (optionsSaveFailed) {
                 drawCenteredText(renderer, 280.0F, 237.0F,
                     "PREFERENCE SAVE FAILED");
