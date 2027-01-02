@@ -10,14 +10,15 @@
 namespace hills_and_rivers::platform::sdl3 {
 
 // The original SaveData::Mode bytes are not yet bridged into the Windows
-// executable. These defaults reproduce the public original title-screen
-// state (Story, Free and Options enabled); Tutorial is always inserted.
+// executable. These defaults reproduce the modes visible in the iOS title
+// screen reference: Story, Free, Description and Options; Tutorial is inserted
+// by TitlePicker::createList() between Free and Description.
 struct TitleModeFlags {
     bool story{true};
     bool free{true};
     bool epilogue{false};
     bool network{false};
-    bool description{false};
+    bool description{true};
     bool options{true};
 };
 
