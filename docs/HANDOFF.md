@@ -3334,3 +3334,10 @@ The earlier SDL port incorrectly rendered `copyright.png` under the publisher lo
 
 - Corrected the Story campaign loop to pass the active zero-based stage index into `loadEnglishLocalization()`. The previous fixed index 0 kept requesting `StoryTxt00.strings` after the map and `stageNN.yas` had advanced.
 - The event-text catalog formats selector 2 as `StoryTxt%02d.strings`; Story stages now request their matching `StoryTxt00` through `StoryTxt09` table.
+
+
+### Original publisher logo bounds verified — 2027-01-02
+
+- Inspected the original `logo.png` inside the companion resource archive. It is a 512×64 CgBI PNG; the nontransparent alpha bounds cover the complete 512×64 image, so transparent padding does not shift the visible artwork.
+- With the current native-fit limit, the logical SDL rectangle is exactly (x=70, y=138.75, width=340, height=42.5), centered at (240,160) on the 480×320 canvas.
+- Added a regression assertion for these exact original-resource dimensions and geometry. A live Windows screenshot is still needed to verify the complete scene scaling on the target display.

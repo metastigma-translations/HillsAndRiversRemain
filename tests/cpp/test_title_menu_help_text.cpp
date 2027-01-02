@@ -122,6 +122,7 @@ bool testFiveRowSequenceAndNativeGeometry() {
 
 bool testBootLogoIsCenteredInTheTitleCanvas() {
     const auto logo = titleBootLogoGeometry(400.0F, 200.0F);
+    const auto nativeLogo = titleBootLogoGeometry(512.0F, 64.0F);
     return expect(logo.width == 340.0F && logo.height == 170.0F,
                   "Boot logo keeps the existing maximum fit bounds")
         && expect(logo.x == 70.0F && logo.y == 75.0F,
@@ -129,6 +130,12 @@ bool testBootLogoIsCenteredInTheTitleCanvas() {
         && expect(logo.x + logo.width * 0.5F == 240.0F &&
                   logo.y + logo.height * 0.5F == 160.0F,
                   "Boot logo center equals the logical screen center")
+        && expect(nativeLogo.width == 340.0F && nativeLogo.height == 42.5F &&
+                  nativeLogo.x == 70.0F && nativeLogo.y == 138.75F,
+                  "the actual 512x64 Square Enix PNG is fitted and centered")
+        && expect(nativeLogo.x + nativeLogo.width * 0.5F == 240.0F &&
+                  nativeLogo.y + nativeLogo.height * 0.5F == 160.0F,
+                  "the actual Square Enix image center equals the 480x320 canvas center")
         && expect(titleBootLogoGeometry(0.0F, 100.0F).width == 0.0F,
                   "invalid logo dimensions yield an empty render rectangle");
 }
