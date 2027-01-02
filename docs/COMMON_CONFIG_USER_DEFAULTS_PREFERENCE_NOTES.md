@@ -135,10 +135,10 @@ The method sends the four setters; this note does not claim that a separate `syn
 
 The original in-app `Scene::Config` screen is a 480×320 scene. Its Windows SDL3 implementation reads the original PNGs directly from the expanded resource tree:
 
-- `sound_face.png` — full-screen Config background (`Scene::Config::drawBackground()`).
+- `sound_face.png` — the Config face-panel drawn over the animated title background. The Windows title scene draws it at the texture's native dimensions from `(0,0)`; it must not be stretched or cropped to fill the full 480×320 canvas.
 - `sound_seekbar.png` — volume slider artwork (`Scene::Config::createSlider()`).
-- `English.lproj/sound_switch.png` — switch/button artwork (`Scene::Config::createSwitch()`).
-- `English.lproj/freemap_back_button.png` — Back button, bound to `Config+0x1BC` and the guarded save path below.
+- `English.lproj/sound_switch.png` — switch frame and movable thumb atlas (`Scene::Config::createSwitch()`).
+- `English.lproj/freemap_back_button.png` — two-state Back button atlas, bound to `Config+0x1BC` and the guarded save path below.
 
 No ZIP is a runtime input. `resourceRoot` is the loose game resource directory beside the EXE; localized artwork is under `English.lproj`.
 
@@ -157,6 +157,13 @@ Confirmed geometry from the original ARMv6/ARMv7 implementation:
 `Scene::Config::drawText()` places its five text textures at `(218,14)`, `(218,84)`, `(218,182)`, `(218,235)`, and `(225,130)`. The Windows build keeps the orientation row visible but noninteractive because its viewport is fixed in landscape; BGM, SE, volume and Back remain interactive.
 
 `Scene::Config` paired function entries: ARMv7 `createSlider 0x8F618`, `createSwitch 0x8F764`, `createButton 0x8FA40`, `drawText 0x8FDAC`, `drawBackground 0x8FE6C`; ARMv6 `0x90F98`, `0x910E4`, `0x913C0`, `0x9172C`, `0x917F0`, respectively.
+
+
+The atlas textures are not single sprites. The Windows renderer selects only the switch frame/thumb and one Back-button state; it keeps each hit rectangle independent from the displayed sprite size. In particular, the Back hit rectangle remains 90×41 while its 128×64 source frame is displayed at half scale (64×32). The lower BGM and Back controls intentionally sit over the still-running title animation below the face-panel.
+
+## SDL3 Window display controls
+
+The primary title window is created as resizable. The Story and Free Map windows use the resizable defaults in `ApplicationConfig`. `F11` and `Alt+Enter` toggle desktop fullscreen in both the title loop and the GameApplication loop. The title renderer retains its 480×320 logical presentation, so arbitrary window sizes and fullscreen aspect ratios are letterboxed rather than distorting the game canvas.
 
 ## In-app Config scene and live Manager propagation
 
