@@ -307,7 +307,10 @@ void drawTitleOptionSwitch(
     constexpr SDL_FRect frameSource{0.0F, 0.0F, 102.0F, 37.0F};
     constexpr SDL_FRect onLabelSource{0.0F, 64.0F, 52.0F, 27.0F};
     constexpr SDL_FRect knobSource{52.0F, 64.0F, 64.0F, 27.0F};
-    constexpr SDL_FRect offLabelSource{116.0F, 64.0F, 64.0F, 27.0F};
+    constexpr SDL_FRect offLabelSource{
+        hills_and_rivers::resources::kNativeConfigSwitchOffLabelAtlasX,
+        64.0F, 64.0F, 27.0F
+    };
     drawTextureRegion(renderer, texture, frameSource, nativeTouchRect);
 
     constexpr float knobWidth =
@@ -1325,8 +1328,8 @@ std::optional<TitleSelection> runTitleMenu(
             // with the Windows system-font adapter.
             drawTexture(renderer, assets.soundFace, SDL_FRect{
                 0.0F, 0.0F,
-                hills_and_rivers::resources::kNativeConfigCanvasWidth,
-                hills_and_rivers::resources::kNativeConfigCanvasHeight
+                hills_and_rivers::resources::kNativeConfigArtworkDrawWidth,
+                hills_and_rivers::resources::kNativeConfigArtworkDrawHeight
             });
             drawTitleOptionSlider(
                 renderer, assets.soundSeekbar, optionsSlider,

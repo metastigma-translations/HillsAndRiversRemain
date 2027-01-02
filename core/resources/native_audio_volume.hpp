@@ -18,6 +18,16 @@ inline constexpr float kNativeAudioSliderKnobWidth = 16.0F;
 // Native Scene::Config layout from the original ARMv6/ARMv7 Mach-O.
 inline constexpr float kNativeConfigCanvasWidth = 480.0F;
 inline constexpr float kNativeConfigCanvasHeight = 320.0F;
+// sound_face.png is square 512x512 artwork. The native Config scene draws
+// it at the 480-unit logical width without compressing its aspect ratio; the
+// 480x320 scene viewport clips the lower part while retaining its purple
+// background/fade instead of exposing the transparent pixels as black.
+inline constexpr float kNativeConfigArtworkDrawWidth =
+    kNativeConfigCanvasWidth;
+inline constexpr float kNativeConfigArtworkDrawHeight = 480.0F;
+// The OFF glyph in sound_switch.png begins at atlas x=102. Starting at 116
+// clips its left edge and leaves only a fragment of the label visible.
+inline constexpr float kNativeConfigSwitchOffLabelAtlasX = 102.0F;
 inline constexpr float kNativeConfigSwitchX = 370.0F;
 inline constexpr float kNativeConfigSwitchWidth = 102.0F;
 inline constexpr float kNativeConfigSwitchHeight = 37.0F;

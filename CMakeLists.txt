@@ -364,6 +364,14 @@ if(HNR_BUILD_SDL3_PLATFORM)
             -Wall -Wextra -Werror -pedantic)
     endif()
 
+    add_executable(test_native_config_layout
+        tests/cpp/test_native_config_layout.cpp)
+    target_compile_features(test_native_config_layout PRIVATE cxx_std_17)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_native_config_layout PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     add_executable(test_native_audio_assets
         tests/cpp/test_native_audio_assets.cpp)
     target_link_libraries(test_native_audio_assets PRIVATE hnr_sdl3_platform)
@@ -477,6 +485,7 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_test(NAME event-name-id-lookup COMMAND test_event_name_id_lookup)
     add_test(NAME sdl3-audio-volume-preference-store
         COMMAND test_sdl3_audio_volume_preference_store)
+    add_test(NAME native-config-layout COMMAND test_native_config_layout)
     add_test(NAME native-sound-effect-catalog
         COMMAND test_native_sound_effect_catalog)
     add_test(NAME event-text-face-coordinates COMMAND test_event_face_coordinates)
