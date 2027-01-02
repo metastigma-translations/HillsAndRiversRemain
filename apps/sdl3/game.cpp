@@ -237,6 +237,57 @@ void drawMenuButton(
         text.c_str());
 }
 
+SDL_FRect nativeTwoStateSource(
+    const MenuTexture& texture,
+    bool enabled) noexcept {
+    if (texture.texture == nullptr || texture.width <= 0 || texture.height <= 0) {
+        return SDL_FRect{};
+    }
+    // The original localized switch art is a two-frame sprite. Select its
+    // second half for the enabled frame; handle both horizontal and vertical
+    // atlas layouts without modifying the source PNG.
+    if (texture.width >= texture.height * 2) {
+        const float frameWidth = static_cast<float>(texture.width) * 0.5F;
+        return SDL_FRect{
+            enabled ? frameWidth : 0.0F, 0.0F, frameWidth,
+            static_cast<float>(texture.height)
+        };
+    }
+    if (texture.height >= texture.width * 2) {
+        const float frameHeight = static_cast<float>(texture.height) * 0.5F;
+        return SDL_FRect{
+            0.0F, enabled ? frameHeight : 0.0F,
+            static_cast<float>(texture.width), frameHeight
+        };
+    }
+    return SDL_FRect{
+        0.0F, 0.0F, static_cast<float>(texture.width),
+        static_cast<float>(texture.height)
+    };
+}
+
+void drawTitleOptionSwitch(
+    SDL_Renderer* renderer,
+    const MenuTexture& texture,
+    const SDL_FRect& destination,
+    bool enabled,
+    bool selected) {
+    if (renderer == nullptr || texture.texture == nullptr) return;
+    const SDL_FRect source = nativeTwoStateSource(texture, enabled);
+    drawTextureRegion(renderer, texture, source, destination,
+        static_cast<Uint8>(selected ? 255 : 220));
+}
+
+void drawTitleOptionBack(
+    SDL_Renderer* renderer,
+    const MenuTexture& texture,
+    const SDL_FRect& destination) {
+    if (renderer == nullptr || texture.texture == nullptr) return;
+    // Config::createButton() obtains this exact texture for Config+0x1BC;
+    // the same button owns the guarded touchEnd -> CommonConfig::save path.
+    drawTexture(renderer, texture, destination);
+}
+
 void drawTitleOptionSlider(
     SDL_Renderer* renderer,
     const MenuTexture& seekbar,
@@ -311,6 +362,9 @@ struct TitleAssets {
     MenuTexture modeSelect002{};
     MenuTexture modeSelect004{};
     MenuTexture soundSeekbar{};
+    MenuTexture soundFace{};
+    MenuTexture soundSwitch{};
+    MenuTexture optionsBack{};
 
     void destroy() noexcept {
         cursor.destroy();
@@ -325,6 +379,9 @@ struct TitleAssets {
         modeSelect002.destroy();
         modeSelect004.destroy();
         soundSeekbar.destroy();
+        soundFace.destroy();
+        soundSwitch.destroy();
+        optionsBack.destroy();
     }
 };
 
@@ -352,10 +409,17 @@ bool loadTitleAssets(
     const bool mode004 = loadPngTexture(
         renderer, english / "title_mode_select_004.png",
         assets.modeSelect004);
-    // The title Options slider uses this loose original root texture.
-    // It is optional; a primitive slider is drawn if it is unavailable.
-    (void)loadPngTexture(
+    // Options uses the original loose resource files from the expanded app
+    // tree. The game opens these PNGs directly beside the executable and in
+    // English.lproj; no ZIP lookup, extraction or embedded duplicate is used.
+    const bool soundSeekbar = loadPngTexture(
         renderer, resourceRoot / "sound_seekbar.png", assets.soundSeekbar);
+    const bool soundFace = loadPngTexture(
+        renderer, resourceRoot / "sound_face.png", assets.soundFace);
+    const bool soundSwitch = loadPngTexture(
+        renderer, english / "sound_switch.png", assets.soundSwitch);
+    const bool optionsBack = loadPngTexture(
+        renderer, english / "freemap_back_button.png", assets.optionsBack);
     const bool helpText = assets.helpText.loadFile(
         english / "ExplainMode.strings") ==
         BinaryPlistStringTableStatus::success;
@@ -364,7 +428,8 @@ bool loadTitleAssets(
             "Unable to load English.lproj/ExplainMode.strings for the title menu.\\n");
     }
     return logo && copyright && cursor && helpFrame && storyLoadButton &&
-        mode001 && mode002 && mode004 && helpText;
+        mode001 && mode002 && mode004 && soundSeekbar && soundFace &&
+        soundSwitch && optionsBack && helpText;
 }
 
 enum class MenuAction {
@@ -539,7 +604,6 @@ std::optional<TitleSelection> runTitleMenu(
         {174.0F, 249.0F, 132.0F, 28.0F},
         {194.0F, 281.0F, 92.0F, 24.0F}
     }};
-    constexpr SDL_FRect optionsPanel{94.0F, 18.0F, 372.0F, 276.0F};
     constexpr SDL_FRect optionsSlider{
         hills_and_rivers::resources::kNativeAudioSliderX,
         hills_and_rivers::resources::kNativeAudioSliderY,
@@ -1105,30 +1169,24 @@ std::optional<TitleSelection> runTitleMenu(
                 "The native Tutorial Manager path is not yet ported.");
             drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
         } else if (optionOpen) {
-            drawCenteredText(renderer, 280.0F, 28.0F, "OPTIONS");
-            drawCenteredText(renderer, 160.0F, 43.0F, "VOLUME");
+            // Scene::Config's original sound-face artwork is the screen base.
+            // All controls below use the original loose PNGs from the app tree.
+            drawTexture(renderer, assets.soundFace,
+                SDL_FRect{0.0F, 0.0F, 480.0F, 320.0F});
             drawTitleOptionSlider(
                 renderer, assets.soundSeekbar, optionsSlider,
                 audioPreferences.volume, optionsSelectedRow == 0);
-            drawCenteredText(renderer, 352.0F, 65.0F,
-                std::to_string(static_cast<int>(
-                    std::lround(audioPreferences.volume * 100.0F))) + "%");
-            drawCenteredText(renderer, 185.0F, 110.0F, "BGM");
-            drawMenuButton(renderer, optionsBgmButton,
-                audioPreferences.bgmEnabled ? "ON" : "OFF",
-                optionsSelectedRow == 1, true);
-            drawCenteredText(renderer, 185.0F, 160.0F, "SOUND EFFECTS");
-            drawMenuButton(renderer, optionsSeButton,
-                audioPreferences.soundEffectsEnabled ? "ON" : "OFF",
-                optionsSelectedRow == 2, true);
-            drawCenteredText(renderer, 280.0F, 213.0F,
-                "ORIENTATION: FIXED LANDSCAPE");
+            drawTitleOptionSwitch(
+                renderer, assets.soundSwitch, optionsBgmButton,
+                audioPreferences.bgmEnabled, optionsSelectedRow == 1);
+            drawTitleOptionSwitch(
+                renderer, assets.soundSwitch, optionsSeButton,
+                audioPreferences.soundEffectsEnabled, optionsSelectedRow == 2);
+            drawTitleOptionBack(renderer, assets.optionsBack, optionsBackButton);
             if (optionsSaveFailed) {
                 drawCenteredText(renderer, 280.0F, 237.0F,
                     "PREFERENCE SAVE FAILED");
             }
-            drawMenuButton(renderer, optionsBackButton, "BACK",
-                optionsSelectedRow == 3, true);
         } else if (explainOpen) {
             drawCenteredText(renderer, 360.0F, 199.0F, "DESCRIPTION");
             drawCenteredText(renderer, 360.0F, 224.0F,
