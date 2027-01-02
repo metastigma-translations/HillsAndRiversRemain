@@ -846,6 +846,11 @@ std::optional<TitleSelection> runTitleMenu(
                 }
                 continue;
             }
+
+            // Convert mouse/touch input through SDL's logical viewport mapping.
+            // This keeps hit-testing correct after resize, high-DPI changes and
+            // fullscreen letterboxing; title controls stay in 480x320 space.
+            (void)SDL_ConvertEventToRenderCoordinates(renderer, &event);
             if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 const SDL_Keycode key = event.key.key;
                 if (generalPicker) {
@@ -993,8 +998,8 @@ std::optional<TitleSelection> runTitleMenu(
             if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                 event.button.button == SDL_BUTTON_LEFT &&
                 event.button.which != SDL_TOUCH_MOUSEID) {
-                const float x = event.button.x * 0.5F;
-                const float y = event.button.y * 0.5F;
+                const float x = event.button.x;
+                const float y = event.button.y;
                 if (optionOpen && pointInside(x, y, optionsSliderHitArea)) {
                     optionVolumePointerActive = true;
                     updateOptionsVolume(x);
@@ -1010,11 +1015,11 @@ std::optional<TitleSelection> runTitleMenu(
                 event.motion.which != SDL_TOUCH_MOUSEID &&
                 (event.motion.state & SDL_BUTTON_LMASK) != 0u) {
                 if (optionVolumePointerActive) {
-                    updateOptionsVolume(event.motion.x * 0.5F);
+                    updateOptionsVolume(event.motion.x);
                     continue;
                 }
                 if (mouseMenuPointerActive) {
-                    menuScroll.movePointer(event.motion.y * 0.5F);
+                    menuScroll.movePointer(event.motion.y);
                     continue;
                 }
             }
@@ -1022,8 +1027,8 @@ std::optional<TitleSelection> runTitleMenu(
             if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
                 event.button.button == SDL_BUTTON_LEFT &&
                 event.button.which != SDL_TOUCH_MOUSEID) {
-                const float x = event.button.x * 0.5F;
-                const float y = event.button.y * 0.5F;
+                const float x = event.button.x;
+                const float y = event.button.y;
                 if (optionVolumePointerActive) {
                     updateOptionsVolume(x);
                     optionVolumePointerActive = false;
@@ -1040,8 +1045,8 @@ std::optional<TitleSelection> runTitleMenu(
             if (event.type == SDL_EVENT_FINGER_DOWN) {
                 touchPointerActive = true;
                 activeTouchFinger = event.tfinger.fingerID;
-                const float x = event.tfinger.x * 480.0F;
-                const float y = event.tfinger.y * 320.0F;
+                const float x = event.tfinger.x;
+                const float y = event.tfinger.y;
                 touchOptionVolumeActive =
                     optionOpen && pointInside(x, y, optionsSliderHitArea);
                 if (touchOptionVolumeActive) {
@@ -1058,11 +1063,11 @@ std::optional<TitleSelection> runTitleMenu(
                 touchPointerActive &&
                 event.tfinger.fingerID == activeTouchFinger) {
                 if (touchOptionVolumeActive) {
-                    updateOptionsVolume(event.tfinger.x * 480.0F);
+                    updateOptionsVolume(event.tfinger.x);
                     continue;
                 }
                 if (touchMenuDragEligible) {
-                    menuScroll.movePointer(event.tfinger.y * 320.0F);
+                    menuScroll.movePointer(event.tfinger.y);
                     continue;
                 }
             }
@@ -1070,8 +1075,8 @@ std::optional<TitleSelection> runTitleMenu(
             if (event.type == SDL_EVENT_FINGER_UP &&
                 touchPointerActive &&
                 event.tfinger.fingerID == activeTouchFinger) {
-                const float x = event.tfinger.x * 480.0F;
-                const float y = event.tfinger.y * 320.0F;
+                const float x = event.tfinger.x;
+                const float y = event.tfinger.y;
                 const bool dragged = touchMenuDragEligible
                     ? menuScroll.endPointer() : false;
                 const bool wasOptionsSlider = touchOptionVolumeActive;
