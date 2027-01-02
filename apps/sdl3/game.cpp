@@ -104,35 +104,6 @@ void drawTextureRegion(
     (void)SDL_SetTextureAlphaMod(texture.texture, 255);
 }
 
-void drawTextureCover(
-    SDL_Renderer* renderer,
-    const MenuTexture& texture,
-    const SDL_FRect& destination) {
-    if (renderer == nullptr || texture.texture == nullptr ||
-        texture.width <= 0 || texture.height <= 0 ||
-        !(destination.w > 0.0F) || !(destination.h > 0.0F)) {
-        return;
-    }
-
-    // Fill the complete destination without changing the source image's
-    // proportions. Crop only the excess dimension, as a cover/fill operation.
-    const float sourceWidth = static_cast<float>(texture.width);
-    const float sourceHeight = static_cast<float>(texture.height);
-    const float sourceAspect = sourceWidth / sourceHeight;
-    const float destinationAspect = destination.w / destination.h;
-    SDL_FRect source{
-        0.0F, 0.0F, sourceWidth, sourceHeight
-    };
-    if (sourceAspect > destinationAspect) {
-        source.w = sourceHeight * destinationAspect;
-        source.x = (sourceWidth - source.w) * 0.5F;
-    } else if (sourceAspect < destinationAspect) {
-        source.h = sourceWidth / destinationAspect;
-        source.y = (sourceHeight - source.h) * 0.5F;
-    }
-    drawTextureRegion(renderer, texture, source, destination);
-}
-
 bool rasterizeTitleHelpText(
     SDL_Renderer* renderer,
     std::string_view value,
@@ -270,22 +241,19 @@ void drawTitleOptionSwitch(
     SDL_Renderer* renderer,
     const MenuTexture& texture,
     const SDL_FRect& nativeTouchRect,
-    bool enabled,
-    bool selected) {
+    bool enabled) {
     if (renderer == nullptr || texture.texture == nullptr) return;
 
-    // sound_switch.png is a 256x128 atlas, not a single 64x27 sprite.
-    // The top-left 102x37 region is the switch frame. The movable silver
-    // control is the 64x27 region in the lower strip; it travels 38px.
+    // sound_switch.png is a control atlas. Draw its 102x37 frame separately,
+    // then draw only the 64x27 silver thumb (not the adjacent ON/OFF lettering).
     const SDL_FRect frameSource{0.0F, 0.0F, 102.0F, 37.0F};
-    drawTextureRegion(renderer, texture, frameSource, nativeTouchRect,
-        static_cast<Uint8>(selected ? 255 : 238));
+    drawTextureRegion(renderer, texture, frameSource, nativeTouchRect);
 
     constexpr float kNativeSwitchKnobWidth =
         hills_and_rivers::resources::kNativeConfigSwitchKnobWidth;
     constexpr float kNativeSwitchKnobHeight =
         hills_and_rivers::resources::kNativeConfigSwitchKnobHeight;
-    constexpr SDL_FRect knobSource{42.0F, 64.0F, 64.0F, 27.0F};
+    constexpr SDL_FRect knobSource{52.0F, 64.0F, 64.0F, 27.0F};
     const float travel = std::max(
         0.0F, nativeTouchRect.w - kNativeSwitchKnobWidth);
     const SDL_FRect knobDestination{
@@ -315,8 +283,7 @@ void drawTitleOptionSlider(
     SDL_Renderer* renderer,
     const MenuTexture& seekbar,
     const SDL_FRect& rect,
-    float volume,
-    bool selected) {
+    float volume) {
     if (renderer == nullptr) return;
     const float clamped =
         hills_and_rivers::resources::clampNativeCommonAudioVolume(volume);
@@ -361,13 +328,6 @@ void drawTitleOptionSlider(
         };
         (void)SDL_SetRenderDrawColor(renderer, 240, 222, 181, 255);
         (void)SDL_RenderFillRect(renderer, &knob);
-    }
-    if (selected) {
-        const SDL_FRect highlight{
-            rect.x - 4.0F, rect.y - 7.0F, rect.w + 8.0F, rect.h + 14.0F
-        };
-        (void)SDL_SetRenderDrawColor(renderer, 245, 215, 155, 255);
-        (void)SDL_RenderRect(renderer, &highlight);
     }
 }
 
@@ -479,7 +439,8 @@ std::optional<TitleSelection> runTitleMenu(
     }
 
     SDL_Window* window = SDL_CreateWindow(
-        "Hills and Rivers Remain", kWindowWidth, kWindowHeight, 0);
+        "Hills and Rivers Remain", kWindowWidth, kWindowHeight,
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (window == nullptr) {
         std::fprintf(stderr, "Title window creation failed: %s\n", SDL_GetError());
         SDL_Quit();
@@ -541,6 +502,12 @@ std::optional<TitleSelection> runTitleMenu(
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
                 result = TitleSelection{MenuAction::exit, 0};
+            } else if (event.type == SDL_EVENT_KEY_DOWN &&
+                       isWindowFullscreenShortcut(event.key)) {
+                if (!toggleWindowFullscreen(window)) {
+                    std::fprintf(stderr, "Fullscreen toggle failed: %s\\n",
+                        SDL_GetError());
+                }
             }
         }
         if (!running) break;
@@ -662,6 +629,13 @@ std::optional<TitleSelection> runTitleMenu(
         hills_and_rivers::resources::kNativeConfigBackY,
         hills_and_rivers::resources::kNativeConfigBackWidth,
         hills_and_rivers::resources::kNativeConfigBackHeight
+    };
+    // The 128x64 atlas frame is drawn at half scale; the larger native
+    // rectangle above remains the independent touch/click hit area.
+    constexpr SDL_FRect optionsBackArtwork{
+        hills_and_rivers::resources::kNativeConfigBackX,
+        hills_and_rivers::resources::kNativeConfigBackY,
+        64.0F, 32.0F
     };
 
     hills_and_rivers::platform::sdl3::TitleMenuScrollState menuScroll{};
@@ -862,6 +836,14 @@ std::optional<TitleSelection> runTitleMenu(
                 running = false;
                 result = TitleSelection{MenuAction::exit, generalId};
                 break;
+            }
+            if (event.type == SDL_EVENT_KEY_DOWN &&
+                isWindowFullscreenShortcut(event.key)) {
+                if (!toggleWindowFullscreen(window)) {
+                    std::fprintf(stderr, "Fullscreen toggle failed: %s\\n",
+                        SDL_GetError());
+                }
+                continue;
             }
             if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 const SDL_Keycode key = event.key.key;
@@ -1216,14 +1198,17 @@ std::optional<TitleSelection> runTitleMenu(
         } else if (optionOpen) {
             // Scene::Config's original sound-face artwork is the screen base.
             // All controls below use the original loose PNGs from the app tree.
-            drawTextureCover(renderer, assets.soundFace, SDL_FRect{
+            // sound_face.png is the Config face-panel over the live title
+            // animation, not a full-canvas background. Draw at native pixel
+            // dimensions so the lower BGM/Back rows stay on the title scene.
+            drawTexture(renderer, assets.soundFace, SDL_FRect{
                 0.0F, 0.0F,
-                hills_and_rivers::resources::kNativeConfigCanvasWidth,
-                hills_and_rivers::resources::kNativeConfigCanvasHeight
+                static_cast<float>(assets.soundFace.width),
+                static_cast<float>(assets.soundFace.height)
             });
             drawTitleOptionSlider(
                 renderer, assets.soundSeekbar, optionsSlider,
-                audioPreferences.volume, optionsSelectedRow == 0);
+                audioPreferences.volume);
             // The Windows build cannot rotate the viewport. Keep the native
             // orientation control visible in its original row, fixed enabled.
             drawCenteredText(renderer,
@@ -1244,16 +1229,15 @@ std::optional<TitleSelection> runTitleMenu(
                 hills_and_rivers::resources::kNativeConfigTitleX,
                 hills_and_rivers::resources::kNativeConfigTitleY, "OPTIONS");
             drawTitleOptionSwitch(
-                renderer, assets.soundSwitch, optionsOrientationSwitch,
-                true, false);
+                renderer, assets.soundSwitch, optionsOrientationSwitch, true);
             drawTitleOptionSwitch(
                 renderer, assets.soundSwitch, optionsSeButton,
-                audioPreferences.soundEffectsEnabled, optionsSelectedRow == 2);
+                audioPreferences.soundEffectsEnabled);
             drawTitleOptionSwitch(
                 renderer, assets.soundSwitch, optionsBgmButton,
-                audioPreferences.bgmEnabled, optionsSelectedRow == 1);
+                audioPreferences.bgmEnabled);
             drawTitleOptionBack(
-                renderer, assets.optionsBack, optionsBackButton,
+                renderer, assets.optionsBack, optionsBackArtwork,
                 optionsSelectedRow == 3);
             if (optionsSaveFailed) {
                 drawCenteredText(renderer, 280.0F, 237.0F,
