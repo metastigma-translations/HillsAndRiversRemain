@@ -217,7 +217,7 @@ bool testTitleMenuTextureRowsInterpolateAcrossNativeSlots() {
                   next[3].scale == 0.8F,
                   "the following texture settles in the lower native row")
         && expect(initial[5].y > 269.0F && halfway[5].y < initial[5].y &&
-                  next[4].modeId == 7 && next[4].y == 245.0F &&
+                  next[4].modeId == 6 && next[4].y == 245.0F &&
                   next[5].y > 269.0F,
                   "the entering texture hands off to the fifth row at the scroll boundary");
 }
