@@ -4,6 +4,7 @@
 namespace hills_and_rivers::game {
 enum class StoryCampaignResultAction {
     next_stage,
+    show_congratulations,
     campaign_complete,
     exit_after_result,
     invalid_stage
@@ -19,9 +20,9 @@ resolveStoryCampaignResultAction(
         return StoryCampaignResultAction::invalid_stage;
     }
     if (!victory) return StoryCampaignResultAction::exit_after_result;
-    if (campaignComplete ||
-        static_cast<std::size_t>(stageIndex) + 1u >= stageCount) {
-        return StoryCampaignResultAction::campaign_complete;
+    if (campaignComplete) return StoryCampaignResultAction::campaign_complete;
+    if (static_cast<std::size_t>(stageIndex) + 1u >= stageCount) {
+        return StoryCampaignResultAction::show_congratulations;
     }
     return StoryCampaignResultAction::next_stage;
 }

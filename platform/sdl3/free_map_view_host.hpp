@@ -609,23 +609,6 @@ public:
                     gameEndScreenCampaignComplete_ = true;
                     gameEndWinnerStateIndex_ = *winner;
                     gameEndActiveStateIndex_ = *active;
-                    gameEndTimePoint_ = game.calcTimePoint();
-                    gameEndSoldierPoint_ = game.calcSoldierPoint();
-                    gameEndCombinedTotal_.reset();
-                    gameEndResultTier_.reset();
-                    const auto projection =
-                        game.calcResultPointProjectionAndRecordStoryTier();
-                    if (projection.has_value()) {
-                        gameEndCombinedTotal_ = projection->combinedTotal;
-                        gameEndResultTier_ = projection->resultTier;
-                    }
-                    const auto timeParts = game.calcResultTimeParts();
-                    gameEndResultMinutes_.reset();
-                    gameEndResultSeconds_.reset();
-                    if (timeParts.has_value()) {
-                        gameEndResultMinutes_ = timeParts->minutes;
-                        gameEndResultSeconds_ = timeParts->seconds;
-                    }
                     statusText_ = "Story campaign completed: Congraturation process 21.";
                     return engine::ProcessHandlerStatus::completed;
                 })) {
@@ -3599,6 +3582,17 @@ public:
                 case game::StoryCampaignResultAction::next_stage:
                     storyNextStageRequested_ = true;
                     statusText_ = "Story Result acknowledged; loading the next Story map section.";
+                    break;
+                case game::StoryCampaignResultAction::show_congratulations:
+                    if (runtime_->setProcessSelector(21) ==
+                        engine::ProcessSelectorStatus::success) {
+                        gameEndScreenVisible_ = false;
+                        gameEndTransitionActive_ = false;
+                        statusText_ = "Result acknowledged; entering native Story Congraturation process 21.";
+                    } else {
+                        gameEndExitRequested_ = true;
+                        statusText_ = "Could not enter Story Congraturation process 21.";
+                    }
                     break;
                 case game::StoryCampaignResultAction::campaign_complete:
                     gameEndExitRequested_ = true;
@@ -8496,7 +8490,11 @@ private:
             acknowledgementText = gameEndScreenCampaignComplete_
                 ? "Enter / Space / tap — finish campaign"
                 : (gameEndScreenVictory_
-                    ? "Enter / Space / tap — next Story stage"
+                    ? (runtime_ != nullptr &&
+                       runtime_->state().mapIndexA7E0.value_or(-1) ==
+                           static_cast<std::int32_t>(resources::kStoryStageCount - 1u)
+                        ? "Enter / Space / tap — show ending"
+                        : "Enter / Space / tap — next Story stage")
                     : "Enter / Space / tap — exit Story");
         }
         drawText(panel.x + 24.0F, panel.y + 218.0F,

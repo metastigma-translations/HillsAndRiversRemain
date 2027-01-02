@@ -45,8 +45,8 @@ bool testStoryCampaignResultAcknowledgementRoutes() {
             "native Congraturation acknowledgement finishes the campaign")
         && expect(
             game::resolveStoryCampaignResultAction(true, false, 9, 10) ==
-                StoryCampaignResultAction::campaign_complete,
-            "the last Story section cannot advance beyond the ten-stage table")
+                StoryCampaignResultAction::show_congratulations,
+            "the last Story result enters native process 21 before campaign exit")
         && expect(
             game::resolveStoryCampaignResultAction(false, false, 3, 10) ==
                 StoryCampaignResultAction::exit_after_result,
