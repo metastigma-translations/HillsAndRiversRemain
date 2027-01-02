@@ -163,7 +163,7 @@ The atlas textures are not single sprites. The Windows renderer selects only the
 
 ## SDL3 Window display controls
 
-The primary title window is created as resizable. The Story and Free Map windows use the resizable defaults in `ApplicationConfig`. `F11` and `Alt+Enter` toggle desktop fullscreen in both the title loop and the GameApplication loop. The title renderer retains its 480×320 logical presentation, so arbitrary window sizes and fullscreen aspect ratios are letterboxed rather than distorting the game canvas.
+The primary title window is created as resizable. The Story and Free Map windows use the resizable defaults in `ApplicationConfig`. `F11` and `Alt+Enter` toggle desktop fullscreen in both the title loop and the GameApplication loop. The title renderer retains its 480×320 logical presentation, so arbitrary window sizes and fullscreen aspect ratios are letterboxed rather than distorting the game canvas. Mouse and touch events are converted by `SDL_ConvertEventToRenderCoordinates()` before hit-testing, so the controls continue to line up with the pointer after the viewport changes.
 
 ## In-app Config scene and live Manager propagation
 
