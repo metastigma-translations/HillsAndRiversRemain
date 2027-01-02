@@ -248,8 +248,10 @@ void drawTitleOptionSwitch(
     // draws the 64x27 sound_switch artwork and moves it across the 38px track
     // according to the switch state; the PNG is one image, not a guessed
     // two-frame atlas.
-    constexpr float kNativeSwitchKnobWidth = 64.0F;
-    constexpr float kNativeSwitchKnobHeight = 27.0F;
+    constexpr float kNativeSwitchKnobWidth =
+        hills_and_rivers::resources::kNativeConfigSwitchKnobWidth;
+    constexpr float kNativeSwitchKnobHeight =
+        hills_and_rivers::resources::kNativeConfigSwitchKnobHeight;
     const float travel = std::max(
         0.0F, nativeTouchRect.w - kNativeSwitchKnobWidth);
     const SDL_FRect knob{
@@ -599,11 +601,31 @@ std::optional<TitleSelection> runTitleMenu(
     };
     // Native Config switch touch rectangles are 102x37. Their confirmed
     // origins are x=370 with rows y=74 (orientation), 172 (SE), 225 (BGM).
-    constexpr SDL_FRect optionsOrientationSwitch{370.0F, 74.0F, 102.0F, 37.0F};
-    constexpr SDL_FRect optionsSeButton{370.0F, 172.0F, 102.0F, 37.0F};
-    constexpr SDL_FRect optionsBgmButton{370.0F, 225.0F, 102.0F, 37.0F};
+    constexpr SDL_FRect optionsOrientationSwitch{
+        hills_and_rivers::resources::kNativeConfigSwitchX,
+        hills_and_rivers::resources::kNativeConfigOrientationSwitchY,
+        hills_and_rivers::resources::kNativeConfigSwitchWidth,
+        hills_and_rivers::resources::kNativeConfigSwitchHeight
+    };
+    constexpr SDL_FRect optionsSeButton{
+        hills_and_rivers::resources::kNativeConfigSwitchX,
+        hills_and_rivers::resources::kNativeConfigSeSwitchY,
+        hills_and_rivers::resources::kNativeConfigSwitchWidth,
+        hills_and_rivers::resources::kNativeConfigSwitchHeight
+    };
+    constexpr SDL_FRect optionsBgmButton{
+        hills_and_rivers::resources::kNativeConfigSwitchX,
+        hills_and_rivers::resources::kNativeConfigBgmSwitchY,
+        hills_and_rivers::resources::kNativeConfigSwitchWidth,
+        hills_and_rivers::resources::kNativeConfigSwitchHeight
+    };
     // Config::createButton() sets the real freemap_back_button hit rectangle.
-    constexpr SDL_FRect optionsBackButton{382.0F, 275.0F, 90.0F, 41.0F};
+    constexpr SDL_FRect optionsBackButton{
+        hills_and_rivers::resources::kNativeConfigBackX,
+        hills_and_rivers::resources::kNativeConfigBackY,
+        hills_and_rivers::resources::kNativeConfigBackWidth,
+        hills_and_rivers::resources::kNativeConfigBackHeight
+    };
 
     hills_and_rivers::platform::sdl3::TitleMenuScrollState menuScroll{};
     menuScroll.reset(0); // Story Mode is the first native TitlePicker entry.
@@ -1159,18 +1181,33 @@ std::optional<TitleSelection> runTitleMenu(
         } else if (optionOpen) {
             // Scene::Config's original sound-face artwork is the screen base.
             // All controls below use the original loose PNGs from the app tree.
-            drawTexture(renderer, assets.soundFace,
-                SDL_FRect{0.0F, 0.0F, 480.0F, 320.0F});
+            drawTexture(renderer, assets.soundFace, SDL_FRect{
+                0.0F, 0.0F,
+                hills_and_rivers::resources::kNativeConfigCanvasWidth,
+                hills_and_rivers::resources::kNativeConfigCanvasHeight
+            });
             drawTitleOptionSlider(
                 renderer, assets.soundSeekbar, optionsSlider,
                 audioPreferences.volume, optionsSelectedRow == 0);
             // The Windows build cannot rotate the viewport. Keep the native
             // orientation control visible in its original row, fixed enabled.
-            drawCenteredText(renderer, 218.0F, 14.0F, "VOLUME");
-            drawCenteredText(renderer, 218.0F, 84.0F, "FIX ORIENTATION");
-            drawCenteredText(renderer, 218.0F, 182.0F, "SOUND EFFECTS");
-            drawCenteredText(renderer, 218.0F, 235.0F, "BGM");
-            drawCenteredText(renderer, 225.0F, 130.0F, "OPTIONS");
+            drawCenteredText(renderer,
+                hills_and_rivers::resources::kNativeConfigLabelX,
+                hills_and_rivers::resources::kNativeConfigVolumeLabelY, "VOLUME");
+            drawCenteredText(renderer,
+                hills_and_rivers::resources::kNativeConfigLabelX,
+                hills_and_rivers::resources::kNativeConfigOrientationLabelY,
+                "FIX ORIENTATION");
+            drawCenteredText(renderer,
+                hills_and_rivers::resources::kNativeConfigLabelX,
+                hills_and_rivers::resources::kNativeConfigSeLabelY,
+                "SOUND EFFECTS");
+            drawCenteredText(renderer,
+                hills_and_rivers::resources::kNativeConfigLabelX,
+                hills_and_rivers::resources::kNativeConfigBgmLabelY, "BGM");
+            drawCenteredText(renderer,
+                hills_and_rivers::resources::kNativeConfigTitleX,
+                hills_and_rivers::resources::kNativeConfigTitleY, "OPTIONS");
             drawTitleOptionSwitch(
                 renderer, assets.soundSwitch, optionsOrientationSwitch,
                 true, false);
