@@ -1,4 +1,5 @@
 #include "../../core/events/event_name_id_lookup.hpp"
+#include "../../core/events/event_map_message_lookup.hpp"
 
 #include <array>
 #include <cstddef>
@@ -232,6 +233,34 @@ bool testEventTextNameOverridesUseField1SeparatelyFromField2() {
                   "failed dictionary lookups do not fabricate final name IDs");
 }
 
+bool testFreeMap32WarInfoInitialSelectorResolvesNativeGameKey70() {
+    using namespace hills_and_rivers::events;
+    const auto initial = lookupEventMapMessageId(1, 32, 100);
+    const auto empty = lookupEventMapMessageId(1, 32, 99);
+    const auto unsupportedMap = lookupEventMapMessageId(1, 31, 100);
+    const auto unsupportedMode = lookupEventMapMessageId(0, 32, 100);
+
+    return expect(
+            initial.status == EventMessageVectorStatus::resolved
+                && initial.selectedKey == std::optional<EventNameIdKey>{
+                    EventNameIdKey{1, 32}}
+                && initial.pair.tableSelector == 0
+                && initial.pair.resourceKey == 70,
+            "Free Map 32 GameStart selector100 resolves Event::Data pair {0,70}")
+        && expect(
+            empty.status == EventMessageVectorStatus::no_message
+                && empty.pair.resourceKey == -1,
+            "an untouched native message-vector index remains an empty pair")
+        && expect(
+            unsupportedMap.status ==
+                EventMessageVectorStatus::unsupported_creator_vector,
+            "WarInfo does not borrow the Free Map 32 vector for another map")
+        && expect(
+            unsupportedMode.status ==
+                EventMessageVectorStatus::unsupported_mode,
+            "WarInfo does not reinterpret an unconfirmed mode as Free Map");
+}
+
 } // namespace
 
 int main() {
@@ -242,8 +271,9 @@ int main() {
         && testFreeMapFallbackAndExtendedVectorLengths()
         && testNegativeField2SentinelAndPortableBoundsChecks()
         && testUnregisteredNetworkKeysAndInvalidFreeMapIdsStayExplicit()
-        && testEventTextNameOverridesUseField1SeparatelyFromField2();
+        && testEventTextNameOverridesUseField1SeparatelyFromField2()
+        && testFreeMap32WarInfoInitialSelectorResolvesNativeGameKey70();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 7 EventText name-ID lookup test groups\n";
+    std::cout << "[PASS] 8 EventText/name-ID and WarInfo message lookup test groups\n";
 }

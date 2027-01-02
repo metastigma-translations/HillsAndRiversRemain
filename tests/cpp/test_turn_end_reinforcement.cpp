@@ -40,11 +40,11 @@ bool testArchitectureSpecificGetUpParamTablesFeedTheSameNativeFormula() {
                       && armv6.reinforcementAmount == 10,
                   "ARMv6 selector-0 table yields 250, then 5 base and 10 reinforcements")
         && expect(static_cast<bool>(armv7)
-                      && armv7.getUpParam0 == 3
-                      && armv7.baseAmount == 3
+                      && armv7.getUpParam0 == 250
+                      && armv7.baseAmount == 5
                       && armv7.goldMineCount == 2
-                      && armv7.reinforcementAmount == 6,
-                  "ARMv7 selector-0 table yields 3, then 3 base and 6 reinforcements");
+                      && armv7.reinforcementAmount == 10,
+                  "ARMv7 resolves the same selector-0 bytes: 250, then 5 base and 10 reinforcements");
 }
 
 bool testGoldMineCountAppliesExactFiftyPercentIntegerMultiplier() {

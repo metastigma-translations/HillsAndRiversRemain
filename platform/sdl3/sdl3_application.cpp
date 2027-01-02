@@ -2,6 +2,20 @@
 
 namespace hills_and_rivers::platform::sdl3 {
 
+bool isWindowFullscreenShortcut(const SDL_KeyboardEvent& event) noexcept {
+    if (event.repeat) return false;
+    if (event.key == SDLK_F11) return true;
+    return event.key == SDLK_RETURN &&
+        (event.mod & SDL_KMOD_ALT) != 0;
+}
+
+bool toggleWindowFullscreen(SDL_Window* window) noexcept {
+    if (window == nullptr) return false;
+    const bool currentlyFullscreen =
+        (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+    return SDL_SetWindowFullscreen(window, !currentlyFullscreen);
+}
+
 Application::~Application() { shutdown(); }
 
 bool Application::start(const ApplicationConfig& config, ApplicationHost& host) {
@@ -55,6 +69,14 @@ bool Application::iterate() {
         if (event.type == SDL_EVENT_QUIT || isWindowCloseEvent(event)) {
             running_ = false;
             break;
+        }
+
+        if (event.type == SDL_EVENT_KEY_DOWN &&
+            isWindowFullscreenShortcut(event.key)) {
+            if (!toggleWindowFullscreen(window_)) {
+                lastError_ = SDL_GetError();
+            }
+            continue;
         }
 
         if (isInputCancellationEvent(event, windowId())) {

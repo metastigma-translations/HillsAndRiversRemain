@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../events/native_event_flags.hpp"
+#include "../game/map_state.hpp"
 #include "../game/state_data_native_snapshot.hpp"
 
 namespace hills_and_rivers::script {
@@ -26,6 +27,12 @@ inline constexpr std::size_t kNativeScriptSuspendWordCount = 72;
 inline constexpr std::size_t kNativeScriptSubstitutionSuspendFirstWord = 31;
 using ScriptEventDescriptorRaw =
     std::array<std::uint8_t, kNativeScriptEventDescriptorBytes>;
+
+class ScriptTutorialMessageHost {
+public:
+    virtual ~ScriptTutorialMessageHost() = default;
+    virtual void setTutorialMessageNo(std::int32_t messageNo) const = 0;
+};
 inline constexpr std::int32_t kScriptTimerUnitsPerEventStep = 30;
 inline constexpr std::int32_t kScriptTimerCountUpTerminalBoundary = 0xA44B;
 inline constexpr std::int16_t kScriptExtraEventAlwaysMatchTurn = 0x270F;
@@ -48,6 +55,9 @@ struct ScriptEventQueueSnapshot {
     std::uint8_t scriptFuncContinuationGateB48{0};
     // Script +0x114; written by opcode 28 and consumed only while +0x110 == 28.
     std::optional<std::int32_t> waitRemainder114{};
+    // Script +0xB44: written only by ReserveScript's queue-full Tutorial path
+    // when Game +0xA7E4 == 2 and the requested index is not 2/7/8/9/10.
+    std::optional<std::int32_t> tutorialEventIndexB44{};
 };
 
 [[nodiscard]] inline bool isScriptSkipable(
@@ -61,7 +71,8 @@ enum class ScriptEventQueueStatus {
     no_active_event,
     active_event_ended,
     queue_full_fallback_required,
-    invalid_event_index
+    invalid_event_index,
+    activated_queue_full_fallback
 };
 
 struct ScriptEventQueueResult {
@@ -69,10 +80,13 @@ struct ScriptEventQueueResult {
     std::optional<std::int32_t> eventIndex{};
     std::optional<std::size_t> queueSlot{};
     bool endEventSceneRequested{false};
+    bool queueFullFallbackUsed{false};
+    std::optional<std::int32_t> tutorialMessageNo{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == ScriptEventQueueStatus::activated ||
                status == ScriptEventQueueStatus::queued ||
+               status == ScriptEventQueueStatus::activated_queue_full_fallback ||
                status == ScriptEventQueueStatus::active_event_ended;
     }
 };
@@ -90,6 +104,8 @@ struct ScriptRunStartResult {
     std::optional<std::int32_t> eventIndex{};
     std::optional<std::size_t> queueSlot{};
     bool scriptFuncContinuationGateEnabled{false};
+    bool queueFullFallbackUsed{false};
+    std::optional<std::int32_t> tutorialMessageNo{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == ScriptRunStartStatus::started_without_deferred_event ||
@@ -114,17 +130,22 @@ public:
 
     // RunStartScript releases the single deferred +0x118 event through the
     // normal ReserveScript queue. It clears +0x118 and sets +0xB48 to one even
-    // when no deferred event was pending. The queue-full fallback remains
-    // explicit and leaves this snapshot unchanged.
-    [[nodiscard]] ScriptRunStartResult runStartScript() noexcept {
+    // when no deferred event was pending. A full queue uses ReserveScript's
+    // native direct-activation fallback and retains the queued sixteen words.
+    [[nodiscard]] ScriptRunStartResult runStartScript(
+        std::optional<std::int32_t> dialogExceptionValue = std::nullopt,
+        const ScriptTutorialMessageHost* tutorialHost = nullptr) noexcept {
         ScriptRunStartResult result{};
         const std::int32_t deferredIndex = state_.deferredStartIndex;
         if (deferredIndex == -1) {
             result.status = ScriptRunStartStatus::started_without_deferred_event;
         } else {
-            const ScriptEventQueueResult reservation = reserveScript(deferredIndex);
+            const ScriptEventQueueResult reservation =
+                reserveScript(deferredIndex, dialogExceptionValue, tutorialHost);
             result.eventIndex = deferredIndex;
             result.queueSlot = reservation.queueSlot;
+            result.queueFullFallbackUsed = reservation.queueFullFallbackUsed;
+            result.tutorialMessageNo = reservation.tutorialMessageNo;
             if (reservation.status ==
                 ScriptEventQueueStatus::queue_full_fallback_required) {
                 result.status = ScriptRunStartStatus::reserve_fallback_required;
@@ -134,7 +155,10 @@ public:
                 result.status = ScriptRunStartStatus::invalid_deferred_event;
                 return result;
             }
-            result.status = reservation.status == ScriptEventQueueStatus::activated
+            result.status =
+                (reservation.status == ScriptEventQueueStatus::activated ||
+                 reservation.status ==
+                    ScriptEventQueueStatus::activated_queue_full_fallback)
                 ? ScriptRunStartStatus::deferred_event_activated
                 : ScriptRunStartStatus::deferred_event_queued;
         }
@@ -159,8 +183,12 @@ public:
 
     // ReserveScript: activate immediately when Script +0x108 is -1;
     // otherwise insert into the first -1 slot of the native 16-entry queue.
+    // Once all sixteen slots are occupied, the paired native implementation
+    // directly activates the new event and leaves all pending words untouched.
     [[nodiscard]] ScriptEventQueueResult reserveScript(
-        std::int32_t eventIndex) noexcept {
+        std::int32_t eventIndex,
+        std::optional<std::int32_t> dialogExceptionValue = std::nullopt,
+        const ScriptTutorialMessageHost* tutorialHost = nullptr) noexcept {
         ScriptEventQueueResult result{};
         result.eventIndex = eventIndex;
         if (eventIndex < 0) {
@@ -182,9 +210,34 @@ public:
             return result;
         }
 
-        // The native full-queue branch is a separate fallback (including a
-        // Tutorial-specific path). Do not overwrite or invent that behavior.
-        result.status = ScriptEventQueueStatus::queue_full_fallback_required;
+        // Tutorial mode (Game +0xA7E4 == 2) has a second, ordered side path
+        // before generic activation. ARMv6/ARMv7 exclude event indices
+        // 2,7,8,9,10 from the +0xB44 write. For all other indices they store
+        // the event index; table branches map 0->4, 1->12, 3->16, 5->8 for
+        // WarInfo::setTutorialMessageNo. Other indices have no message call.
+        if (dialogExceptionValue == std::optional<std::int32_t>{2} &&
+            eventIndex != 2 && eventIndex != 7 && eventIndex != 8 &&
+            eventIndex != 9 && eventIndex != 10) {
+            state_.tutorialEventIndexB44 = eventIndex;
+            switch (eventIndex) {
+            case 0: result.tutorialMessageNo = 4; break;
+            case 1: result.tutorialMessageNo = 12; break;
+            case 3: result.tutorialMessageNo = 16; break;
+            case 5: result.tutorialMessageNo = 8; break;
+            default: break;
+            }
+            if (result.tutorialMessageNo.has_value() && tutorialHost != nullptr) {
+                tutorialHost->setTutorialMessageNo(*result.tutorialMessageNo);
+            }
+        }
+
+        // Native queue-full fallback (ARMv6 ReserveScript 0x721F4,
+        // ARMv7 0x709CC): bypass the pending array and replace the active
+        // event. The existing sixteen queued indices are intentionally kept.
+        // activate() writes the observed +0x108/+0x10C/+0x110/+0x11C fields.
+        activate(eventIndex);
+        result.status = ScriptEventQueueStatus::activated_queue_full_fallback;
+        result.queueFullFallbackUsed = true;
         return result;
     }
 
@@ -723,6 +776,9 @@ struct ScriptEventDirectoryMetadata {
     std::size_t eventPayloadEndOffset{0};
     std::size_t trailingBytes{0};
     std::uint8_t eventCount{0};
+    // True only when the Windows Story compatibility parser skipped the
+    // stock ARM mode-3 counter stall using the validated Story section layout.
+    bool storyMode3CompatibilityRecovery{false};
 };
 
 
@@ -744,9 +800,18 @@ struct ScriptVisualEffectSnapshot {
     std::int32_t toneProgress168{0};
 };
 
+struct ScriptYesNoBranchTargets {
+    // SelectFunc reads +0x740 for selection 0 and +0x73C for selection 1.
+    std::int32_t selectionZeroTarget{-1};
+    std::int32_t selectionOneTarget{-1};
+};
+
 struct ScriptEventRuntimeSnapshot {
     ScriptEventQueueSnapshot queue{};
     ScriptEventDescriptorTableSnapshot descriptorTable{};
+    // yesNoScript stores the two signed BE16 branch targets at Script +0x73C/+0x740.
+    // The branch values remain unknown until opcode 36 is actually executed.
+    std::optional<ScriptYesNoBranchTargets> yesNoBranchTargets{};
     // Embedded Script::EventFlag storage at +0x14 (8 words), +0x34
     // (1 word), and +0x38 (16 words). Included in the owned Script snapshot
     // so engine copy/restore preserves all 800 numeric flag bits.
@@ -1162,10 +1227,17 @@ struct ScriptEventCheckRequest {
     std::optional<std::int32_t> turnCount{};
     std::optional<std::uint8_t> timerFlags{};
     std::optional<std::int32_t> timerValue{};
+    // Owned Game inputs used by CheckExtraEvent selector 7.
+    std::optional<std::uint32_t> enteredStateMaskA7EC{};
+    std::array<std::optional<std::int32_t>, 4> soldierCountByState{};
+    std::array<std::optional<std::int32_t>, 4> teamIndexByState{};
+    // Game +0xA7E4, used only by ReserveScript's queue-full Tutorial side path.
+    std::optional<std::int32_t> dialogExceptionValue{};
 };
 
-class ScriptEventPredicateHost {
+class ScriptEventPredicateHost : public ScriptTutorialMessageHost {
 public:
+    void setTutorialMessageNo(std::int32_t) const override {}
     virtual ~ScriptEventPredicateHost() = default;
 
     // IsEventAppear is evaluated before the event type and selector match.
@@ -1202,6 +1274,8 @@ struct ScriptEventCheckResult {
     std::optional<std::size_t> matchedEventIndex{};
     std::optional<std::size_t> queueSlot{};
     bool timerDescriptorMutated{false};
+    bool queueFullFallbackUsed{false};
+    std::optional<std::int32_t> tutorialMessageNo{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == ScriptEventCheckStatus::reserved_active ||
@@ -1286,7 +1360,7 @@ struct PredicateResult {
 [[nodiscard]] inline PredicateResult checkExtraEvent(
     const ScriptEventDescriptorState& descriptor,
     const ScriptEventCheckRequest& request) noexcept {
-    if (descriptor.selector == 0) {
+    if (descriptor.selector == 0 || descriptor.selector == 4) {
         if (!descriptor.signedByte19.has_value()) {
             return {PredicateStatus::incomplete_descriptor, false};
         }
@@ -1310,6 +1384,60 @@ struct PredicateResult {
                     ? PredicateStatus::matched
                     : PredicateStatus::not_matched,
                 false};
+    }
+
+    if (descriptor.selector == 7) {
+        if (!descriptor.signedByte19.has_value()) {
+            return {PredicateStatus::incomplete_descriptor, false};
+        }
+        const std::int32_t candidateState = *descriptor.signedByte19;
+        if (candidateState < 0 ||
+            candidateState >= static_cast<std::int32_t>(game::kStateCount)) {
+            return {PredicateStatus::not_matched, false};
+        }
+        if (!request.enteredStateMaskA7EC.has_value()) {
+            return {PredicateStatus::unavailable, false};
+        }
+        const auto isEntered = [&request](std::int32_t stateIndex) noexcept {
+            const std::uint32_t bit =
+                std::uint32_t{1} << static_cast<std::uint32_t>(stateIndex);
+            return (*request.enteredStateMaskA7EC & bit) != 0u;
+        };
+        if (!isEntered(candidateState)) {
+            return {PredicateStatus::not_matched, false};
+        }
+
+        const std::size_t candidate =
+            static_cast<std::size_t>(candidateState);
+        if (!request.soldierCountByState[candidate].has_value() ||
+            !request.teamIndexByState[candidate].has_value()) {
+            return {PredicateStatus::unavailable, false};
+        }
+        if (*request.soldierCountByState[candidate] != 0) {
+            return {PredicateStatus::not_matched, false};
+        }
+
+        // Native isSameTeam is checked only against entered states 1..3;
+        // state 0 is intentionally absent from that rival loop.
+        for (std::size_t other = 1; other < game::kStateCount; ++other) {
+            const std::int32_t otherState =
+                static_cast<std::int32_t>(other);
+            if (otherState == candidateState || !isEntered(otherState)) {
+                continue;
+            }
+            if (!request.teamIndexByState[other].has_value() ||
+                !request.soldierCountByState[other].has_value()) {
+                return {PredicateStatus::unavailable, false};
+            }
+            if (*request.teamIndexByState[other] ==
+                *request.teamIndexByState[candidate]) {
+                continue;
+            }
+            if (*request.soldierCountByState[other] == 0) {
+                return {PredicateStatus::not_matched, false};
+            }
+        }
+        return {PredicateStatus::matched, false};
     }
 
     return {PredicateStatus::unavailable, false};
@@ -1449,14 +1577,20 @@ public:
             }
 
             const auto reserved = queue_.reserveScript(
-                static_cast<std::int32_t>(eventIndex));
+                static_cast<std::int32_t>(eventIndex),
+                request.dialogExceptionValue, &host);
             result.queueSlot = reserved.queueSlot;
+            result.queueFullFallbackUsed = reserved.queueFullFallbackUsed;
+            result.tutorialMessageNo = reserved.tutorialMessageNo;
             switch (reserved.status) {
             case ScriptEventQueueStatus::activated:
                 result.status = ScriptEventCheckStatus::reserved_active;
                 break;
             case ScriptEventQueueStatus::queued:
                 result.status = ScriptEventCheckStatus::queued;
+                break;
+            case ScriptEventQueueStatus::activated_queue_full_fallback:
+                result.status = ScriptEventCheckStatus::reserved_active;
                 break;
             case ScriptEventQueueStatus::queue_full_fallback_required:
                 result.status =

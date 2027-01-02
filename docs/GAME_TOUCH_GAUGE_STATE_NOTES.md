@@ -240,3 +240,34 @@ The divisor constant is `0x66666667` in both slices (ARMv7 literal `0x118C8`, AR
 
 **Conclusion:** the native consumer and arithmetic role are confirmed, but the actual runtime value, its intended valid range, and any source outside the retained executable's direct Game code remain unknown. Do not substitute zero, one, or a guessed difficulty multiplier in the portable runtime. Keep it as a required/unknown raw Game input until its provenance is established.
 
+
+## 10. Native map-cell and directional-arrow hit regions
+
+**Status: Confirmed for ARMv7; SDL3 pointer routing connected.** The previous SDL map selector used an arbitrary 18-output-pixel radius around each base center. That did not match the native hit geometry and could select a base when the pointer was outside its BASE_DATA cell.
+
+### 10.1 BASE_DATA::contain
+
+`BASE_DATA::contain(const CGPoint&)` at ARMv7 `0x6B45C` first rejects a row whose type byte at `+0x00` is `-1`. It then builds a CoreGraphics rectangle from the raw position words `+0x84/+0x88`, with width and height both `128.0f`, and passes that rectangle and the transformed touch point to `CGRectContainsPoint`.
+
+The SDL adapter now performs the same test in map-local coordinates. It inverts the renderer's `toScreen()` map projection, then scans the 100 BASE_DATA rows in index order and selects the first occupied row whose `[+0x84,+0x88,128,128]` rectangle contains the point. No nearest-center fallback remains in ordinary selection or Teleporter destination selection.
+
+### 10.2 Four directional arrow regions
+
+`Game::isTapUpArrow`, `Game::isTapDownArrow`, `Game::isTapLeftArrow` and `Game::isTapRightArrow` are ARMv7 entries `0x20550`, `0x204C0`, `0x20434` and `0x203A4`. Their callers in `singleTapEnd()` test the four arrows before the ordinary destination-base path, in Up, Down, Left, Right order. The corresponding direction arguments are native slots 0, 1, 2 and 3.
+
+The four 64×64 tap rectangles are built from the selected BASE_DATA `+0x84/+0x88` origin using these offsets:
+
+| Tap region | X offset | Y offset | Extent | Direction slot |
+|---|---:|---:|---:|---:|
+| Up | +32 | -64 | 64×64 | 0 |
+| Down | +32 | +80 | 64×64 | 1 |
+| Left | -32 | +32 | 64×64 | 2 |
+| Right | +88 | +32 | 64×64 | 3 |
+
+The SDL adapter now checks these four regions before `BASE_DATA::contain`, resolves the tapped direction against the same four native neighbor slots, and commits the existing Sally send directly through that direction. Four visible direction arrows are drawn around the selected source; unavailable neighbor slots are rendered muted. Keyboard Up/Down remains the troop-count adjustment path.
+
+### 10.3 Current integration boundary
+
+`Game::toWorldPoint()` at ARMv7 `0x13980` is the native coordinate-conversion entry. The SDL viewer uses the inverse of its own `toScreen()` transform so rendering and hit testing share one coordinate space. `isSelectDestBase()` remains a higher-level gate around the destination matrix/chain selection path; the portable implementation combines native BASE_DATA containment with the already-confirmed GetChain-equivalent `findChainDirection()` lookup rather than pretending the SDL projection is a byte-for-byte replacement for the native Scene::Matrix conversion.
+
+Regression coverage is in `tests/cpp/test_native_base_hit_test.cpp`, built as `test_native_base_hit_test` by CMake and the Windows x86/x64 workflow. The test exercises the 128×128 base rectangle, the four arrow hit regions, empty rows and non-finite pointer coordinates.

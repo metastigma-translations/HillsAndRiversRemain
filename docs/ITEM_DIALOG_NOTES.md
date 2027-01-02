@@ -133,6 +133,12 @@ After mode 8 is dismissed, process 15 uses the other branch of `updateSelectItem
 
 When manual Sally mode was active but the pending-send amount was non-positive, `cancelArmy()` has already rolled back the provisional army before the prompt appeared. When manual mode was inactive, no army rollback is needed. Do not equate this fallback with the process-16 successful destination path.
 
+### SDL implementation checkpoint — process15 fallback
+
+GameEngineRuntime::beginNativeTeleporterDestinationSelection() now branches on the owned Sally flag and source pending-send amount. With Sally inactive it enters process15/dialog8 without creating a pending item-use transaction or consuming the inventory slot. With Sally active but a nonpositive pending amount it applies the existing cancelManualArmySend() rollback, which restores the source garrison, clears the pending-send amount, performs the native partial ArmyInit writes to ARMY_DATA +0/+4/+8, and clears only the Sally mode byte +0xA698; the raw provisional handle +0xABB8 remains as written by that native cancellation path. Both branches enter the same dismiss-only process15 prompt. Regression coverage verifies item retention and the exact partial reset.
+
+The SDL host now registers process15 separately from process16. The dismiss-only process15 prompt consumes the acknowledgement release itself; that release is not reused as a map tap. A later separate mouse/touch release starts the native deferred single-tap counter. The counter advances once per eligible process15 update and expires only when its incremented value is strictly greater than Manager FPS × 8 / 30. A second release while the old counter is still strictly below the same threshold takes the doubleTapEnd/zoom route; the cursor moves by 0.1 per native update toward scale 0.5 or 1.0, according to the native 0.75 direction gate. A single tap expires back to process9 and is routed through ordinary SDL map selection, never IsTeleport. The SDL zoom keeps the tapped graph-world focus anchored; native update cadence and scale steps are represented, but the complete UIKit singleTapEnd side effects and Game::setScrollLimit bound generation remain open. Escape cancels the wait and returns to process9 without rolling back an unrelated Sally transaction.
+
 ## 5. ARMv6/ARMv7 agreement and remaining unknowns
 
 Both slices agree on:
@@ -152,3 +158,12 @@ Still unresolved:
 - any unusual callers that might invoke UseItem outside the documented player/AI flows.
 
 Do not turn ItemEffect update passes into seconds without the separate timing conversion, and do not collapse the ItemDrop +0xA880 flag into the Teleporter +0x4788 completion byte.
+
+
+### SDL Free Map implementation — active-owner ItemGet / ReplaceItem
+
+The Windows SDL host consumes `NativeBattleCaptureResult::itemDrop` immediately after the capture-side ItemDrop transaction succeeds. Only `activeOwnerPresentationRequested` enters the UI. The host displays the localized ItemGet name and known description; dismissing it checks the returned Game +0xA880 flag. A full inventory advances to a FullItemMessage warning, then to a five-row ReplaceItem panel populated from the active state's raw STATE_DATA inventory slots. The rows display localized names when available and otherwise stable item IDs.
+
+Keyboard Up/Down (or Left/Right) and keys 1–5 select the raw slot. Enter confirms; Escape cancels. Mouse/touch select a row and the explicit Replace/Keep buttons complete the same paths. Confirmation calls `replaceNativeItemDropInventorySlot()`, which requires a full five-slot row, validates the owner/slot/reward, and writes only the chosen raw slot. Cancel does not invoke that helper, so the inventory remains unchanged. Pure helper tests cover slot preservation, full-inventory precondition, invalid input and cancellation; the Windows host integration test additionally drives Map32 base11 capture through ItemGet → FullItemMessage → ReplaceItem and checks the resulting inventory.
+
+The host does not claim the original ReplaceItem GL texture/layout or exact system-text localization. It also does not implement the native online `sendStateData()` transport; a request is surfaced in status text instead of being silently treated as sent. Runtime resource loading remains loose-file-only and does not read ZIP archives.

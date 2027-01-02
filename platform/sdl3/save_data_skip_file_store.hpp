@@ -140,7 +140,7 @@ private:
         const std::filesystem::path& path) noexcept {
 #if defined(_WIN32)
         const int descriptor = _wopen(
-            path.c_str(), _O_RDONLY | _O_BINARY);
+            path.c_str(), _O_RDWR | _O_BINARY);
         if (descriptor < 0) return false;
         const int result = _commit(descriptor);
         const int closeResult = _close(descriptor);

@@ -1,8 +1,30 @@
 # Hills and Rivers Remain — portable runtime reconstruction
 
+> # **!!! ABSOLUTE PRIORITY — A WORKING, RUNNABLE GAME FOR HANDS-ON TESTING AND BUG FIXES !!!**
+>
+> **PRIORITY #1: IMPLEMENT AND RUN THE GAME.** The immediate deliverable is a playable application that launches, accepts gameplay input, updates real game state, renders the result, and can be repeatedly tested and corrected.
+>
+> **RESEARCH IS SUPPORT WORK — NEVER THE GOAL.** Reverse engineering and further research are allowed only to unblock a specific implementation task that lacks confirmed data. Reuse existing confirmed evidence first, inspect only the missing behavior, then return directly to implementation.
+>
+> **DOCUMENTATION, CI, BUILD AUDITS, AND RESEARCH PERCENTAGES MUST NOT REPLACE GAMEPLAY PROGRESS.** A passing test suite, a map-viewer shell, or a higher research percentage is NOT a playable-game milestone.
+>
+> **THIS RULE OVERRIDES ANY OLDER RESEARCH-FIRST WORDING. Every task must be judged by whether it moves us toward a working game that can be play-tested and fixed.**
+>
+
+> # **!!! PLATFORM PRIORITY — WINDOWS FIRST, ANDROID SECOND, LINUX THIRD !!!**
+>
+> **1. WINDOWS — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
+> **Windows x86 (32-bit) is the mandatory baseline; Windows x64 (64-bit) is also a required build target.**
+> **2. ANDROID — SECOND TARGET. IT MUST NOT BE DROPPED OR SKIPPED.**
+> **ANDROID BASELINE: Android 5.0 / API 21 minimum; `armeabi-v7a` (ARMv7 32-bit) + `arm64-v8a` (ARM64) both required; current SDL3 toolchain: SDK 36+ / NDK r28c+. ARMv6 Android devices are not supported.**
+> **3. LINUX — THIRD TARGET. START AFTER ANDROID.**
+>
+> **macOS IS NOT A PROJECT TARGET. DO NOT ADD macOS PORT OR CI WORK.**
+
+
 > **Required at every session start:** read [mandatory working rules](docs/WORKING_RULES.md), [current handoff](docs/HANDOFF.md), [research status](docs/RESEARCH_STATUS.md), and [START HERE — source archive and session handoff](START_HERE__SOURCE_ARCHIVE_AND_SESSION_HANDOFF.md). Read [detailed project status](docs/PROJECT_STATUS.md) and [roadmap](docs/ROADMAP.md) before choosing the next task. The original archive is already in the user's Library; do not ask for another upload.
 
-This repository is for reconstructing a portable version of **Hills and Rivers Remain** for **Windows, Android, and Linux**, using the original iOS application as a behavioral reference.
+This repository is for reconstructing a portable version of **Hills and Rivers Remain** for **Windows first (required Win32/x86 32-bit baseline plus x64 build), Android second, and Linux third—in that strict implementation order**, using the original iOS application as a behavioral reference.
 
 This is not a source-level recompilation. The supplied archive contains a universal ARMv6/ARMv7 Mach-O executable and game data, not the original source tree or Xcode project. The work combines binary analysis, reproducible resource tools, and a new platform-neutral game runtime.
 
@@ -40,6 +62,7 @@ See:
 - [Project status](docs/PROJECT_STATUS.md)
 - [Source materials and hashes](docs/SOURCE_MATERIALS.md)
 - [Portability audit](docs/PORTABILITY_AUDIT.md)
+- [Android platform target](docs/ANDROID_PLATFORM_TARGET.md) — Android 5.0/API 21 minimum, required ARMv7 + ARM64 ABIs, and current SDK/NDK baseline.
 - [Reconstruction roadmap](docs/ROADMAP.md)
 
 ## Technical direction
@@ -50,7 +73,7 @@ See:
 4. Build a platform-neutral C++ game core.
 5. Use SDL3 as the cross-platform application/platform layer while keeping the game core independent.
 6. Keep rendering behind a device interface; choose the first backend after the logical draw contract and original PVR texture path are connected.
-7. Bring up desktop targets first, then reuse the same core on Android.
+7. Deliver the first playable application on **Windows**, with both **Win32/x86 (32-bit)** and **x64 (64-bit)** builds required; x86 is the baseline and must not be excluded. Then port the same core to **Android**; bring up **Linux only after Android**. Never move Linux ahead of Android.
 
 SDL3 is the selected cross-platform application/platform layer and its adapter is compiled in CI. The renderer backend remains open until native render-state and texture requirements are implemented.
 

@@ -18,10 +18,18 @@ inline constexpr std::size_t kStateDataSuspendBlockBytes =
     kStateDataSuspendBlockWordCount * sizeof(std::int32_t);
 
 struct StateDataRuntimeRecord {
-    // STATE_DATA +0x00. Seeded only by the SetRegulation override bit.
+    // STATE_DATA +0x00. Free Map initState seeds the row index; a later
+    // SetRegulation +0x04 override replaces it. Other paths remain unknown.
     std::optional<std::int32_t> teamIndex{};
     // STATE_DATA +0x04. The map section always provides one signed byte per state.
     std::optional<std::int32_t> mainHeadBaseIndex{};
+    // Constructor / initState item-selection fields. The complete native
+    // raw image, when imported, remains authoritative for all three words.
+    std::optional<std::int32_t> computerItemSelectionSlotOverride{-1}; // +0x18
+    std::optional<std::int32_t> computerItemTargetBaseIndex{-1};       // +0x1C
+    // AI Teleporter's independently selected destination; not serialized in the suspend gap.
+    std::optional<std::int32_t> computerTeleporterDestinationBaseIndex{}; // +0x20
+    std::optional<std::int32_t> computerItemCooldown{0};                // +0x24
     // Game::initState(int) writes Bomb +0x08 and Field-HQ +0x10 to -1.
     // STATE_DATA construction zeros the +0x3C effect array; slots [7]/[8]
     // therefore begin at zero. Suspend restore overlays the saved raw words.
@@ -36,6 +44,11 @@ struct StateDataRuntimeRecord {
     // These are independent of logical-turn Bomb slot 7 and Field-HQ slot 8.
     std::array<std::optional<std::int32_t>, 5> processPassEffectCounters{{
         0, 0, 0, 0, 0
+    }};
+    // STATE_DATA +0x84..+0xA8: ten per-category item-use counters. The
+    // native STATE_DATA constructor fills this complete word range with 13.
+    std::array<std::optional<std::int32_t>, 10> itemUseCounters{{
+        13, 13, 13, 13, 13, 13, 13, 13, 13, 13
     }};
 };
 
@@ -52,9 +65,10 @@ enum class StateDataRuntimeStatus {
 };
 
 // Narrow four-state projection of STATE_DATA fields used by ownership,
-// head-selection, process-pass timers +0x3C[0..4], and logical-turn Bomb/
-// Field-HQ timers +0x3C[7..8]. All other words/elements remain opaque and are
-// retained only through an exact packed suspend record.
+// AI item selection (+0x18/+0x1C/+0x24), head selection, process-pass timers
+// +0x3C[0..4], and logical-turn Bomb/Field-HQ timers +0x3C[7..8]. All other
+// words/elements remain opaque and are retained only through exact raw or
+// packed suspend records.
 class StateDataRuntime {
 public:
     using Storage = std::array<StateDataRuntimeRecord,kStateCount>;
@@ -82,9 +96,11 @@ public:
         // construction plus Game::initState(int); suspend restore can override.
     }
 
-    // Game::getGeneral(stateIndex) returns the complete native STATE_DATA
-    // +0x14 word. MapState-only construction does not synthesize this value;
-    // it becomes readable only after a full four-row raw snapshot is restored.
+    // Game::getGeneral(stateIndex) returns STATE_DATA +0x14. Its value may
+    // be supplied by FreeModeData/SetRegulation before the complete 0xAC
+    // STATE_DATA image exists; retain that typed field separately instead of
+    // fabricating the other raw words. Full native/suspend records remain
+    // authoritative when present.
     [[nodiscard]] std::optional<std::int32_t> generalIndex(
         std::int32_t stateIndex) const noexcept {
         if (stateIndex < 0 ||
@@ -98,9 +114,10 @@ public:
                 state_data_native_snapshot_detail::kGeneralIndexOffset);
         }
         const auto& suspendRecord = suspendRecords_[index];
-        return suspendRecord.has_value()
-            ? suspendRecord->valueAtNativeOffset(0x14)
-            : std::nullopt;
+        if (suspendRecord.has_value()) {
+            return suspendRecord->valueAtNativeOffset(0x14);
+        }
+        return generalIndices_[index];
     }
 
     [[nodiscard]] std::optional<std::int32_t> teamIndex(
@@ -154,9 +171,10 @@ public:
         return record->processPassEffectCounters[slot];
     }
 
-    // Restore one exact 40-word record from suspendLoad. The seven projected
-    // fields are seeded from their native offsets; the complete packed record
-    // is retained so every other word can be copied back unchanged.
+    // Restore one exact 40-word record from suspendLoad. Serialized scalar
+    // fields, including AI cooldown +0x24, are seeded from their native
+    // offsets. The omitted +0x18/+0x1C gap retains constructor/initState
+    // sentinels. The complete packed record preserves every other word.
     [[nodiscard]] StateDataRuntimeStatus restoreSuspendRecord(
         std::int32_t stateIndex,
         const StateDataSuspendRecord& packedRecord) noexcept {
@@ -165,8 +183,15 @@ public:
 
         record->teamIndex = packedRecord.teamIndex();
         record->mainHeadBaseIndex = packedRecord.mainHeadBaseIndex();
+        // These two words are omitted from the suspend record; a newly
+        // constructed STATE_DATA / initState row initializes them to -1.
+        record->computerItemSelectionSlotOverride = -1;
+        record->computerItemTargetBaseIndex = -1;
         record->bombTargetBaseIndex = packedRecord.valueAtNativeOffset(0x08);
         record->bombVariantIndex = packedRecord.valueAtNativeOffset(0x0C);
+        // The serialized suspend record carries +0x24, but its in-memory
+        // gaps +0x18/+0x1C are not present and retain their constructor values.
+        record->computerItemCooldown = packedRecord.valueAtNativeOffset(0x24);
         record->bombDurationSlot7 = packedRecord.valueAtNativeOffset(0x3C + 7 * sizeof(std::int32_t));
         record->fieldHqBaseIndex = packedRecord.fieldHqBaseIndex();
         record->fieldHqDurationSlot8 = packedRecord.fieldHqDurationSlot8();
@@ -177,6 +202,8 @@ public:
                     0x3C + slot * sizeof(std::int32_t));
         }
         suspendRecords_[static_cast<std::size_t>(stateIndex)] = packedRecord;
+        generalIndices_[static_cast<std::size_t>(stateIndex)] =
+            packedRecord.valueAtNativeOffset(0x14);
         if (nativeRecordsAvailable_) {
             const auto general = packedRecord.valueAtNativeOffset(0x14);
             if (general.has_value()) {
@@ -184,6 +211,12 @@ public:
                     nativeRecords_[static_cast<std::size_t>(stateIndex)],
                     state_data_native_snapshot_detail::kGeneralIndexOffset,
                     *general);
+            }
+            if (record->computerItemCooldown.has_value()) {
+                state_data_native_snapshot_detail::writeInt32LE(
+                    nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                    state_data_native_snapshot_detail::kComputerItemCooldownOffset,
+                    *record->computerItemCooldown);
             }
         }
         return StateDataRuntimeStatus::success;
@@ -207,7 +240,8 @@ public:
 
     // Export is deliberately unavailable for MapState-only records: the
     // runtime does not know the unprojected packed words and must not invent them.
-    // For restored records, the seven scalar and five process-pass timer values overlay.
+    // For restored records, all projected scalars, including +0x24 cooldown,
+    // and the five process-pass timer values overlay.
     [[nodiscard]] StateDataRuntimeStatus exportSuspendRecord(
         std::int32_t stateIndex,
         StateDataSuspendRecord& output) const noexcept {
@@ -221,6 +255,7 @@ public:
             !record->mainHeadBaseIndex.has_value() ||
             !record->bombTargetBaseIndex.has_value() ||
             !record->bombVariantIndex.has_value() ||
+            !record->computerItemCooldown.has_value() ||
             !record->bombDurationSlot7.has_value() ||
             !record->fieldHqBaseIndex.has_value() ||
             !record->fieldHqDurationSlot8.has_value()) {
@@ -235,6 +270,7 @@ public:
         (void)next.setValueAtNativeOffset(0x04, *record->mainHeadBaseIndex);
         (void)next.setValueAtNativeOffset(0x08, *record->bombTargetBaseIndex);
         (void)next.setValueAtNativeOffset(0x0C, *record->bombVariantIndex);
+        (void)next.setValueAtNativeOffset(0x24, *record->computerItemCooldown);
         (void)next.setValueAtNativeOffset(0x3C + 7 * sizeof(std::int32_t), *record->bombDurationSlot7);
         (void)next.setValueAtNativeOffset(0x10, *record->fieldHqBaseIndex);
         (void)next.setValueAtNativeOffset(0x3C + 8 * sizeof(std::int32_t),
@@ -325,8 +361,10 @@ public:
         return StateDataRuntimeStatus::success;
     }
 
-    // Script::expressionScript selector 4 writes STATE_DATA +0x14. Keep
-    // both exact native memory and the packed suspend-vector word in sync.
+    // Script::expressionScript selector 4 and FreeModeData initialization write
+    // STATE_DATA +0x14. Keep this proven field available even before a complete
+    // raw/suspend record exists; when either backing image is present, mirror
+    // the same value into it as well.
     [[nodiscard]] bool setGeneralIndex(
         std::int32_t stateIndex, std::int32_t value) noexcept {
         if (stateIndex < 0 ||
@@ -334,22 +372,26 @@ public:
             return false;
         }
         const std::size_t index = static_cast<std::size_t>(stateIndex);
-        bool updated = false;
+        auto& suspendRecord = suspendRecords_[index];
+        std::optional<StateDataSuspendRecord> stagedSuspend;
+        if (suspendRecord.has_value()) {
+            stagedSuspend = *suspendRecord;
+            if (!stagedSuspend->setValueAtNativeOffset(0x14, value)) {
+                return false;
+            }
+        }
+
         if (nativeRecordsAvailable_) {
             state_data_native_snapshot_detail::writeInt32LE(
                 nativeRecords_[index],
                 state_data_native_snapshot_detail::kGeneralIndexOffset,
                 value);
-            updated = true;
         }
-        auto& suspendRecord = suspendRecords_[index];
-        if (suspendRecord.has_value()) {
-            StateDataSuspendRecord staged = *suspendRecord;
-            if (!staged.setValueAtNativeOffset(0x14, value)) return false;
-            suspendRecord = staged;
-            updated = true;
+        generalIndices_[index] = value;
+        if (stagedSuspend.has_value()) {
+            suspendRecord = *stagedSuspend;
         }
-        return updated;
+        return true;
     }
 
     [[nodiscard]] bool setTeamIndex(
@@ -443,6 +485,35 @@ public:
         return true;
     }
 
+    [[nodiscard]] std::optional<std::int32_t> itemUseCounter(
+        std::int32_t stateIndex,
+        std::size_t category) const noexcept {
+        const auto* record = state(stateIndex);
+        if (record == nullptr || category >= record->itemUseCounters.size()) {
+            return std::nullopt;
+        }
+        return record->itemUseCounters[category];
+    }
+
+    [[nodiscard]] bool setItemUseCounter(
+        std::int32_t stateIndex,
+        std::size_t category,
+        std::int32_t value) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr || category >= record->itemUseCounters.size()) {
+            return false;
+        }
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::kItemUseCountersOffset +
+                    category * sizeof(std::int32_t),
+                value);
+        }
+        record->itemUseCounters[category] = value;
+        return true;
+    }
+
     [[nodiscard]] bool setFieldHqTargetAndDuration(
         std::int32_t stateIndex,
         std::int32_t targetBaseIndex,
@@ -531,6 +602,163 @@ public:
         return nativeRecordsAvailable_;
     }
 
+    // Typed owners for the three per-faction AI selection words. A full
+    // 0xAC raw record is authoritative; otherwise the fresh Free Map path
+    // uses the constructor/initState values and mirrors all writes here.
+    [[nodiscard]] std::optional<std::int32_t>
+    nativeComputerItemSelectionSlotOverride(
+        std::int32_t stateIndex) const noexcept {
+        const auto* record = state(stateIndex);
+        if (record == nullptr) return std::nullopt;
+        if (nativeRecordsAvailable_) {
+            return state_data_native_snapshot_detail::readInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::
+                    kComputerItemSelectionSlotOverrideOffset);
+        }
+        return record->computerItemSelectionSlotOverride;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    nativeComputerItemCooldown(
+        std::int32_t stateIndex) const noexcept {
+        const auto* record = state(stateIndex);
+        if (record == nullptr) return std::nullopt;
+        if (nativeRecordsAvailable_) {
+            return state_data_native_snapshot_detail::readInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::kComputerItemCooldownOffset);
+        }
+        const auto& suspendRecord =
+            suspendRecords_[static_cast<std::size_t>(stateIndex)];
+        if (suspendRecord.has_value()) {
+            const auto saved = suspendRecord->valueAtNativeOffset(0x24);
+            if (saved.has_value()) return saved;
+        }
+        return record->computerItemCooldown;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    nativeComputerItemTargetBaseIndex(
+        std::int32_t stateIndex) const noexcept {
+        const auto* record = state(stateIndex);
+        if (record == nullptr) return std::nullopt;
+        if (nativeRecordsAvailable_) {
+            return state_data_native_snapshot_detail::readInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::
+                    kComputerItemTargetBaseIndexOffset);
+        }
+        return record->computerItemTargetBaseIndex;
+    }
+
+    // AI ComputerUseItem(state,accumulator) writes +0x20 after its category-6
+    // destination search. Imported raw STATE_DATA is authoritative; when it is
+    // absent, this narrow live-session owner preserves the result of that writer.
+    [[nodiscard]] std::optional<std::int32_t>
+    nativeComputerTeleporterDestinationBaseIndex(
+        std::int32_t stateIndex) const noexcept {
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return std::nullopt;
+        }
+        const std::size_t index = static_cast<std::size_t>(stateIndex);
+        if (nativeRecordsAvailable_) {
+            return state_data_native_snapshot_detail::readInt32LE(
+                nativeRecords_[index], 0x20u);
+        }
+        const auto& suspendRecord = suspendRecords_[index];
+        if (suspendRecord.has_value()) {
+            const auto saved = suspendRecord->valueAtNativeOffset(0x20u);
+            if (saved.has_value()) return saved;
+        }
+        return state(stateIndex)->computerTeleporterDestinationBaseIndex;
+    }
+
+    [[nodiscard]] bool setNativeComputerItemCooldown(
+        std::int32_t stateIndex, std::int32_t cooldown) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+
+        std::optional<StateDataSuspendRecord> stagedSuspend;
+        auto& suspendRecord =
+            suspendRecords_[static_cast<std::size_t>(stateIndex)];
+        if (suspendRecord.has_value()) {
+            stagedSuspend = *suspendRecord;
+            if (!stagedSuspend->setValueAtNativeOffset(0x24, cooldown)) {
+                return false;
+            }
+        }
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::kComputerItemCooldownOffset,
+                cooldown);
+        }
+        record->computerItemCooldown = cooldown;
+        if (stagedSuspend.has_value()) suspendRecord = *stagedSuspend;
+        return true;
+    }
+
+    [[nodiscard]] bool setNativeComputerItemSelectionSlotOverride(
+        std::int32_t stateIndex, std::int32_t inventorySlot) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr ||
+            inventorySlot < -1 ||
+            inventorySlot >= static_cast<std::int32_t>(kItemInventorySlotCount)) {
+            return false;
+        }
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::
+                    kComputerItemSelectionSlotOverrideOffset,
+                inventorySlot);
+        }
+        record->computerItemSelectionSlotOverride = inventorySlot;
+        return true;
+    }
+
+    [[nodiscard]] bool setNativeComputerItemTargetBaseIndex(
+        std::int32_t stateIndex, std::int32_t targetBaseIndex) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr ||
+            targetBaseIndex < -1 ||
+            targetBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return false;
+        }
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::
+                    kComputerItemTargetBaseIndexOffset,
+                targetBaseIndex);
+        }
+        record->computerItemTargetBaseIndex = targetBaseIndex;
+        return true;
+    }
+
+    [[nodiscard]] bool setNativeComputerTeleporterDestinationBaseIndex(
+        std::int32_t stateIndex, std::int32_t destinationBaseIndex) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr ||
+            destinationBaseIndex < -1 ||
+            destinationBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return false;
+        }
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::
+                    kComputerTeleporterDestinationBaseIndexOffset,
+                destinationBaseIndex);
+        }
+        // The 40-word suspend format omits +0x18..+0x23. Do not fabricate a
+        // packed value; retain this runtime-owned word only for the live session.
+        record->computerTeleporterDestinationBaseIndex = destinationBaseIndex;
+        return true;
+    }
+
     // A native suspend restore provides four complete 40-word packed records,
     // but deliberately does not fabricate the three in-memory words at +0x18
     // through +0x20. Keep this availability separate from a full 0xAC image.
@@ -555,12 +783,13 @@ public:
         return record->valueAtNativeOffset(nativeOffset);
     }
 
-    // The five item IDs at STATE_DATA +0x28..+0x38 are not synthesized from
-    // MapState or constructor defaults. They become queryable only after the
-    // caller imports all four complete native STATE_DATA records.
+    // The five item IDs at STATE_DATA +0x28..+0x38 have an independent
+    // typed owner. A complete raw 0xAC snapshot remains authoritative when
+    // present; fresh Free Map SetFreeItem may populate only these five words
+    // without fabricating the other STATE_DATA fields.
     [[nodiscard]] std::optional<StateDataItemInventorySnapshot>
     copyItemInventorySnapshot() const noexcept {
-        if (!nativeRecordsAvailable_) return std::nullopt;
+        if (!nativeRecordsAvailable_) return itemInventoryProjection_;
 
         StateDataItemInventorySnapshot snapshot{};
         using namespace state_data_native_snapshot_detail;
@@ -578,6 +807,71 @@ public:
         return snapshot;
     }
 
+    [[nodiscard]] bool hasItemInventoryProjection() const noexcept {
+        return nativeRecordsAvailable_ || itemInventoryProjection_.has_value();
+    }
+
+    // Install all four five-slot arrays atomically. -1 is the empty-slot
+    // sentinel; nonnegative IDs are kept losslessly because other native
+    // producers (for example ItemDrop) can write tiered IDs above 29. The
+    // fresh-start SetFreeItem generator itself is bounded to candidates 0..29.
+    // When a complete raw image exists, mirror the values into +0x28..+0x38.
+    [[nodiscard]] bool setItemInventorySnapshot(
+        const StateDataItemInventorySnapshot& snapshot) noexcept {
+        for (const auto& row : snapshot) {
+            for (const std::int32_t itemId : row) {
+                if (itemId < -1) return false;
+            }
+        }
+
+        if (nativeRecordsAvailable_) {
+            using namespace state_data_native_snapshot_detail;
+            for (std::size_t stateIndex = 0;
+                 stateIndex < kStateDataInventoryStateCount;
+                 ++stateIndex) {
+                for (std::size_t slot = 0;
+                     slot < kItemInventorySlotCount;
+                     ++slot) {
+                    writeInt32LE(
+                        nativeRecords_[stateIndex],
+                        kItemInventorySlotsOffset + slot * sizeof(std::int32_t),
+                        snapshot[stateIndex][slot]);
+                }
+            }
+        }
+        itemInventoryProjection_ = snapshot;
+        return true;
+    }
+
+    // Native ItemDrop and SetFreeItem write one exact item ID into
+    // STATE_DATA +0x28..+0x38. They can update the typed inventory owner even
+    // when the rest of the 0xAC raw record is still unavailable.
+    [[nodiscard]] bool setItemInventorySlot(
+        std::int32_t stateIndex,
+        std::size_t slot,
+        std::int32_t itemId) noexcept {
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateDataInventoryStateCount) ||
+            slot >= kItemInventorySlotCount ||
+            itemId < -1 ||
+            (!nativeRecordsAvailable_ && !itemInventoryProjection_.has_value())) {
+            return false;
+        }
+
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                state_data_native_snapshot_detail::kItemInventorySlotsOffset +
+                    slot * sizeof(std::int32_t),
+                itemId);
+        }
+        if (itemInventoryProjection_.has_value()) {
+            (*itemInventoryProjection_)[static_cast<std::size_t>(stateIndex)][slot] =
+                itemId;
+        }
+        return true;
+    }
+
     // Import all four complete 0xAC in-memory STATE_DATA records. This is
     // deliberately separate from the 40-word suspend-vector adapter below:
     // offsets/opaque words absent from suspend are preserved in nativeRecords_.
@@ -589,11 +883,19 @@ public:
         for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
             const NativeStateDataRecord& raw = snapshot[stateIndex];
             StateDataRuntimeRecord& record = staged.records_[stateIndex];
+            staged.generalIndices_[stateIndex] =
+                readInt32LE(raw, kGeneralIndexOffset);
             record.teamIndex = readInt32LE(raw, kTeamIndexOffset);
             record.mainHeadBaseIndex = readInt32LE(raw, kMainHeadBaseIndexOffset);
             record.bombTargetBaseIndex = readInt32LE(raw, kBombTargetBaseIndexOffset);
             record.bombVariantIndex = readInt32LE(raw, kBombVariantOffset);
             record.fieldHqBaseIndex = readInt32LE(raw, kFieldHqBaseIndexOffset);
+            record.computerItemSelectionSlotOverride =
+                readInt32LE(raw, kComputerItemSelectionSlotOverrideOffset);
+            record.computerItemTargetBaseIndex =
+                readInt32LE(raw, kComputerItemTargetBaseIndexOffset);
+            record.computerItemCooldown =
+                readInt32LE(raw, kComputerItemCooldownOffset);
 
             for (std::size_t slot = 0;
                  slot < record.processPassEffectCounters.size(); ++slot) {
@@ -604,9 +906,16 @@ public:
                 raw, kEffectCountersOffset + 7 * sizeof(std::int32_t));
             record.fieldHqDurationSlot8 = readInt32LE(
                 raw, kEffectCountersOffset + 8 * sizeof(std::int32_t));
+            for (std::size_t category = 0;
+                 category < record.itemUseCounters.size(); ++category) {
+                record.itemUseCounters[category] = readInt32LE(
+                    raw, kItemUseCountersOffset +
+                        category * sizeof(std::int32_t));
+            }
         }
 
         staged.nativeRecords_ = snapshot;
+        staged.itemInventoryProjection_.reset();
         staged.nativeRecordsAvailable_ = true;
         *this = std::move(staged);
         return true;
@@ -629,11 +938,17 @@ public:
                 !record.bombTargetBaseIndex.has_value() ||
                 !record.bombVariantIndex.has_value() ||
                 !record.fieldHqBaseIndex.has_value() ||
+                !record.computerItemSelectionSlotOverride.has_value() ||
+                !record.computerItemTargetBaseIndex.has_value() ||
+                !record.computerItemCooldown.has_value() ||
                 !record.bombDurationSlot7.has_value() ||
                 !record.fieldHqDurationSlot8.has_value()) {
                 return false;
             }
             for (const auto& counter : record.processPassEffectCounters) {
+                if (!counter.has_value()) return false;
+            }
+            for (const auto& counter : record.itemUseCounters) {
                 if (!counter.has_value()) return false;
             }
 
@@ -643,6 +958,14 @@ public:
             writeInt32LE(raw, kBombTargetBaseIndexOffset, *record.bombTargetBaseIndex);
             writeInt32LE(raw, kBombVariantOffset, *record.bombVariantIndex);
             writeInt32LE(raw, kFieldHqBaseIndexOffset, *record.fieldHqBaseIndex);
+            writeInt32LE(
+                raw, kComputerItemSelectionSlotOverrideOffset,
+                *record.computerItemSelectionSlotOverride);
+            writeInt32LE(
+                raw, kComputerItemTargetBaseIndexOffset,
+                *record.computerItemTargetBaseIndex);
+            writeInt32LE(
+                raw, kComputerItemCooldownOffset, *record.computerItemCooldown);
             for (std::size_t slot = 0;
                  slot < record.processPassEffectCounters.size(); ++slot) {
                 writeInt32LE(
@@ -655,6 +978,13 @@ public:
             writeInt32LE(raw,
                 kEffectCountersOffset + 8 * sizeof(std::int32_t),
                 *record.fieldHqDurationSlot8);
+            for (std::size_t category = 0;
+                 category < record.itemUseCounters.size(); ++category) {
+                writeInt32LE(
+                    raw,
+                    kItemUseCountersOffset + category * sizeof(std::int32_t),
+                    *record.itemUseCounters[category]);
+            }
         }
 
         output = staged;
@@ -681,8 +1011,10 @@ private:
     }
 
     Storage records_{};
+    std::array<std::optional<std::int32_t>, kStateCount> generalIndices_{};
     std::array<std::optional<StateDataSuspendRecord>,kStateCount> suspendRecords_{};
     NativeStateDataSnapshot nativeRecords_{};
+    std::optional<StateDataItemInventorySnapshot> itemInventoryProjection_{};
     bool nativeRecordsAvailable_{false};
 };
 

@@ -153,21 +153,21 @@ bool testTextCommandHostUsesNativeOpcodeReturnAndCursorContracts() {
     script::ScriptEventTextCommandHost host(generals, sink);
 
     auto opcode0 = activeSnapshot(command(0, {12, 0, 7, 0, 0, 0xFF}));
-    const auto sync = script::runScriptFuncStep(opcode0, &host);
-    if (!expect(sync.status ==
-                    script::ScriptFuncStepStatus::synchronous_command_completed
+    const auto yielded0 = script::runScriptFuncStep(opcode0, &host);
+    if (!expect(yielded0.status ==
+                    script::ScriptFuncStepStatus::command_handler_yielded
                     && opcode0.queue.commandCursor == 1
-                    && opcode0.queue.operationState == -1,
-                "opcode 0 returns zero and gets exactly one common cursor increment")) {
+                    && opcode0.queue.operationState == 0,
+                "opcode 0 messageScript sets +0x110=0, advances +0x10C itself and yields")) {
         return false;
     }
 
     auto opcode1 = activeSnapshot(command(1, {21, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 21}));
-    const auto yielded = script::runScriptFuncStep(opcode1, &host);
-    return expect(yielded.status == script::ScriptFuncStepStatus::command_handler_yielded
+    const auto yielded1 = script::runScriptFuncStep(opcode1, &host);
+    return expect(yielded1.status == script::ScriptFuncStepStatus::command_handler_yielded
                       && opcode1.queue.commandCursor == 1
                       && opcode1.queue.operationState == 0,
-                  "opcode 1 increments its own cursor, resets operation state and returns nonzero")
+                  "opcode 1 generalMessageScript has the same native yield/cursor contract")
         && expect(sink.requests.size() == 2
                       && sink.requests[0].fields ==
                           std::array<std::int32_t, 4>{{7, 12, -1, 0}}
@@ -203,9 +203,11 @@ bool testTextCommandHostPassesNativeSkipableFlag() {
     snapshot.queue.skipTarget11C = 17;
     const auto result = script::runScriptFuncStep(snapshot, &host);
     return expect(result.status ==
-                      script::ScriptFuncStepStatus::synchronous_command_completed
+                      script::ScriptFuncStepStatus::command_handler_yielded
+                      && snapshot.queue.commandCursor == 1
+                      && snapshot.queue.operationState == 0
                       && sink.skipable,
-                  "Game::addEventText receives Script::isSkipable true when +0x11C is nonnegative")
+                  "messageScript yields with +0x110=0 after importing Script::isSkipable into Game::addEventText")
         && expect(sink.requests.size() == 1
                       && sink.requests[0].fields ==
                           std::array<std::int32_t, 4>{{7, 12, 0, 0}},
@@ -265,6 +267,39 @@ bool testOpcode35DisableClearsSkipableFlag() {
                   "opcode 35 with zero permission clears the configured skip target");
 }
 
+bool testMap32IfScriptChecksGroupTwoBit49AndBranchesNatively() {
+    script::ScriptIfCommandHost host;
+    auto unsetFlag = activeSnapshot(command(37, {1, 0, 8, 0, 49, 2}));
+    const auto branchTaken = script::runScriptFuncStep(unsetFlag, &host);
+    if (!expect(branchTaken.status ==
+                    script::ScriptFuncStepStatus::synchronous_command_completed
+                    && unsetFlag.queue.commandCursor == 8,
+                "Map32 type-1 ifScript jumps to command 8 when EventFlag group2 bit49 is clear")) {
+        return false;
+    }
+
+    auto setFlag = activeSnapshot(command(37, {1, 0, 8, 0, 49, 2}));
+    setFlag.eventFlags.group2[1] = std::uint32_t{1} << 17u;
+    const auto branchNotTaken = script::runScriptFuncStep(setFlag, &host);
+    if (!expect(branchNotTaken.status ==
+                    script::ScriptFuncStepStatus::synchronous_command_completed
+                    && setFlag.queue.commandCursor == 1,
+                "Map32 type-1 ifScript does not jump when EventFlag group2 bit49 is set")) {
+        return false;
+    }
+
+    auto unsupported = activeSnapshot(command(37, {0, 0, 8, 0, 49, 2}));
+    const auto rejected = host.executeCommand(
+        0, 0, 37,
+        unsupported.nestedCommandsByEvent[0][0].nativeStringBytes(),
+        unsupported);
+    return expect(!rejected.has_value()
+                      && host.lastError() ==
+                          script::ScriptIfCommandError::unsupported_condition_type
+                      && unsupported.queue.commandCursor == 0,
+                  "non-Map32 ConditionCheck families remain explicit unsupported results");
+}
+
 bool testTextCommandHostRejectsCursorMismatchBeforeQueueing() {
     RecordingEventTextSink sink;
     auto generals = unknownGenerals();
@@ -297,7 +332,8 @@ int main() {
         && testOpcode35RejectsShortOrWrongNativeStrings()
         && testOpcode35HandlerWritesSkipTargetAndUsesCommonCursorPostamble()
         && testOpcode35DisableClearsSkipableFlag()
+        && testMap32IfScriptChecksGroupTwoBit49AndBranchesNatively()
         && testTextCommandHostRejectsCursorMismatchBeforeQueueing();
     if (!passed) return 1;
-    std::cout << "[PASS] 13 Script EventText/skip command tests\\n";
+    std::cout << "[PASS] 14 Script EventText/skip command tests\\n";
 }

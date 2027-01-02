@@ -2396,11 +2396,11 @@ Therefore `wholebody_damon.png` is consumed as the localized NSString value retu
 
 **Confirmed:**
 - V6 supplies table `o_`, keys `CommonSentence`, `MoveHead`, `40`, and nonempty fallback `wholebody_damon.png`.
-- The supplied reduced .app inventory contains no `o_.strings` or `o_.lproj`; the file `English.lproj/CommonSentence.strings` is not the table passed by this method.
+- The user's full extracted file_catalog.csv also contains no o_.strings or o_.lproj anywhere in the shipped app tree; English.lproj/CommonSentence.strings is not the table passed by this method.
 - All three returned NSString values are passed directly into `Texture::createText(NSString*,12,0,Rgb const&)` and the shared NSString rasterizer, not `Texture::load`.
 - All three destination Textures belong to TutorialStatus +0xAC[0..2] and are drawn in fixed slot order by `drawSections()`.
 
-**Inferred for the supplied reduced bundle under ordinary NSBundle lookup behavior:** since the requested table/key pairs are not present in the extracted bundle, each lookup returns the supplied nonempty `value:` fallback. Consequently all three V6 section-label Textures contain the same rendered text `wholebody_damon.png`. This is a deterministic consequence of the documented API contract and the extracted resource inventory, but not a live-device capture.
+**Inferred for the full extracted app bundle under ordinary NSBundle lookup behavior:** since the requested table/key pairs are not present anywhere in the complete file_catalog.csv inventory, each lookup returns the supplied nonempty value: fallback. Consequently all three V6 section-label Textures contain the same rendered text `wholebody_damon.png`. This is a deterministic consequence of the documented API contract and the extracted resource inventory, but not a live-device capture.
 
 Apple documents that `localizedString(forKey:value:table:)` returns `value` when the key is not found and the fallback value is nonnil/nonempty: https://developer.apple.com/documentation/foundation/bundle/localizedstring%28forkey%3Avalue%3Atable%3A%29 (checked 2026-12-10). Apple also documents the `NSShowNonLocalizedStrings` user-default exception: when enabled, the lookup logs and capitalizes the key instead. The executable/archive inspection has not established that this user default is enabled or disabled on any device; preserve that as a runtime condition, not as a reason to silently replace the key/table data.
 
@@ -2409,7 +2409,7 @@ Apple documents that `localizedString(forKey:value:table:)` returns `value` when
 - whether an app/runtime resource registration supplies an `o_` table outside the extracted bundle;
 - actual rendered output and the device's `NSShowNonLocalizedStrings` setting.
 
-The absence of `wholebody_damon.png` as a file in the reduced archive does not prevent this fallback-text path: the string is rasterized as text and is never opened as a PNG in these three calls.
+`wholebody_damon.png` is present in the companion png.zip (stored PNG entry, 122,688 bytes), but this fallback-text path passes the literal name as a string and rasterizes text; it does not open that PNG.
 
 
 ## TutorialStatus initialization/update/draw are selector-2-only — complete direct-call census — 2026-12-10
@@ -2487,7 +2487,7 @@ The only getText callers are the three slots in TutorialStatus::createTexture; n
 
 ## TutorialStatus image Texture::load failure path — no graceful missing-resource fallback — 2026-12-10
 
-This traces the two filenames used by TutorialStatus: Texture +0x00 loads window_tutorial_01.png and Texture +0x48 loads checkmark.png. Both are absent from the supplied reduced archive, but that absence alone does not establish that the full/original app bundle lacks them. The native loader behavior is nevertheless recoverable from the executable.
+This traces the two filenames used by TutorialStatus: Texture +0x00 loads window_tutorial_01.png and Texture +0x48 loads checkmark.png. Both files are present in the companion repository's original png.zip (ZIP-LZMA entries: window_tutorial_01.png 4,287 bytes; checkmark.png 3,407 bytes). The full extracted catalogue confirms both as root-level files beside the archives: Payload/国破れて山河.app/window_tutorial_01.png and Payload/国破れて山河.app/checkmark.png. This matches the main-bundle root lookup used by Texture::load; only the earlier reduced checkout failed to materialize them as loose files. The Windows TutorialStatus renderer has not yet loaded/drawn this pair, so that is a port-integration gap rather than missing original art.
 
 ### Texture::load always disposes the prior GL texture first
 
@@ -2539,7 +2539,7 @@ If an image byte stream is obtained, createTexture then calls UIImage imageWithD
 
 **Inferred conditionally:** if window_tutorial_01.png or checkmark.png is truly absent from the runtime bundle used by this code, Texture::load does not silently leave a usable prior texture or draw a built-in placeholder. Depending on the NSBundle path lookup result, failure reaches an unchecked null-string construction or the logged invalid-file assertion; a failed/empty UIImage has no checked fallback either.
 
-**Open:** these PNG files are absent from the supplied reduced archive only. The full/original app may contain them; no runtime installation was available to observe the actual NSBundle result, the exact failure point on device, or the resulting screen.
+**Open:** the companion png.zip contains both PNGs, but the original app's archive extraction/lookup behavior and exact runtime NSBundle path have not been verified on device. No live screen capture is available yet.
 
 ## TutorialStatus checkmark.yas — parsed resource and external Texture override — 2026-12-10
 
@@ -2617,7 +2617,7 @@ With a non-null +0x64 pointer, draw binds and filters that exact supplied Textur
 
 **Inferred conditionally:** the YAS records themselves do not trigger a second independent read of `checkmark.png` when used by TutorialStatus. The image is still required earlier when TutorialStatus::createTexture loads its shared member Texture +0x48 from `checkmark.png` via the ordinary Texture::load path. If that PNG is genuinely absent from the runtime bundle, the earlier Texture::load failure path remains decisive; the presence of checkmark.yas cannot replace the missing bitmap.
 
-**Open:** the reduced archive omits `checkmark.png`, but the original/full app may include it. No device runtime has been used to observe the real bundle contents or animation rendering.
+**Confirmed:** checkmark.png is present at the original app-bundle root in the full extracted catalogue, matching the native main-bundle lookup location. **Open:** the SDL TutorialStatus renderer has not yet loaded/drawn this asset. No device runtime capture is available.
 
 ## TutorialStatus shared checkmark Texture ownership and Animation lifetime — 2026-12-10
 
@@ -2830,7 +2830,7 @@ updateWait() loops slots 0,1,2. For each nonnegative counter it increments by on
 
 ## TutorialStatus slot predicates and checkmark.yas geometry — 2026-12-10
 
-This completes the three TutorialStatus tutorial triggers with their numeric gates, duplicate behavior, exact animation position and the actual YAS frame/texture geometry. User-facing instruction names remain unassigned because the PNG and localization resources are absent from the reduced archive.
+This completes the three TutorialStatus tutorial triggers with their numeric gates, duplicate behavior, exact animation position and actual YAS frame/texture geometry. The companion png.zip contains the original window_tutorial_01.png/checkmark.png bitmaps; user-facing instruction names remain unassigned until the atlas pixels and localization mapping are wired into the viewer.
 
 ### Slot 0 — troop move committed by Game::troop
 
@@ -2874,7 +2874,7 @@ ARMv7 arithmetic/setPosition setup is 0xE6330–0xE6360; ARMv6 counterpart is 0x
 
 ### Parsed checkmark.yas frame and source-rectangle geometry
 
-The bundled `checkmark.yas` (928 bytes, SHA-256 c0760e64a719d686b2404d57afc077484d57463a9224c7a0c37124b94c7c846d) has 15 frames, all with duration tick1 and six references. Its name slot1 is `checkmark.png`; all eleven texture records reference slot1. The source PNG is not present in the reduced archive, so this section records geometry only, not the visible semantic meaning of the pixels.
+The bundled `checkmark.yas` (928 bytes, SHA-256 c0760e64a719d686b2404d57afc077484d57463a9224c7a0c37124b94c7c846d) has 15 frames, all with duration tick1 and six references. Its name slot1 is `checkmark.png`; all eleven texture records reference slot1. The original checkmark.png is present in the companion png.zip (ZIP-LZMA entry, 3,407 bytes); the code repo has not yet embedded it for this TutorialStatus path, so this section still records geometry without claiming the live visual meaning.
 
 The 11 texture records reduce to these source/draw rectangles (all sizes 8×8; source widths/heights are positive):
 
@@ -2898,7 +2898,7 @@ Each frame's ordered six texture references are:
 | 4 | 1 | 2,4,7,8,9,0 |
 | 5–14 | 1 | 2,4,7,8,10,0 |
 
-Thus the YAS metadata specifies a 15-step one-tick-per-frame animation assembled from a small set of repeated 8×8 source patches, placed in local 8×8 cells at X positions 0/8/16 and Y positions 0/8. It does not by itself identify what the rendered patch means; that requires the absent checkmark.png pixels or a runtime screenshot.
+Thus the YAS metadata specifies a 15-step one-tick-per-frame animation assembled from a small set of repeated 8×8 source patches, placed in local 8×8 cells at X positions 0/8/16 and Y positions 0/8. The bitmap pixels can now be recovered from the companion png.zip; confirming the visible semantic meaning still requires decoding/inspecting that image and validating the native placement at runtime.
 
 ### Timing nuance — when the first counter increment occurs
 
@@ -3067,3 +3067,114 @@ The other 14 references per slice are outside `Scene::Game` (Boot, Result, Title
 **Confirmed:** the direct Game callsite census is complete for both retained slices; the four callsites above agree in control-flow role across ARMv6/ARMv7. The selector-2 fade-out exit is gated by equality of the two Game fields at +0xA850 and +0xA7E8; their source-level semantic names are not assigned here.
 
 **Open:** Menu/return scene transitions must still be traced by their requested scene IDs and entry paths to determine whether any can route back to Tutorial without a fresh scene-4 Game construction. The callsite census alone does not establish those indirect user flows.
+
+
+## Native Cannon mode-0 YAS clips and process-9 completion gate — 2026-12-31
+
+The first Game-owned CannonAnimation instance (Game +0x48D4) is started by the turn-end bombard producer in mode 0. Its exact three-child resource mapping was resolved from the ARMv7 PC-relative yas::Animation::open() callsites and the executable's __TEXT,__cstring bytes:
+
+| Child | ARM owner offset | Resource | Frames | Native role |
+|---|---:|---|---:|---|
+| Target | +0x04 | c_tar_001.yas | 15 | Target marker / warning |
+| Shot | +0xCC (+204) | c_sho_001.yas | 7 | Cannon shot |
+| Hit | +0x194 (+404) | c_hit_001.yas | 19 | Final hit |
+
+All three supplied clips have duration 1 on every frame. Mode 0 therefore consumes 41 calls to CannonAnimation::update(): 15 target updates, 7 shot updates and 19 final-hit updates. The transition from target to shot and shot to hit is performed by the native parent animation update; the next child begins advancing on the following BombardFunc call. Only completion of the final hit child sets CannonAnimation +0x28C to one. The owner-side Game +0xA804 presentation gate is distinct from this embedded completion byte.
+
+The same binary also contains c_hit_002.yas: CannonAnimation::playHitAnimation() selects it for mode 1, while mode 0 selects c_hit_001.yas. The latter is also the clip opened by the separate BombAnimation hit child. Do not substitute c_hit_002.yas into mode 0.
+
+core/game/native_cannon_animation.hpp models the mode-0 target→shot→hit chain by one native update tick per caller update. The SDL host loads the three mode-0 clips beside freemap.dat, advances the sequence from process-9 BombardFunc, and invokes the native sampled casualty pass only after the final hit clip reaches its end. If a clip is missing or malformed, the 450 ms test-build marker fallback remains; the pending target and casualty transaction are not silently discarded.
+
+### Renderer boundary
+
+All three YAS files reference `cannon_001.png`. The original 256×128 Apple CgBI atlas was recovered from `HillsAndRiversRemainFiles/Payload/国破れて山河.app/png.zip`, copied byte-for-byte into `resources/sdl3/yas_atlases/`, decoded to premultiplied RGBA at build time, and uploaded as an SDL texture. The SDL host now submits each mode-0 child frame through `SDL_RenderGeometry`, using the native ordered frame references, source crop, signed UV flips, modulation byte, destination rectangles and the confirmed target/source position lists. Geometry outlines remain only as a failure fallback. The C++ sequence tests cover child order, resource-independent timing, and the original 15+7+19 = 41 update ticks.
+
+**Confirmed:** exact mode-0 resource names and ARMv7 open() callsite strings, 15/7/19 frame counts, one-tick frame duration, target→shot→hit order, final-hit completion gate, and process-9 damage-resolution handoff.
+
+**Open:** target-device visual validation of Cannon placement/cadence and the precise caller transform/range-check behavior. The original atlas load and YAS textured draw path are implemented; they are not yet claimed as pixel-perfect native parity.
+
+## Teleporter YAS playback connected to process 14 — 2026-12-31
+
+The native getAnimationFileName(int) mapping for the three Teleporter children is now consumed by the Free Map SDL host:
+
+| ItemEffect child key | Resource | Native play mode | Frames in supplied asset | Native phase |
+|---:|---|---:|---:|---|
+| 6 | e_sodo_001.yas | 1 | 29 | inbound |
+| 12 | e_jiwa_001.yas | 2 | 22 | movement |
+| 13 | e_jien_001.yas | 1 | 15 | outbound |
+
+All 66 frame records in these three supplied files have duration 1. This is one yas::Animation::update() call per frame, not one millisecond or one rendered SDL frame. The cursor in core/resources/yas_animation_resource.hpp models native playback values 0 (hold last frame and terminal state), 1 (hide and terminal state), and 2 (loop without terminal state); it also preserves the native distinction between stop() and isPlayEnd().
+
+### ItemEffect phase and movement owner
+
+ARMv7 ItemEffect::playTeleportIn/Move/Out entries are 0x9B50C, 0x9B4A0, and 0x9B434; their paired ARMv6 implementations were checked. They select (key,mode) pairs (6,1), (12,2), (13,1) and set the matching phase at ItemEffect +0x6C. Each child is initially positioned at boost::array<Vector2,2>[0].
+
+setTeleportPosition stores the two raw BASE_DATA +0x84/+0x88 Vector2 values at ItemEffect +0x74 and calculates velocity (destination-source)/10.0f into +0x84/+0x88. updateTeleportMove at ARMv7 0x9B818 performs this order on every process-14 update: add velocity to point 0; set the looping key-12 animation position to point 1; update that animation; compare the remaining Euclidean distance to 1.2. When distance is no longer greater than 1.2, it stops key 12, starts key 13 in mode 1, and closes key 12. The outbound update sets ItemEffect +0x70 only when key 13 reaches isPlayEnd(); the process-14 owner then invokes teleportArmyArrival().
+
+core/game/native_teleporter_animation.hpp models these phase boundaries and per-process-update movement order. For the supplied nonzero-distance examples, the nominal movement vector is consumed over ten updates; the native 1.2 threshold remains authoritative, so shorter/nearby routes can transition earlier. The Free Map host now loads the three sibling YAS files next to freemap.dat, drives this sequence from its process-14 handler, and resolves the temporary army only after outbound completion. If the YAS files cannot be loaded or positions are invalid, the existing 600 ms marker path remains as a fail-safe rather than blocking the game.
+
+### Renderer boundary
+
+The original `effect_001.png` and `effect_003.png` atlases were recovered from the companion files repository, copied byte-for-byte into the SDL resource directory and embedded as premultiplied RGBA at build time. The SDL host selects inbound/move/outbound YAS clips by native phase, uses the animation owner's per-phase `animationPosition`, and submits source crops, signed flips and modulation through `SDL_RenderGeometry`. Geometry/path markers remain as the renderer failure fallback. The phase clock and process-14 arrival gate are unchanged.
+
+**Confirmed:** file mapping, all three frame counts/durations, play-mode semantics, source/destination vector order, /10.0f movement, 1.2 arrival threshold, inbound→move→outbound lifecycle, and process-14 arrival gate are represented in code and have focused native tests.
+
+**Open:** target-device visual validation of Teleporter placement, camera transform and frame cadence. The original atlas load and YAS textured draw path are implemented; they are not yet claimed as pixel-perfect native parity.
+
+## BombAnimation c_hit_001 YAS child connected to updateBombItem — 2026-12-31
+
+The separate turn-end BombAnimation is not CannonAnimation mode 0. ARMv7 confirms one embedded YAS child at BombAnimation +0x04. `BombAnimation::playHitAnimation()` opens `c_hit_001.yas`, applies the owner +0xD8 range-check callback when present, assigns owner +0xCC target positions, makes the child visible and calls `play(1)`. `BombAnimation::play()` resets its own completion byte +0xE8 and dispatches that child. `updateHitAnimation()` advances the child, then sets +0xE8 only after `isPlayEnd()`; `BombAnimation::update()` skips updates once +0xE8 is set. The Game owner gates update/draw with Game +0xA806.
+
+The supplied `c_hit_001.yas` contains 19 frames, all with duration 1. `core/game/native_bomb_animation.hpp` models the one-shot child as exactly 19 native update ticks. The Free Map SDL host loads this clip beside `freemap.dat`, starts its own BombAnimation sequence from the logical-turn `playBombAnimation()` callback, and advances it from `updateBombItem()`. `GameEngineRuntime::runNativeUpdateBombItem()` therefore resolves Bomb troop losses only after the native clip reaches its final frame. If the clip is missing or malformed, the prior bounded 450 ms marker fallback remains; the casualty transaction is still gated by the host completion result.
+
+The resource's texture name is `cannon_001.png`. The original CgBI atlas is now embedded in the SDL viewer; Bomb's 19 one-tick YAS frames use the same texture-record geometry/UV/modulation path as Cannon mode 0. The turn-end owner and casualty completion gate remain independently timed.
+
+**Confirmed:** single child +0x04, `c_hit_001.yas`, 19 one-tick frames, mode1 one-shot hide, owner completion byte +0xE8 and Game +0xA806 update/draw gate, process-9 `updateBombItem()` completion handoff.
+
+**Open:** target-device visual validation of the Bomb origin, caller coordinate transform, and optional +0xD8 range-check predicate boundary. The original atlas upload and YAS frame-record draw path are implemented.
+
+
+## Lava Cannon mode-1 YAS children and SDL textured frames — 2026-12-31
+
+The companion repository's `yas.zip` contains `c_sho_001.yas` and `c_hit_002.yas`. Their ZIP-LZMA entries were decompressed and parsed independently:
+
+| Clip | Frames | Texture records | Name slot 1 | Per-frame references |
+|---|---:|---:|---|---:|
+| `c_sho_001.yas` | 7 | 11 | `cannon_001.png` | 7 |
+| `c_hit_002.yas` | 29 | 180 | `cannon_001.png` | 83 |
+
+Every texture record in both clips references `cannon_001.png`. The same original CgBI atlas already embedded by the SDL build therefore covers Lava Cannon mode 1; no substitute image or additional atlas is required.
+
+The SDL renderer now selects `c_sho_001` during the native shot phase and `c_hit_002` during hit, using the sequence snapshot's explicit shot/hit positions and current frame index. Both clips submit their original record crops, UV flips and modulation via the shared textured YAS draw path. If an atlas upload or crop validation fails, the existing shot-to-hit vector markers remain visible.
+
+**Open:** validate shot/hit positioning and frame cadence in the Windows viewer against the actual Free Map resources. The native coordinate-space/caller transform still must not be generalized beyond the confirmed selector-16 caller.
+
+
+## Script base-cursor atlas rendering — selector18..23
+
+Original ARMv7 Script::drawBaseCursorEffect entry 0x719A0 reads:
+- Script +0x110 and draws only for operation state18;
+- Script +0x75C and draws only when it is 1 (the mode0 generic cursor path);
+- Script +0x764 and draws only when its blink flag is 0;
+- Script +0x768 as subtype1..6.
+
+The source cell is selected exactly as column=(subtype & 3), row=(subtype >> 2).
+Texture::uv receives x=column*128, y=row*128, width=128, height=128; the
+same dimensions are passed to Texture::draw at each point in the vector
+Script+0x76C. Therefore selectors18..23 map to:
+18 (subtype1) → (128,0); 19 (2) → (256,0); 20 (3) → (384,0);
+21 (4) → (0,128); 22 (5) → (128,128); 23 (6) → (256,128).
+Cell0 and cell7 are not selected by this six-selector route.
+
+Script::effectScript mode0 resolves the supplied matrix pair and stores the
+matching BASE_DATA +0x84/+0x88 cell origin in the vector. The draw uses that
+raw point as the top-left; it does not add the +32 base-center offset used
+by separate base selection/army path helpers. Texture::filter(9728) is
+GL_NEAREST, so the SDL texture is configured for nearest-neighbor sampling.
+
+Script::updateBaseCursorEffect ARMv7 entry 0x73348 toggles Script+0x764
+whenever Game+0xA690 modulo10 is zero, increments Script+0x760 once per
+EventCtrl update and releases state18 after the counter exceeds60. The SDL
+host now draws the recovered atlas cell at the native 128x128 world-space
+rectangle and preserves the ten-update blink interval locally; exact absolute
+blink phase awaits a Game+0xA690 frame-counter projection.

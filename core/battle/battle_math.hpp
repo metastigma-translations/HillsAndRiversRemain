@@ -160,9 +160,10 @@ struct NativeResultTimeParts {
     return NativeResultTimeParts{minutePart, secondPart};
 }
 
-// GetUpParam's static table is different in the two original universal-binary
-// slices. Keep the executable slice explicit; do not merge or normalize these
-// values. Each base type has three consecutive signed 32-bit selector values.
+// GetUpParam's table is stored at different virtual addresses in the two
+// original universal-binary slices, but the 24 signed 32-bit values are byte-for-byte
+// identical. Keep the slice selector explicit because the call/literal addresses
+// differ; both profiles intentionally carry the same extracted coefficients.
 enum class NativeBattleSlice : std::uint8_t {
     armv6,
     armv7
@@ -176,14 +177,14 @@ using GetUpParamTable = std::array<
     kGetUpParamBaseTypeCount * kGetUpParamSelectorCount>;
 
 inline constexpr GetUpParamTable kGetUpParamArmv7{{
-    1, 1, 0,
-    0, 0, 0,
-    1, 0, 0,
-    0, 0, 0,
-    0, 1, 0,
-    0, 0, 0,
-    0, 0, 0,
-    0, 0, 0
+    50, 0, 0,
+    50, 50, 0,
+    50, 0, 100,
+    50, 0, 0,
+    50, 0, 0,
+    50, 0, 0,
+    50, 0, 0,
+    50, 0, 0
 }};
 
 inline constexpr GetUpParamTable kGetUpParamArmv6{{
@@ -258,6 +259,72 @@ using BaseTypeOwnerRecords =
     }
 
     return static_cast<std::int32_t>(result);
+}
+
+namespace battle_math_detail {
+
+[[nodiscard]] inline std::uint32_t int32Bits(std::int32_t value) noexcept {
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+[[nodiscard]] inline std::int32_t signedInt32(std::uint32_t bits) noexcept {
+    std::int32_t value = 0;
+    std::memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+// The original ARM implementation uses 32-bit ADD/MUL instructions before
+// its signed __divsi3 calls. Preserve their modulo-2^32 result explicitly.
+[[nodiscard]] inline std::int32_t wrapAdd(
+    std::int32_t left, std::int32_t right) noexcept {
+    return signedInt32(int32Bits(left) + int32Bits(right));
+}
+
+[[nodiscard]] inline std::int32_t wrapMultiply(
+    std::int32_t left, std::int32_t right) noexcept {
+    return signedInt32(int32Bits(left) * int32Bits(right));
+}
+
+[[nodiscard]] inline std::int32_t wrapSubtract(
+    std::int32_t left, std::int32_t right) noexcept {
+    return signedInt32(int32Bits(left) - int32Bits(right));
+}
+
+} // namespace battle_math_detail
+
+// Scene::Game::GetSolPow(soldiers,state). Neutral state -1 returns the raw
+// soldier count. Faction states use GetUpParam(state,1), then perform the
+// native signed 32-bit expression:
+//   trunc0( (2 * soldiers) * trunc0((100 * u) / (u + 100)) / 100 ).
+// Invalid faction selectors follow native GetUpParam's zero return; malformed
+// table data and a zero division denominator are rejected by this adapter.
+[[nodiscard]] inline std::optional<std::int32_t> getSolPowForState(
+    NativeBattleSlice slice,
+    std::int32_t soldiers,
+    std::int32_t stateIndex,
+    const BaseTypeOwnerRecords& bases) noexcept
+{
+    if (stateIndex == -1) return soldiers;
+    if (stateIndex < 0 || stateIndex >= 4) return 0;
+
+    const auto upParam = getUpParamForState(slice, stateIndex, 1, bases);
+    if (!upParam.has_value()) return std::nullopt;
+
+    const std::int32_t denominator =
+        battle_math_detail::wrapAdd(*upParam, 100);
+    if (denominator == 0) return std::nullopt;
+
+    const std::int32_t numerator =
+        battle_math_detail::wrapMultiply(*upParam, 100);
+    // Signed integer division in both ARM slices truncates toward zero.
+    const std::int32_t coefficient = numerator / denominator;
+    const std::int32_t doubledSoldiers =
+        battle_math_detail::wrapMultiply(soldiers, 2);
+    const std::int32_t scaled =
+        battle_math_detail::wrapMultiply(doubledSoldiers, coefficient);
+    return scaled / 100;
 }
 
 

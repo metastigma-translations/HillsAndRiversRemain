@@ -1,9 +1,14 @@
 #include "../../platform/sdl3/game_application.hpp"
+#include "../../platform/sdl3/free_map_view_host.hpp"
 #include "../../platform/sdl3/save_data_skip_file_store.hpp"
+#include "../../platform/sdl3/audio_volume_preference_store.hpp"
+#include "../../core/game/native_base_cursor_effect.hpp"
+#include "../../core/game/story_campaign_progression.hpp"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -22,6 +27,34 @@ bool expect(bool condition, const std::string& message) {
         return false;
     }
     return true;
+}
+
+bool testStoryCampaignResultAcknowledgementRoutes() {
+    using game::StoryCampaignResultAction;
+    return expect(
+            game::resolveStoryCampaignResultAction(true, false, 0, 10) ==
+                StoryCampaignResultAction::next_stage,
+            "a Story victory before the final section requests the next stage")
+        && expect(
+            game::resolveStoryCampaignResultAction(true, false, 8, 10) ==
+                StoryCampaignResultAction::next_stage,
+            "stage index 8 still advances to the tenth Story section")
+        && expect(
+            game::resolveStoryCampaignResultAction(true, true, 9, 10) ==
+                StoryCampaignResultAction::campaign_complete,
+            "native Congraturation acknowledgement finishes the campaign")
+        && expect(
+            game::resolveStoryCampaignResultAction(true, false, 9, 10) ==
+                StoryCampaignResultAction::show_congratulations,
+            "the last Story result enters native process 21 before campaign exit")
+        && expect(
+            game::resolveStoryCampaignResultAction(false, false, 3, 10) ==
+                StoryCampaignResultAction::exit_after_result,
+            "GameOver acknowledgement exits without advancing the campaign")
+        && expect(
+            game::resolveStoryCampaignResultAction(true, false, 10, 10) ==
+                StoryCampaignResultAction::invalid_stage,
+            "an invalid Story stage is never used to construct the next map");
 }
 
 struct RecordingServices final : platform::sdl3::GamePlatformServices {
@@ -166,7 +199,8 @@ std::vector<std::uint8_t> makeFreeMapSection(
     std::uint8_t conditionThreshold = 0,
     std::uint8_t expressionOperator = 0,
     std::int32_t expressionImmediate = 0,
-    std::uint8_t eventCount = 1) {
+    std::uint8_t eventCount = 1,
+    std::optional<std::uint8_t> secondEventType = std::nullopt) {
     constexpr std::uint8_t extentWidth = 2;
     constexpr std::uint8_t extentHeight = 1;
     constexpr std::size_t spanSize =
@@ -182,7 +216,9 @@ std::vector<std::uint8_t> makeFreeMapSection(
     const auto immediate = static_cast<std::uint32_t>(expressionImmediate);
     for (std::size_t eventIndex = 0; eventIndex < eventCount; ++eventIndex) {
         std::vector<std::uint8_t> eventDescriptor(30u, 0);
-        eventDescriptor[1] = eventType;
+        eventDescriptor[1] =
+            eventIndex == 1u && secondEventType.has_value()
+                ? *secondEventType : eventType;
         eventDescriptor[6] = appearanceCondition;
         eventDescriptor[7] = conditionType;
         eventDescriptor[8] = conditionIndex;
@@ -282,6 +318,117 @@ game::CompleteNativeBaseDataSnapshot makeNativeBaseDataSnapshot() {
     }
     return snapshot;
 }
+    
+game::CompleteNativeBaseDataSnapshot makeMap32BattleCaptureBaseDataSnapshot() {
+    using namespace game::base_data_native_snapshot_detail;
+    game::CompleteNativeBaseDataSnapshot snapshot{};
+    for (auto& base : snapshot) {
+        writeSignedByte(base, kTypeIndexOffset, -1);
+        writeSignedByte(base, kOwnerStateIndexOffset, -1);
+        writeInt32LE(base, kBattleAttackerStateOffset, -1);
+        writeInt32LE(base, kRawBattleWordOffset, 0);
+        writeUInt32LE(base, kItemDropGuardOffset, 0u);
+        for (std::size_t slot = 0; slot < game::kBaseSoldierSlotCount; ++slot) {
+            writeInt32LE(base,
+                kSoldierCountsOffset + slot * sizeof(std::int32_t), 0);
+        }
+        for (std::size_t direction = 0; direction < 4; ++direction) {
+            writeInt32LE(base,
+                kNeighborLinksOffset + direction * sizeof(std::int32_t), -1);
+            writeUInt32LE(base,
+                kPassabilityRulesOffset + direction * sizeof(std::uint32_t), 0u);
+            writeUInt32LE(base,
+                kDirectionReservationMasksOffset +
+                    direction * sizeof(std::uint32_t), 0u);
+        }
+        for (std::size_t drop = 0; drop < 3; ++drop) {
+            writeInt32LE(base,
+                kItemDropCodesOffset + drop * sizeof(std::int32_t), -1);
+            writeInt32LE(base,
+                kItemDropThresholdsOffset + drop * sizeof(std::int32_t), 0);
+        }
+        for (std::size_t slot = 0; slot < game::kBaseDispatchSlotCount; ++slot) {
+            writeInt32LE(base,
+                kDispatchPoolOffset + slot * sizeof(std::int32_t), 100);
+            writeInt32LE(base,
+                kPendingSendOffset + slot * sizeof(std::int32_t), -1);
+        }
+    }
+
+    constexpr std::size_t battleBaseIndex = 11u;
+    auto& target = snapshot[battleBaseIndex];
+    writeSignedByte(target, kTypeIndexOffset, 1);
+    writeSignedByte(target, kOwnerStateIndexOffset, 1);
+    writeInt32LE(target, kBattleAttackerStateOffset, 0);
+    writeInt32LE(target, kRawBattleWordOffset, 0);
+    writeUInt32LE(target, kItemDropGuardOffset, 0u);
+    for (std::size_t slot = 0; slot < game::kBaseSoldierSlotCount; ++slot) {
+        const std::int32_t soldiers =
+            slot == 0u ? 20 : (slot == 1u ? 1 : 0);
+        writeInt32LE(target,
+            kSoldierCountsOffset + slot * sizeof(std::int32_t), soldiers);
+    }
+    return snapshot;
+}
+
+game::NativeStateDataSnapshot makeMap32BattleCaptureStateDataSnapshot() {
+    using namespace game::state_data_native_snapshot_detail;
+    game::NativeStateDataSnapshot snapshot{};
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        auto& raw = snapshot[state];
+        writeInt32LE(raw, kTeamIndexOffset, static_cast<std::int32_t>(state));
+        writeInt32LE(raw, kMainHeadBaseIndexOffset, -1);
+        writeInt32LE(raw, kFieldHqBaseIndexOffset, -1);
+        for (std::size_t slot = 0; slot < game::kItemInventorySlotCount; ++slot) {
+            writeInt32LE(raw,
+                kItemInventorySlotsOffset + slot * sizeof(std::int32_t), -1);
+        }
+    }
+    return snapshot;
+}
+
+game::NativeArmyDataSnapshot makeEmptyNativeArmyDataSnapshot() {
+    game::NativeArmyDataSnapshot snapshot{};
+    const auto emptyRow = game::ArmyRouteState{}.rawWords();
+    for (auto& row : snapshot) row = emptyRow;
+    return snapshot;
+}
+
+script::ScriptEventRuntimeSnapshot makeMap32BattleCaptureScriptSnapshot() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.descriptorTable.descriptors.resize(12);
+
+    script::ScriptEventDescriptorRaw event10{};
+    event10[0] = 0x08;
+    event10[1] = 0x02;
+    event10[2] = 0x04;
+    event10[3] = 0x04;
+    event10[4] = 0x01;
+    event10[5] = 0x01;
+    event10[6] = 0x01;
+    event10[7] = 0x01;
+    event10[18] = 0x04;
+    event10[19] = 0x00;
+    snapshot.descriptorTable.descriptors[10] = event10;
+
+    script::ScriptEventDescriptorRaw event11{};
+    event11[0] = 0x09;
+    event11[1] = 0x02;
+    event11[2] = 0x10;
+    event11[3] = 0x04;
+    event11[4] = 0x01;
+    event11[5] = 0x01;
+    event11[6] = 0x01;
+    event11[7] = 0x01;
+    event11[9] = 0x05;
+    event11[18] = 0x04;
+    event11[19] = 0x00;
+    snapshot.descriptorTable.descriptors[11] = event11;
+    snapshot.queue.activeEventIndex = -1;
+    snapshot.queue.deferredStartIndex = -1;
+    return snapshot;
+}
+
 
 std::vector<std::uint8_t> makeFreeMapDat(
     bool seedTeamIndexes = true,
@@ -325,6 +472,54 @@ std::vector<std::uint8_t> makeFreeMapDat(
         const std::size_t start = cursor - sections[id].size();
         std::copy(sections[id].begin(), sections[id].end(),
                   bytes.begin() + static_cast<std::ptrdiff_t>(start));
+    }
+    return bytes;
+}
+
+std::vector<std::uint8_t> makeStoryDat() {
+    constexpr std::size_t fixedHeaderSize = 8u;
+    constexpr std::size_t offsetSize = 4u;
+    std::vector<std::vector<std::uint8_t>> sections;
+    sections.reserve(resources::kStoryMapSectionCount);
+    for (std::size_t id = 0; id < resources::kStoryMapSectionCount; ++id) {
+        sections.push_back(makeFreeMapSection(
+            id, false, 0, 0, 0, 0, 0,
+            {{5, 7, 9, 11}}, 0, 0, 0, 2, 1));
+    }
+
+    const std::size_t headerSize =
+        fixedHeaderSize + sections.size() * offsetSize;
+    std::size_t totalSize = headerSize;
+    for (const auto& section : sections) totalSize += section.size();
+    std::vector<std::uint8_t> bytes(totalSize, 0);
+    writeBe16(bytes, 0, 1u);
+    writeBe16(bytes, 2,
+        static_cast<std::uint16_t>(sections.size()));
+    writeBe32(bytes, 4, static_cast<std::uint32_t>(headerSize));
+
+    std::size_t cursor = headerSize;
+    for (std::size_t id = 0; id < sections.size(); ++id) {
+        const std::size_t start = cursor;
+        cursor += sections[id].size();
+        writeBe32(bytes, fixedHeaderSize + id * offsetSize,
+            static_cast<std::uint32_t>(cursor));
+        std::copy(
+            sections[id].begin(), sections[id].end(),
+            bytes.begin() + static_cast<std::ptrdiff_t>(start));
+    }
+    return bytes;
+}
+
+std::vector<std::uint8_t> makeStoryStageDat() {
+    std::vector<std::uint8_t> bytes(
+        resources::kStoryStagePrefixSize + 240u, 0xFFu);
+    bytes[0] = 11u;
+    bytes[1] = 0xFFu;
+    bytes[2] = 10u;
+    for (std::size_t slot = 0; slot < 5u; ++slot) {
+        bytes[3u + slot] = static_cast<std::uint8_t>(slot);
+        bytes[8u + slot] = static_cast<std::uint8_t>(slot + 5u);
+        bytes[13u + slot] = static_cast<std::uint8_t>(slot + 10u);
     }
     return bytes;
 }
@@ -1213,6 +1408,17 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
 
     return expect(engineRuntime.state().dialogExceptionValue == 1,
                   "Free Map factory seeds native Game selector +0xA7E4 to 1")
+        && expect(engineRuntime.state().difficultyIndexA7F0 ==
+                      std::optional<std::int32_t>{
+                          game::kNativeFreeMapDefaultDifficultyIndex},
+                  "FreeModeData/StageConfig default difficulty is Normal (index 1)")
+        && expect(stateData.nativeComputerItemSelectionSlotOverride(0) ==
+                      std::optional<std::int32_t>{-1}
+                      && stateData.nativeComputerItemTargetBaseIndex(0) ==
+                      std::optional<std::int32_t>{-1}
+                      && stateData.nativeComputerItemCooldown(0) ==
+                      std::optional<std::int32_t>{360},
+                  "fresh Free Map initializes AI item slot/target sentinels and 120*(4-1) cooldown")
         && expect(created.scenarioError == resources::FreeMapScenarioError::none
                   && created.mapStateError == game::MapStateCopyError::none,
                   "scenario loading and MapState copy errors are clear")
@@ -1275,6 +1481,144 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
 }
 
 
+
+bool testStoryFactoryLoadsMapStageAndSchedulesOpeningEvents() {
+    TempFile mapFile;
+    TempFile stageFile;
+    if (!expect(mapFile.write(makeStoryDat()),
+                "13-section Story map.dat fixture must be written")
+        || !expect(stageFile.write(makeStoryStageDat()),
+                   "ten-row Story stage.dat fixture must be written")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+
+    auto created = platform::sdl3::GameApplication::createFromStoryFiles(
+        mapFile.path, stageFile.path, 0u, 7, 4, 0u,
+        gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Story factory must construct the first campaign stage")) {
+        return false;
+    }
+
+    const auto& runtime = created.application->gameRuntime();
+    const auto& mapRuntime = runtime.mapRuntime();
+    const auto& stateData = mapRuntime.stateDataRuntime();
+    const auto storyInventories = stateData.copyItemInventorySnapshot();
+    const auto events = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(events.has_value(),
+                "Story factory must retain its initialized Script event snapshot")) {
+        return false;
+    }
+
+    return expect(created.storyMapResourceError ==
+                      resources::StoryMapResourceError::none
+                  && created.storyStageDataError ==
+                      resources::StoryStageDataError::none,
+                  "Story map.dat and stage.dat resources load independently of Free Map")
+        && expect(mapRuntime.map().actualMapId == 0,
+                  "the first Story stage selects map.dat section zero")
+        && expect(runtime.state().ruinStateFlagsA810 ==
+                      std::optional<std::array<bool, 4>>{
+                          std::array<bool, 4>{{false, false, false, false}}}
+                  && runtime.state().rawWordA7F4 ==
+                      std::optional<std::int32_t>{100}
+                  && runtime.state().rawWordA7FC ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().rawWordsA814 ==
+                      std::optional<std::array<std::int32_t, 5>>{
+                          std::array<std::int32_t, 5>{{0, 0, 0, 0, 0}}}
+                  && runtime.state().rawByteA828 ==
+                      std::optional<std::uint8_t>{0}
+                  && runtime.state().rawWordAC3C ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().rawWordAC40 ==
+                      std::optional<std::int32_t>{60}
+                  && runtime.state().turnCountA7F8 ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().stateLoopGateA850 ==
+                      std::optional<std::int32_t>{-1}
+                  && runtime.turnEndCountdownRuntime().value() == 0
+                  && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
+                      std::optional<std::int32_t>{-1}
+                  && runtime.bombItemRuntimeState().rawFields().lossCounters ==
+                      std::optional<std::array<std::int32_t, 2>>{
+                          std::array<std::int32_t, 2>{{0, 0}}},
+                  "fresh Story GameStart(false) applies the native false-start reset matrix")
+        && expect(!runtime.state().enteredStateMaskA7EC.has_value(),
+                  "Story does not inherit the unrelated Free Map participant mask")
+        && expect(runtime.state().dialogExceptionValue ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().activeStateIndexA7E8 ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().mapIndexA7E0 ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.state().processSelector == 0
+                  && runtime.state().turnCountA7F8 ==
+                      std::optional<std::int32_t>{0},
+                  "fresh Story starts at selector zero, state zero, stage zero and process zero")
+        && expect(stateData.generalIndex(0) ==
+                      std::optional<std::int32_t>{7}
+                  && stateData.generalIndex(1) ==
+                      std::optional<std::int32_t>{11}
+                  && stateData.generalIndex(2) ==
+                      std::optional<std::int32_t>{-1}
+                  && stateData.generalIndex(3) ==
+                      std::optional<std::int32_t>{10},
+                  "player-selected General and three native stage.dat General selectors reach runtime STATE_DATA")
+        && expect(storyInventories.has_value()
+                  && (*storyInventories)[0] ==
+                      std::array<std::int32_t, game::kItemInventorySlotCount>{{-1, -1, -1, -1, -1}}
+                  && (*storyInventories)[1] ==
+                      std::array<std::int32_t, game::kItemInventorySlotCount>{{0, 1, 2, 3, 4}}
+                  && (*storyInventories)[2] ==
+                      std::array<std::int32_t, game::kItemInventorySlotCount>{{5, 6, 7, 8, 9}}
+                  && (*storyInventories)[3] ==
+                      std::array<std::int32_t, game::kItemInventorySlotCount>{{10, 11, 12, 13, 14}},
+                  "the three Story stage.dat five-slot inventories populate StateData without inventing player items")
+        && expect(events->descriptorTable.descriptors.size() == 2u
+                  && events->descriptorTable.descriptors[0][1] == 0u
+                  && events->descriptorTable.descriptors[1][1] == 1u,
+                  "first Story section retains its type-0 and type-1 opening descriptors")
+        && expect(events->queue.activeEventIndex == 0
+                  && events->queue.deferredStartIndex == 1,
+                  "Story EventDataInit immediately reserves type-0 and defers type-1 until RunStartScript")
+        && expect(events->nestedCommandsByEvent.size() == 2u
+                  && events->nestedCommandsByEvent[0].size() == 1u
+                  && events->nestedCommandsByEvent[1].empty(),
+                  "both first-section event command vectors survive Story bootstrap");
+}
+
+bool testStoryFactoryRejectsFortySectionFreeMapContainer() {
+    TempFile mapFile;
+    TempFile stageFile;
+    if (!expect(mapFile.write(makeFreeMapDat()),
+                "40-section Free Map fixture must be written")
+        || !expect(stageFile.write(makeStoryStageDat()),
+                   "Story stage.dat fixture must be written")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    auto created = platform::sdl3::GameApplication::createFromStoryFiles(
+        mapFile.path, stageFile.path, 0u, 7, 4, 0u,
+        gameHost, managerHost, platformServices);
+
+    return expect(!static_cast<bool>(created),
+                  "Story factory must reject the Free Map DAT container")
+        && expect(created.error ==
+                      platform::sdl3::GameApplicationCreateError::resource_load_failed
+                  && created.storyMapResourceError ==
+                      resources::StoryMapResourceError::wrong_story_section_count,
+                  "a 40-section freemap.dat fails with the distinct Story section-count error");
+}
 
 bool testFactoryImportsInitialNativeBaseDataForSubstituteScript() {
     TempFile file;
@@ -1453,6 +1797,11 @@ bool testFactoryUsesSameNativeStateDataInventoryForEventInitAndRuntime() {
                       && inventory == std::optional<game::StateDataItemInventorySnapshot>{
                           inventories},
                   "the same full raw inventory image is installed in long-lived MapRouteRuntime")
+        && expect(created.application->gameRuntime().state().stateGeneralIdsA14[0] ==
+                      std::optional<std::int32_t>{0}
+                      && created.application->gameRuntime().state().stateGeneralIdsA14[3] ==
+                      std::optional<std::int32_t>{0},
+                  "Game-side General IDs are hydrated from the authoritative raw STATE_DATA +0x14 words")
         && expect(scriptSnapshot.has_value()
                       && scriptSnapshot->queue.activeEventIndex == 0,
                   "EventDataInit counts the imported state-0 item matches and reserves the event")
@@ -1491,6 +1840,10 @@ bool testFactoryWithoutNativeInventorySnapshotRetainsCategory2HostFallback() {
                       && snapshot.has_value()
                       && snapshot->queue.activeEventIndex == 0,
                   "host fallback reserves the initial event without inventing a native inventory")
+        && expect(!created.application->gameRuntime().state().stateGeneralIdsA14[0].has_value()
+                       && !created.application->gameRuntime().mapRuntime()
+                              .stateDataRuntime().generalIndex(0).has_value(),
+                   "the factory leaves Game/STATE_DATA General IDs unknown when neither raw data nor SetRegulation supplies them")
         && expect(predicateHost.calls == std::vector<std::size_t>{0},
                   "the application appearance host is called exactly once for the missing inventory");
 }
@@ -1841,7 +2194,7 @@ bool testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallbac
                   "Free Map bootstrap preserves missing ruin-state ownership as unknown");
 }
 
-bool testFactoryDoesNotInventTeamIndexWithoutRegulationOverride() {
+bool testFactorySeedsFreshFreeMapTeamIndicesFromInitState() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(false)),
                 "synthetic Free Map DAT without the SetRegulation override must be written")) {
@@ -1864,16 +2217,25 @@ bool testFactoryDoesNotInventTeamIndexWithoutRegulationOverride() {
     return expect(stateData.mainHeadBaseIndex(2) ==
                       std::optional<std::int32_t>{9},
                   "the unconditional +0x04 map seed remains available")
-        && expect(!stateData.teamIndex(0).has_value()
-                  && !stateData.teamIndex(1).has_value()
-                  && !stateData.teamIndex(2).has_value()
-                  && !stateData.teamIndex(3).has_value(),
-                  "STATE_DATA +0x00 remains unknown when SetRegulation bit 0x04 is clear")
+        && expect(stateData.teamIndex(0) == std::optional<std::int32_t>{0}
+                  && stateData.teamIndex(1) == std::optional<std::int32_t>{1}
+                  && stateData.teamIndex(2) == std::optional<std::int32_t>{2}
+                  && stateData.teamIndex(3) == std::optional<std::int32_t>{3},
+                  "fresh Free Map Game::initState writes each StateData row's team index")
+        && expect(created.application->gameRuntime().state().difficultyIndexA7F0 ==
+                      std::optional<std::int32_t>{1}
+                  && stateData.nativeComputerItemSelectionSlotOverride(0) ==
+                      std::optional<std::int32_t>{-1}
+                  && stateData.nativeComputerItemTargetBaseIndex(0) ==
+                      std::optional<std::int32_t>{-1}
+                  && stateData.nativeComputerItemCooldown(0) ==
+                      std::optional<std::int32_t>{360},
+                  "fresh Free Map initializes Normal difficulty and its AI item selection/cooldown words")
         && expect(stateData.bombTargetBaseIndex(2) == std::optional<std::int32_t>{-1}
                   && stateData.bombDurationSlot7(2) == std::optional<std::int32_t>{0}
                   && stateData.fieldHqBaseIndex(2) == std::optional<std::int32_t>{-1}
                   && stateData.fieldHqDurationSlot8(2) == std::optional<std::int32_t>{0},
-                  "Bomb/Field-HQ defaults come from StateData/initState, independently of SetRegulation");
+                  "Bomb/Field-HQ defaults remain independent of team regulation");
 }
 
 bool testFactorySeedsInitialSallyModeGlobals() {
@@ -2088,11 +2450,1203 @@ bool testFactoryPreservesResourceAndMapIdErrors() {
                   "missing freemap.dat returns an explicit resource error");
 }
 
+bool testFreeMapViewHostFullInventoryReplacementFlow() {
+    const auto makeFullInventory = [] {
+        game::StateDataItemInventorySnapshot inventory{};
+        for (auto& row : inventory) row.fill(-1);
+        inventory[0] = {{1, 4, 8, 12, 16}};
+        return inventory;
+    };
+    const auto makeDropRequest = [] {
+        engine::NativeItemDropResult result{};
+        result.status = engine::NativeItemDropStatus::success;
+        result.activeOwnerPresentationRequested = true;
+        result.activeStateMatchKnown = true;
+        result.inventoryStateIndex = 0;
+        result.inventoryFull = true;
+        result.requestedDialogMode = 3;
+        result.requestedItemGetStyle = 4;
+        result.requestedGameA880 = 1;
+        result.requestedGameA884 = 25;
+        result.requestedSendStateData = true;
+        return result;
+    };
+    const auto sendKey = [](platform::sdl3::FreeMapViewHost& host,
+                            SDL_Keycode key) {
+        platform::sdl3::PlatformEvent event{};
+        event.type = platform::sdl3::PlatformEventType::key_down;
+        event.code = key;
+        host.onPlatformEvent(event);
+    };
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    script::ScriptEventRuntimeSnapshot initialScriptEvents{};
+    runtime.restoreNativeScriptEventSnapshot(initialScriptEvents);
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(runtime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0)
+                    && host.setEnteredStateMaskA7EC(0x01u),
+                "the already-started Free Map fixture owns active State 0 and its General")
+        || !expect(host.attachRuntime(runtime),
+                "ItemDrop replacement host attaches after active participant setup")
+        || !expect(runtime.mapRuntime().stateDataRuntime()
+                       .setItemInventorySnapshot(makeFullInventory()),
+                   "the active player's five-slot inventory is installed")) {
+        return false;
+    }
+
+    const auto drop = makeDropRequest();
+    if (!expect(host.presentNativeItemDrop(drop) && host.itemGetVisible(),
+                "native ItemDrop request opens the ItemGet presentation")) {
+        return false;
+    }
+
+    sendKey(host, SDLK_RETURN);
+    if (!expect(!host.itemGetVisible() && host.itemFullMessageVisible()
+                    && !host.itemReplacementVisible(),
+                "dismissing ItemGet advances to the native FullItemMessage stage")) {
+        return false;
+    }
+
+    sendKey(host, SDLK_RETURN);
+    if (!expect(!host.itemFullMessageVisible() && host.itemReplacementVisible()
+                    && host.itemReplacementSelectedSlot() == 0,
+                "dismissing FullItemMessage opens ReplaceItem with raw slot0 selected")) {
+        return false;
+    }
+
+    sendKey(host, SDLK_DOWN);
+    sendKey(host, SDLK_DOWN);
+    if (!expect(host.itemReplacementSelectedSlot() == 2,
+                "ReplaceItem keyboard selection moves through the five raw slots")) {
+        return false;
+    }
+
+    sendKey(host, SDLK_RETURN);
+    const auto replaced =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const game::StateDataItemInventorySlots expectedRow{{
+        1, 4, 25, 12, 16
+    }};
+    if (!expect(!host.itemReplacementVisible()
+                    && replaced.has_value()
+                    && (*replaced)[0] == expectedRow,
+                "confirming ReplaceItem commits the reward into the selected raw slot only")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime cancelRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    script::ScriptEventRuntimeSnapshot cancelScriptEvents{};
+    cancelRuntime.restoreNativeScriptEventSnapshot(cancelScriptEvents);
+    platform::sdl3::FreeMapViewHost cancelHost;
+    if (!expect(cancelRuntime.mapRuntime().stateDataRuntime().setGeneralIndex(0, 0)
+                    && cancelHost.setEnteredStateMaskA7EC(0x01u),
+                "the cancellation fixture owns an active participant and General")
+        || !expect(cancelHost.attachRuntime(cancelRuntime),
+                "the cancellation host attaches independently after participant setup")
+        || !expect(cancelRuntime.mapRuntime().stateDataRuntime()
+                       .setItemInventorySnapshot(makeFullInventory()),
+                   "the cancellation inventory fixture is installed")
+        || !expect(cancelHost.presentNativeItemDrop(drop),
+                   "the cancellation flow accepts the same native ItemDrop result")) {
+        return false;
+    }
+    sendKey(cancelHost, SDLK_RETURN);
+    sendKey(cancelHost, SDLK_RETURN);
+    if (!expect(cancelHost.itemReplacementVisible(),
+                "the cancellation flow reaches ReplaceItem")) {
+        return false;
+    }
+    sendKey(cancelHost, SDLK_ESCAPE);
+    const auto cancelled =
+        cancelRuntime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    return expect(!cancelHost.itemReplacementVisible()
+                      && cancelled.has_value()
+                      && *cancelled == makeFullInventory(),
+                  "cancelling ReplaceItem leaves all five original inventory slots unchanged");
+}
+
+bool testFreeMapViewHostStageConfigGatesInventoryAndStartup() {
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    runtime.state().difficultyIndexA7F0 = 1;
+
+    script::ScriptEventRuntimeSnapshot scriptEvents{};
+    scriptEvents.queue.activeEventIndex = 0;
+    scriptEvents.queue.commandCursor = 0;
+    scriptEvents.queue.operationState = -1;
+    scriptEvents.queue.deferredStartIndex = 1;
+    scriptEvents.queue.scriptFuncContinuationGateB48 = 0;
+    runtime.restoreNativeScriptEventSnapshot(scriptEvents);
+
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.enableStageConfigScreen(),
+                "the standalone viewer can opt into StageConfig before attach")
+        || !expect(host.attachRuntime(runtime),
+                   "the StageConfig-enabled Free Map host attaches")
+        || !expect(host.stageConfigVisible()
+                       && !host.participantSetupVisible()
+                       && host.scriptIsRunning()
+                       && runtime.state().difficultyIndexA7F0 ==
+                           std::optional<std::int32_t>{1}
+                       && runtime.state().freeMapInitialItemCountA82C ==
+                           std::optional<std::int32_t>{2},
+                   "fresh StageConfig opens with native defaults and gates startup")) {
+        return false;
+    }
+
+    const auto inventoryBefore =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto queueBefore = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(!inventoryBefore.has_value()
+                    && !runtime.mapRuntime().stateDataRuntime()
+                            .hasItemInventoryProjection(),
+                "the unconfirmed StageConfig has not generated any inventory projection")
+        || !expect(queueBefore.has_value()
+                    && queueBefore->queue.deferredStartIndex == 1
+                    && queueBefore->queue.pendingEventIndices[0] == -1
+                    && queueBefore->queue.scriptFuncContinuationGateB48 == 0,
+                   "the startup event queue remains untouched until StageConfig confirmation")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent easier{};
+    easier.type = platform::sdl3::PlatformEventType::key_down;
+    easier.code = SDLK_LEFT;
+    host.onPlatformEvent(easier);
+
+    platform::sdl3::PlatformEvent fewerItems{};
+    fewerItems.type = platform::sdl3::PlatformEventType::key_down;
+    fewerItems.code = SDLK_DOWN;
+    host.onPlatformEvent(fewerItems);
+
+    if (!expect(host.stageConfigVisible()
+                    && runtime.state().difficultyIndexA7F0 ==
+                        std::optional<std::int32_t>{1}
+                    && runtime.state().freeMapInitialItemCountA82C ==
+                        std::optional<std::int32_t>{2},
+                "adjustments remain staged and do not mutate the Game before confirmation")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent confirmStage{};
+    confirmStage.type = platform::sdl3::PlatformEventType::key_down;
+    confirmStage.code = SDLK_RETURN;
+    host.onPlatformEvent(confirmStage);
+
+    if (!expect(!host.stageConfigVisible()
+                    && host.participantSetupVisible()
+                    && runtime.state().difficultyIndexA7F0 ==
+                        std::optional<std::int32_t>{0}
+                    && runtime.state().freeMapInitialItemCountA82C ==
+                        std::optional<std::int32_t>{1},
+                "StageConfig confirmation commits the selected difficulty and item count")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent chooseGeneral{};
+    chooseGeneral.type = platform::sdl3::PlatformEventType::key_down;
+    chooseGeneral.code = SDLK_UP;
+    host.onPlatformEvent(chooseGeneral);
+
+    platform::sdl3::PlatformEvent start{};
+    start.type = platform::sdl3::PlatformEventType::key_down;
+    start.code = SDLK_RETURN;
+    host.onPlatformEvent(start);
+
+    const auto finalInventory =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto finalQueue = runtime.copyNativeScriptEventSnapshot();
+    const game::StateDataItemInventorySlots emptyRow{{
+        -1, -1, -1, -1, -1
+    }};
+    return expect(!host.participantSetupVisible(),
+                  "participant confirmation closes the General picker")
+        && expect(finalInventory.has_value()
+                      && (*finalInventory)[0][0] >= 0
+                      && (*finalInventory)[0][0] < 30
+                      && (*finalInventory)[0][1] == -1
+                      && (*finalInventory)[0][2] == -1
+                      && (*finalInventory)[0][3] == -1
+                      && (*finalInventory)[0][4] == -1
+                      && (*finalInventory)[1] == emptyRow
+                      && (*finalInventory)[2] == emptyRow
+                      && (*finalInventory)[3] == emptyRow,
+                  "the selected one-item StageConfig count reaches the native SetFreeItem pass")
+        && expect(finalQueue.has_value()
+                      && finalQueue->queue.pendingEventIndices[0] == 1
+                      && finalQueue->queue.deferredStartIndex == -1
+                      && finalQueue->queue.scriptFuncContinuationGateB48 == 1,
+                  "RunStartScript runs only after StageConfig and participant confirmation");
+}
+
+bool testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine() {
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    script::ScriptEventRuntimeSnapshot scriptEvents{};
+    scriptEvents.queue.activeEventIndex = 0;
+    scriptEvents.queue.commandCursor = 0;
+    scriptEvents.queue.operationState = -1;
+    scriptEvents.queue.deferredStartIndex = 1;
+    scriptEvents.queue.scriptFuncContinuationGateB48 = 0;
+    runtime.restoreNativeScriptEventSnapshot(scriptEvents);
+
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.attachRuntime(runtime),
+                "SDL Free Map runtime attaches before participant selection")
+        || !expect(host.participantSetupVisible()
+                       && host.scriptIsRunning()
+                       && !runtime.state().enteredStateMaskA7EC.has_value(),
+                   "the default startup gate shows participant selection and keeps Game +0xA7EC unknown")) {
+        return false;
+    }
+
+    const auto gated = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(gated.has_value()
+                    && gated->queue.activeEventIndex == 0
+                    && gated->queue.deferredStartIndex == 1
+                    && gated->queue.scriptFuncContinuationGateB48 == 0,
+                "RunStartScript and its queue mutations do not run before participant confirmation")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent selectPlayerGeneral{};
+    selectPlayerGeneral.type = platform::sdl3::PlatformEventType::key_down;
+    selectPlayerGeneral.code = SDLK_UP;
+    host.onPlatformEvent(selectPlayerGeneral);
+
+    platform::sdl3::PlatformEvent addAiParticipant{};
+    addAiParticipant.type = platform::sdl3::PlatformEventType::key_down;
+    addAiParticipant.code = SDLK_2;
+    host.onPlatformEvent(addAiParticipant);
+
+    platform::sdl3::PlatformEvent selectAiGeneralState{};
+    selectAiGeneralState.type = platform::sdl3::PlatformEventType::key_down;
+    selectAiGeneralState.code = SDLK_TAB;
+    host.onPlatformEvent(selectAiGeneralState);
+
+    platform::sdl3::PlatformEvent selectAiGeneral{};
+    selectAiGeneral.type = platform::sdl3::PlatformEventType::key_down;
+    selectAiGeneral.code = SDLK_DOWN;
+    host.onPlatformEvent(selectAiGeneral);
+
+    platform::sdl3::PlatformEvent start{};
+    start.type = platform::sdl3::PlatformEventType::key_down;
+    start.code = SDLK_RETURN;
+    host.onPlatformEvent(start);
+
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    game::NativeStateDataSnapshot noRawStateData{};
+    const auto inventory =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto firstTwoAreDistinctItems = [](const game::StateDataItemInventorySlots& row) {
+        return row[0] >= 0 && row[0] < 30 &&
+            row[1] >= 0 && row[1] < 30 && row[0] != row[1] &&
+            row[2] == -1 && row[3] == -1 && row[4] == -1;
+    };
+    const game::StateDataItemInventorySlots emptyInventory{{
+        -1, -1, -1, -1, -1
+    }};
+    if (!expect(!host.participantSetupVisible()
+                      && runtime.state().enteredStateMaskA7EC ==
+                          std::optional<std::uint32_t>{0x03u},
+                  "Enter commits active State 1 and the selected AI participant bit into the owned Game state")
+        || !expect(runtime.state().stateGeneralIdsA14[0] ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.state().stateGeneralIdsA14[1] ==
+                      std::optional<std::int32_t>{6}
+                      && runtime.mapRuntime().stateDataRuntime().generalIndex(0) ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.mapRuntime().stateDataRuntime().generalIndex(1) ==
+                      std::optional<std::int32_t>{6},
+                  "participant setup publishes each chosen General ID through Game and the typed STATE_DATA +0x14 owner")
+        || !expect(!runtime.mapRuntime().copyNativeStateDataSnapshot(noRawStateData)
+                      && inventory.has_value(),
+                  "SetFreeItem populates the five-slot inventory without fabricating the other raw STATE_DATA bytes")
+        || !expect(firstTwoAreDistinctItems((*inventory)[0])
+                      && firstTwoAreDistinctItems((*inventory)[1])
+                      && (*inventory)[2] == emptyInventory
+                      && (*inventory)[3] == emptyInventory
+                      && runtime.state().freeMapInitialItemCountA82C ==
+                          std::optional<std::int32_t>{2},
+                  "the two entered states receive two unique weighted IDs; unentered rows stay empty and Game +0xA82C is two")
+        || !expect(after.has_value()
+                      && after->queue.activeEventIndex == 0
+                      && after->queue.pendingEventIndices[0] == 1
+                      && after->queue.deferredStartIndex == -1
+                      && after->queue.scriptFuncContinuationGateB48 == 1,
+                  "only after participant/General selection and item generation does RunStartScript queue deferred type-1 and enable +0xB48")
+        || !expect(runtime.state().processSelector == 9,
+                  "the process-9 handler remains registered while participant setup gates gameplay")) {
+        return false;
+    }
+
+    // Exercise the same native process-9 composition used by the SDL update
+    // handler. Remove the startup Script gate, provide the full empty
+    // ARMY_DATA owner, and place the A744 countdown one pass before turnEnd.
+    script::ScriptEventRuntimeSnapshot idleScript{};
+    idleScript.queue.activeEventIndex = -1;
+    idleScript.queue.operationState = -1;
+    idleScript.queue.deferredStartIndex = -1;
+    idleScript.queue.pendingEventIndices.fill(-1);
+    idleScript.queue.scriptFuncContinuationGateB48 = 1;
+    runtime.restoreNativeScriptEventSnapshot(idleScript);
+    const auto emptyArmies = host.scriptInitialArmyDataSnapshot();
+    if (!expect(emptyArmies.has_value()
+                    && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                           *emptyArmies),
+                "the Free Map process-9 pass receives the concrete thirty-row empty ARMY_DATA owner")) {
+        return false;
+    }
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().dialogExceptionValue = 1;
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().difficultyIndexA7F0 = 0;
+    runtime.state().turnCountA7F8 = 0;
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        game::SallyModeRawFields{0, 0u, 0, -1, -1});
+    runtime.turnEndCountdownRuntime().restoreSuspendValue(1);
+
+    const auto gameplay = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv7, false, host);
+    const auto& bombFields = runtime.bombItemRuntimeState().rawFields();
+    return expect(static_cast<bool>(gameplay),
+                  "the SDL Free Map GamePlayProcess9 host completes the native process-9 sequence")
+        && expect(gameplay.turnEnd.status ==
+                      game::TurnEndFuncPassStatus::success
+                      && gameplay.turnEnd.logicalTurnEndExecuted
+                      && gameplay.logicalTurnEndCalled,
+                  "the process-9 composition crosses A744 zero and invokes logical turnEnd")
+        && expect(runtime.state().turnCountA7F8 ==
+                      std::optional<std::int32_t>{1}
+                      && runtime.turnEndCountdownRuntime().value() == 0,
+                  "logical turnEnd increments Game +0xA7F8 while TurnEndFunc completes its countdown pass")
+        && expect(runtime.state().scriptTimerFlagsA710 ==
+                      std::optional<std::uint8_t>{0}
+                      && runtime.state().scriptTimerValueA714 ==
+                      std::optional<std::int32_t>{0},
+                  "fresh Free Map Script timer flags/value are owned as zero for TurnEndFunc")
+        && expect(bombFields.animationFlag == std::optional<std::uint8_t>{0}
+                      && bombFields.lossCounters ==
+                          std::optional<std::array<std::int32_t, 2>>{
+                              std::array<std::int32_t, 2>{{0, 0}}},
+                  "the unconditional post-lava Bomb stage runs with a known idle BombItem state");
+}
+
+bool testNativeBaseCursorEffectAtlasSelectorMapping() {
+    struct ExpectedTile {
+        std::int32_t subtype;
+        std::int32_t sourceX;
+        std::int32_t sourceY;
+    };
+    constexpr std::array<ExpectedTile, 6> expected{{
+        {1, 128, 0},
+        {2, 256, 0},
+        {3, 384, 0},
+        {4, 0, 128},
+        {5, 128, 128},
+        {6, 256, 128}
+    }};
+    for (const ExpectedTile& item : expected) {
+        const auto tile =
+            game::nativeBaseCursorEffectTileForSubtype(item.subtype);
+        if (!expect(tile.has_value() &&
+                        tile->sourceX == item.sourceX &&
+                        tile->sourceY == item.sourceY &&
+                        tile->width == 128 && tile->height == 128,
+                    "native base-cursor subtype resolves to its exact 128x128 atlas cell")) {
+            return false;
+        }
+    }
+    return expect(!game::nativeBaseCursorEffectTileForSubtype(0).has_value() &&
+                      !game::nativeBaseCursorEffectTileForSubtype(7).has_value(),
+                  "base_flash atlas rejects subtypes outside the native 1..6 range");
+}
+
+bool testFreeMapViewHostProjectsMap32ScrollAndCursorEffects() {
+    game::MapState mapState{};
+    mapState.actualMapId = 32;
+    mapState.stateDataSeeds[0].initialHeadBaseIndex = 63;
+    engine::GameEngineRuntime runtime(mapState, 0);
+
+    script::ScriptEventRuntimeSnapshot scriptEvents{};
+    scriptEvents.queue.activeEventIndex = 0;
+    scriptEvents.queue.commandCursor = 0;
+    scriptEvents.queue.operationState = -1;
+    scriptEvents.queue.deferredStartIndex = 1;
+    runtime.restoreNativeScriptEventSnapshot(scriptEvents);
+
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.setEnteredStateMaskA7EC(0x01u),
+                "Map32 script test supplies the active-player bit before EventDataInit")
+        || !expect(host.attachRuntime(runtime),
+                "Map32 visual-command test binds the real Free Map runtime")) {
+        return false;
+    }
+
+    auto snapshot = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(snapshot.has_value(), "Map32 Script snapshot is available")) {
+        return false;
+    }
+    // Event0 has finished; the deferred type-1 Event1 is now active at its
+    // real command index 18 (the first of its two map-scroll instructions).
+    snapshot->queue.activeEventIndex = 1;
+    snapshot->queue.commandCursor = 18;
+
+    snapshot->queue.commandCursor = 17;
+    const auto mismatchedScroll = host.executeCommand(
+        1, 18, 24u, std::vector<std::uint8_t>{24u, 0xFFu, 3u, 2u},
+        *snapshot);
+    if (!expect(!mismatchedScroll.has_value()
+                    && snapshot->queue.operationState == -1
+                    && !host.mapScrollActive(),
+                "SDL map-scroll refuses to run when Script+0x10C is not its command index")) {
+        return false;
+    }
+
+    snapshot->queue.commandCursor = 18;
+    const auto explicitScroll = host.executeCommand(
+        1, 18, 24u, std::vector<std::uint8_t>{24u, 0xFFu, 3u, 2u},
+        *snapshot);
+    if (!expect(explicitScroll.has_value() && *explicitScroll == 1
+                    && snapshot->queue.operationState == 24
+                    && snapshot->queue.commandCursor == 19
+                    && host.pendingMapScrollTargetBase() ==
+                        std::optional<std::int32_t>{23},
+                "Map32 mapScrollScript selector -1 resolves matrix (3,2) to BASE_DATA[23] and yields in state24")) {
+        return false;
+    }
+
+    for (int pass = 0;
+         pass < 16 && snapshot->queue.operationState == 24;
+         ++pass) {
+        host.mapScrollFunc(*snapshot);
+    }
+    if (!expect(snapshot->queue.operationState == -1
+                    && !host.mapScrollActive()
+                    && std::fabs(host.cameraOffsetX()) < 0.001F
+                    && std::fabs(host.cameraOffsetY() - 392.0F) < 0.001F,
+                "Free Map ID32 scroll preserves X and pans its projection to the explicit (3,2) world target")) {
+        return false;
+    }
+
+    snapshot->queue.commandCursor = 20;
+    const std::vector<std::uint8_t> firstCursorEffect{
+        18u, 0u, 18u, 0u, 0u, 1u, 1u, 0u, 0u, 0u, 0u, 1u
+    };
+    const auto firstEffect = host.executeCommand(
+        1, 20, 18u, firstCursorEffect, *snapshot);
+    if (!expect(firstEffect.has_value() && *firstEffect == 0
+                    && host.cursorEffectMarkerCount() == 1
+                    && host.cursorEffectSubtype() == 1,
+                "Map32 effectScript selector18/mode0 stores the first generic cursor marker without waiting")) {
+        return false;
+    }
+
+    ++(*snapshot->queue.commandCursor); // ScriptFunc's common synchronous postamble.
+    const std::vector<std::uint8_t> secondCursorEffect{
+        18u, 1u, 18u, 0u, 0u, 5u, 1u, 0u, 0u, 0u, 1u, 1u
+    };
+    const auto secondEffect = host.executeCommand(
+        1, 21, 18u, secondCursorEffect, *snapshot);
+    if (!expect(secondEffect.has_value() && *secondEffect == 1
+                    && snapshot->queue.operationState == 18
+                    && snapshot->queue.commandCursor == 22
+                    && host.cursorEffectMarkerCount() == 2,
+                "Map32 second cursor marker enables the state18 completion wait after advancing the Script cursor")) {
+        return false;
+    }
+
+    if (!expect(host.cursorEffectFrameVisible(),
+                "base-cursor atlas starts in ScriptInit's visible phase")) {
+        return false;
+    }
+    for (int pass = 0; pass < 9; ++pass) {
+        host.effectFunc(*snapshot);
+    }
+    if (!expect(host.cursorEffectFrameVisible(),
+                "base-cursor atlas remains visible until its ten-update blink boundary")) {
+        return false;
+    }
+    host.effectFunc(*snapshot);
+    if (!expect(!host.cursorEffectFrameVisible(),
+                "base-cursor atlas toggles off on the tenth EventCtrl update")) {
+        return false;
+    }
+    for (int pass = 0; pass < 10; ++pass) {
+        host.effectFunc(*snapshot);
+    }
+    if (!expect(host.cursorEffectFrameVisible(),
+                "base-cursor atlas toggles back on after the next ten updates")) {
+        return false;
+    }
+    for (int pass = 20; pass < 60; ++pass) {
+        host.effectFunc(*snapshot);
+    }
+    if (!expect(snapshot->queue.operationState == 18
+                    && host.cursorEffectMarkerCount() == 2,
+                "native generic cursor-effect wait remains active through 60 EventCtrl update calls")) {
+        return false;
+    }
+    host.effectFunc(*snapshot);
+    if (!expect(snapshot->queue.operationState == -1
+                    && host.cursorEffectMarkerCount() == 0
+                    && !host.cursorEffectFrameVisible(),
+                "61st generic cursor-effect update clears both markers and releases Script state18")) {
+        return false;
+    }
+
+    snapshot->queue.commandCursor = 25; // WaitScript commands 22–24 have completed.
+    const auto stateHeadScroll = host.executeCommand(
+        1, 25, 24u, std::vector<std::uint8_t>{24u, 0u, 0u, 0u},
+        *snapshot);
+    if (!expect(stateHeadScroll.has_value() && *stateHeadScroll == 1
+                    && host.pendingMapScrollTargetBase() ==
+                        std::optional<std::int32_t>{63},
+                "Map32 selector0 resolves the real Section33 STATE_DATA[0] head-base index63")) {
+        return false;
+    }
+    for (int pass = 0;
+         pass < 16 && snapshot->queue.operationState == 24;
+         ++pass) {
+        host.mapScrollFunc(*snapshot);
+    }
+    return expect(snapshot->queue.operationState == -1
+                      && std::fabs(host.cameraOffsetX()) < 0.001F
+                      && std::fabs(host.cameraOffsetY() + 184.0F) < 0.001F,
+                  "Map32 selector0 scroll completes at BASE_DATA[63] world point (720,1024), preserving horizontal position");
+}
+
+bool testFreeMapViewHostAcceptsOnlyFourParticipantBits() {
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(!host.scriptEnteredStateMaskA7EC().has_value(),
+                "Free Map does not invent an entered-state mask by default")) {
+        return false;
+    }
+    if (!expect(host.setEnteredStateMaskA7EC(0x05u)
+                    && host.scriptEnteredStateMaskA7EC() ==
+                        std::optional<std::uint32_t>{0x05u},
+                "explicit Free Map participant bits are provided to Game startup")) {
+        return false;
+    }
+    return expect(!host.setEnteredStateMaskA7EC(0x02u)
+                    && host.scriptEnteredStateMaskA7EC() ==
+                        std::optional<std::uint32_t>{0x05u},
+                  "a participant mask without the active player is rejected")
+        && expect(!host.setEnteredStateMaskA7EC(0x10u)
+                    && host.scriptEnteredStateMaskA7EC() ==
+                        std::optional<std::uint32_t>{0x05u},
+                  "unsupported participant bits are rejected without replacing the accepted mask");
+}
+
+bool testFreeMapViewHostOffersOnlyMapSpecificGeneralPieces() {
+    const auto selectGeneral = [](std::size_t mapId, std::size_t upPresses) {
+        game::MapState map{};
+        map.actualMapId = mapId;
+        engine::GameEngineRuntime runtime(
+            std::move(map), game::kNativeArmyDataRecordCount);
+        script::ScriptEventRuntimeSnapshot scriptEvents{};
+        scriptEvents.queue.activeEventIndex = 0;
+        scriptEvents.queue.commandCursor = 0;
+        scriptEvents.queue.operationState = -1;
+        scriptEvents.queue.deferredStartIndex = 1;
+        scriptEvents.queue.scriptFuncContinuationGateB48 = 0;
+        runtime.restoreNativeScriptEventSnapshot(scriptEvents);
+
+        platform::sdl3::FreeMapViewHost host;
+        if (!host.attachRuntime(runtime) || !host.participantSetupVisible()) {
+            return std::optional<std::int32_t>{};
+        }
+        for (std::size_t press = 0; press < upPresses; ++press) {
+            platform::sdl3::PlatformEvent up{};
+            up.type = platform::sdl3::PlatformEventType::key_down;
+            up.code = SDLK_UP;
+            host.onPlatformEvent(up);
+        }
+        platform::sdl3::PlatformEvent start{};
+        start.type = platform::sdl3::PlatformEventType::key_down;
+        start.code = SDLK_RETURN;
+        host.onPlatformEvent(start);
+        if (host.participantSetupVisible()) {
+            return std::optional<std::int32_t>{};
+        }
+        return runtime.state().stateGeneralIdsA14[0];
+    };
+
+    const auto map29General = selectGeneral(29u, 10u);
+    const auto map30General = selectGeneral(30u, 10u);
+    const auto map31General = selectGeneral(31u, 10u);
+    const auto map34General = selectGeneral(34u, 10u);
+    const auto ordinaryMapGeneral = selectGeneral(32u, 10u);
+    return expect(map29General == std::optional<std::int32_t>{11},
+                  "Map29 Free Map setup exposes its map-specific General Piece ID11")
+        && expect(map30General == std::optional<std::int32_t>{7}
+                      && map31General == std::optional<std::int32_t>{7}
+                      && map34General == std::optional<std::int32_t>{7},
+                  "Map30, Map31 and Map34 expose their map-specific General Piece ID7")
+        && expect(ordinaryMapGeneral == std::optional<std::int32_t>{0},
+                  "ordinary Map32 setup does not expose map-specific Pieces and cycles the nine common Generals");
+}
+
+bool testGameEngineComputerAvoidBombMovesBombedBaseAway() {
+    game::MapState map{};
+    map.actualMapId = 32;
+    constexpr std::array<std::size_t, 3> aiBaseIndexes{{10u, 11u, 12u}};
+    for (const std::size_t baseIndex : aiBaseIndexes) {
+        map.bases[baseIndex].baseTypeIndex = 0;
+        map.bases[baseIndex].ownerStateIndex = 1;
+    }
+    map.bases[11].neighborBaseIndices[0] = 10;
+    map.bases[11].neighborBaseIndices[1] = 12;
+
+    engine::GameEngineRuntime runtime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+    using namespace game::state_data_native_snapshot_detail;
+    auto stateData = makeMap32BattleCaptureStateDataSnapshot();
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        writeInt32LE(stateData[state], kBombTargetBaseIndexOffset, -1);
+        writeInt32LE(
+            stateData[state],
+            kEffectCountersOffset + 7u * sizeof(std::int32_t), 0);
+    }
+    writeInt32LE(stateData[1], kGeneralIndexOffset, 5);
+    writeInt32LE(stateData[1], kMainHeadBaseIndexOffset, 11);
+    writeInt32LE(stateData[0], kBombTargetBaseIndexOffset, 11);
+    writeInt32LE(
+        stateData[0],
+        kEffectCountersOffset + 7u * sizeof(std::int32_t), 1);
+    const auto stateRestore =
+        runtime.mapRuntime().restoreNativeStateDataSnapshot(stateData);
+    if (!expect(stateRestore == game::NativeStateDataSnapshotStatus::success,
+                "AI fixture imports the complete native STATE_DATA snapshot")) {
+        return false;
+    }
+    if (!expect(runtime.mapRuntime().setBaseSoldierSlot(11, 1, 10)
+                    && runtime.mapRuntime().setBaseDispatchPool(11, 1, 100),
+                "AI fixture seeds the bombed-base garrison and dispatch pool")) {
+        return false;
+    }
+
+    game::NativeArmyDataSnapshot armies{};
+    const auto emptyArmy = game::ArmyRouteState{}.rawWords();
+    for (auto& row : armies) row = emptyArmy;
+    // A provisional Sally row belongs to this state but has progress -1.
+    // Native GetArmy excludes it from the in-flight army count.
+    armies[1][0] = 1;
+    armies[1][2] = 50;
+    armies[1][7] = -1;
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(armies),
+                "AI fixture restores thirty ARMY_DATA records including one inactive Sally provisional row")) {
+        return false;
+    }
+
+    runtime.state().difficultyIndexA7F0 = 4;
+    runtime.state().enteredStateMaskA7EC = 0x02u;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.seedGameLocalRandom(5489u);
+    script::ScriptEventRuntimeSnapshot scriptSnapshot{};
+    scriptSnapshot.queue.activeEventIndex = -1;
+    scriptSnapshot.queue.deferredStartIndex = -1;
+    runtime.restoreNativeScriptEventSnapshot(scriptSnapshot);
+
+    platform::sdl3::FreeMapViewHost eventHost;
+    const auto result =
+        runtime.runNativeComputerAvoidBomb(1, eventHost);
+    if (!expect(static_cast<bool>(result),
+                "ComputerAvoidBomb completes from Game-owned inputs (status " +
+                    std::to_string(static_cast<int>(result.status)) + ")")) {
+        return false;
+    }
+
+    const auto* army = runtime.mapRuntime().armyRoute(0);
+    const auto sourceSoldiers = runtime.mapRuntime().baseSoldierSlot(11, 1);
+    const auto sourceDispatch = runtime.mapRuntime().baseDispatchPool(11, 1);
+    const auto reserved = runtime.mapRuntime().isDirectionReserved(11, 0, 1);
+    const auto pending = runtime.mapRuntime().pendingBaseSendAmount(11, 1);
+    return expect(result.randomThreshold == 26 && result.randomRoll == 25,
+                  "native general row +0x10 and difficulty gate consume one Random(100)")
+        && expect(result.evacuationCount == 1
+                      && result.evacuations[0].armySlot == 0
+                      && result.evacuations[0].sourceBaseIndex == 11
+                      && result.evacuations[0].targetBaseIndex == 10
+                      && result.evacuations[0].direction == 0
+                      && result.evacuations[0].soldierCount == 9,
+                  "equal nearest neighbors retain direction 0 and evacuate all but one soldier")
+        && expect(army != nullptr && army->ownerStateIndex == 1
+                      && army->importantBaseIndex == -1
+                      && army->soldierCount == 9
+                      && army->sourceBaseIndex == 11
+                      && army->nextBaseIndex == 10,
+                  "the native ARMY_DATA owner/target/count/source fields and route are committed")
+        && expect(runtime.mapRuntime().armyRoute(1) != nullptr
+                      && runtime.mapRuntime().armyRoute(1)->ownerStateIndex == 1
+                      && runtime.mapRuntime().armyRoute(1)->movementProgress.rawValue() == -1,
+                  "GetArmy excludes the existing inactive Sally provisional row (owner matches, progress is -1)")
+        && expect(sourceSoldiers == std::optional<std::int32_t>{1},
+                  "the bombed source retains exactly one soldier")
+        && expect(sourceDispatch == std::optional<std::int32_t>{82},
+                  "ComputerAvoidBomb preserves the caller debit plus SetArmyMove debit")
+        && expect(reserved == std::optional<bool>{true}
+                      && pending == std::optional<std::int32_t>{0},
+                  "SetArmyMove reserves the selected direction and clears pending-send");
+}
+
+bool testFreeMapViewHostRunsBattleRoundAndCaptureFromInput() {
+    game::MapState map{};
+    map.actualMapId = 32;
+    map.bases[11].baseTypeIndex = 1;
+    map.bases[11].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+
+    auto baseData = makeMap32BattleCaptureBaseDataSnapshot();
+    // Force tier0 to win on seed5489's first Random(255)=230 so the
+    // real capture -> ItemDrop bridge asks the host to present the reward.
+    using namespace game::base_data_native_snapshot_detail;
+    writeInt32LE(
+        baseData[11], kItemDropCodesOffset + 0u * sizeof(std::int32_t), 25);
+    writeInt32LE(
+        baseData[11], kItemDropThresholdsOffset + 0u * sizeof(std::int32_t), 231);
+
+    auto stateData = makeMap32BattleCaptureStateDataSnapshot();
+    // Full five-slot active inventory forces Game +0xA880=1 and therefore
+    // exercises the native ItemGet -> FullItemMessage -> ReplaceItem path.
+    using namespace game::state_data_native_snapshot_detail;
+    const std::array<std::int32_t, game::kItemInventorySlotCount>
+        fullInventory{{1, 4, 8, 12, 16}};
+    for (std::size_t slot = 0; slot < fullInventory.size(); ++slot) {
+        writeInt32LE(
+            stateData[0],
+            kItemInventorySlotsOffset + slot * sizeof(std::int32_t),
+            fullInventory[slot]);
+    }
+    const auto armyData = makeEmptyNativeArmyDataSnapshot();
+    const auto baseRestore =
+        runtime.mapRuntime().restoreNativeBaseDataSnapshot(baseData);
+    if (!expect(baseRestore == game::NativeBaseDataSnapshotStatus::success,
+                "battle fixture restores BASE_DATA (status " +
+                    std::to_string(static_cast<int>(baseRestore)) + ")")) {
+        return false;
+    }
+    const auto stateRestore =
+        runtime.mapRuntime().restoreNativeStateDataSnapshot(stateData);
+    if (!expect(stateRestore == game::NativeStateDataSnapshotStatus::success,
+                "battle fixture restores STATE_DATA (status " +
+                    std::to_string(static_cast<int>(stateRestore)) + ")")) {
+        return false;
+    }
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(armyData),
+                "battle fixture restores the complete ARMY_DATA table")) {
+        return false;
+    }
+
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), static_cast<std::int32_t>(state)) ||
+            !runtime.mapRuntime().stateDataRuntime().setMainHeadBaseIndex(
+                static_cast<std::int32_t>(state), -1)) {
+            return false;
+        }
+    }
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 0;
+    runtime.state().dialogExceptionValue = 0;
+    runtime.applyNativeGameStart(false);
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+    runtime.restoreNativeScriptEventSnapshot(
+        makeMap32BattleCaptureScriptSnapshot());
+
+    const auto attackerGarrison = runtime.mapRuntime().baseSoldierSlot(11, 0);
+    const auto defenderGarrison = runtime.mapRuntime().baseSoldierSlot(11, 1);
+    if (!expect(attackerGarrison == std::optional<std::int32_t>{20}
+                    && defenderGarrison == std::optional<std::int32_t>{1},
+                "the battle fixture contains twenty attackers against one actual defending soldier")) {
+        return false;
+    }
+
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.setEnteredStateMaskA7EC(0x01u)
+                    && host.attachRuntime(runtime),
+                "Free Map host attaches after its explicit active-player mask is supplied")) {
+        return false;
+    }
+    // attachRuntime seeds the Game-local stream from the host's time-based seed.
+    // Reinstall the full active inventory after startup setup, which may call
+    // SetFreeItem for the entered player.
+    game::StateDataItemInventorySnapshot fullStateInventory{};
+    for (auto& row : fullStateInventory) row.fill(-1);
+    fullStateInventory[0] = fullInventory;
+    if (!expect(runtime.mapRuntime().stateDataRuntime().setItemInventorySnapshot(
+                    fullStateInventory),
+                "the full five-item inventory is restored after startup setup")) {
+        return false;
+    }
+    if (!expect(host.selectBaseByIndex(11),
+                "the active battle base can be selected without a renderer")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent advance{};
+    advance.type = platform::sdl3::PlatformEventType::key_down;
+    advance.code = SDLK_R;
+    host.onPlatformEvent(advance);
+    const auto battleOutcome = game::evaluateBattleRoundOutcome(
+        runtime.mapRuntime(), 11);
+    if (!expect(static_cast<bool>(battleOutcome)
+                    && battleOutcome.outcome ==
+                        game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement
+                    && host.statusText().find("press C") != std::string::npos,
+                "R applies one battle round and exposes defender-elimination settlement; host='" +
+                    host.statusText() + "', outcomeStatus=" +
+                    std::to_string(static_cast<int>(battleOutcome.status)) +
+                    ", outcome=" +
+                    std::to_string(static_cast<int>(battleOutcome.outcome)))) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent settle{};
+    settle.type = platform::sdl3::PlatformEventType::key_down;
+    settle.code = SDLK_C;
+    // Give ItemDrop a deterministic first Random(255)=230 after the battle
+    // round so its threshold231 fixture selects tier0.
+    runtime.seedGameLocalRandom(5489u);
+    host.onPlatformEvent(settle);
+
+    const bool capturedStatus =
+        host.statusText().find("Base captured by state 0") != std::string::npos;
+    const bool itemGetOpened =
+        host.itemGetVisible() && host.itemFullMessageVisible() == false;
+    const auto requestedCaptureBgm = host.lastRequestedBgmTrack();
+    const bool captureBgmDeferred =
+        !requestedCaptureBgm.has_value() ||
+        (host.pendingBgmPlaybackTrack() == requestedCaptureBgm &&
+         !host.lastStartedBgmTrack().has_value());
+    host.updateAudio();
+    const bool captureBgmRemainsPending =
+        !requestedCaptureBgm.has_value() ||
+        (host.pendingBgmPlaybackTrack() == requestedCaptureBgm &&
+         !host.lastStartedBgmTrack().has_value());
+
+    platform::sdl3::PlatformEvent dismissItemGet{};
+    dismissItemGet.type = platform::sdl3::PlatformEventType::key_down;
+    dismissItemGet.code = SDLK_RETURN;
+    host.onPlatformEvent(dismissItemGet);
+    const bool fullMessageOpened = host.itemFullMessageVisible();
+
+    platform::sdl3::PlatformEvent dismissFullMessage{};
+    dismissFullMessage.type = platform::sdl3::PlatformEventType::key_down;
+    dismissFullMessage.code = SDLK_RETURN;
+    host.onPlatformEvent(dismissFullMessage);
+    const bool replaceItemOpened = host.itemReplacementVisible();
+
+    platform::sdl3::PlatformEvent chooseThirdSlot{};
+    chooseThirdSlot.type = platform::sdl3::PlatformEventType::key_down;
+    chooseThirdSlot.code = SDLK_DOWN;
+    host.onPlatformEvent(chooseThirdSlot);
+    chooseThirdSlot.code = SDLK_DOWN;
+    host.onPlatformEvent(chooseThirdSlot);
+    platform::sdl3::PlatformEvent confirmReplacement{};
+    confirmReplacement.type = platform::sdl3::PlatformEventType::key_down;
+    confirmReplacement.code = SDLK_RETURN;
+    host.onPlatformEvent(confirmReplacement);
+
+    const auto replacedInventory =
+        runtime.mapRuntime().stateDataRuntime().copyItemInventorySnapshot();
+    const auto* captured = runtime.mapRuntime().baseRuntime().base(11);
+    const auto scripts = runtime.copyNativeScriptEventSnapshot();
+    const game::StateDataItemInventorySlots expectedItems{{
+        1, 4, 25, 12, 16
+    }};
+    return expect(captured != nullptr && captured->ownerStateIndex == 0,
+                  "C completes SetBaseUser and transfers Map32 base11 to the surviving attacker")
+        && expect(captured != nullptr
+                      && captured->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{-1},
+                  "the capture pipeline clears the battle marker only after EventCheck(2,4)")
+        && expect(capturedStatus,
+                  "the Windows host reports the completed capture before the ItemGet sequence")
+        && expect(itemGetOpened && fullMessageOpened && replaceItemOpened,
+                  "the real capture pipeline opens ItemGet, FullItemMessage and ReplaceItem in order")
+        && expect(captureBgmDeferred && captureBgmRemainsPending,
+                  "a captured BGM request stays pending, not falsely marked playing, until SDL audio exists")
+        && expect(replacedInventory.has_value()
+                      && (*replacedInventory)[0] == expectedItems,
+                  "the active capture reward replaces only the selected raw STATE_DATA slot")
+        && expect(scripts.has_value()
+                      && scripts->queue.activeEventIndex == 10,
+                  "the same host Script queue reserves Map32 Event10 during the capture callback");
+}
+
+
+bool testFreeMapViewHostAutomaticallyAdvancesAndSettlesBattlesOnCadence() {
+    game::MapState map{};
+    map.actualMapId = 32;
+    map.bases[11].baseTypeIndex = 1;
+    map.bases[11].ownerStateIndex = 1;
+    engine::GameEngineRuntime runtime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+
+    if (!expect(runtime.mapRuntime().restoreNativeBaseDataSnapshot(
+                    makeMap32BattleCaptureBaseDataSnapshot()) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeStateDataSnapshot(
+                    makeMap32BattleCaptureStateDataSnapshot()) ==
+                    game::NativeStateDataSnapshotStatus::success
+                && runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    makeEmptyNativeArmyDataSnapshot()),
+                "automatic battle fixture imports the complete native BASE/STATE/ARMY tables")) {
+        return false;
+    }
+
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), static_cast<std::int32_t>(state)) ||
+            !runtime.mapRuntime().stateDataRuntime().setMainHeadBaseIndex(
+                static_cast<std::int32_t>(state), -1)) {
+            return false;
+        }
+    }
+    runtime.state().activeStateIndexA7E8 = 0;
+    runtime.state().enteredStateMaskA7EC = 0x01u;
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, game::kStateCount>{{false, false, false, false}};
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 0;
+    runtime.state().dialogExceptionValue = 0;
+    runtime.applyNativeGameStart(false);
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        {-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+    runtime.restoreNativeScriptEventSnapshot(
+        makeMap32BattleCaptureScriptSnapshot());
+
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.setEnteredStateMaskA7EC(0x01u)
+                    && host.attachRuntime(runtime),
+                "automatic battle host attaches with the active-player entry mask")) {
+        return false;
+    }
+    runtime.seedGameLocalRandom(5489u);
+
+    const auto start = host.automaticBattleClockMs();
+    const auto before = runtime.mapRuntime().baseSoldierSlot(11, 1);
+    if (!expect(host.automaticBattlesEnabled()
+                    && before == std::optional<std::int32_t>{1}
+                    && !host.updateAutomaticBattles(
+                        start + platform::sdl3::FreeMapViewHost::
+                            kAutomaticBattleRoundIntervalMs - 1u)
+                    && runtime.mapRuntime().baseSoldierSlot(11, 1) == before,
+                "automatic battle mode waits for the full one-second test interval")) {
+        return false;
+    }
+
+    const bool updated = host.updateAutomaticBattles(
+        start + platform::sdl3::FreeMapViewHost::
+            kAutomaticBattleRoundIntervalMs);
+    const auto* captured = runtime.mapRuntime().baseRuntime().base(11);
+    const auto scripts = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(updated && captured != nullptr &&
+                    captured->ownerStateIndex == 0 &&
+                    captured->battleAttackerStateIndex ==
+                        std::optional<std::int32_t>{-1},
+                "one automatic tick applies DamageCalculate and completes the native Map32 capture pipeline")) {
+        return false;
+    }
+
+    return expect(scripts.has_value()
+                    && scripts->queue.activeEventIndex == 10,
+                  "automatic settlement dispatches Map32 Event10 through the existing Script queue")
+        && expect(host.selectedBase() == -1,
+                  "automatic battle scanning restores the player's previous map selection")
+        && expect(host.statusText().find("Automatic battle at base 11") !=
+                      std::string::npos,
+                  "the host reports the automatic battle result visibly")
+        && expect(!host.updateAutomaticBattles(
+                      start + platform::sdl3::FreeMapViewHost::
+                          kAutomaticBattleRoundIntervalMs),
+                  "the same clock tick cannot apply a duplicate battle round");
+}
+
+bool testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback() {
+    platform::sdl3::FreeMapViewHost host;
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 8;
+    const auto play = host.executeCommand(
+        0, 8, 31u, std::vector<std::uint8_t>{31u, 2u}, snapshot);
+    if (!expect(play.has_value() && *play == 0,
+                "native bgmPlayScript returns zero so ScriptFunc advances normally")
+        || !expect(host.lastRequestedBgmTrack() == std::optional<std::int32_t>{2},
+                   "Map32 event 0's BGM command preserves its signed track-2 request")
+        || !expect(host.statusText().find("could not start") !=
+                       std::string::npos
+                       && host.statusText().find("scenario.m4a") !=
+                           std::string::npos,
+                   "the host attempts the native track directly from its loose resource root")
+        || !expect(!host.pendingBgmPlaybackTrack().has_value() &&
+                       !host.lastStartedBgmTrack().has_value(),
+                   "a failed direct BGM start is neither left pending nor reported as playing")) {
+        return false;
+    }
+
+    // Map32 Event1 command26 is {30,0,1,0,20}: the native exact-equals-one
+    // gate is clear, so it must not alter the current BGM request.
+    snapshot.queue.commandCursor = 26;
+    const auto gatedOff = host.executeCommand(
+        1, 26, 30u, std::vector<std::uint8_t>{30u, 0u, 1u, 0u, 20u},
+        snapshot);
+    if (!expect(gatedOff.has_value() && *gatedOff == 0
+                    && host.lastRequestedBgmTrack() == std::optional<std::int32_t>{2},
+                "Map32 bgmFadeScript gate0 returns synchronously without changing the BGM request")) {
+        return false;
+    }
+
+    const auto gatedOn = host.executeCommand(
+        1, 26, 30u, std::vector<std::uint8_t>{30u, 1u, 0u, 3u},
+        snapshot);
+    return expect(gatedOn.has_value() && *gatedOn == 0
+                      && host.lastRequestedBgmTrack() == std::optional<std::int32_t>{3},
+                  "bgmFadeScript gate1 forwards signed byte+3 as a BGM request")
+        && expect(host.statusText().find("native handler has no fade envelope") !=
+                      std::string::npos,
+                  "the adapter preserves the native no-fade semantics when audio is unavailable")
+        && expect(host.executeCommand(
+                      1, 26, 33u, std::vector<std::uint8_t>{33u}, snapshot) == 0
+                      && !host.lastRequestedBgmTrack().has_value(),
+                  "stopBgmScript clears the selected track and returns synchronously");
+}
+
+bool testNativeAudioVolumePreferenceStore() {
+    const auto root = std::filesystem::temp_directory_path() /
+        ("hrr-audio-volume-" +
+         std::to_string(std::chrono::steady_clock::now()
+             .time_since_epoch().count()));
+    platform::sdl3::Sdl3AudioVolumePreferenceStore store(root);
+
+    if (!expect(!store.load().has_value(),
+                "missing audio preference starts from native default")) {
+        return false;
+    }
+    if (!expect(store.save(0.725F),
+                "audio preference is written to the user settings directory")) {
+        return false;
+    }
+    const auto loaded = store.load();
+    if (!expect(loaded.has_value() && *loaded == 0.725F,
+                "saved shared audio volume round-trips exactly")) {
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        return false;
+    }
+
+    if (!expect(store.save(1.25F) &&
+                    store.load().has_value() &&
+                    *store.load() == 1.0F,
+                "persisted audio volume is clamped to unity")) {
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        return false;
+    }
+
+    {
+        std::ofstream malformed(
+            root / platform::sdl3::Sdl3AudioVolumePreferenceStore::
+                kPreferenceFileName,
+            std::ios::binary | std::ios::trunc);
+        malformed << "version=1\nvolume=nan\n";
+    }
+    if (!expect(!store.load().has_value(),
+                "non-finite preference data is ignored")) {
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        return false;
+    }
+
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    return expect(!error,
+                  "temporary audio preference test directory is removed");
+}
+
+bool testFreeMapAudioSettingsControl() {
+    platform::sdl3::FreeMapViewHost host;
+    if (!expect(host.nativeAudioVolume() == 0.5F
+                    && !host.audioSettingsVisible(),
+                "Free Map audio settings start closed at native 0.5 volume")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent open{};
+    open.type = platform::sdl3::PlatformEventType::key_down;
+    open.code = SDLK_V;
+    host.onPlatformEvent(open);
+    if (!expect(host.audioSettingsVisible(),
+                "V opens the Free Map audio settings panel")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent increase{};
+    increase.type = platform::sdl3::PlatformEventType::key_down;
+    increase.code = SDLK_RIGHT;
+    host.onPlatformEvent(increase);
+    if (!expect(host.nativeAudioVolume() == 0.55F,
+                "Right increases the shared audio volume by native five-percent UI steps")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent maximum{};
+    maximum.type = platform::sdl3::PlatformEventType::key_down;
+    maximum.code = SDLK_END;
+    host.onPlatformEvent(maximum);
+    if (!expect(host.nativeAudioVolume() == 1.0F,
+                "End sets the shared audio volume to unity")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent decrease{};
+    decrease.type = platform::sdl3::PlatformEventType::key_down;
+    decrease.code = SDLK_LEFT;
+    host.onPlatformEvent(decrease);
+    if (!expect(host.nativeAudioVolume() == 0.95F,
+                "Left decreases the shared audio volume from unity")) {
+        return false;
+    }
+
+    platform::sdl3::PlatformEvent close{};
+    close.type = platform::sdl3::PlatformEventType::key_down;
+    close.code = SDLK_ESCAPE;
+    host.onPlatformEvent(close);
+    if (!expect(!host.audioSettingsVisible()
+                    && host.nativeAudioVolume() == 0.95F,
+                "Escape closes audio settings without changing the selected volume")) {
+        return false;
+    }
+
+    open.repeat = false;
+    host.onPlatformEvent(open);
+    if (!expect(host.audioSettingsVisible(),
+                "V can reopen audio settings")) {
+        return false;
+    }
+    host.onPlatformEvent(open);
+    return expect(!host.audioSettingsVisible(),
+                  "V toggles the audio settings panel closed");
+}
+
 } // namespace
 
 int main() {
     const bool passed =
-        testGameApplicationOwnsTwoPhaseSuspendResumeBridge()
+        testStoryCampaignResultAcknowledgementRoutes()
+        && testGameApplicationOwnsTwoPhaseSuspendResumeBridge()
         && testGameApplicationLoadsNativeStoryAndFreeSuspendKeys()
         && testGameApplicationClearsPreferenceOnlyAfterSuccessfulPostMapRestore()
         && testGameApplicationOwnsSharedPreferenceStoreThroughRestoreRetry()
@@ -2112,6 +3666,8 @@ int main() {
         && testOwnedGameSceneRunsThroughManager()
         && testManagerSceneRemovalIsReportedByTheOwnedBootstrap()
         && testFactoryLoadsAndOwnsInitialFreeMapProjection()
+        && testStoryFactoryLoadsMapStageAndSchedulesOpeningEvents()
+        && testStoryFactoryRejectsFortySectionFreeMapContainer()
         && testFactoryImportsInitialNativeBaseDataForSubstituteScript()
         && testFactoryPassesConditionalAppearanceThroughGameHost()
         && testFactoryUsesStateDataHeadPresenceForConditionType4()
@@ -2126,13 +3682,26 @@ int main() {
         && testFactoryCategoryZeroGetAliveStateCountFalseIsFinal()
         && testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallback()
         && testFactoryRejectsUnknownConditionalAppearance()
-        && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
+        && testFactorySeedsFreshFreeMapTeamIndicesFromInitState()
         && testFactorySeedsInitialSallyModeGlobals()
         && testFactorySeedsLoadedSaveDataSkipGroup2BeforeEventCtrl()
         && testFactoryRejectsMalformedSaveDataSkipBeforeEventDataInit()
         && testFactoryRejectsInvalidNativeBaseDataSnapshot()
-        && testFactoryPreservesResourceAndMapIdErrors();
+        && testFactoryPreservesResourceAndMapIdErrors()
+        && testFreeMapViewHostFullInventoryReplacementFlow()
+        && testFreeMapViewHostStageConfigGatesInventoryAndStartup()
+        && testFreeMapViewHostRunsNativeStartScriptBeforeProcessNine()
+        && testFreeMapViewHostAcceptsOnlyFourParticipantBits()
+        && testFreeMapViewHostOffersOnlyMapSpecificGeneralPieces()
+        && testGameEngineComputerAvoidBombMovesBombedBaseAway()
+        && testFreeMapViewHostRunsBattleRoundAndCaptureFromInput()
+        && testFreeMapViewHostAutomaticallyAdvancesAndSettlesBattlesOnCadence()
+        && testFreeMapViewHostPreservesBgmRequestWithoutFakingPlayback()
+        && testFreeMapAudioSettingsControl()
+        && testNativeAudioVolumePreferenceStore()
+        && testNativeBaseCursorEffectAtlasSelectorMapping()
+        && testFreeMapViewHostProjectsMap32ScrollAndCursorEffects();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 35 GameApplication bootstrap and suspend-resume test groups\n";
+    std::cout << "[PASS] 48 GameApplication bootstrap, Story campaign and Free Map startup test groups\n";
 }

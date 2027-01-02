@@ -31,7 +31,8 @@ enum class LogicalTurnEndStatus {
     fort_preflight_failed,
     gold_mine_preflight_failed,
     fort_phase_failed,
-    gold_mine_phase_failed
+    gold_mine_phase_failed,
+    bombard_phase_failed
 };
 
 struct LogicalTurnEndResult {
@@ -72,6 +73,13 @@ public:
     // The full native Bombard owner is not yet a portable MapRouteRuntime
     // operation. A concrete adapter receives the current runtime explicitly.
     virtual void turnEndBombard(MapRouteRuntime& mapRuntime) = 0;
+
+    // An engine bridge may precompute native Cannon target state before the
+    // presentation owner consumes BASE_DATA +0x28. Existing external hosts
+    // default to success and retain their original callback contract.
+    [[nodiscard]] virtual bool turnEndBombardSucceeded() const noexcept {
+        return true;
+    }
 
     virtual void popupSetIn(
         std::int32_t popupType,
@@ -166,6 +174,10 @@ public:
     // did not admit the entered-state loop.
     host.turnEndBombard(mapRuntime);
     result.bombardCalled = true;
+    if (!host.turnEndBombardSucceeded()) {
+        result.status = LogicalTurnEndStatus::bombard_phase_failed;
+        return result;
+    }
 
     result.fortPhase = mapRuntime.applyTurnEndFort();
     if (!result.fortPhase) {

@@ -1426,6 +1426,10 @@ WarInfo::setWinRequirementsNo at ARMv7 0x8CC80:
 
 Thus opcode 14 selects the text displayed in the WarInfo win-requirements area; the actual text is resolved through the event-map message table, not embedded in the command. The command handler stores the selector globally at Game +0xA7F4 and rebuilds the corresponding UI text.
 
+### SDL Free Map implementation boundary (2027-01-01)
+
+The SDL host handles opcode14 by storing the unsigned command byte in GameEngineState's `rawWordA7F4` projection, then resolving the same `(Game+0xA7E4, Game+0xA7E0, Game+0xA7F4)` tuple through `resolveEventTextMessage()` and the existing EventText localization tables. For a fresh Free Map GameStart, the host seeds the native initial selector100. The confirmed map32 vector maps `(mode=1,map=32,index=100)` to `(tableSelector=0,resourceKey=70)`, so the initial win-requirements string is taken from the loaded English `Game.strings` table. Opcode14 updates this selector and triggers a new lookup. The SDL overlay is a pragmatic presentation placement, not a reconstruction of native WarInfo texture geometry or `WarInfo::getText` formatting. Unknown creator vectors, empty vector rows, and unavailable localized keys remain hidden rather than being replaced with guessed text. Regression coverage verifies selector100→`{0,70}` and the explicit unsupported/empty cases; Windows x86/x64 builds the same lookup test.
+
 
 ## Command argument layout — opcode 18 (effectScript)
 

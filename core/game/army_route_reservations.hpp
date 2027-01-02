@@ -21,7 +21,7 @@ struct ArmyRouteState {
     using RawWords = std::array<std::int32_t, 14>;
 
     std::int32_t ownerStateIndex{-1};          // +0x00
-    std::int32_t sourceOwnerAffiliation{-1};   // +0x04, source-owner snapshot
+    std::int32_t importantBaseIndex{-1};   // +0x04, GetImportantBase result
     std::int32_t soldierCount{0};              // +0x08
     std::int32_t sourceBaseIndex{-1};           // +0x0C
     std::int32_t direction{-1};                 // +0x10
@@ -37,7 +37,7 @@ struct ArmyRouteState {
     // on compiler struct layout, padding, or host endianness.
     [[nodiscard]] constexpr RawWords rawWords() const noexcept {
         return {{
-            ownerStateIndex, sourceOwnerAffiliation, soldierCount,
+            ownerStateIndex, importantBaseIndex, soldierCount,
             sourceBaseIndex, direction, nextBaseIndex, chainIndex,
             movementProgress.rawValue(), movementProgress.progressLimit(),
             movementProgress.segmentSpan(), armyEventValue, rawWord2C,
@@ -47,7 +47,7 @@ struct ArmyRouteState {
 
     constexpr void restoreRawWords(const RawWords& words) noexcept {
         ownerStateIndex = words[0];
-        sourceOwnerAffiliation = words[1];
+        importantBaseIndex = words[1];
         soldierCount = words[2];
         sourceBaseIndex = words[3];
         direction = words[4];
@@ -65,7 +65,7 @@ struct ArmyRouteState {
     // precedes the native reset path.
     constexpr void applyArmyInitPartialReset() noexcept {
         ownerStateIndex = -1;
-        sourceOwnerAffiliation = -1;
+        importantBaseIndex = -1;
         soldierCount = 0;
     }
 

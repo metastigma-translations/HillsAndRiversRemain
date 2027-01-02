@@ -1,8 +1,12 @@
 # Native PVR texture format and loader
 
-## Archive inventory
+## Repository storage representation and expanded game-resource inventory
 
-The retained universal Mach-O contains the PVR loader and concrete resource-name templates. The materialized app bundle ZIP contains 171 PNG files, 87 YAS files, 61 strings files, five DAT files and the executable, but no .pvr/.pvrtc payloads. This is a property of the deliberately trimmed research archive, not evidence that the game never uses PVR: the executable formats resource names ending in .pvr and calls the loader.
+The retained universal Mach-O contains the PVR loader and concrete resource-name templates. The original game app stores its resources as ordinary loose files beneath `Payload/国破れて山河.app/`; it does not contain ZIP containers. The companion GitHub repository cannot store all of those individual resources directly, so it keeps selected resource families in split/ordinary ZIP containers as a repository-only storage workaround.
+
+The root-level `file_catalog.csv` in HillsAndRiversRemainFiles describes the **expanded original game filesystem**, not the physical GitHub blob list. It records **683 loose `.pvr` files (119,456,700 bytes)** beneath `Payload/国破れて山河.app/`. Among them are the 16 files `map_fr32_{x}_{y}.pvr`. The PVR ZIP parts are only the repository representation of those files; after staging, the viewer receives the individual loose PVR files.
+
+A production PVR byte fixture has not yet been fetched and parsed in this code branch, so do not claim byte-for-byte validation of the 683 original payloads until that test is performed.
 
 Retained resource-name templates include:
 - map_st%d_special_bases.pvr
@@ -92,6 +96,19 @@ core/resources/pvr_texture.hpp implements a bounded non-owning parser for this o
 Seven synthetic native groups cover both accepted formats, GL mapping, minimum PVRTC blocks, inferred mip sequence/offsets, alpha mask, ignored mip-count field, trailing bytes and malformed/truncated headers.
 
 The parser deliberately adds memory-safety checks not shown in the original pointer-based loader: null/truncated input, zero dimensions, zero payload, physical payload truncation and a declared payload requiring more than 16 levels are rejected. These are portable safety boundaries, not claims that the original loader made the same checks. A PVR fixture from the full asset set is still needed for byte-for-byte production validation.
+
+
+## SDL3 PVRTC decode and Free Map terrain integration
+
+The portable renderer does not rely on SDL_image or DDS. The original PVR v2 parser validates the complete declared mip chain; `core/resources/pvr_texture_image.cpp` decodes the largest mip to RGBA8888 through the PVRTC 2bpp/4bpp decoder from PowerVR Native_SDK (pinned source revision `eadb2b7a7a5fc2432ead5ee64c6155e11764370c`, MIT license retained under `third_party/pvrtc/`). Decoding is bounded by the file and output-size limits, and allocation failures are returned as errors.
+
+For Free Map section index31 (game map32), `FreeMapViewHost::loadMapTexture()` loads the sixteen catalogued `map_fr32_{x}_{y}.pvr` files in native counter order (x = counter % 4, y = counter / 4). SDL3 uploads them as static RGBA32 textures and draws them beneath roads, bases and armies. Native `Scene::Matrix[31]=(10,10)` yields 2047x1759 world bounds; tile 3 in the final column is clipped to 511 pixels and tile 3 in the final row to 223 pixels. The PVR map textures use opaque SDL blending to follow the native map draw state.
+
+The resource staging script reads the top-level `file_catalog.csv` as the expanded-game-filesystem inventory and gets the exact sixteen map32 filenames from it. It accepts either an already-expanded app directory (copies the loose DAT/YAS/PNG/localization and PVR files directly, with no ZIP requirement) or the companion repository's GitHub storage representation (expands the required standard containers and temporarily joins repository-only PVR split parts). ZIP containers stay in the developer's repository input directory; none are copied into the runtime folder or opened by the game EXE. It does not stage the other 667 PVR assets.
+
+The Windows helper accepts `--source-app-dir` pointing to an already-expanded `Payload/国破れて山河.app` directory. Its sibling-of-`Payload` repository root must contain `file_catalog.csv`. It copies the loose files directly; no companion ZIP storage files are required in that mode.
+
+The regression tests decode synthetic 2bpp and 4bpp buffers and a synthetic 512x512 ten-level PVR v2 fixture. Its 174848-byte payload is derived from the catalogue's 174900-byte file size minus the known 52-byte PVR v2 header; this is a fixture expectation, not a byte-level reading of an original tile header. They do **not** yet validate an original production tile byte-for-byte, nor do they establish the original quad's vertical UV orientation or pixel parity. Those visual checks require running the Windows viewer with the real staged map32 assets.
 
 
 ## Instruction-level cross-check and adjacent Texture methods

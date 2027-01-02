@@ -3,6 +3,7 @@
 #include "script_event_text_command.hpp"
 #include "../events/event_face_coordinates.hpp"
 #include "../events/event_name_id_lookup.hpp"
+#include "../events/event_text_message_lookup.hpp"
 
 #include <array>
 #include <cstddef>
@@ -49,9 +50,10 @@ struct ScriptEventTextResult {
 };
 
 // Owns the raw Scene::EventText EventData vector and its native mode/map/
-// cursor/cache words. It can derive the verified numeric name-ID lookup from
-// those raw words, but does not resolve localized text, face coordinates,
-// textures, animation or rendering.
+// cursor/cache words. Derived message/name/face lookups consume the raw words
+// without changing the EventData representation or suspend snapshot. Localized
+// strings come only from an explicitly loaded resource catalog; textures,
+// animation and final rendering remain presentation-host responsibilities.
 class ScriptEventTextRuntime final : public ScriptEventTextSink {
 public:
     ScriptEventTextRuntime() noexcept {
@@ -75,6 +77,10 @@ public:
 
     [[nodiscard]] bool skipable() const noexcept { return skipable_; }
 
+    // EventText::skipEnd(): successful release inside the native Skip Button
+    // restores multi-tap handling and clears EventText +0x1B4 eligibility.
+    void skipEnd() noexcept { skipable_ = false; }
+
     // EventText::add(): append the exact four raw words and immediately apply
     // change(back()), which mirrors all four words and updates the name key.
     void addEventText(const ScriptEventTextArguments& arguments) override {
@@ -90,6 +96,22 @@ public:
         return change(recordIndex);
     }
 
+    // EventText::skip() advances the EventData cursor by one, selects the next
+    // raw record when present, and leaves the vector itself untouched. At the
+    // end it preserves the one-past-end cursor, matching the native +0xCC write
+    // and end-of-record latch; the renderer can then stop showing a current row.
+    [[nodiscard]] ScriptEventTextResult skipToNextRecord() noexcept {
+        if (!currentRecordCursor_.has_value()) {
+            return {ScriptEventTextStatus::record_index_out_of_range, std::nullopt};
+        }
+        const std::size_t next = *currentRecordCursor_ + 1u;
+        currentRecordCursor_ = next;
+        if (next >= records_.size()) {
+            return {ScriptEventTextStatus::record_index_out_of_range, next};
+        }
+        return change(next);
+    }
+
     // EventText::end(): set logical vector length to zero but retain capacity.
     void end() noexcept {
         // Native EventText::end only makes vector size zero; +0xCC and the
@@ -97,8 +119,8 @@ public:
         records_.clear();
     }
 
-    // EventText::update()/skip/draw do not mutate the EventData vector; their
-    // presentation/page state is deliberately left to a separate host.
+    // EventText::update()/draw do not mutate the EventData vector; its
+    // page cursor and localized presentation are owned by this runtime/host.
     [[nodiscard]] std::size_t recordCount() const noexcept {
         return records_.size();
     }
@@ -151,6 +173,31 @@ public:
             return std::nullopt;
         }
         return resolveNameIdAt(*currentRecordCursor_);
+    }
+
+    // Resolve EventData.field1 through the native message-vector lookup and
+    // the table/key pair into an explicitly loaded localization catalog.
+    // The returned string_view remains owned by the catalog, not this runtime.
+    [[nodiscard]] std::optional<events::EventTextMessageResolution>
+    resolveMessageAt(
+        std::size_t recordIndex,
+        const resources::EventTextLocalizationCatalog& localization) const {
+        if (recordIndex >= records_.size() ||
+            !modeSelector_.has_value() ||
+            !mapIndex_.has_value()) {
+            return std::nullopt;
+        }
+        return events::resolveEventTextMessage(
+            *modeSelector_, *mapIndex_, records_[recordIndex][1], localization);
+    }
+
+    [[nodiscard]] std::optional<events::EventTextMessageResolution>
+    resolveCurrentMessage(
+        const resources::EventTextLocalizationCatalog& localization) const {
+        if (!currentRecordCursor_.has_value()) {
+            return std::nullopt;
+        }
+        return resolveMessageAt(*currentRecordCursor_, localization);
     }
 
     // Derive the native face-atlas rectangle from EventData word 3 and the

@@ -1,5 +1,27 @@
 # Reconstruction roadmap
 
+> # **!!! ABSOLUTE PRIORITY — A WORKING, RUNNABLE GAME FOR HANDS-ON TESTING AND BUG FIXES !!!**
+>
+> **PRIORITY #1: IMPLEMENT AND RUN THE GAME.** The immediate deliverable is a playable application that launches, accepts gameplay input, updates real game state, renders the result, and can be repeatedly tested and corrected.
+>
+> **RESEARCH IS SUPPORT WORK — NEVER THE GOAL.** Reverse engineering and further research are allowed only to unblock a specific implementation task that lacks confirmed data. Reuse existing confirmed evidence first, inspect only the missing behavior, then return directly to implementation.
+>
+> **DOCUMENTATION, CI, BUILD AUDITS, AND RESEARCH PERCENTAGES MUST NOT REPLACE GAMEPLAY PROGRESS.** A passing test suite, a map-viewer shell, or a higher research percentage is NOT a playable-game milestone.
+>
+> **THIS RULE OVERRIDES ANY OLDER RESEARCH-FIRST WORDING. Every task must be judged by whether it moves us toward a working game that can be play-tested and fixed.**
+>
+
+> # **!!! PLATFORM PRIORITY — WINDOWS FIRST, ANDROID SECOND, LINUX THIRD !!!**
+>
+> **1. WINDOWS — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
+> **Windows x86 (32-bit) is the mandatory baseline; Windows x64 (64-bit) is also a required build target.**
+> **2. ANDROID — SECOND TARGET. IT MUST NOT BE DROPPED OR SKIPPED.**
+> **ANDROID BASELINE: Android 5.0 / API 21 minimum; `armeabi-v7a` (ARMv7 32-bit) + `arm64-v8a` (ARM64) both required; current SDL3 toolchain: SDK 36+ / NDK r28c+. ARMv6 Android devices are not supported.**
+> **3. LINUX — THIRD TARGET. START AFTER ANDROID.**
+>
+> **macOS IS NOT A PROJECT TARGET. DO NOT ADD macOS PORT OR CI WORK.**
+
+
 ## Guiding principle
 
 Rebuild the game as a portable implementation whose observable behavior is checked against the original iOS executable. Do not attempt to run or recompile the ARM Mach-O on desktop/Android, and do not start by recreating every menu and visual effect.
@@ -156,11 +178,13 @@ Use deterministic seeds and fixed-step tests. Keep simulation time separate from
 
 Choose a renderer after the audit: a small SDL-based shell with a suitable graphics backend is a candidate, not a decision yet.
 
-## Stage 6 — Desktop ports
+## Stage 6 — Windows application (PRIMARY TARGET; Win32/x86 BASELINE + x64)
 
-**Status: not started.**
+**Status: in progress.** The SDL3 viewer shell has an earlier verified Windows x64 CI build. The Windows CI is now configured to build both Win32/x86 (32-bit) and x64 (64-bit); Win32 compatibility remains pending the new matrix run.
 
-Bring up Linux and Windows using the same C++ core and resource layer.
+Deliver the first playable application on Windows using the shared C++ game core and resource layer.
+
+**Architecture requirement:** Win32/x86 (32-bit) is the mandatory baseline and must remain buildable; x64 (64-bit) is also a required Windows build. The game's original behavior does not impose a 64-bit requirement, so do not introduce pointer-width assumptions into game data, save formats or simulation state. Keep platform handles and pointers pointer-sized, and use fixed-width integers for serialized/native game fields.
 
 Minimum first playable milestone:
 - title/menu entry;
@@ -168,17 +192,28 @@ Minimum first playable milestone:
 - player input;
 - army movement and battle;
 - victory/defeat;
-- save/load.
+- save/load;
+- a verified Win32/x86 build and actual playable run, with the x64 build also passing CI.
 
-Keyboard/mouse support must coexist with touch-style controls.
+Keyboard/mouse support must coexist with touch-style controls so the same game core can be reused on Android.
 
-## Stage 7 — Android port
+## Stage 7 — Android application (SECOND TARGET; REQUIRED)
 
 **Status: not started.**
 
-Reuse the exact same GameCore and resource readers. Implement only the Android window/input/storage/lifecycle adapter. Validate touch gestures and aspect-ratio behavior on multiple screen sizes.
+**Required OS/ABI baseline:** Android 5.0/API 21 minimum; `armeabi-v7a` (ARMv7 32-bit) and `arm64-v8a` (64-bit ARM) both required. Current SDL3 build baseline is SDK 36+ / NDK r28c+. ARMv6 devices are explicitly outside this target. Google Play `targetSdk` is API 36 as of 2026-12-31; confirm the latest policy at release. See [Android platform target](ANDROID_PLATFORM_TARGET.md) for the full ABI/API rationale.
 
-## Stage 8 — Optional systems and parity
+Android is the required second application target, immediately after the Windows playable milestone. Do not omit it, demote it, or let Linux work jump ahead of it.
+
+Reuse the exact same GameCore and resource readers. Implement the Android build, Activity/window/input/storage/lifecycle adapter, touch controls and packaging. Validate gestures, suspend/resume and aspect-ratio behavior on multiple screen sizes.
+
+## Stage 8 — Linux application (THIRD TARGET)
+
+**Status: not started.**
+
+Start Linux application work only after the Android target has been brought up. Reuse the same GameCore and resource readers; implement and package the Linux window/input/storage adapter. Linux headless/native CI does not count as completion of the Linux application target.
+
+## Stage 9 — Optional systems and parity
 
 **Status: not started.**
 
@@ -188,9 +223,9 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 - Additional scenarios and full content.
 - Performance, controller support, packaging and release automation.
 
-## Stage 5–8 presentation and port scoring crosswalk — 2026-12-16
+## Historical Stage 5–8 presentation and port scoring snapshot — 2026-12-16
 
-These stage snapshots use separate, explicit stage-local workstreams. Complete = 1, partial = 0.5, open = 0. They are not averaged with Stage 0–4 because the workstreams have different scope and readiness criteria.
+This table preserves the old 2026-12-16 scoring labels and is not the current platform sequence. The owner-set implementation order is now **Windows (Win32/x86 + x64) → Android → Linux** (current roadmap Stages 6–8); the old desktop/Linux-first label below must not override that order. These stage snapshots use separate, explicit stage-local workstreams. Complete = 1, partial = 0.5, open = 0. They are not averaged with Stage 0–4 because the workstreams have different scope and readiness criteria.
 
 | Stage | Control points | Complete | Partial | Open | Weighted points | Snapshot |
 |---|---:|---:|---:|---:|---:|---:|

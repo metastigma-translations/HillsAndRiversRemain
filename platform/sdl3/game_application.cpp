@@ -4,10 +4,59 @@
 #endif
 #include "../../core/game/state_data_runtime.hpp"
 #include "../../core/game/base_runtime_state.hpp"
+#include "../../core/game/free_map_item_inventory_runtime.hpp"
+#include "../../core/resources/story_resource.hpp"
 
 #include <utility>
 
 namespace hills_and_rivers::platform::sdl3 {
+namespace {
+
+[[nodiscard]] bool seedFreshFreeMapStateData(
+    game::StateDataRuntime& stateData,
+    const game::MapState& map,
+    bool hasCompleteRawSnapshot,
+    std::int32_t difficultyIndex) noexcept {
+    if (difficultyIndex < 0 || difficultyIndex > 4) return false;
+
+    // Free Map's Game::initState(int) selector-1 branch sets +0x00 to the
+    // state row and initializes +0x18/+0x24. +0x1C remains the STATE_DATA
+    // constructor's -1 target sentinel. Preserve a supplied full raw image;
+    // these projections are only the substitute for its missing 0xAC bytes.
+    if (!hasCompleteRawSnapshot) {
+        const std::int32_t initialComputerItemCooldown =
+            120 * (4 - difficultyIndex);
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount; ++stateIndex) {
+            const auto row = static_cast<std::int32_t>(stateIndex);
+            if (!stateData.setTeamIndex(row, row) ||
+                !stateData.setNativeComputerItemSelectionSlotOverride(row, -1) ||
+                !stateData.setNativeComputerItemTargetBaseIndex(row, -1) ||
+                !stateData.setNativeComputerItemCooldown(
+                    row, initialComputerItemCooldown)) {
+                return false;
+            }
+        }
+    }
+
+    // MapData::SetRegulation is later than initState and takes precedence for
+    // +0x00 when section[0]=='1' and section[0x0B] bit 0x04 is set.
+    const auto& prefix = map.rawPrefix;
+    if (prefix[0] == 0x31u && (prefix[0x0B] & 0x04u) != 0u) {
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount; ++stateIndex) {
+            if (!stateData.setTeamIndex(
+                    static_cast<std::int32_t>(stateIndex),
+                    static_cast<std::int32_t>(prefix[7u + stateIndex]))) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace
+
 
 GameApplication::GameApplication(
     std::int32_t gameSceneId,
@@ -170,6 +219,14 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
             return result;
         }
     }
+    if (!seedFreshFreeMapStateData(
+            initialMapRoute.stateDataRuntime(), copied.state,
+            initialStateDataSnapshot.has_value(),
+            game::kNativeFreeMapDefaultDifficultyIndex)) {
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
     const game::StateDataRuntime& initialStateData =
         initialMapRoute.stateDataRuntime();
     const auto initialItemInventories =
@@ -252,6 +309,9 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
                 static_cast<std::int32_t>(base->baseTypeIndex);
         }
     }
+    // GameStart(false) sets the Free Map mode selector before EventDataInit.
+    // The EventDataInit queue overflow path shares the same ReserveScript owner.
+    application->gameRuntime().state().dialogExceptionValue = 1;
     const script::ScriptEventMapInitResult initializedEvents =
         script::initializeFreeMapScriptEvents(
             scriptEvents.snapshot, gameHost.scriptEventPredicateHost(),
@@ -259,7 +319,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
             &basePredicateInputs,
             initialItemInventories.has_value()
                 ? &*initialItemInventories : nullptr,
-            &initialExpressionVariables);
+            &initialExpressionVariables,
+            application->gameRuntime().state().dialogExceptionValue);
     result.scriptEventInitError = initializedEvents.error;
     if (!initializedEvents) {
         result.error = GameApplicationCreateError::script_event_init_failed;
@@ -295,16 +356,49 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
             GameApplicationCreateError::native_army_data_snapshot_restore_failed;
         return result;
     }
+    if (!seedFreshFreeMapStateData(
+            application->gameRuntime().mapRuntime().stateDataRuntime(),
+            application->gameRuntime().mapRuntime().map(),
+            initialStateDataSnapshot.has_value(),
+            game::kNativeFreeMapDefaultDifficultyIndex)) {
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
+    // This factory represents a successful fresh GameStart(false) in Free
+    // Map mode: native reset values are A7F8=0 (turn count) and A850=-1
+    // (no winner). Resume/start paths that use GameStart(true) restore these
+    // fields through their own payload phase instead.
+    application->gameRuntime().state().turnCountA7F8 = 0;
+    application->gameRuntime().state().stateLoopGateA850 = -1;
+
     // This factory creates the native Free Map mode, whose Game +0xA7E4
     // selector is exactly 1; the generic GameEngineRuntime default remains
     // separate for Story/other launch paths.
-    application->gameRuntime().state().dialogExceptionValue = 1;
+
+    // FreeModeData/StageConfig construct the selected level as index1
+    // (Normal). The standalone viewer presents the numeric StageConfig
+    // selector after this factory returns and before inventory generation.
+    application->gameRuntime().state().difficultyIndexA7F0 =
+        game::kNativeFreeMapDefaultDifficultyIndex;
+    // Seed StageConfig's native unmodified item-count default after
+    // TeamConfig's per-map FixCondition override. The standalone StageConfig
+    // screen may change it before the native SetFreeItem pass.
+    application->gameRuntime().state().freeMapInitialItemCountA82C =
+        game::nativeDefaultFreeMapInitialItemCount(actualMapId);
     application->gameRuntime().state().enteredStateMaskA7EC =
         enteredStateMaskA7EC;
     application->gameRuntime().state().ruinStateFlagsA810 =
         initialRuinStateFlagsA810;
     application->gameRuntime().state().scriptTimerValueA714 =
         initialScriptTimerValueA714;
+    // A newly constructed Game has no outstanding BombAnimation pass. Seed
+    // the Game-wide +0xA806 gate and its two updateBombItem accumulator words
+    // to their empty starting state; later logical turnEnd owns setting the
+    // gate and updateBombItem owns the counter mutations/clear.
+    (void)application->gameRuntime().bombItemRuntimeState().setAnimationFlag(0);
+    (void)application->gameRuntime().bombItemRuntimeState().setLossCounters(
+        std::array<std::int32_t, 2>{{0, 0}});
     if (initialEventArmyIndexA800.has_value()) {
         (void)application->gameRuntime().bombItemRuntimeState()
             .setMatchArmyIndex(*initialEventArmyIndexA800);
@@ -312,21 +406,310 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     if (initialSallyModeRawFields.has_value()) {
         application->gameRuntime().sallyModeRuntimeState().restoreRawFields(
             *initialSallyModeRawFields);
+        // SallyModeRawFields.activeStateIndex is the same native Game
+        // +0xA7E8 word consumed by IsTroops and the troop(direction) gate.
+        // Keep the Game global and Sally projection on one authoritative value.
+        application->gameRuntime().state().activeStateIndexA7E8 =
+            initialSallyModeRawFields->activeStateIndex;
     }
 
     // MapData::SetRegulation bit 0x02 overrides the four runtime general IDs
     // from section bytes +3..+6. Without this exact native gate, leave all
     // user-selected TeamConfig general IDs unknown rather than inventing them.
+    // A native STATE_DATA snapshot (for example one supplied by a
+    // TeamConfig/SaveData owner) already contains the authoritative General
+    // words. Mirror known +0x14 values into the Game-side Script/router
+    // projection; leave missing rows unknown.
+    for (std::size_t stateIndex = 0;
+         stateIndex < game::kStateCount; ++stateIndex) {
+        const auto generalId =
+            application->gameRuntime().mapRuntime().stateDataRuntime()
+                .generalIndex(static_cast<std::int32_t>(stateIndex));
+        if (generalId.has_value()) {
+            application->gameRuntime().state().stateGeneralIdsA14[stateIndex] =
+                *generalId;
+        }
+    }
+
     const auto& rawPrefix =
         application->gameRuntime().mapRuntime().map().rawPrefix;
     if (rawPrefix[0] == 0x31u && (rawPrefix[11] & 0x02u) != 0u) {
         for (std::size_t stateIndex = 0; stateIndex < 4u; ++stateIndex) {
-            application->gameRuntime().state().stateGeneralIdsA14[stateIndex] =
+            const std::int32_t generalId =
                 static_cast<std::int32_t>(rawPrefix[3u + stateIndex]);
+            application->gameRuntime().state().stateGeneralIdsA14[stateIndex] =
+                generalId;
+            // SetRegulation is later than startFreeGame/FreeModeData and
+            // therefore owns the final STATE_DATA +0x14 values. Store that
+            // exact field in StateDataRuntime even when no complete 0xAC
+            // raw image has been supplied by this SDL host.
+            if (!application->gameRuntime().mapRuntime()
+                     .stateDataRuntime().setGeneralIndex(
+                         static_cast<std::int32_t>(stateIndex), generalId)) {
+                result.error =
+                    GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+                return result;
+            }
         }
     }
 
     application->gameRuntime().restoreNativeScriptEventSnapshot(scriptEvents.snapshot);
+
+    result.application = std::move(application);
+    result.error = GameApplicationCreateError::none;
+    return result;
+}
+
+
+GameApplicationCreateResult GameApplication::createFromStoryFiles(
+    const std::filesystem::path& mapDatPath,
+    const std::filesystem::path& stageDatPath,
+    std::size_t storyStageIndex,
+    std::int32_t playerGeneralId,
+    std::int32_t gameSceneId,
+    std::size_t armySlotCount,
+    engine::GameEngineHost& gameHost,
+    engine::ManagerRuntimeHost& managerHost,
+    GamePlatformServices& platformServices,
+    std::filesystem::path saveDataSkipPreferenceDirectory,
+    std::shared_ptr<engine::GameSuspendPreferenceDataStore>
+        gameSuspendPreferenceStore) {
+    GameApplicationCreateResult result{};
+
+    // Story and Free Map are separate native resources with separate section
+    // counts. Do not route map.dat through FreeMapScenario.
+    resources::StoryMapResource storyMap;
+    result.storyMapResourceError = storyMap.loadFromFile(mapDatPath);
+    if (result.storyMapResourceError !=
+        resources::StoryMapResourceError::none) {
+        result.error = GameApplicationCreateError::resource_load_failed;
+        return result;
+    }
+    if (storyStageIndex >= storyMap.sectionCount()) {
+        result.error = GameApplicationCreateError::map_state_copy_failed;
+        return result;
+    }
+
+    const auto parsedSection = storyMap.parseSection(storyStageIndex);
+    if (!parsedSection) {
+        result.error = GameApplicationCreateError::map_state_copy_failed;
+        return result;
+    }
+    const game::MapStateCopyResult copied =
+        game::copyMapState(storyStageIndex, parsedSection.section);
+    result.mapStateError = copied.error;
+    if (!copied) {
+        result.error = GameApplicationCreateError::map_state_copy_failed;
+        return result;
+    }
+
+    resources::StoryStageDataError stageError{};
+    const resources::StoryStageData storyStage =
+        resources::StoryStageData::loadFromFile(stageDatPath, stageError);
+    result.storyStageDataError = stageError;
+    if (stageError != resources::StoryStageDataError::none) {
+        result.error = GameApplicationCreateError::resource_load_failed;
+        return result;
+    }
+    if (storyStage.stage(storyStageIndex) == nullptr) {
+        result.error = GameApplicationCreateError::resource_load_failed;
+        return result;
+    }
+    if (playerGeneralId < 0 ||
+        playerGeneralId >= static_cast<std::int32_t>(
+            game::native_free_map_item_detail::kGeneralIdCount)) {
+        result.error = GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
+
+    script::ScriptEventMapLoadResult scriptEvents =
+        script::loadFreeMapScriptEvents(
+            copied.state,
+            script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+    result.storyMode3CompatibilityRecoveryUsed =
+        scriptEvents.directory.storyMode3CompatibilityRecovery;
+    result.scriptEventError = scriptEvents.error;
+    if (!scriptEvents) {
+        result.error = GameApplicationCreateError::script_event_data_parse_failed;
+        return result;
+    }
+
+    std::unique_ptr<GameApplication> application =
+        std::make_unique<GameApplication>(
+            gameSceneId, copied.state, armySlotCount,
+            gameHost, managerHost, platformServices,
+            std::move(saveDataSkipPreferenceDirectory),
+            std::move(gameSuspendPreferenceStore));
+    result.saveDataSkipLoadStatus = application->saveDataSkipLoadStatus();
+    if (result.saveDataSkipLoadStatus !=
+            script::SaveDataSkipLoadStatus::loaded &&
+        result.saveDataSkipLoadStatus !=
+            script::SaveDataSkipLoadStatus::defaults_used) {
+        result.error = GameApplicationCreateError::save_data_skip_load_failed;
+        return result;
+    }
+    if (!application->gameSceneRegistered()) {
+        result.error = GameApplicationCreateError::game_scene_registration_failed;
+        return result;
+    }
+
+    const auto initialEventFlags = gameHost.scriptInitialEventFlagState();
+    if (initialEventFlags.has_value()) {
+        scriptEvents.snapshot.eventFlags = *initialEventFlags;
+    }
+
+    // Story initState(0) uses the selected player's General from its in-memory
+    // current-state source. Other state selectors are read from stage.dat;
+    // selector values remain 1, 2 and 3 (the native getter uses selector-1).
+    game::MapRouteRuntime initialMapRoute(copied.state, armySlotCount);
+    game::StateDataRuntime& initialStateData =
+        initialMapRoute.stateDataRuntime();
+    if (!initialStateData.setGeneralIndex(0, playerGeneralId)) {
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
+    const resources::StoryStageRecord* stageRecord =
+        storyStage.stage(storyStageIndex);
+
+    // Story stage.dat stores a five-slot item row alongside each of its
+    // three non-player General selectors. Keep the player row empty until
+    // the native player item-selection flow is connected; do not synthesize
+    // inventory or borrow Free Map's SetFreeItem random generator.
+    game::StateDataItemInventorySnapshot storyInventories{};
+    for (auto& row : storyInventories) row.fill(-1);
+    for (std::size_t stateIndex = 1u;
+         stateIndex < game::kStateCount;
+         ++stateIndex) {
+        const resources::StoryStageSelectorData& selector =
+            stageRecord->selectors[stateIndex - 1u];
+        if (!initialStateData.setGeneralIndex(
+                static_cast<std::int32_t>(stateIndex),
+                selector.generalIndex)) {
+            result.error =
+                GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+            return result;
+        }
+        for (std::size_t slot = 0u;
+             slot < game::kItemInventorySlotCount;
+             ++slot) {
+            storyInventories[stateIndex][slot] = selector.itemValues[slot];
+        }
+    }
+    if (!initialStateData.setItemInventorySnapshot(storyInventories)) {
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
+
+    script::ScriptEventMainHeadBaseIndices mainHeadBaseIndices{};
+    for (std::size_t stateIndex = 0;
+         stateIndex < game::kStateCount;
+         ++stateIndex) {
+        mainHeadBaseIndices[stateIndex] =
+            initialStateData.mainHeadBaseIndex(
+                static_cast<std::int32_t>(stateIndex));
+    }
+    script::ScriptEventBasePredicateInputs basePredicateInputs{};
+    for (std::size_t baseIndex = 0;
+         baseIndex < game::kBaseCount;
+         ++baseIndex) {
+        const game::BaseRuntimeRecord* base =
+            initialMapRoute.baseRuntime().base(
+                static_cast<std::int32_t>(baseIndex));
+        if (base != nullptr) {
+            basePredicateInputs.ownerStateIndices[baseIndex] =
+                static_cast<std::int32_t>(base->ownerStateIndex);
+            basePredicateInputs.baseTypeIndices[baseIndex] =
+                static_cast<std::int32_t>(base->baseTypeIndex);
+        }
+    }
+    script::ScriptExpressionVariableInputs expressionVariables{};
+    expressionVariables.turnCountA7F8 = 0;
+    expressionVariables.neutralBaseCount =
+        initialMapRoute.neutralBaseCount();
+    expressionVariables.aliveStateCount =
+        script::evaluateGetAliveStateCount(
+            std::nullopt, std::nullopt);
+    expressionVariables.soldierCountByExpressionArgument[0] =
+        initialMapRoute.nativeGetSoldierCount(-1);
+    for (std::size_t stateIndex = 0;
+         stateIndex < game::kStateCount;
+         ++stateIndex) {
+        expressionVariables.baseCountByState[stateIndex] =
+            initialMapRoute.baseCountForState(
+                static_cast<std::int32_t>(stateIndex));
+        expressionVariables.soldierCountByExpressionArgument[stateIndex + 1u] =
+            initialMapRoute.nativeGetSoldierCount(
+                static_cast<std::int32_t>(stateIndex));
+        expressionVariables.teamIndexByState[stateIndex] =
+            initialStateData.teamIndex(
+                static_cast<std::int32_t>(stateIndex));
+        expressionVariables.generalIndexByState[stateIndex] =
+            initialStateData.generalIndex(
+                static_cast<std::int32_t>(stateIndex));
+    }
+
+    // First Story section EventDataInit reserves its unconditional type-0
+    // script immediately and stores type-1 in the deferred-start slot. No
+    // Free Map mask, StageConfig or initial-item generation is applied here.
+    const script::ScriptEventMapInitResult initializedEvents =
+        script::initializeFreeMapScriptEvents(
+            scriptEvents.snapshot, nullptr, std::nullopt,
+            &mainHeadBaseIndices, &basePredicateInputs, &storyInventories,
+            &expressionVariables, 0);
+    result.scriptEventInitError = initializedEvents.error;
+    if (!initializedEvents) {
+        result.error = GameApplicationCreateError::script_event_init_failed;
+        return result;
+    }
+
+    auto& runtime = application->gameRuntime();
+    auto& state = runtime.state();
+    auto& runtimeStateData = runtime.mapRuntime().stateDataRuntime();
+    if (!runtimeStateData.setGeneralIndex(0, playerGeneralId)) {
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
+    if (!runtimeStateData.setItemInventorySnapshot(storyInventories)) {
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
+    for (std::size_t stateIndex = 1u;
+         stateIndex < game::kStateCount;
+         ++stateIndex) {
+        const std::int32_t nativeGeneral =
+            stageRecord->selectors[stateIndex - 1u].generalIndex;
+        if (!runtimeStateData.setGeneralIndex(
+                static_cast<std::int32_t>(stateIndex), nativeGeneral)) {
+            result.error =
+                GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+            return result;
+        }
+    }
+
+    state.dialogExceptionValue = 0; // Scene::Game::startStoryGame selector.
+    state.activeStateIndexA7E8 = 0;
+    state.processSelector = 0;      // IntroductionText is the Story entry process.
+    state.mapIndexA7E0 = static_cast<std::int32_t>(storyStageIndex);
+    state.rawWordA890 = 0;
+    state.scriptTimerFlagsA710 = std::uint8_t{0};
+    state.scriptTimerValueA714 = 0;
+    state.cameraScaleA644 = 0.5F;
+    state.stateGeneralIdsA14[0] = playerGeneralId;
+    for (std::size_t stateIndex = 1u;
+         stateIndex < game::kStateCount;
+         ++stateIndex) {
+        state.stateGeneralIdsA14[stateIndex] =
+            stageRecord->selectors[stateIndex - 1u].generalIndex;
+    }
+    // The confirmed fresh Story call is GameStart(false); apply its shared
+    // owned runtime reset, including the four native Game +0xA810 ruin flags.
+    runtime.applyNativeGameStart(false);
+    (void)runtime.bombItemRuntimeState().setAnimationFlag(0);
+    runtime.restoreNativeScriptEventSnapshot(scriptEvents.snapshot);
 
     result.application = std::move(application);
     result.error = GameApplicationCreateError::none;

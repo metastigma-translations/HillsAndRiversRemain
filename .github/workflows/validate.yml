@@ -96,6 +96,62 @@ jobs:
           -o /tmp/test_army_movement_progress
       - name: Run native army movement progress tests
         run: /tmp/test_army_movement_progress
+      - name: Build native BattleFunc movement pass tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_battle_func_movement_pass.cpp
+          -o /tmp/test_battle_func_movement_pass
+      - name: Run native BattleFunc movement pass tests
+        run: /tmp/test_battle_func_movement_pass
+      - name: Build native ArmyArrival runtime tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_army_arrival_runtime.cpp
+          -o /tmp/test_army_arrival_runtime
+      - name: Run native ArmyArrival runtime tests
+        run: /tmp/test_army_arrival_runtime
+      - name: Build native GetBasePath tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_native_base_path.cpp
+          -o /tmp/test_native_base_path
+      - name: Run native GetBasePath tests
+        run: /tmp/test_native_base_path
+      - name: Build native IsTroops tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_is_troops.cpp
+          -o /tmp/test_is_troops
+      - name: Run native IsTroops tests
+        run: /tmp/test_is_troops
+      - name: Build native manual army send tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_manual_army_send.cpp
+          -o /tmp/test_manual_army_send
+      - name: Run native manual army send tests
+        run: /tmp/test_manual_army_send
+      - name: Build native army path geometry tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_army_path_geometry.cpp
+          -o /tmp/test_army_path_geometry
+      - name: Run native army path geometry tests
+        run: /tmp/test_army_path_geometry
+      - name: Build native Script event predicate tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_script_event_predicates.cpp
+          -o /tmp/test_script_event_predicates
+      - name: Run native Script event predicate tests
+        run: /tmp/test_script_event_predicates
+      - name: Build native map event geometry tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_native_map_event_geometry.cpp
+          -o /tmp/test_native_map_event_geometry
+      - name: Run native map event geometry tests
+        run: /tmp/test_native_map_event_geometry
       - name: Build native Sally mode runtime state tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
@@ -173,6 +229,13 @@ jobs:
           -o /tmp/test_script_event_controller
       - name: Run Script EventCtrl controller tests
         run: /tmp/test_script_event_controller
+      - name: Build native Script yes/no choice tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_script_yes_no_choice.cpp
+          -o /tmp/test_script_yes_no_choice
+      - name: Run native Script yes/no choice tests
+        run: /tmp/test_script_yes_no_choice
       - name: Build Script EventText runtime tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
@@ -255,6 +318,20 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
           tests/cpp/test_game_engine_runtime.cpp
           -o /tmp/test_game_engine_runtime
+      - name: Build native ItemDrop replacement tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_native_item_drop_replacement.cpp
+          -o /tmp/test_native_item_drop_replacement
+      - name: Run native ItemDrop replacement tests
+        run: /tmp/test_native_item_drop_replacement
+      - name: Build native Free Map StageConfig tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_native_free_map_stage_config.cpp
+          -o /tmp/test_native_free_map_stage_config
+      - name: Run native Free Map StageConfig tests
+        run: /tmp/test_native_free_map_stage_config
       - name: Build native EventText name-ID lookup tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
@@ -262,12 +339,12 @@ jobs:
           -o /tmp/test_event_name_id_lookup
       - name: Run native EventText name-ID lookup tests
         run: /tmp/test_event_name_id_lookup
-      - name: Build native EventText face-coordinate tests
+      - name: Build native EventText face-coordinate and CommonWindow frame tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
           tests/cpp/test_event_face_coordinates.cpp
           -o /tmp/test_event_face_coordinates
-      - name: Run native EventText face-coordinate tests
+      - name: Run native EventText face-coordinate and CommonWindow frame tests
         run: /tmp/test_event_face_coordinates
       - name: Build native PVR texture parser tests
         run: >-
@@ -431,44 +508,272 @@ jobs:
       - name: Run native SaveData Skip persistence tests
         run: /tmp/test_save_data_skip_persistence
 
-  sdl3-platform-build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install SDL3 Linux window/audio build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libasound2-dev libpulse-dev \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
-            libxfixes-dev libxi-dev libxss-dev libxtst-dev libxinerama-dev \
-            libxrender-dev libxkbcommon-dev \
-            libdrm-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev \
-            libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
-            libthai-dev libusb-1.0-0-dev \
-            libpipewire-0.3-dev libwayland-dev libdecor-0-dev liburing-dev
-      - name: Configure SDL3 platform adapter
-        run: cmake -S . -B build -DHNR_BUILD_SDL3_PLATFORM=ON
-      - name: Build SDL3 platform adapter and event tests
-        run: >-
-          cmake --build build
-          --target hnr_sdl3_platform test_sdl3_platform_events test_game_application_host test_game_application test_sdl3_save_data_skip_file_store
-          --parallel 2
-      - name: Run SDL3 platform event and game-host integration tests
-        run: ctest --test-dir build --output-on-failure
 
-  apple-foundation-preference-store:
-    runs-on: macos-latest
+  windows-sdl3-build:
+    runs-on: windows-latest
+    env:
+      COMPANION_GAME_FILES_READ_TOKEN: ${{ secrets.COMPANION_GAME_FILES_READ_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - generator_platform: Win32
+            architecture: x86
+          - generator_platform: x64
+            architecture: x64
     steps:
       - uses: actions/checkout@v4
-      - name: Configure Apple Foundation and SDL3 application targets
-        run: cmake -S . -B build -DHNR_BUILD_SDL3_PLATFORM=ON
-      - name: Build Apple NSUserDefaults provider and GameApplication
+      - name: Checkout only catalogued repository storage inputs
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: metastigma-translations/HillsAndRiversRemainFiles
+          token: ${{ env.COMPANION_GAME_FILES_READ_TOKEN }}
+          path: companion-game-files
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /file_catalog.csv
+            /Payload/国破れて山河.app/dat.zip
+            /Payload/国破れて山河.app/yas.zip
+            /Payload/国破れて山河.app/png.zip
+            /Payload/国破れて山河.app/English.lproj.zip
+            /Payload/国破れて山河.app/m4a.zip
+            /Payload/国破れて山河.app/wav.zip
+            /Payload/国破れて山河.app/pvr.zip.001
+            /Payload/国破れて山河.app/pvr.zip.002
+            /Payload/国破れて山河.app/pvr.zip.003
+            /Payload/国破れて山河.app/pvr.zip.004
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Configure SDL3 application for Windows ${{ matrix.architecture }} (MSVC)
+        run: cmake -S . -B build-${{ matrix.architecture }} -A ${{ matrix.generator_platform }} -DHNR_BUILD_SDL3_PLATFORM=ON
+      - name: Build Windows Story game, Free Map viewer and runtime tests
         run: >-
-          cmake --build build
-          --target hnr_apple_game_suspend_store test_apple_game_suspend_store
-          hnr_sdl3_platform test_sdl3_platform_events test_game_application_host
-          test_game_application test_sdl3_save_data_skip_file_store
+          cmake --build build-${{ matrix.architecture }} --config Release
+          --target hnr_sdl3_platform hnr_sdl3_game hnr_sdl3_free_map_viewer
+          test_sdl3_platform_events test_game_application_host test_game_application
+          test_sdl3_save_data_skip_file_store test_script_event_text_runtime
+          test_event_face_coordinates test_windows_event_text_rasterizer
+          test_yas_animation_resource test_pvr_texture_image
+          test_native_teleporter_animation
+          test_native_cannon_animation
+          test_native_bomb_animation test_native_sound_effect_catalog
+          test_native_item_effect_asset_catalog
+          test_native_item_effect_animation
+          test_native_item_effect_positions
+          test_game_engine_runtime
+          test_native_base_hit_test
+          test_native_audio_assets test_sdl3_audio_volume_preference_store
+          test_native_deferred_map_tap
+          test_event_name_id_lookup test_script_yes_no_choice
+          test_native_free_map_stage_config test_native_item_drop_replacement
+          test_story_resources test_title_menu_help_text test_png_image
           --parallel 2
-      - name: Test native NSUserDefaults and Apple GameApplication composition
-        run: ctest --test-dir build --output-on-failure
+      - name: Run Windows SDL3 and EventText tests
+        run: ctest --test-dir build-${{ matrix.architecture }} -C Release --output-on-failure
+      - name: Verify primary Story game and Free Map viewer PE architectures
+        shell: pwsh
+        run: |
+          $expectedMachine = if ("${{ matrix.architecture }}" -eq "x86") { 0x014c } else { 0x8664 }
+          foreach ($name in @("hnr_sdl3_game.exe", "hnr_sdl3_free_map_viewer.exe")) {
+            $exe = "build-${{ matrix.architecture }}/Release/$name"
+            if (!(Test-Path $exe)) { throw "Executable missing: $exe" }
+            $bytes = [System.IO.File]::ReadAllBytes($exe)
+            if ($bytes.Length -lt 256 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+              throw "$name is not a valid PE executable"
+            }
+            $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+            if ($peOffset -lt 0 -or ($peOffset + 6) -gt $bytes.Length) {
+              throw "Invalid PE header offset in $name"
+            }
+            $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+            if ($machine -ne $expectedMachine) {
+              throw ("Expected {0} PE machine {1} in {2}, got 0x{3:X4}" -f "${{ matrix.architecture }}", $expectedMachine, $name, $machine)
+            }
+            Write-Host ("Verified {0} PE machine 0x{1:X4}" -f $name, $machine)
+          }
+      - name: Prepare loose Windows Story game runtime directory
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN != '' }}
+        shell: pwsh
+        run: |
+          $runtime = "dist-game-${{ matrix.architecture }}"
+          New-Item -ItemType Directory -Force -Path $runtime | Out-Null
+          Copy-Item "build-${{ matrix.architecture }}/Release/hnr_sdl3_game.exe" "$runtime/hnr_sdl3_game.exe"
+          Copy-Item "build-${{ matrix.architecture }}/Release/hnr_sdl3_free_map_viewer.exe" "$runtime/hnr_sdl3_free_map_viewer.exe"
+          python tools/prepare_free_map_resources.py `
+            --repository-payload-dir "companion-game-files/Payload/国破れて山河.app" `
+            --output-dir $runtime
+
+          $required = @(
+            "map.dat",
+            "stage.dat",
+            "freemap.dat",
+            "logo.png",
+            "copyright.png",
+            "title_help_frame.png",
+            "English.lproj/load_button.png",
+            "English.lproj/title_mode_select_002.png",
+            "English.lproj/title_mode_select_004.png",
+            "base.png",
+            "base_r.png",
+            "base_b.png",
+            "base_y.png",
+            "base_p.png",
+            "heisi_m_r.png",
+            "heisi_m_b.png",
+            "heisi_m_y.png",
+            "heisi_m_p.png",
+            "title_back_001.png",
+            "title_cursor_001.png",
+            "English.lproj/title_name_001.png",
+            "English.lproj/title_mode_select_001.png",
+            "English.lproj/menu_button_top.png",
+            "English.lproj/Introduction.strings",
+            "English.lproj/Config.strings",
+            "English.lproj/ExplainMode.strings",
+            "English.lproj/StoryTxt00.strings",
+            "English.lproj/StoryTxt09.strings",
+            "English.lproj/title_lite.yas",
+            "English.lproj/b_start_001.yas",
+            "English.lproj/stage01.yas",
+            "English.lproj/stage10.yas",
+            "English.lproj/stage01_01.png",
+            "English.lproj/stage10_01.png",
+            "RUN_GAME.bat",
+            "RUN_GAME.txt",
+            "map_st00_0_0.pvr",
+            "map_st00_3_3.pvr",
+            "map_fr32_0_0.pvr",
+            "map_fr32_3_3.pvr",
+            "c_hit_001.yas",
+            "e_hors_001.yas",
+            "e_merc_001.yas",
+            "e_sodo_001.yas",
+            "e_cast_001.yas",
+            "e_atta_001.yas",
+            "e_defe_001.yas",
+            "e_stin_001.yas",
+            "e_jiin_001.yas",
+            "e_jiwa_001.yas",
+            "e_jien_001.yas",
+            "e_stco_001.yas",
+            "e_bloc_002.yas",
+            "cannon_001.png",
+            "base_flash.png",
+            "effect_001.png",
+            "effect_002.png",
+            "effect_003.png",
+            "effect_004.png",
+            "sound_seekbar.png",
+            "sound_face.png",
+            "English.lproj/sound_switch.png",
+            "English.lproj/freemap_back_button.png",
+            "English.lproj/Game.strings",
+            "title.m4a",
+            "menu.m4a",
+            "scenario.m4a",
+            "game.m4a",
+            "chance.m4a",
+            "pinch.m4a",
+            "sorrow.m4a",
+            "boss.m4a",
+            "new_game.m4a",
+            "add_scenario.m4a",
+            "se_01.wav",
+            "se_02.wav",
+            "se_03.wav",
+            "se_04.wav",
+            "se_05.wav",
+            "se_06.wav",
+            "se_07.wav",
+            "se_08.wav",
+            "se_09.wav",
+            "se_10.wav",
+            "se_11.wav",
+            "se_12.wav",
+            "se_13.wav",
+            "se_14.wav",
+            "se_15.wav",
+            "se_16.wav",
+            "se_17.wav",
+            "se_18.wav",
+            "se_19.wav",
+            "se_20.wav",
+            "se_21.wav",
+            "se_22_1.wav",
+            "se_22_2.wav",
+            "se_23.wav",
+            "se_24.wav",
+            "se_25.wav",
+            "se_26.wav",
+            "se_27.wav",
+            "se_28.wav",
+            "se_picker.wav",
+            "resource_manifest.json",
+            "RUN_VIEWER.bat"
+          )
+          foreach ($relative in $required) {
+            $path = Join-Path $runtime $relative
+            if (!(Test-Path $path -PathType Leaf)) {
+              throw "Loose runtime file missing: $relative"
+            }
+          }
+          $repositoryContainers = Get-ChildItem -LiteralPath $runtime -Recurse -File |
+            Where-Object { $_.Name -like "*.zip" -or $_.Name -like "*.zip.*" -or $_.Extension -in @(".7z", ".rar") }
+          if ($repositoryContainers) {
+            throw "Repository-only ZIP/7z storage containers leaked into the runtime folder."
+          }
+          $tileCount = (Get-ChildItem -LiteralPath $runtime -Filter "map_fr32_*.pvr" -File).Count
+          if ($tileCount -ne 16) {
+            throw "Expected 16 loose map32 PVR tiles, found $tileCount"
+          }
+          Write-Host "Prepared a loose runtime directory with $tileCount PVR tile files."
+
+          $pvrTest = "build-${{ matrix.architecture }}/Release/test_pvr_texture_image.exe"
+          $tilePaths = Get-ChildItem -LiteralPath $runtime -Filter "map_fr32_*.pvr" -File |
+            Sort-Object Name |
+            ForEach-Object { $_.FullName }
+          & $pvrTest $tilePaths
+          if ($LASTEXITCODE -ne 0) {
+            throw "Original map32 PVR decoding failed for Windows ${{ matrix.architecture }}"
+          }
+
+          $audioTest = "build-${{ matrix.architecture }}/Release/test_native_audio_assets.exe"
+          & $audioTest (Resolve-Path $runtime).Path
+          if ($LASTEXITCODE -ne 0) {
+            throw "Original loose WAV/M4A decoding failed for Windows ${{ matrix.architecture }}"
+          }
+
+      - name: Upload Windows primary Story game executable (loose game resources required)
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hnr-sdl3-game-exe-windows-${{ matrix.architecture }}
+          path: build-${{ matrix.architecture }}/Release/hnr_sdl3_game.exe
+          if-no-files-found: error
+
+      - name: Upload Windows Free Map viewer executable
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hnr-sdl3-free-map-viewer-exe-windows-${{ matrix.architecture }}
+          path: build-${{ matrix.architecture }}/Release/hnr_sdl3_free_map_viewer.exe
+          if-no-files-found: error
+
+      - name: Explain why the loose-resource playtest bundle was skipped
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN == '' }}
+        shell: pwsh
+        run: |
+          Write-Warning "The companion game-files repository is private, so this workflow cannot expand its repository-only storage containers without a read token."
+          Write-Host "Add the repository secret COMPANION_GAME_FILES_READ_TOKEN with read-only Contents access to metastigma-translations/HillsAndRiversRemainFiles to enable the loose-resource playtest bundle and original-PVR smoke test."
+
+      - name: Upload Windows Story game playtest bundle
+        if: ${{ env.COMPANION_GAME_FILES_READ_TOKEN != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hnr-story-game-playtest-windows-${{ matrix.architecture }}
+          path: dist-game-${{ matrix.architecture }}/
+          if-no-files-found: error

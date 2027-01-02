@@ -1,92 +1,108 @@
-- **Current active checkpoint — CFRunLoop source collection ownership is proven, 2026-12-29:** pinned CoreFoundation CFRunLoopAddSource creates the source CFSet collections with kCFTypeSetCallBacks in both slices (V6 __nl_symbol_ptr 0xEB290 → callback table 0x105CE4; V7 0xE6288 → 0x100C74). It adds the CFRunLoopSource argument from r1 to those sets; the callback table's ___CFTypeCollectionRetain/Release wrappers call CFRetain/CFRelease. CFRunLoopRemoveSource also uses a temporary retain/release while removing. QuartzCore's +0xC4 path relies on this run-loop collection ownership and has no explicit retain/release around add/remove. Full exact PCs and header/binary evidence: docs/RENDERER_NATIVE_PATH_AUDIT.md. **Next single action:** establish whether _IOMobileFramebufferGetVSyncRunLoopSource returns a borrowed or owned (+1) source reference by inspecting the pinned IOMobileFramebuffer API/header/binary; do not infer from the function name or absence of a local CFRelease alone.
+# Current handoff — 2027-01-01
 
+> # **!!! ABSOLUTE PRIORITY — A WORKING, RUNNABLE GAME FOR HANDS-ON TESTING AND BUG FIXES !!!**
+>
+> **PRIORITY #1: IMPLEMENT AND RUN THE GAME.** The immediate deliverable is a playable application that launches, accepts gameplay input, updates real game state, renders the result, and can be repeatedly tested and corrected.
+>
+> **RESEARCH IS SUPPORT WORK — NEVER THE GOAL.** Reverse engineering and further research are allowed only to unblock a specific implementation task that lacks confirmed data. Reuse existing confirmed evidence first, inspect only the missing behavior, then return directly to implementation.
+>
+> **DOCUMENTATION, CI, BUILD AUDITS, AND RESEARCH PERCENTAGES MUST NOT REPLACE GAMEPLAY PROGRESS.** A passing test suite, a map-viewer shell, or a higher research percentage is NOT a playable-game milestone.
+>
+> **THIS RULE OVERRIDES ANY OLDER RESEARCH-FIRST WORDING. Every task must be judged by whether it moves us toward a working game that can be play-tested and fixed.**
+>
 
+> # **!!! PLATFORM PRIORITY — WINDOWS FIRST, ANDROID SECOND, LINUX THIRD !!!**
+>
+> **1. WINDOWS — PRIMARY TARGET AND FIRST PLAYABLE RELEASE.**
+> **Windows x86 (32-bit) is the mandatory baseline; Windows x64 (64-bit) is also a required build target.**
+> **2. ANDROID — SECOND TARGET. IT MUST NOT BE DROPPED OR SKIPPED.**
+> **ANDROID BASELINE: Android 5.0 / API 21 minimum; `armeabi-v7a` (ARMv7 32-bit) + `arm64-v8a` (ARM64) both required; current SDL3 toolchain: SDK 36+ / NDK r28c+. ARMv6 Android devices are not supported.**
+> **3. LINUX — THIRD TARGET. START AFTER ANDROID.**
+>
+> **macOS IS NOT A PROJECT TARGET. DO NOT ADD macOS PORT OR CI WORK.**
 
+## Companion-repository storage vs expanded game filesystem — Windows EXE resource root (2026-12-31)
 
+**The original game app filesystem contains loose resource files, not ZIP archives.** The root-level `file_catalog.csv` in HillsAndRiversRemainFiles is the map of that expanded filesystem: it records actual relative paths, names, extensions and sizes under `Payload/国破れて山河.app/`. This catalog is authoritative for the game's resource tree.
 
+The ZIP containers (`dat.zip`, `yas.zip`, `png.zip`, `English.lproj.zip`, locale/audio ZIPs and `pvr.zip.001..004`) exist **only in the companion GitHub repository** as a workaround for GitHub's file-storage limits. They are repository transport/storage packaging, not files that exist in the original app bundle and not a format the game understands. The staging tool accepts either input form. Prefer an already-expanded app directory: when its loose required files and all sixteen catalogued map32 PVR files are present, it copies them directly and does not look for ZIPs. When the input is the companion GitHub checkout representation, it expands only the required repository containers into those same loose paths. In neither mode are ZIP containers copied beside the EXE. Other PVR resources remain unstaged until needed.
 
+At runtime the Windows viewer opens `freemap.dat`, YAS resources, localized files, individual `map_fr32_{x}_{y}.pvr` files, the native 30 WAV effects and the ten M4A music tracks directly from the EXE resource directory. All audio lookup is beside the EXE; it does not read or require any ZIP file.
 
+For a machine that already has the expanded game filesystem, the resource helper can be run directly without the companion repository's ZIP storage:
 
+```powershell
+python tools/prepare_free_map_resources.py --source-app-dir "C:\path\to\Payload\国破れて山河.app" --output-dir "C:\HRR-FreeMapResources"
+```
 
+The `file_catalog.csv` must be at the repository root beside `Payload`. Copy the matching Win32/x86 or x64 `hnr_sdl3_free_map_viewer.exe` into `HRR-FreeMapResources`, then launch `RUN_VIEWER.bat`.
+ The two `map_fr24_special_bases01/02.pvr` assets in the catalogue belong to the separate native map-index-23 override-map branch; they are not the base textures for this viewer's section-31/map32 scene and are intentionally not substituted into its map32 tile set.
 
+The Windows executable is hnr_sdl3_free_map_viewer.exe, not the original extensionless iOS Mach-O Payload/国破れて山河.app/国破れて山河. Put the Windows EXE beside freemap.dat, shared YAS files, all original root WAV/M4A audio files, and the other root-level game assets; put localized strings below English.lproj. The EXE resolves this root from SDL_GetBasePath(), not current working directory. RUN_VIEWER.bat launches the EXE from its own directory using %~dp0 and DisableDelayedExpansion, so Explorer/shortcut/PowerShell launch location and paths containing spaces, Cyrillic or exclamation marks do not alter the resource root.
 
 
+## Windows resource-bundle CI access
 
+The companion repository `metastigma-translations/HillsAndRiversRemainFiles` is private. A workflow in `HillsAndRiversRemain` cannot read it with the default `GITHUB_TOKEN`. To enable the optional full loose-resource playtest artifact on both Windows architectures, configure repository secret `COMPANION_GAME_FILES_READ_TOKEN` with a fine-grained token granting **Contents: read** only to that companion repository. Without the secret, Windows EXE build, CTest and PE architecture checks still run; the full asset expansion and original-PVR smoke test are explicitly skipped with a warning. The original executable still consumes loose resource files only.
 
+## SDL Free Map terrain renderer — implementation in progress
 
+The current PR branch now contains a CPU PVRTC decoder and SDL3 terrain layer. `core/resources/pvr_texture_image.cpp` parses the full legacy PVR v2 mip table and decodes the largest mip for PVR 2bpp/4bpp into RGBA8888 using the pinned PowerVR Native_SDK MIT decoder. `FreeMapViewHost::loadMapTexture()` consumes the native sixteen-tile sequence, the viewer stages/loads the map32 `map_fr32_0_0.pvr` … `map_fr32_3_3.pvr` set, and `drawMap()` paints these tiles beneath its existing roads/base/army rendering. Stage31 dimensions are obtained from the existing native matrix table (2047×1759), so edge tile geometry is clipped to the actual scene dimensions. Tests were added for decoder formats, full ten-level synthetic 512×512 PVR payloads, bounded file loading, scene dimensions and catalog-driven loose PVR staging from repository-only ZIP storage. These tests are synthetic; the original production tile bytes and final visual orientation/pixel parity still require a Windows viewer run. Keep this work on the existing PR branch; do not merge to main.
 
 
+- **StageConfig UI integration (2027-01-01):** the standalone Windows viewer now blocks inventory generation and RunStartScript behind the native numeric difficulty/count step. The user can change Game +0xA7F0 (0–4) and SetFreeItem count +0xA82C (0–5) with keyboard or mouse/touch; confirming then proceeds to the existing participant/General setup. The selected values are staged until confirmation. A regression in `test_game_application` verifies that the inventory projection and event queue remain untouched before confirmation, the selected values are committed, and the chosen one-item count is passed to SetFreeItem before the startup queue is released. The five pure StageConfig model groups and this end-to-end host test are registered for Windows x86/x64 builds; current CI must pass before this checkpoint is called verified.
+- **Active implementation checkpoint — Windows playable-game integration:** Free Map startup asks for participant states and a General ID per participating faction. Keys2–4 toggle States2–4; Tab changes the faction whose General is edited; Up/Down cycles the FreeMode candidates plus map-specific Piece IDs; the SDL picker still does not reproduce SaveData::Stage progression locks or the initFixGenerals static-pointer guard. MapData SetRegulation bit0x02 remains authoritative. Fresh-start SetFreeItem runs before RunStartScript: the 12×30 General weight table uses the Game-local Common RNG and removes selected residual weights to prevent duplicates; its five-slot inventory projection does not fabricate the remaining raw 0xAC STATE_DATA fields. Unmodified new-start item counts are 2 normally and 0/3/0 for maps11/18/31; The standalone Windows SDL viewer now presents StageConfig before participant setup: difficulty index 0–4 and starting items 0–5 are adjustable before SetFreeItem runs; the native defaults remain 1 and the map-specific 2/0/3/0 item counts. Fresh Free Map now also owns the confirmed AI item-selection fields as typed projections: team +0x00=stateIndex (later SetRegulation bit0x04 override), AI selected slot +0x18=-1, target +0x1C=-1, and cooldown +0x24=120*(4-difficulty). The viewer now preselects native Normal difficulty index1 and exposes the StageConfig controls before gameplay; when the default is retained, the initial AI cooldown is360. A full raw 0xAC STATE_DATA image is still absent; unknown bytes remain unknown. The parameterless ComputerUseItem pass reads the typed inventory and AI fields; an ordinary selected item for a non-active state now enters the shared process13/31-pass ItemUsed path, applies EventCheck/counter/effect, consumes its original slot, and returns to process9. Regression covers AI State2 using Battle (item1): 31st pass, counter13→14, timer600, no fabricated raw record. AI category6 Teleporter now has a separate runtime transaction after the ComputerUseItem candidate is selected: it reads source `STATE_DATA +0x1C` and destination `+0x20`, validates `IsItemUse`/`IsTeleport`, derives the native GetTotalSoldier amount, allocates the first free ARMY_DATA row, writes the temporary source/destination/progress fields, debits source garrison and dispatch pool, stores the temporary index in Game `+0xABBC`, and starts process13. The 31st ItemUsed update consumes the non-active AI slot, enters process14, and the common arrival path performs AddSoldier/SetBattle plus ArmyInit cleanup. The per-state ComputerUseItem overload now chooses the source and destination and writes +0x18/+0x1C/+0x20 into the typed StateData owner (and raw STATE_DATA when present). A regression fixture with +0x20 initially -1 proves the target is selected from the neutral-base score before the next parameterless pass consumes the item. The complete raw 0xAC STATE_DATA image and a full interactive playthrough are still not claimed. Manual U inventory connects categories0–5,7,8,9 through process13. **Manual category6 Teleporter now covers both native branches:** an active Sally send with a positive pending amount enters process16/dialog9, dismisses the prompt, then taps an eligible occupied friendly/neutral destination; process16 validates IsTeleport, writes the temporary ARMY_DATA destination, debits the source dispatch pool and transfers +0xABB8 to +0xABBC. The common 31-pass ItemUsed stage retains the active inventory slot while the temporary army is pending; process14 then resolves arrival by AddSoldier merge or SetBattle, runs ArmyInit cleanup, clears +0xABBC and returns to process9. With no active Sally send, or with a nonpositive pending amount, category6 enters process15/dialog8; the prompt is dismiss-only, the inventory slot is retained, no destination is offered, and a prepared zero-pending Sally row is partially ArmyInit-reset before the prompt. The host now loads the three original Teleporter YAS files and advances inbound/move/outbound with native frame ticks and movement threshold before process14 arrival. Original effect_001.png and effect_003.png are now embedded from the companion files repository; the SDL host renders Teleporter YAS frames with native per-phase positions, source crops, UV flips and modulation. Caller-specific placement and live visual validation remain open. Process15 now uses the native Manager-FPS adaptive threshold FPS × 8 / 30: a single release dispatches only after the incremented process-update counter becomes strictly greater than the threshold, while a second release below the threshold takes the double-tap zoom path. DoubleTap now uses the native StageMatrix/StageSize arrays and nativeWorldToMapViewPosition() per tick, keeps the tap focus through the +0xAB84/+0xAB88 anchor relation, and updates normalized +0xA648/+0xA64C runtime state; the four setScrollLimit()/limitScroll() outputs (A668/A66C/A670/A674) are now calculated from the StageMatrix/ScrollMax/ScrollOffset tables and applied after every anchored zoom step; auxiliary A658..A664 fields remain outside the typed Game state projection. The prompt acknowledgement release is discarded and cannot become the first map tap. On single-tap expiry, ordinary source selection enters beginManualArmySend(); while Sally is active, a connected destination-base tap commits troop(direction) immediately and an invalid destination calls the explicit cancelManualArmySend() rollback; Enter remains a keyboard fallback. WarInfo text lookup/display is connected for map32; its native texture layout/formatting and isSelectDestBase destination gating remain approximate. Single-pointer process9/process15 pan now uses the native delta/200 scroll update, StageMatrix clamp and SDL camera inverse; release without movement follows the adaptive tap route, while a drag suppresses selection. Game::touchCancel semantics are preserved: a cancelled process15 gesture re-arms the tap window and does not roll back Game +0xA698 or the provisional ARMY_DATA row. GameEngineRuntime seeds the native constructor sentinels +0xABB8/+0xABBC=-1. The SDL item-use panel and effect feedback are approximations, not UIKit texture/sound parity. Fresh Free Map supplies all 30 initial ARMY_DATA rows as known empty rows; effect branches requiring that table still fail closed when a complete owner is absent. Fresh-start +0xA82C is resolved; the Windows StageConfig screen now writes both its count and difficulty selection before inventory generation. Native resume's pre-restore +0xA82C read remains a separate hazard; fresh defaults are not applied to it. Native resume's pre-restore +0xA82C read remains a separate hazard; fresh defaults are not applied to it. Process9 calls the composed GamePlay path: BattleFunc movement/arrivals, bounded army AI, TurnEndFunc countdown, logical turnEnd at A744 zero, process-pass timers, then SetGameEnd/Bombard and post-lava Bomb/WarInfo. BombAnimation now advances the original c_hit_001.yas one-shot for 19 native update ticks before updateBombItem resolves losses; Cannon mode0 target→shot→hit also advances through its original 15/7/19 frames (41 native ticks) before BombardFunc sampled casualties consume BASE_DATA +0x28. Bomb and Cannon now use the original embedded cannon_001.png atlas through SDL_RenderGeometry; geometry markers remain only as a failure fallback. Lava Cannon mode1 also uses c_sho_001/c_hit_002 with that same atlas. Teleporter continues to use its native inbound/move/outbound clocks and now renders the original embedded effect_001.png/effect_003.png atlases. Automatic battle/capture test pacing remains 1000ms per round (port policy, not native AttackAnimation timing); F toggles it, R/C are manual diagnostics. Native Sound(4) now routes to se_05.wav; Script opcode32 routes all 35 selectors through the recovered native table to the 30 loose WAV effects. Script opcodes30/31/33 now start, switch and stop the ten loose M4A tracks through the Windows Media Foundation decoder and SDL3 looping stream. The shared CommonConfig audio gain defaults to native 0.5 and applies to both effects and music; the Windows settings persistence/UI remains open.
+- **AI Teleporter runtime checkpoint (commit `ba88388`, CI verified):** `GameEngineRuntime::beginNativeComputerTeleporterItemUse()` connects the non-active AI category6 candidate to native +0x1C/+0x20, `GetFreeArmy`, `IsTeleport`, the native GetTotalSoldier amount, ARMY_DATA creation, source garrison/dispatch debit, Game +0xABBC and process13. The 31st ItemUsed pass enters the common process14 arrival/ArmyInit path. Regression also confirms a missing raw/suspend +0x20 target fails closed without allocating or debiting. [CI run 52964535548](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52964535548) passed native progression (including 136 GameEngineRuntime groups), Python, Windows Win32/x86 and x64; both Windows CTest and PE architecture checks passed. This proves the data-complete engine path, not default Free Map availability or a full live playthrough.
+- **Automatic AI army-update integration (commit `062ad2c1`, CI verified):** the Free Map process-9 handler now executes the bounded Game-owned Computer army update after BattleFunc movement/arrivals. `117 GameEngineRuntime` groups, Python tests, Windows SDL3/EventText tests, and executable machine-type verification passed for both Win32/x86 and x64 in [run 52851501714](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52851501714). This does **not** claim a complete updateComputer/item-use path or a full live playthrough. Manual keys remain useful for diagnosis; `R`/`C` are still manual battle/capture controls.
+- **Automatic battle progression and capture (commit `0a70b454`, CI verified):** the process-9 host now advances all active battles once per 1000 ms, after movement/AI and only when Script is not presenting. It calls the existing Game-owned `DamageCalculate` round and, on defender elimination, the existing capture settlement pipeline; `F` toggles automatic playtest pacing, while `R`/`C` remain manual diagnostic controls. This interval is an explicit test-build policy, not native AttackAnimation timing. Regression `testFreeMapViewHostAutomaticallyAdvancesAndSettlesBattlesOnCadence` checks the interval gate, Map32 base11 ownership transfer, Event10 queue dispatch, selection restoration and duplicate-tick suppression. [CI run 52853075788](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52853075788) passed Python, native progression, and both Windows x86/x64 builds; each Windows CTest run passed 7/7 and PE machine checks. Downloadable viewer artifacts: x86 SHA-256 `c17317210ea6fca93e89c8267a8a3e87877f20524373947c0853d6487caf0e1b`; x64 SHA-256 `64196fd00c1fb2d27d3eea1f11129b9fd995aa98c80898c142960d2834888450`. These are map-viewer/playtest executables, not a claim of full original-game parity or a completed live playthrough.
+- **AI item preselection status:** the paired ARMv6/ARMv7 per-state order is connected through category6: hostile-army Hold, category3/2/1 combat bonus, accelerated Hold (`Random(100) < 5*GetArmy(state)` when +0x4C is zero), category9 then8, Shield5, Bomb7, Teleporter6. Earlier +0x18 selections block later GetItemIndex branches. Category9/8 writes its selected owned MakeBaseList row to +0x1C; Bomb preserves the native global strongest-power accumulator and direction3 own-power fallback. AI category6's +0xABBC temporary-army/process13/process14 path remains separate from manual Sally +0xABB8/process16. The active implementation now also contains native-timed Teleporter and Cannon mode0 YAS sequences, process15 deferred ordinary map-tap dispatch, and sampled Cannon bombard casualties. Remaining item/effect work includes mapping the original base_flash.png tiles/cadence and sound_seekbar.png crop/placement, exact native WarInfo/arrow/destination hit regions, and the auxiliary Game camera normalization fields +0xA658..+0xA664 remain outside the typed projection. Textured Bomb/Cannon/Teleporter/Lava Cannon YAS rendering is connected; live visual parity is still unverified. Keep unknown raw STATE_DATA bytes unavailable; do not fabricate the 0xAC record. See `docs/ITEM_APPLICATION_NOTES.md`, `docs/ITEM_SELECTION_NOTES.md`, `docs/COMPUTER_AI_NOTES.md` §8.13–8.15 and `docs/YAS_FORMAT_NOTES.md`.
+- **Startup queue and dialogue wait:** SDL startup calls native `RunStartScript` before process9; type0 remains active; deferred type1 is queued behind it; Script +0x118 is cleared and +0xB48 is set. Paired ARMv6/ARMv7 `messageScript` / `generalMessageScript` both set Script +0x110=0, increment +0x10C themselves and return1 (yield). `MessageFunc` consumes Game +0xBE1 and sets +0x110=-1. Successive-frame tests cover yield → acknowledge → ScriptFuncEnd.
+- **Map32 Event0/1 implementation coverage:** Event0's ifScript type1 checks group2 bit49 and its branch target; the audio command records signed track2 but does not claim playback. Event1's known 29-command sequence now has handlers/tests for message yield, native wait/skip/cursor behavior, both map-scroll commands, the two selector18 cursor effects (including state18 wait), and the actual gate0 `bgmFadeScript` no-op. MapScroll is projected onto the SDL base graph using the native 0.06 movement step scaled to the current viewport; this is a platform projection, not an exact native pixel transform. `base_flash.png` is an ordinary root-level PNG in the expanded game filesystem (the companion repository stores its bytes in `png.zip` only as a storage workaround); neutral markers remain until its native tile crops and six-frame cadence are mapped. WAV/M4A playback is implemented, but original-source decoder validation remains skipped when CI has no read token for the private companion repository. EventText fade progression/bypass/visibility is implemented; the native page-icon cell is now rendered from the original CommonWindow atlas. Original low-ID Free Map portraits are now loaded from the nested resource archive and rendered using the native final name ID plus EventData word3 crop. Native `drawLeft()` portrait destination `(4,160,124,148)` and speaker-name anchor `(385,184)` are now applied; SDL approximates name width with its 8-pixel debug font. `CommonWindow::drawLeftSentence()` now renders the six native atlas slices; frame bounds are `(4,172,472,144)` and message body `(36,204,408,112)`. Both native six-slice CommonWindow frames are now connected. The right variant selects from cached EventData word0, moves the face to `(348,9,124,148)` and the name anchor to `(95,33)`. EventText+0x16 show/add/touchEnd/skip lifecycle is integrated; glyph raster and exact native text width remain approximate.
+- **Confirmed body-text creation path:** `EventText::changeText()` builds `+0x48` from per-line `NSString*` entries through `ipl::createTextPtr()` on both ARM slices. It forwards integer args `(16,1)` on ARMv6 and `(16,0)` on ARMv7 to `Texture::createText()`; only the numeric arguments are confirmed, not their meaning. `drawMessage()` later draws those textures and calls `getTextWidth()`, which reads a 64-bit metric at Texture+0x34.
+- **Windows EventText text presentation:** the SDL host now uses a bounded GDI/Arial 16px raster cache for proportional UTF-8 text and measured line widths. Windows/MSVC build passed and CTest passed 7/7, including `windows-event-text-rasterizer`; artifact [18260821161](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52796513552/artifacts/18260821161) is uploaded. This intentionally approximates UIKit's original `systemFontOfSize:16`, not pixel-perfect iOS glyph rasterization. Exact native RGB/shadow passes and the ARMv6/ARMv7 second integer argument remain open.
+- **EventText+0x16 frame visibility:** integrated and verified. `show`/new map context and `add`/new EventData record clear suppression; pointer `touchEnd()` sets it only when the incremented cursor reaches the EventData vector end; `Game::skip()` sets it unconditionally. Keyboard acknowledgement is not treated as native touchEnd. The 9-group native regression and Windows CTest 7/7 passed, as did the Apple Foundation test job.
+- **Apple CI target-list correction:** run [52798856798](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52798856798) exposed `test_script_event_text_runtime` registered in CTest but omitted from the explicit Apple build list. Workflow commit `32fef84` added that target; the subsequent Apple CTest passed.
+- **Deferred EventText fidelity:** native `Rgb const&`, V6/V7 `Texture::createText()` argument naming and exact CoreGraphics glyph/shadow parity are parked. Do not resume that work unless a concrete playability blocker points to it.
+- **Owned battle-input checkpoint (2026-12-30):** commit `3a5d5a77` adds `buildNativeDamageCalculateInputs()` and `runNativeDamageCalculateRoundFromOwnedState()`. The builder reads Game +0xA7EC/+0xA810, STATE_DATA +0x3C slots1–3, and conditionally validates/reads the active Sally ARMY_DATA row. Tests in `31eb410c` verify the full owned-input round and fail-closed missing-mask path. The current Free Map host does not yet own/supply +0xA7EC, so this is not presented as live round integration. See `docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md`.
+- **Windows ComputerAvoidBomb substep (verified):** `GameEngineRuntime::runNativeComputerAvoidBomb(state,eventHost)` applies the traced `ComputerAvoidBomb` logic using owned Game/STATE/BASE/ARMY data, raw general row +0x10, one Game-local Random(100), Bomb countdown==1, 0..3 Bomb-state order, native nearest-neighbor/tie behavior, `GetFreeArmy` sentinel and `GetArmy` owner+progress>=0 filter. It commits the native ARMY_DATA row, route reservation, speed, EventCheck(2,2), source garrison debit and the caller+SetArmyMove double dispatch debit. Windows keys1–4 select state and A invokes one explicit step. Regression `testGameEngineComputerAvoidBombMovesBombedBaseAway` checks random 26/25, direction0 tie, nine soldiers, pool82, pending clear and exclusion of a progress=-1 Sally row. This is not yet automatic ComputerFunc cadence. Details in `docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md` and the existing native behavior trace `docs/COMPUTER_AVOID_BOMB_NOTES.md`.
+- **A744-gated ComputerFunc prefix (Windows/native regression verified on dcc25a8):** `GameEngineRuntime::runNativeComputerFuncHeadAndBomb()` reads `turnEndCountdownRuntime_.value()` (Game +0xA744) and compares it to `1 + 10*(5-difficulty)`; exact values 51/41/31/21/11 for difficulty0..4. Match → `ComputerMoveHead` then `ComputerAvoidBomb`; miss → neither call nor Game RNG draw. Regression extends the native GetImportantBase/MoveHead fixture: difficulty2/A74431 yields MoveHead(no candidate) then one Bomb Random(100) draw; A74430 leaves the full MT snapshot unchanged. Windows key A is this manual prefix, M is isolated MoveHead, B is isolated Bomb. This is not an automatic updateComputer scheduler.
+- **ComputerUseItem and AI item use:** the Game-local RNG, parameterless cooldown/candidate pass and per-state AI selection are integrated. The per-state order now includes both category4 Hold checks (including accelerated `Random(100) < 5*GetArmy(state)`), category3/2/1 combat bonus, category9/8, Shield5, Bomb7 and Teleporter6, with the native +0x18 short-circuit preserving priority. Ordinary AI candidates enter process13/31-pass ItemUsed for non-active states. AI category6 uses its independent +0x20 destination and separate `GetFreeArmy`/`IsTeleport`/temporary ARMY_DATA `+0xABBC` transaction, then process13 and process14; manual active-Sally category6 remains `+0xABB8`/process16. Fresh Free Map has narrow typed owners for inventory, General, +0x18/+0x1C/+0x20/+0x24; the complete raw 0xAC STATE_DATA image and unrelated opaque words are still absent and are not synthesized. See `docs/COMPUTER_AI_NOTES.md` §8.13–8.14.
+- **Windows capture-settlement integration (verified):** `C` on a defender-eliminated battle invokes the pre-existing ordered engine pipeline. Ordinary and Sally-zero-pending branches run ItemDrop/EventCheck(2,4), EventCheck(4,5)/PopupSetIn, SetBaseUser phase two, SetNewHead writes/EventCheck(2,5), phase-three army-speed/Field-HQ/sorted-base work, BGM request enqueue, EventCheck(2,6) and optional attacker-head update. Sally nonzero pending performs its separate SetBaseUser/Sally ArmyInit transfer. Windows MessageBeep is a temporary Sound(4) substitute; BGM queueing is not playback. Mid-sequence retries are locked after mutation. See `docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md`.
+- **Battle round implementation:** `GameEngineRuntime::runNativeDamageCalculateRound` reads attacker from live BASE_DATA +0x1C, calculates through the Game-local MT stream, atomically applies both sides' losses, then evaluates the post-loss outcome. `runNativeDamageCalculateRoundFromOwnedState` now assembles Game +0xA7EC/+0xA810, STATE_DATA +0x3C and conditionally the Sally provisional ARMY_DATA bonus internally. The SDL playtest host invokes one automatic round per active battle on a 1000 ms test interval after process-9 movement/AI; `F` toggles it, and explicit `R` remains available for diagnostics. Attacker eliminated → close battle; battle continues → permit next round; defender eliminated → latch capture-pending and block further casualty passes, then the host immediately attempts the existing settlement pipeline. This is a port pacing policy, not reconstructed AttackAnimation timing.
+- **Map32 capture bridge:** ordinary capture requires the Sound(4) caller acknowledgement, then itself executes native `ItemDrop(baseIndex)` using imported BASE_DATA/STATE_DATA and the Game-local MT stream before `EventCheck(2,4,baseIndex,old BASE_DATA+0x1C)`. It accepts `success`, `no_reward` or `already_processed`; missing native tables/RNG block EventCheck and leave +0x1C unchanged. Actual CheckBaseEvent geometry/group flags select Event10 for base11 and Event11 for base15 when old marker is zero. A nonzero old marker is preserved as auxiliary arg and doesn't match Map32's +19=0 filters. Queue/predicate/winner errors do not clear +0x1C. The zero-pending Sally path runs its native cleanup prefix first, then uses the same ItemDrop/EventCheck(2,4) continuation. The nonzero-pending Sally transfer path bypasses ordinary capture callbacks entirely.
+- **Engine-owned settlement planning/application:** GameEngineRuntime::buildNativeBattleSettlementPlan(outcome) derives both IsSallyBase checks, active state, raw pending-send, provisional ARMY_DATA owner and attacker main-head base from its own Game/BASE_DATA/STATE_DATA/ARMY_DATA state. Missing full native BASE_DATA fails closed instead of treating internal constructor zeros as native state. applyNativeBattleSallySettlement(plan) now applies either Sally transaction after any required SetBaseUser(active) owner transition and clears Game +0xA800 only for the matching army row. Nonzero pending bypasses ordinary capture; zero pending cleanup continues through ItemDrop/EventCheck(2,4) before +0x1C reset. End-to-end tests include Map32 Event10 on the zero path.
+- **Native ItemDrop / full-inventory UI (2027-01-01):** ARMv6 VA 0x161DC / ARMv7 0x156E4 share three ordered `threshold > Random(255)` checks with short-circuit draws, the one-shot BASE_DATA +0x2C bit0 and first-free five-slot inventory write. On a full inventory, slot sentinel5 leaves STATE_DATA unchanged and requests Game +0xA880/+0xA884. The capture host consumes the active-owner mode3 ItemGet request, then advances the UI through FullItemMessage and ReplaceItem; confirmation writes only the selected raw five-slot index, cancellation does not mutate. Regression coverage drives the actual Map32 base11 capture through reward selection, all three panels and the replacement commit, plus a separate cancel path. The offline viewer still does not implement native `sendStateData()` networking or reproduce the original ReplaceItem GL layout.
+- **Latest earlier verified Windows/native implementation checkpoint:** code/test SHA `dcc25a8784396dd89becef8dbbbd239ab4c3d274`, push run [52841150383](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52841150383): Python passed; native progression passed with **114 GameEngineRuntime test groups**; Windows/MSVC x64 viewer build passed; Windows CTest **7/7** passed; x64 viewer artifact [18279175116](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52841150383/artifacts/18279175116) uploaded. That historical run did not test Win32. The Windows CI now includes separate Win32/x86 and x64 MSVC matrix entries; x86 compatibility is not claimed until that job passes. This covers the GetItemIndex/cooldown fix, IsItemUse, category3/2/1 combat bonus and the parameterless ComputerUseItem cooldown/candidate pass. Actual ItemUsed/process13 presentation and category6 Teleporter transaction remain open. No live playthrough has been run.
+- **Remaining integration boundary:** there is still no complete production `Scene::Game`/Manager/AttackAnimation owner; Free Map runs a bounded process-9 composition rather than claiming whole-game parity. Native YAS timing is now connected for Teleporter inbound/move/outbound, Cannon mode0 target/shot/hit (15/7/19 ticks) and BombAnimation's one-shot hit child (19 ticks). Cannon target selection and sampled BombardFunc casualty resolution consume BASE_DATA +0x28 only after the final hit frame; active/union Sally loss paths are covered by native regressions. Manual process15 fallback retains and dispatches the next separate map tap through ordinary SDL map selection, without IsTeleport; adaptive tap-counter timing is now connected for process9/process15, and single-pointer drag pans through native scroll/clamp; the complete generic singleTapEnd side effects, long-press/touchGauge and pinch remain open. Historical archive boundary (superseded for the full source corpus): the earlier reduced research/code archive did not include effect_001.png, effect_003.png or cannon_001.png. Those images were later found in HillsAndRiversRemainFiles/Payload/国破れて山河.app/png.zip, copied byte-for-byte into resources/sdl3/yas_atlases/, and embedded by the SDL build. Do not describe them as absent from the source game; only live caller placement/parity remains to be play-tested. The Free Map host still lacks the complete raw 0xAC STATE_DATA image; unknown fields are not fabricated. Native StageConfig's SaveData::Stage progression locks and initFixGenerals static-pointer guard are still not reproduced by the SDL participant/General picker. The numeric difficulty/count screen is connected; Windows MessageBeep substitution, queued-only BGM and a complete live playthrough remain open.
+- **TARGET ORDER — OWNER-SET:** **1. WINDOWS — PRIMARY AND ACTIVE DELIVERY TARGET, WITH WIN32/x86 32-BIT AS THE REQUIRED BASELINE AND x64 ALSO REQUIRED; 2. ANDROID — REQUIRED SECOND TARGET; 3. LINUX — THIRD TARGET. macOS IS OUT OF SCOPE.** Complete the playable Windows milestone and verify both Windows architectures first, then Android, then Linux. Android must not be forgotten or silently skipped. Ubuntu headless/native CI is supporting test infrastructure only, not the Linux application deliverable.
+- **ANDROID TARGET SPECIFICATION (Stage 7; reserved until Windows playable milestone):** Android 5.0/API 21 minimum; build with SDK 36+ and NDK r28c+; ship both `armeabi-v7a` (ARMv7 32-bit) and `arm64-v8a` (ARM64). ARMv6 Android devices are not supported by the current SDL3/NDK baseline. `targetSdk` is API 36 for Google Play as of 2026-12-31 and must be rechecked at release. Full source and rationale: [docs/ANDROID_PLATFORM_TARGET.md](ANDROID_PLATFORM_TARGET.md).
+- **EventText control checkpoint:** original Skip/Log assets are embedded. Skip is shown from `Script::isSkipable() -> Game+0xD80 == EventText+0x1B4`, bounds `(347,3,128,48)`; Log bounds `(5,3,128,48)`; Slider has its own `+0x1C/+0x20` path and native hit rect. `GameApplication::createFromFreeMapFile()` loads/parses descriptors, runs `initializeFreeMapScriptEvents()` and installs the initialized snapshot before the app starts. `GameEngineRuntime::update()` automatically runs `runNativeEventCtrl()` because `FreeMapViewHost` supplies both Script command/controller interfaces; opcode35 routes through `ScriptSkipTargetCommandHost` to update `skipTarget11C`, and `ScriptEventTextCommandHost` mirrors that eligibility into +0x1B4 before creating the message. Skip release models `skipEnd` (clear +0x1B4, set Game+0xBE3 latch), then `Game::skip` (EventText step if Game+0xA87C==7, clear mode, then Script::skip). Script saved view +0x754/+0x758 comes from suspend words54/55; Game scale/position A644/A648/A64C comes from outer words4127–4129. The portable resume coordinator restores both owners and `native_map_view_transform.hpp` inverts normalized MapView coordinates into the SDL world camera using Matrix[40] and six stage/scroll tables. This is a world-graph projection, not pixel-exact native MapView rendering. ScriptInit opaque fields and native live pinch/zoom remain open. See `docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md`. **Resource correction:** EventText+0x38 uses `window_serihu.png`, now verified inside `HillsAndRiversRemainFiles/Payload/国破れて山河.app/png.zip` and embedded as a 128×128 CgBI atlas for the SDL renderer. `drawRight()` uses source `(112,112,16,16)` and destination `(332,139 + +0x18C,16,16)`; the separate `freemap_page_icon.png` is not substituted. The atlas resource/icon cell is implemented; exact native glyph texture/blend and full CommonWindow frame composition remain open. Details: `docs/EVENT_TEXT_ANIMATION_RUNTIME_NOTES.md` and `docs/EVENT_TEXT_RESOURCE_LOOKUP_NOTES.md`.
+- **Branch discipline:** keep implementation changes on `implementation/battlefunc-movement-pass`; PR #1 remains open and unmerged. At this checkpoint `main` is `a0759773a9edc3b6d27b9af72d3d7a1ecf1cbcfd`; PR #1 still records base `7b9de5c9a87758f56894becd410494f2be15e98e`, so do not merge it without reconciling the branch base.
+- **Research accounting:** Stage0–3 research remains 65.4% (17/26 weighted points). This is separate from application readiness.
 
 
+## Native end-of-game flow — implementation checkpoint (2027-01-01)
 
+## Native SetGameEnd faction-loss processing (2027-01-01)
 
+The SDL host now calls the Game-owned SetGameEnd pass. For every entered state not already marked at Game +0xA810, it reads native GetSoldier; only zero-soldier states are marked ruined. It then invokes type-4 EventCheck selectors 4 and 7 in native order. Selector 4 uses signed descriptor byte +19 equality. Selector 7 requires its candidate state to be entered and eliminated, then checks entered rival states 1..3: same-team states are ignored, and every different-team rival must still have soldiers. The host now returns the runtime's A810 flags on later updates instead of replacing them with four false values. Missing soldier/team/event inputs stop process 9 before Bombard/transition; a saturated Script queue follows the native ReserveScript direct-activation fallback instead of failing. State flags and earlier reservations are not rolled back, matching native sequential side effects.
 
+Regression covers the two event reservations and queue order, living-state preservation, selector-7 same/different-team cases, signed selector-4 comparison, already-ruined skip, and missing-ARMY fail-closed behavior.
 
+Follow-up commit `890de0fb` makes the selector order strictly fail-fast: selector 7 is not invoked until selector 4 returns an accepted result. The full 16-slot queue no longer blocks SetGameEnd: selector-4 and selector-7 reservations now use the native direct-activation fallback where required, while genuinely unknown winner/army/event inputs still stop and retain the exact continuation. The runtime now stores the exact failed selector as a sidecar continuation; the next Game update retries selector 4, or resumes directly at selector 7 if selector 4 had already reserved successfully. The exact EventCheck continuation is included in in-memory GameEngineGlobals snapshots (with a restore-round-trip regression), and a separate process-9 phase bit records any SetGameEnd failure that occurs before a selector is known (for example, missing A810/ARMY inputs). Both are cleared by a fresh GameStart(false); neither is misrepresented as a native Game/suspend field. Any later frame resumes at SetGameEnd rather than replaying Character/Computer/TurnEndFunc; the missing-A810 regression verifies that a newly available snapshot can then complete the same process-9 tail. The original queue-full behavior is now implemented from the paired ARMv6/ARMv7 `Script::ReserveScript` bodies (V6 `0x721F4`, V7 `0x709CC`): once all sixteen pending words are occupied, ReserveScript directly replaces active `+0x108`, resets command cursor `+0x10C=0`, operation state `+0x110=-1` and skip target `+0x11C=-1`, while leaving all sixteen queued indices untouched. `EventCheck`, `RunStartScript`, and Free Map EventDataInit now accept and report this fallback as a successful active reservation. A regression covers a one-shot type-5 descriptor: its +0x24 mutation is retained and the matched event is directly activated rather than treated as a failed reservation. Further regressions cover selector-4 then selector-7 when one slot remains (selector 4 queues; selector 7 directly activates) and map startup with more than sixteen immediate descriptors. The queue-full Tutorial side path is wired through the SDL presentation owner before active-event replacement. `FreeMapViewHost` resolves the returned message number through the native `Tutorial.strings` catalog (selector 4) and displays it only when that exact localization key exists; missing keys remain hidden. The standalone Free Map factory sets Game +0xA7E4 to 1, so its ordinary mode does not enter the Tutorial-only branch (mode 2); the callback remains available to a mode-2 owner. `runNativeScriptStart` accepts the same tutorial-message host for deferred-event overflow. A regression verifies callback order before direct activation.
+The Tutorial-mode `ReserveScript` overflow side path has also been projected: when Game +0xA7E4 equals 2, event indices 2/7/8/9/10 bypass the +0xB44/WarInfo write; other indices store the event index at Script +0xB44. Event indices 0/1/3/5 request WarInfo tutorial message numbers 4/12/16/8 respectively. The queue result carries this request so the adapter can call the corresponding WarInfo method without changing the generic activation semantics. Regression covers all four message mappings, the five excluded indices, and the non-Tutorial mode.  The process-9 integration regressions also verify that a failed SetGameEnd callback stops before Bombard/Lava/WarInfo and cannot schedule process 10, and that a later frame resumes at SetGameEnd without repeating Character/Computer/TurnEndFunc before it continues with Bombard/Lava/WarInfo. The Free Map adapter clears its prior callback-failure latch only after a previously pending SetGameEnd succeeds; ordinary Character/AI callback errors are not cleared by the same method. The engine refuses to enter Bombard while the sidecar continuation remains pending; a hostile-adapter regression returns success without consuming the pending continuation and verifies that the process-9 tail still stops before Bombard. Windows CI on the exact descendant commit remains the required compilation/runtime check.
 
+The SDL Result summary now displays time points and soldier points independently whenever their corresponding native input is known. The combined total and tier remain unavailable unless both Game +0xA7FC and Game +0xA808 inputs are present; the UI no longer hides a known component just because the other input is missing.
 
+The process-9 shell now evaluates the confirmed A850 winner gate only after the local Bomb/WarInfo tail, clears the SDL capture-notification display cache, resets Game +0xA890 and schedules process10. The registered process10 handler runs the existing atomic 30-row ArmyInit reset and enters process11. Process11 advances +0xA890 once per update through the strict 39th-increment boundary, then selects process18 when A850 equals active-state A7E8 or process19 otherwise. The SDL host freezes gameplay input and cancels pending taps/zoom as soon as process 9 schedules the end transition, then displays a terminal Result/GameOver summary panel. On the Result path it also calls the existing native time/soldier point projection and Story-tier recording helper, displaying time, component points, combined total and tier when the raw inputs are available; missing A7FC/A808 inputs remain explicitly unavailable.
 
+**Known integration boundary:** the native ChangeBaseUser deque itself is not imported; only the SDL visible capture-notification cache is cleared at the matching point. The fade progress counter and destination selector are native-derived, but the original endEventScene/Result/GameOver layouts, sound, controls and full result-data presentation are not ported. Process10 remains fail-closed when any of the 30 ARMY_DATA records is unavailable. Windows CI on the exact new commit must pass before calling this checkpoint verified.
 
+## Historical implementation/research handoffs
 
+## Archived handoffs
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-- **IOKit/AppSupport dependency checkpoint (2026-12-28):** IOKit and IOMobileFramebuffer have no `__mod_init_func` or ObjC class/category lists. AppSupport has ordinary `__objc_classlist`/`__objc_catlist`, but no non-lazy `__objc_nl*` lists and no module initializer. All three have no mangled C++ imports. AppSupport depends on sqlite3, Security, SystemConfiguration and ICU; IOMobileFramebuffer adds CoreSurface. Exact identities and dependency lists are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **UIKit private dependency checkpoint (2026-12-28):** IOSurface, MobileKeyBag and GraphicsServices each have no `__mod_init_func` or Objective-C class/category lists in either ARM slice. GraphicsServices has a direct libstdc++ load dependency but no mangled C++ imports; its other direct deps include IOMobileFramebuffer, CoreTelephony and AppSupport. Full SHA/UUIDs and dependency lists are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **CoreGraphics system-image checkpoint (2026-12-28):** CoreGraphics V6 UUID `ab0aeb3ff5013a5cbcd93c47e6a93407`, V7 UUID `65f6c8701b563542820a26b0dfc4f6a4`; neither slice has `__mod_init_func`, Objective-C class/category lists or direct C++ locale imports. Dependencies are libz, libicucore, CoreFoundation, libgcc_s and libSystem. Exact blob and ABI details are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **Dyld/Objective-C initializer-order checkpoint (2026-12-28):** the pinned SDK `usr/lib/dyld` proves state `0x2D` (45) callback precedes the image initializer vtable call in both ARM slices. `libobjc::__objc_init` registers that state callback; it enters `_load_images` / `_prepare_load_methods` / `_call_load_methods`. Foundation has one non-lazy `NSObject` category whose `+load` reads environment flags through `__NSInitializePlatform`; the scanned body and undefined-symbol tables show no direct C++ locale-ID path. `libSystem` has no direct libstdc++ dependency/import. UUID identity and private/transitive dependency closure remain Open. Full exact PCs and blob IDs: `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **iPhoneOS 4.3 SDK system-image checkpoint (2026-12-28):** the pinned `EachAndOther/Legacy-iOS-SDKs` revision `f188cd4e635c290c8a041ce857981c3d1baebdc9` contains ARMv6/ARMv7 Mach-O copies of Foundation, CoreFoundation, QuartzCore, SystemConfiguration, AudioToolbox, StoreKit, `libgcc_s`, `libobjc`, and `libSystem`. The six framework images plus `libgcc_s` have no `__mod_init_func`; `libobjc` has one entry to `__objc_init`, and `libSystem` one to `_libSystem_initializer`. No direct `ios_base::Init` / `locale::id::_M_id` imports were found in the scanned symbol tables. UUID match to the game's exact loaded runtime and Objective-C `+load` callback behavior are still Open. Full blob IDs, UUIDs, pointers and dependencies are in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **Named-locale and replacement-path checkpoint (2026-12-28):** `std::locale(const char*)` builds a separate `_Impl(const char*,size_t)` and installs `std::ctype<char>` under its public ID (`0x4F418 / 0x70418`). `_M_replace_categories` is reached from `_M_coalesce` with a newly allocated destination `_Impl`; it can copy facets into combined locales but does not mutate static `c_locale_impl` in place. Pair1/pair12 share the same `time_put<char>::id` object, so pair12 replaces pair1's slot. Exact paired evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`. **The current four query-helper `_M_id()` targets are confirmed separately below; do not mistake helper definitions for calls during static initialization.**
-- **Consuming game Mach-O checkpoint (2026-12-28):** the original app executable is SHA-256 verified and available from the already supplied Library ZIP. Its first `__mod_init_func` entry in both slices is `__GLOBAL__I__Z24IsDeviceOSVersionContainP8NSString`, whose static-init body calls `ios_base::Init::C1` on TU-local `__ioinit` (V7 `0x3478`, `r0=0x104ED0`; V6 `0x3CE0`, `r0=0x106ED0`). The app array has 127 entries and 126 Init C1 callsites; no later app C++ global initializer runs ahead of this first Init. App-local clean startup therefore confirms `ctype<char>::id` index27 and null classic slot27. The reduced game ZIP excludes system images; the separately pinned iPhoneOS 4.3 SDK now supplies several Mach-O candidates, but their identity against the exact runtime and their pre-app initialization effects remain to be verified. Exact paired evidence is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-- **Clean startup lazy-ID checkpoint (2026-12-28):** first `basic_streambuf<char>` constructs its default locale and triggers `_S_initialize_once()` / `_Impl(2)` before narrow `basic_ios::init`. The 28 installer calls allocate 27 unique IDs (pair1/pair12 share `time_put<char>::id`) at indices0–26. The first public `ctype<char>::id` query therefore receives index27, within the 28-slot bound but with a null classic facet entry; `has_facet` returns false and skips `use_facet`. The exact call order and application-Mach-O caveat are documented in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
-# Current handoff — 2026-12-27
+# Historical handoff — 2026-12-27
 
 - **Facet replacement call-graph checkpoint (2026-12-28):** named-locale C1 calls `_M_replace_categories`, which calls `_M_replace_category`, then `_M_replace_facet` (V7 `0x942E→0x8AD0→0x77B8→0x7780`; V6 `0xCFD4→0xC184→0xA4F0→0xA490`). The classic `_S_initialize_once()` path creates `c_locale_impl` through `_Impl(2)` and does not call these replacement methods. Next compare the numeric lazy IDs for `time_put<char>::id` and public `ctype<char>::id`; exact call graph is in `docs/RENDERER_NATIVE_PATH_AUDIT.md`.
 - **Cache-table checkpoint (2026-12-28):** _Impl::_M_install_cache (V7 0x79BC / V6 0xA82C) uses only _Impl+0x0C, the separate cache pointer table. It is called by the six narrow/wide numpunct/moneypunct __use_cache helpers, not by ctype. It cannot register public ctype<char>::id in the facet table at _Impl+0x04. Exact slots, store instructions and caller addresses are in docs/RENDERER_NATIVE_PATH_AUDIT.md.
@@ -1370,7 +1386,7 @@ Technical note: docs/YAS_FORMAT_NOTES.md, new “TutorialStatus V6 missing-table
 - All three results are immediately passed to Texture::createText at ARMv6 0xE7E48 / 0xE7E80 / 0xE7EB8, into TutorialStatus +0xAC[0..2]. They do not enter Texture::load.
 - Texture::createText calls createTextTexture; that path measures and draws NSString text with UIFont into an RGBA GL Texture. Thus wholebody_damon.png is a text fallback string, not a PNG load path.
 - The supplied reduced bundle has no o_.strings. Under ordinary NSBundle lookup behavior all three misses return the nonempty fallback value; this implies the same text string in all three labels. Apple documents the value fallback and NSShowNonLocalizedStrings exception at https://developer.apple.com/documentation/foundation/bundle/localizedstring%28forkey%3Avalue%3Atable%3A%29.
-- **Open:** full/original V6 resource set, external/runtime localization registration, NSShowNonLocalizedStrings device setting, and live rendered output. Do not claim a runtime screenshot or silently substitute Tutorial/CommonSentence.
+- **Confirmed from the full extracted catalogue:** no o_.strings or o_.lproj resource exists in the shipped app tree. **Open:** whether an external/runtime localization registration supplies this table, the NSShowNonLocalizedStrings device setting, and live rendered output. Do not claim a runtime screenshot or silently substitute Tutorial/CommonSentence.
 
 **Next bounded task:** trace whether Game::createTexture, TutorialStatus::update and TutorialStatus::draw are all selector-gated in ARMv6/ARMv7, and search the complete Mach-O for any alternate direct TutorialStatus::createTexture/getText/update/draw callsites that could replace the three V6 label values. Record the negative callsite census and exact branch addresses before closing the resource-override question.
 
@@ -1397,9 +1413,9 @@ Detailed ARMv6/ARMv7 flow is in docs/YAS_FORMAT_NOTES.md.
 - createTexture enters V7 0xB77C / V6 0xC0A4; reads NSBundle resource through File::readAllFileBundle and File::readAllFile.
 - If ifstream state after open is nonzero, readAllFile logs “File::readAllFile : invalid file(%s)” and calls __assert_rtn (V7 state 0x57858–0x57860/assert 0x57898 line27; V6 state 0x58D74–0x58D7C/assert 0x58ED4 line43). No empty/placeholder texture path exists.
 - bundlePath has no explicit nil guard between pathForResource:ofType:, UTF8String and std::string construction; the UIImage→CGImage path has no explicit nil guard either.
-- **Open:** both PNGs are missing from the supplied reduced ZIP only; full/original bundle presence is unknown. This is a conditional native failure-path result, not a live-device crash capture.
+- **Correction from the full extracted catalogue:** window_tutorial_01.png and checkmark.png both exist as root-level files at Payload/国破れて山河.app/, and are present in the companion repository's png.zip. Thus the missing-image failure branch does not describe the full supplied app bundle; it applies only when a runtime folder is genuinely missing either file. The Windows TutorialStatus renderer still needs to load/draw this pair. No device runtime capture is claimed.
 
-**Next bounded task:** trace the YAS Animation::open/load path for checkmark.yas, which is present in the archive, and determine whether it uses the same fail-fast file reader or a different resource pipeline. The TutorialStatus wait logic relies on this animation; keep the two PNG Texture resources separate from the .yas animation resource.
+**Superseding resource correction (2026-12-31):** the full extracted file catalogue confirms window_tutorial_01.png and checkmark.png as root-level files in Payload/国破れて山河.app/; both are members of the companion repository's png.zip and the Windows resource-preparation script extracts that archive beside the data/YAS files. The missing-image branch below is conditional only for a runtime folder that omits either file. The remaining work is to connect these confirmed images to the Windows TutorialStatus renderer, not to search for missing original assets.
 
 ## Latest confirmed checkpoint — checkmark.yas data and TutorialStatus texture override — 2026-12-10
 
@@ -2254,7 +2270,7 @@ The first SDL3 configure failure was only the Ubuntu runner's missing X11/Waylan
 
 ## Native PVR format recovered and parser implemented — 2026-12-10
 
-Inspected the Library app ZIP and both executable slices. The current trimmed bundle contains no .pvr files, but the Mach-O retains the PVR resource-name templates and loader. ARMv6/ARMv7 agree on the 52-byte PVR v2 header: PVR! magic at +0x2C, format byte 24/25 at +0x10, width/height +0x08/+0x04, data bytes +0x14, alpha-mask word +0x28, payload at +0x34. Format 24 maps to RGBA PVRTC 2bpp / GL 0x8C03; format 25 maps to RGBA PVRTC 4bpp / GL 0x8C02. Native derives up to 16 mip records from compressed byte count and uploads them with glCompressedTexImage2D. Texture::draw is a 4-vertex textured triangle fan. Exact addresses/formulas are documented in docs/PVR_TEXTURE_FORMAT_NOTES.md.
+Inspected the Library app ZIP and both executable slices. The separate reduced Library app ZIP examined for this 2026-12-10 checkpoint contained no .pvr files, but the Mach-O retains the PVR resource-name templates and loader. This does not describe the full companion source repository: it stores pvr.zip.001..004, and the full extracted catalogue records 683 .pvr files. ARMv6/ARMv7 agree on the 52-byte PVR v2 header: PVR! magic at +0x2C, format byte 24/25 at +0x10, width/height +0x08/+0x04, data bytes +0x14, alpha-mask word +0x28, payload at +0x34. Format 24 maps to RGBA PVRTC 2bpp / GL 0x8C03; format 25 maps to RGBA PVRTC 4bpp / GL 0x8C02. Native derives up to 16 mip records from compressed byte count and uploads them with glCompressedTexImage2D. Texture::draw is a 4-vertex textured triangle fan. Exact addresses/formulas are documented in docs/PVR_TEXTURE_FORMAT_NOTES.md.
 
 Added core/resources/pvr_texture.hpp and seven synthetic parser test groups. The parser is bounded and non-owning; it does not decode pixels. It explicitly rejects truncated pointers/payloads, zero dimensions/payload and level counts exceeding its 16-entry table. Local strict C++17 and ASan/UBSan builds passed. CI pending.
 
@@ -2270,7 +2286,7 @@ CI #1480 ran Python tests successfully and completed the existing native suites 
 
 CI #1481 passed for main SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`: 286 native test groups total (including 7 PVR parser groups), 52 Python tests, and the SDL3 platform build/CTest job. All three jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48631433959.
 
-The PVR test fixture is synthetic because the current trimmed app ZIP lacks PVR payload files. No claim of production asset validation or GPU upload is made. The parser is the resource-side prerequisite only.
+The PVR test fixture is synthetic because the separate reduced Library app ZIP used at that historical checkpoint lacked PVR payload files. The full companion source repository now confirms the split PVR archives and 683 extracted PVR paths, but this parser checkpoint still did not test original PVR bytes. No claim of production payload validation or GPU upload is made. The parser is the resource-side prerequisite only.
 
 **Next:** recover the UIImage/PNG upload and global GL render-state setup (projection/blend/scissor/draw order) before defining RenderDevice. A real PVR fixture remains necessary for production-file verification.
 
@@ -2866,3 +2882,473 @@ The full iPhoneOS4.3 SDK `libstdc++.6.0.9.dylib` matches the app's current7.9.0 
 **Deferred runtime-evidence follow-up (parked; not the active workstream):** use tools/lldb_capture_section9_heap.py to stop immediately before the first invalid LDRB and capture the parser's complete 0x3000-byte allocator class; the helper also replays every subsequent length-byte read within that captured block and reports the first next candidate outside it. The helper and synthetic-memory tests are committed; no live iOS 4.3 process/LLDB session is attached here, so no live byte value or post-block behavior is claimed. Do not invent either.
 
 
+
+## AI Teleporter target selection — native writer connected (2026-12-31)
+
+The missing destination writer was found in the overloaded `Scene::Game::ComputerUseItem(int,int)`, called once per entered computer state by `ComputerFunc`; the no-argument `ComputerUseItem()` remains the later candidate/cooldown pass. The original ARMv7 stores slot/source/destination at `0x1B530`, `0x1B554`, `0x1B564`; ARMv6 stores them at `0x1C1B4`, `0x1C1D8`, `0x1C1E8`. Target scoring follows the native base-row scan, `IsTeleport`, neutral source-power-minus-population score with `Random(2)` ties, and own-base attacker/defender `GetUnionParam × GetTotalSoldier` score with the source-power-half cap.
+
+The runtime has a typed live-session owner for STATE_DATA +0x20, mirroring to raw STATE_DATA when a raw record exists. It intentionally does not synthesize the full 0xAC record or persist the gap into the 40-word suspend payload. Category6 writes +0x18 inventory slot, +0x1C source, +0x20 destination only after `IsItemUse` succeeds, then the existing AI +0xABBC temporary-army path, ItemUsed/process13 and process14 arrival remain in use. Manual Sally +0xABB8 is unchanged.
+
+Regression now starts STATE_DATA +0x20 at -1, runs the parameterless pass first (no candidate), invokes category6 target preparation (source0/destination1/slot0), then confirms the later pass starts the existing temporary-army/process13/process14 path. Mixed-inventory regressions cover category8 overriding category9 and blocking later Shield/Bomb/Teleporter, Shield winning before Bomb, and Bomb's directional target. A further regression covers accelerated Hold: 20 active owner-matched armies count, a stopped owner-matched row and a foreign-owner row do not, and a positive +0x4C timer prevents the RNG draw. Category9/8 writes the selected owned candidate itself, and Bomb follows the native global max-power/direction3 fallback algorithm.
+
+CI run `52972499265` for the preceding code/test checkpoint passed all four jobs: Python, native progression, Windows Win32 x86 and Windows x64. A fresh run is required for the latest cadence/test-order correction and documentation checkpoint.
+
+Native YAS Teleporter playback is now connected to process 14: the host loads the three supplied clips, advances inbound/move/outbound with native update-tick durations, uses the /10.0f movement vector and 1.2 arrival threshold, and calls teleportArmyArrival() only after outbound completion. Focused C++ regressions cover the YAS parser/cursor and the three-phase sequence; the Windows workflow builds and runs both new targets.
+
+Native BombAnimation loads c_hit_001.yas and advances its one-shot child for 19 process-9 update ticks; updateBombItem resolves losses only after its final frame. Cannon mode0 uses the separate 15/7/19-frame target→shot→hit sequence and applies sampled casualties after 41 ticks. Process15 now preserves the post-prompt deferred map tap and forwards it once through ordinary SDL map selection without invoking IsTeleport; only the original adaptive tap-counter threshold and complete singleTapEnd side effects remain unmodeled. Bomb, Cannon and Lava Cannon now submit original cannon_001.png YAS frames through SDL_RenderGeometry; Teleporter submits effect_001.png/effect_003.png frames at its phase-owned animation position. Geometry markers remain only as a rendering fallback. Original assets are sourced from HillsAndRiversRemainFiles, not inferred from the reduced code archive. Bomb target-expiry is already connected to the live process-9 owner: TurnEnd produces ordered BombAnimation positions, the owner advances c_hit_001.yas on each process-9 tick, and the five-slot loss pass runs only after the animation queue is empty. Before the atlas import, SDL projected the current Bomb YAS frame's texture-record destination rectangles as frame-by-frame geometry only. That geometry-only checkpoint was superseded when cannon_001.png was recovered from the companion png.zip and embedded into the SDL viewer. Cannon mode0 now uses the confirmed owner vectors from `YAS_FORMAT_NOTES.md`: target/hit YAS frames expand at the ordered BASE_DATA target positions (+0x268), shot frames at the paired source positions (+0x25C), retaining turnEndBombard insertion order. This was the geometry-only pre-atlas checkpoint. The later YAS atlas integration checkpoint below supersedes it: Bomb, Cannon, Teleporter and Lava Cannon now use the original atlas pixels with source crops, UV flips and modulation through SDL_RenderGeometry. The remaining gap is live Windows visual placement/parity, not source-atlas absence. Historical archive boundary (superseded for the full source corpus): the earlier reduced research/code archive did not include cannon_001.png, effect_001.png or effect_003.png. They were subsequently found in the companion repository's png.zip, imported byte-for-byte and embedded by the SDL build. Keep geometry fallback only for runtime upload/validation failure, not because the original atlases are missing. Keep the typed STATE_DATA ownership narrow and fail closed for raw words that remain unknown.
+
+
+## YAS atlas integration checkpoint
+
+Original `cannon_001.png`, `effect_001.png` and `effect_003.png` have been copied byte-for-byte from `HillsAndRiversRemainFiles` into `resources/sdl3/yas_atlases/`. The build-time generator embeds their premultiplied RGBA pixels; SDL uploads them with `SDL_BLENDMODE_BLEND_PREMULTIPLIED` and submits YAS source crops/UV flips/modulation through `SDL_RenderGeometry`. Bomb, Cannon and Teleporter use textured frames first and retain geometry fallback. Next gameplay task: run the Windows viewer against the actual map/resources, verify visual placement and frame timing for all three effects, then integrate additional YAS atlas families (including Lava Cannon) using their confirmed animation origins. Keep `main` untouched.
+
+
+The expanded app contains four additional loose root PNGs: `sound_seekbar.png` (64×64), `effect_002.png`, `effect_004.png` and `base_flash.png` (the three effect atlases are 512×256). Their GitHub companion-repo ZIP representation is storage-only; the Windows EXE reads none of those ZIPs. All four original CgBI byte streams are embedded by the SDL build-time generator. The sound seekbar is used by the volume panel, and the native base-cursor draw path now selects exact 128×128 cells from `base_flash.png`. The remaining two particle atlases are embedded but are not attached to effects without a verified caller/source rectangle.
+
+
+Lava Cannon mode 1 is now also routed through the shared SDL textured YAS renderer: `c_sho_001.yas` (7 frames) and `c_hit_002.yas` (29 frames) both reference the embedded original `cannon_001.png` atlas. Zero-area records are skipped like empty native draw entries rather than forcing an entire frame to geometry fallback. Next gameplay task: run the current Windows viewer with the original `freemap.dat` and sibling YAS files, verify native shot/hit/Bomb/Cannon/Teleporter placements and frame cadence, then correct only caller-specific coordinate transforms exposed by that playtest. `base_flash.png` and `sound_seekbar.png` are present in the companion repo but their native crop/placement mapping remains open. Keep `main` untouched.
+
+## Native WAV SoundEffect playback — 2027-01-01
+
+Connected Script opcode32 (sePlayScript) to the native selector jump table
+and Manager::playSe index. The index-to-file order is recovered from the
+original ARMv7 Manager::loadSe: 30 loose WAV entries, indexes0..20 =
+se_01.wav..se_21.wav, 21/22 = se_22_1.wav/se_22_2.wav,
+23..28 = se_23.wav..se_28.wav, index29 = se_picker.wav.
+The independent 35-selector mapping is tested, including aliases and
+unsupported negative/out-of-range selectors.
+
+The SDL3 Free Map host now opens an optional default playback device, loads
+and caches requested WAV PCM with SDL_LoadWAV, and binds independent
+one-shot streams for overlapping effects. Runtime lookup is exactly
+<freemap.dat directory>/<native filename>; this is the same game root as
+the EXE by default. It reads only loose files and has no ZIP/archive path.
+A missing device or WAV does not block Script progression or base capture.
+
+Capture's native Sound(4) request now plays Manager index4 (se_05.wav)
+instead of the temporary Windows MessageBeep. Native ItemDrop's returned
+SoundEffect request is also played.
+
+The native CommonConfig shared gain (0.5 default) is applied to active and
+new SDL3 streams for both WAV effects and looping M4A music. Windows
+Media Foundation decoding and SDL3 streaming compile for both architectures.
+The real original WAV/M4A decoder smoke test is present in CI but is skipped
+until the read-only companion-repository token is configured; audible device
+output and loop-boundary parity still need a Windows run with the complete
+original loose game directory.
+
+## Native background music index table — 2027-01-01
+
+Recovered the ten-track array in original ARMv7 Manager::playBgm (0xE0434):
+0 title.m4a, 1 menu.m4a, 2 scenario.m4a, 3 game.m4a, 4 chance.m4a,
+5 pinch.m4a, 6 sorrow.m4a, 7 boss.m4a, 8 new_game.m4a, 9 add_scenario.m4a.
+The native code passes the selected basename and ".m4a" suffix to
+ipl::BackGroundMusic. The ordered basename table is available in
+core/resources/native_background_music_catalog.hpp, with bounds checked and
+tested. Streaming/decoding remains open.
+
+## Native M4A background music playback — 2027-01-01
+
+Windows BGM decoding now uses Media Foundation Source Reader on the loose
+<game-resource-root>/<native-track>.m4a path, converts the decoded samples to
+16-bit PCM, and feeds a dedicated SDL3 stream in four-second queue windows.
+The viewer replenishes the stream on each game iteration, looping from the
+cached PCM buffer. Script opcode31 starts BGM, opcode30 preserves the native
+byte+1==1 guard (without claiming a fade envelope), and opcode33 stops BGM.
+All ten track basenames are covered by the native sound/BGM catalog test.
+
+MF and COM resources are shut down after decoding; the decoded audio is
+retained for the playback lifetime. Remaining audio fidelity work is to apply
+CommonConfig BGM/SE volume, verify the OS AAC decoder with original assets,
+and compare native loop timing. This path reads only loose files from the
+game root; the executable has no ZIP dependency or resource-container lookup.
+
+## CommonConfig shared audio volume — 2027-01-01
+
+Recovered CommonConfig ARMv7 constructor default 0.5f at +0 (IEEE-754
+0x3F000000); the next three bytes +4..+6 are the enabled boolean settings.
+Both Manager::playSe and Manager::playBgm pass this shared volume value to
+their respective sound objects. SDL3 audio streams now receive the same
+native 0.5 default gain for one-shot effects and looping music. The host
+exposes setNativeAudioVolume() so a future Windows settings control can
+apply a changed preference live; updating the value changes existing streams
+as well as future streams. A Windows persistence/UI path for the native
+NSUserDefaults "volume" preference is not part of this checkpoint.
+
+## Original loose audio added to the Windows playtest bundle — 2027-01-01
+
+The companion repository tree confirms two repository-only storage inputs,
+m4a.zip and wav.zip. These containers are not present in the expanded game
+filesystem; their contents are the forty ordinary root files listed in
+file_catalog.csv and used by Manager::playBgm / Manager::loadSe. The staging
+tool now validates that exact 10-M4A/30-WAV catalogue, checks M4A ftyp and
+RIFF/WAVE signatures, then either copies the forty loose files from an
+already-expanded app directory or expands the two storage containers to
+those loose root paths. No container reaches the EXE's runtime directory.
+
+The Windows workflow sparse-checks out m4a.zip and wav.zip only when the
+read-only companion token is configured. The runtime package asserts all
+forty loose audio files exist and contains no ZIP/7z/rar files. A separate
+Windows smoke target runs SDL_LoadWAV on all thirty effects and decodes all
+ten M4A tracks through WindowsM4aDecoder without opening an output device.
+This checks actual source-file compatibility rather than only testing the
+static filename tables.
+
+## Audio follow-up correction — 2027-01-01
+
+The earlier active-checkpoint line saying MessageBeep remained in use and
+BGM was queued only is superseded: Sound(4) now plays se_05.wav, opcode32
+plays the native WAV selector map, and opcodes30/31/33 drive native M4A
+play/switch/stop through Media Foundation and SDL3. The common 0.5 native
+CommonConfig gain is applied to SFX and BGM streams. The current CI run
+builds the smoke-test target but does not execute it until the optional
+read-only companion repository token is configured.
+
+## Native root PNG playtest assets — 2027-01-01
+
+The actual expanded app catalog lists base_flash.png, effect_002.png,
+effect_004.png and sound_seekbar.png as standalone files directly under
+Payload/<app>.app. The companion repository stores these PNG bytes in
+png.zip only as a repository file-count workaround. sound_seekbar.png is
+confirmed in ARMv7 code at Boot::loadCommonTexture, EventText::createTexture
+and Config::createTexture; Config::createSlider attaches the loaded texture
+to its native slider control. The Free Map playtest preparation now stages
+all seven required PNGs as loose root files (including the existing cannon
+and effect sheets), verifies them against file_catalog.csv and checks the
+PNG signature. Both repository-storage expansion and already-expanded app
+copy output the same loose files; no ZIP is copied to or used by the EXE.
+
+## Free Map shared audio volume control — 2027-01-01
+
+Added a viewer volume panel toggled with V. It captures keyboard and pointer
+input while open, preventing map/base selection from receiving those events.
+Left/Down and Right/Up adjust the shared native CommonConfig volume in 0.05
+steps, Home/End set 0/1, and the slider can be clicked or dragged. The panel
+uses the confirmed Config::createSlider geometry 225,39,238x16 in the native
+480x320 coordinate space, scales it into the SDL output while preserving the
+native aspect ratio, and applies changes immediately to active and future
+SDL3 SFX/BGM streams. Escape or V closes the panel. This UI value is not yet
+persisted across application restarts.
+
+The visible bar and knob are currently SDL primitive shapes. The original
+sound_seekbar.png remains staged as a loose root asset; exact atlas UV/slice
+drawing is still separate from this functional control and is not claimed to
+match native Config texture rendering.
+
+## Persisted native audio volume preference — 2027-01-01
+
+The Free Map viewer now loads the shared audio volume from SDL's per-user
+preference directory (`SDL_GetPrefPath("metastigma-translations",
+"HillsAndRiversRemain")`) at window/renderer attachment. Changes through
+V-panel arrow keys, Home/End or mouse/touch slider are saved to
+`audio-volume.ini` in that user settings directory. Pointer drags are
+written once on release (or input cancellation), not on every motion event.
+The small versioned file is written through a temporary file and atomic
+replace; values outside 0..1, NaN and malformed preference contents are
+ignored, leaving the recovered native 0.5 constructor default.
+
+This preference is user configuration, not a game resource: it is not placed
+beside the EXE, does not alter the original game directory, and does not
+introduce archive/resource-container access. The store is covered by the
+GameApplication tests for round-trip, clamping, malformed input and cleanup.
+
+## Original sound seekbar CgBI atlas — 2027-01-01
+
+Added the exact root-level sound_seekbar.png bytes (SHA-256
+ed7bd421d47451ea643d8ac44afef92390c40c83e75b94ddd6f4c580f5b87e64) to
+resources/sdl3/yas_atlases and the existing build-time CgBI atlas generator.
+The generator embeds premultiplied RGBA; SDL uploads it with the same
+premultiplied blend mode as the other original atlases.
+
+The V-panel slider now draws its inactive capsule, active fill and circular
+thumb from source rectangles (0,25,24,13), (0,37,24,12) and (0,0,26,26)
+respectively. The control still uses Config::createSlider's confirmed
+225,39,238x16 logical bounds and the same volume pointer/keyboard behavior.
+The old geometry remains as a safe fallback if the atlas cannot be embedded.
+This connects the image to the visible volume control without changing the
+runtime resource root: the game EXE does not read PNG ZIPs.
+
+## Remaining original root CgBI atlases imported — 2027-01-01
+
+The validated loose root files are now checked into
+resources/sdl3/yas_atlases as their original CgBI PNG bytes:
+base_flash.png (512x256), effect_002.png (512x256), effect_004.png
+(512x256), and sound_seekbar.png (64x64). The build-time generator embeds
+all seven atlases into premultiplied RGBA and SDL uploads them with the
+existing premultiplied blend mode. Regression tests verify dimensions and
+SHA-256 for the four newly recovered files.
+
+The sound volume panel now uses the original seekbar capsule/thumb regions
+instead of the old primitive track and knob. The eight base_flash sprites
+and the effect_002/effect_004 particle atlases are embedded but are not yet
+connected to a guessed selector/crop: their native source/destination mapping
+remains tied to the relevant draw callers and must not be inferred solely
+from the artwork. main and the runtime loose-resource contract are unchanged.
+
+## Native base-cursor effect uses the original base_flash atlas — 2027-01-01
+
+Script::effectScript(mode0) resolves selectors18..23 to a BASE_DATA row by
+the command's matrix pair and appends the raw BASE_DATA +0x84/+0x88 cell
+origin to Script+0x76C. Script::drawBaseCursorEffect (ARMv7 0x719A0) uses
+subtype selector-17, chooses column=(subtype & 3), row=(subtype >> 2),
+and submits a 128x128 texture crop at that raw point. The exact mapping is:
+18→(128,0), 19→(256,0), 20→(384,0), 21→(0,128), 22→(128,128),
+23→(256,128). The code uses nearest filtering and draws only while
+Script+0x110==18, Script+0x75C==1 and Script+0x764==0.
+
+The SDL host now uses that source-cell table and the original embedded
+base_flash.png texture. Destination rectangles start at the raw BASE_DATA
+cell origin; no +32 base-center offset is added. A 128x128 geometry outline
+remains only if the texture is unavailable. The native blink toggles when
+Game+0xA690 is divisible by ten; because this SDL port does not yet expose the
+native absolute Game frame counter, the host preserves the ten-EventCtrl-
+update blink interval with a local phase. The 61-update wait/release condition
+remains the already implemented native threshold.
+
+## Native ItemEffect YAS and atlas selector mapping — 2027-01-01
+
+Recovered the ARMv7 ItemEffect selector table from the original Mach-O and cross-checked the native YAS texture-name tables. The first argument to ItemEffect::play(selector, mode) selects both the YAS clip and its PNG atlas; the second argument selects playback mode. The confirmed table is recorded in docs/NATIVE_ITEM_EFFECT_ASSET_SELECTOR_CATALOG.md and implemented in core/resources/native_item_effect_asset_catalog.hpp with regression coverage.
+
+This exposed and corrected a real SDL Teleporter resource mismatch: native playTeleportIn uses selector 6 (e_jiin_001.yas / effect_003.png), while the host had loaded e_sodo_001.yas (selector 8 / effect_001.png). Move and outbound remain selectors 12 and 13 (e_jiwa_001.yas and e_jien_001.yas). The host now resolves all three through the selector catalog. The generic YAS draw plan already consumes the exact source/destination rectangles, signed flips and modulation from each YAS record; no hand-authored UV table was added.
+
+The new test target is included in CMake and the Windows SDL3 workflow. No main changes were made. PR #1 remains the active implementation branch. The catalog and inbound selector correction are committed on implementation/battlefunc-movement-pass; the corresponding GitHub Actions run was not yet visible when this handoff was updated.
+
+Superseded by the completed Hold/Shield presentation integration recorded below; the remaining selector-specific item visuals are outside the current connected set.
+
+## Native Hold and Shield ItemEffect presentation — 2027-01-01
+
+Supersedes the previous open-item note: the original Hold and Shield position lists and looping ItemEffect visuals are now connected to the SDL Free Map renderer. ARMv7 `playHold()` uses selector 10 (`e_stco_001.yas`, `effect_002.png`) and `playShield()` uses selector 11 (`e_bloc_002.yas`, `effect_003.png`), both with loop mode 2. `Game::getHoldPositions()` is projected from the four STATE_DATA Hold timers and every owned ARMY_DATA row via native GetArmyPoint; the native scan also includes stationary rows with negative progress and no destination/chain fields; `Game::getShieldPositions()` scans all 100 BASE_DATA rows and projects raw `+0x84/+0x88` origins whenever `+0x30` is positive; its native scan does not gate on the `+0x00` occupied marker.
+
+`GameEngineRuntime::update()` now calls the platform ItemEffect presentation seam once per Game update. `FreeMapViewHost` loads and validates the two YAS assets, maintains one looping cursor per effect, refreshes the native position vectors and expands each current frame through the existing YAS frame draw plan. If required live source fields are unavailable, the corresponding origin list is cleared so a stale visual cannot remain. Tests cover multi-position cursor lifetime, Hold route point selection, Shield raw base origins and fail-closed missing army data.
+
+The loose-resource staging and Windows runtime manifest now include `e_jiin_001.yas`, `e_stco_001.yas`, `e_bloc_002.yas`, and `effect_003.png`. These are staged as ordinary files beside the EXE; no runtime archive access was introduced. CMake and the Windows x86/x64 workflow build/run the new position and animation tests. The latest run for this branch was queued at the time of this handoff update; do not treat it as passed until a completed Windows result is available.
+
+## Generic native one-shot ItemEffect presentation — 2027-01-01
+
+Connected all confirmed generic `Game::UseItem` one-shot selector visuals to the SDL Free Map renderer. ARMv7 passes the normalized item category (`itemId % 10`) through `ItemEffect::play(int)`, which uses mode1 (`play_once_and_hide`). Selectors0–4 use `setPositions` and every BASE_DATA origin whose owner `+0x04` matches the acting state: 0 e_hors/effect002, 1 e_cast/effect004, 2 e_atta/effect001, 3 e_defe/effect002, 4 e_stin/effect002. Selectors8 and 9 use `setPosition` for the selected base: 8 e_sodo/effect001 and 9 e_merc/effect003.
+
+After the 31st ItemUsed pass, `GameEngineRuntime` publishes a generation-tagged presentation request carrying the category selector and, only for selectors8/9, the selected base index. `FreeMapViewHost` consumes it, loads/validates the matching original YAS and selector atlas, projects the exact native position list and renders one shared one-shot cursor; unsupported selectors are not replaced with another clip. Completion hides and releases the positions. Regression tests cover the request and both owned-base-list and single-base positioning. The Windows loose-resource staging and checks include all seven YAS files; the EXE continues to access only loose files beside itself.
+
+## Generic Game::UseItem ItemEffect selectors 0–4, 8 and 9 — 2027-01-01
+
+Extended the live one-shot ItemEffect presentation to every confirmed generic one-shot branch. ARMv7 passes the normalized item category (`itemId % 10`) to `ItemEffect::play(int)`, not the original tiered inventory ID. Categories0–4 use `setPositions` and every BASE_DATA origin owned by the acting state; categories8/9 use `setPosition` and only the selected BASE_DATA row. The confirmed clips are selector0 e_hors/effect002, selector1 e_cast/effect004, selector2 e_atta/effect001, selector3 e_defe/effect002, selector4 e_stin/effect002, selector8 e_sodo/effect001 and selector9 e_merc/effect003. The generation-tagged request preserves the normalized selector and carries the selected base index only for selectors8/9. The SDL adapter resolves only loaded catalog entries and draws one shared one-shot cursor at each native position.
+
+The Windows loose-resource bundle now stages all seven one-shot YAS files alongside the dedicated Teleporter inbound/move/outbound and Hold/Shield clips. Hold selector10 and Shield selector11 remain separate looping position owners. All visuals use the exact YAS frame geometry and the embedded original effect_001–effect_004 atlases. No main changes or runtime ZIP access.
+
+## Native BASE_DATA and four-arrow pointer selection — 2027-01-01
+
+Replaced the SDL viewer's arbitrary 18-pixel nearest-base selector with the ARMv7 `BASE_DATA::contain` geometry: the raw `+0x84/+0x88` cell origin and a 128×128 rectangle, after rejecting `baseTypeIndex == -1`. Pointer coordinates are converted back through the inverse of the same SDL map projection used for rendering. The ordinary map selector and Teleporter destination selector now use this shared hit test.
+
+Added the four native 64×64 direction-arrow regions around the selected BASE_DATA origin. Their native direction-slot order is Up=0, Down=1, Left=2, Right=3. Taps are checked before ordinary destination-base selection, resolve against the existing four neighbor links, and feed the same manual Sally send commit. The viewer now draws enabled/muted arrows around the selected source and its input hint describes tapping arrows. Regression tests are registered in CMake and the Windows x86/x64 workflow.
+
+Source evidence and the remaining `isSelectDestBase` boundary are recorded in `docs/GAME_TOUCH_GAUGE_STATE_NOTES.md`. No ZIP/resource lookup was added and no main changes were made. The Windows Actions runs for the newest branch commits were queued at the time of this checkpoint; only mark the change green after the x86 and x64 jobs complete.
+
+## Remaining native ItemEffect category routes — 2027-01-01
+
+Connected the remaining confirmed one-shot Game::UseItem routes to the existing SDL ItemEffect presenter. Categories 0–4 use selectors 0–4 and the native owned-BASE_DATA setPositions vector; categories 8 and 9 use selectors 8 and 9 with the single selected BASE_DATA setPosition origin. These are one-shot mode-1 YAS cursors. The separate looping Hold selector10 and Shield selector11 presenters remain independent and continue to refresh from their native live position lists.
+
+The selector-indexed resource table has ten slots, with only native selectors 0–4 and 8–9 populated. Its validation checks only those seven slots; missing selectors 5–7 are not treated as load failures. Loose-resource staging and the Windows runtime manifest now include e_hors_001.yas, e_merc_001.yas and the effect_001.png atlas needed by selectors 0, 2 and 8. The runtime EXE still reads loose files from its resource root; ZIPs are only used by CI tooling to stage source files, never by the game.
+
+Regression checks cover the category8 Field HQ and category9 Draft presentation requests, including their selected base indices, and the raw single-base origin helper. Windows x86/x64 Actions were triggered for the latest branch commits but were still queued at this checkpoint; no green result is claimed yet. PR #1 remains on implementation/battlefunc-movement-pass; main was not changed.
+
+
+## Script opcode 36 interactive branch choice — 2027-01-01
+
+Connected the previously blocking Script yes/no wait to the SDL Free Map input
+and presentation path. The original `yesNoScript` command supplies two signed
+BE16 nested-command targets: bytes +1..+2 are stored at Script +0x73C and
+bytes +3..+4 at +0x740. Native `SelectFunc` reads +0x740 for numeric choice 0
+and +0x73C for choice 1, writes that target to Script +0x10C, then clears
+operation state +0x110. The new portable helper preserves that mapping,
+validates the selected branch against the active event's loaded command vector,
+and fails closed on malformed or out-of-range data.
+
+The SDL host now presents two neutral `Choice 1` / `Choice 2` buttons. The
+player can choose by clicking/tapping a button, pressing 1/2, or moving with
+the arrow keys and confirming with Enter/Space. It does not invent localized
+Yes/No captions: opcode 36 carries branch indices, not button text. The
+selection is committed through the EventCtrl SelectFunc phase, so the script
+remains blocked until actual user input and then resumes from the native
+branch target.
+
+Nine regression groups cover signed target decoding, the selection/target
+mapping, commit and state clearing, invalid input, missing data, range checks
+and the end-of-event boundary. The test is registered in CMake, native
+progression CI, and both Windows x86/x64 builds. These changes remain on
+`implementation/battlefunc-movement-pass`; no main changes or runtime ZIP
+access were introduced. The latest Windows checks must finish before this
+checkpoint is marked CI-verified.
+
+
+## Free Map WarInfo lookup and win-requirements overlay — 2027-01-01
+
+The no-op `GamePlayPostLavaHost::updateWarInfo()` is now connected to the confirmed native message lookup. Fresh Free Map attaches with Game +0xA7F4 selector100, matching GameStart(false). `Script::winInfoScript` opcode14 stores its unsigned byte into the same selector projection and triggers a refresh. The host resolves `(Game+0xA7E4, Game+0xA7E0, Game+0xA7F4)` through `resolveEventTextMessage()` and the existing Event::Data vector / English localization catalog; the initial Map32 tuple is `(1,32,100) -> (tableSelector=0, resourceKey=70)`. The visible overlay uses the loaded `Game.strings` value instead of inventing a requirement caption. It intentionally does not claim native WarInfo texture geometry or `WarInfo::getText` formatting. Unknown vectors, empty rows and missing localization remain hidden/fail-closed.
+
+The Event name/message lookup test now also covers the exact Map32 initial selector, empty-vector behavior and unsupported map/mode cases. It is registered in CMake/CTest and included in Windows x86/x64 builds. The work remains on `implementation/battlefunc-movement-pass`; no main changes or runtime archive access were introduced. Verify Actions for the latest commit before treating this slice as passing.
+
+
+
+## Free Map StageConfig before participant setup — 2027-01-01
+
+The standalone Windows SDL viewer now opts into a StageConfig screen before
+participant/General setup. The host does not run SetFreeItem or queue the
+startup script while this screen is visible. Confirming the selection commits
+Game +0xA7F0 (difficulty index) and Game +0xA82C (initial item count), then
+continues through the existing participant/General selection and native
+inventory/start-script path. Embedding hosts and tests keep the previous
+direct-start behavior unless they explicitly call
+`enableStageConfigScreen()`.
+
+The controls use only grounded native bounds: difficulty index 0–4 (fresh
+default 1), and starting items 0–5 (the five native STATE_DATA inventory
+slots). Initial item defaults remain map-specific: ordinary maps 2, map IDs
+11/31 zero, map ID18 three. The panel supports Left/Right for difficulty,
+Up/Down for item count, Enter/Space to continue, and mouse/touch on the
+`-`/`+` controls and the continuation row. It displays numeric difficulty
+indices rather than inventing difficulty names.
+
+Added `core/game/native_free_map_stage_config.hpp` and five regression groups
+for fresh-map defaults, difficulty boundaries, inventory-slot bounds,
+invalid-value rejection and zero-delta behavior. The test is registered in
+CMake/CTest and included in native progression plus Windows x86/x64 builds.
+The current CI run must pass before this checkpoint is considered verified.
+The runtime still loads loose files from the resource root and does not open
+ZIP archives.
+
+
+## Native ItemDrop full-inventory flow — 2027-01-01
+
+Connected the ItemDrop result to the battle capture host. After the capture-side transaction succeeds, the host consumes `capture.itemDrop` only when `activeOwnerPresentationRequested` is set and presents the native ItemGet request. For a full inventory, dismissing ItemGet advances to FullItemMessage and then ReplaceItem. The replacement list comes from the active player's five raw STATE_DATA slots; localized names are shown when loaded, with stable item-ID fallbacks. Keyboard, mouse and touch controls select the raw slot. Confirm uses `replaceNativeItemDropInventorySlot()`; cancel never invokes the write helper.
+
+Added five pure replacement-helper regression groups and Windows host coverage. The Map32 base11 capture test now forces a reward while the active inventory is full and exercises the real capture→ItemGet→FullItemMessage→ReplaceItem→raw-slot commit path. Another host test covers cancellation without mutation. The UI does not claim native GL layout parity, and `sendStateData()` networking remains an explicit offline-viewer limitation. CI for the latest branch SHA must pass before this checkpoint is considered verified.
+
+
+The generic `initializeFreeMapScriptEvents` projection accepts the caller's Game +0xA7E4 mode and passes it through to the same `ReserveScript` queue owner, including the Tutorial +0xB44 write on queue saturation. The SDL Free Map factory initializes its mode selector to 1 **before** EventDataInit and supplies that exact value; it does not pretend the standalone viewer is in mode 2. A mode-2 regression checks the +0xB44 result for the 18th immediate event and confirms the sixteen pending words remain unchanged.
+
+
+## ReserveScript Tutorial callback integration — engine EventCheck verification
+
+The queue-full Tutorial path is now covered end-to-end through `GameEngineRuntime::runScriptEventCheck`, not only at the queue primitive: a mode-2 type-5 EventCheck with all sixteen pending words occupied dispatches the exact message number (4) to the injected const Tutorial host before activating event 0. The deferred `RunStartScript` path has a separate callback-order regression, and the SDL Free Map owner resolves callback numbers through the loaded `Tutorial.strings` table before displaying the localized text. This closes the callback wiring for both runtime reservation entry points. The previous branch HEAD `268e5caddf9ca285d5cad48a0cf9e40f6559a9d1` had a fully green Actions run (native progression, Python, Windows x86 and Windows x64); this additional assertion needs its own exact-SHA CI result.
+
+
+## Free Map original base and infantry presentation — 2027-01-01
+
+The Windows Free Map viewer no longer has to represent every occupied base as a 12×12 debug square. The resource-preparation tool now stages the original root-level base.png, base_r.png, base_b.png, base_y.png, base_p.png and four matching medium infantry PNGs (heisi_m_r/b/y/p.png) from the expanded game filesystem. At preparation time it decodes the PNG/CgBI pixels and writes 32-bit alpha BMP companions; the executable loads those loose BMP files with SDL's built-in BMP loader, so SDL_image and runtime archive/PNG access are not required.
+
+FreeMapViewHost::drawMap() now draws owner-coloured base sprites at occupied BASE_DATA nodes, keeps a visible marker fallback for older/incomplete resource folders, adds a small infantry marker plus garrison total label only when a positive soldier count is present in the owned BASE_DATA snapshot (neutral garrisons use a grey-tinted generic infantry silhouette), and uses the matching medium infantry sprite for an army whose native route geometry is valid. The existing army loop still does not invent stationary or moving armies where ARMY_DATA has no configured active route. The selected owner sprite palette follows the viewer's existing State0 red / State1 blue / State2 yellow / State3 purple presentation mapping; native GL pixel/layout parity and exact scale remain unverified.
+
+**Important for the next Windows playtest:** regenerate the loose runtime resource folder with the updated tools/prepare_free_map_resources.py from this branch, using the existing expanded app filesystem or the companion repository storage checkout and file_catalog.csv. This creates the new base*.bmp and heisi_m_*.bmp files beside the loose game assets. Copy the new x86 or x64 EXE beside that resource folder. An old resource folder made by the previous helper does not contain these BMPs and will intentionally show the debug fallback.
+
+The user screenshot exposed the remaining gap: the previous build was a terrain/road viewer with tiny debug base/army markers, not an acceptable gameplay presentation. This checkpoint corrects that renderer path, but it does not claim that a complete live playthrough has been run or that every base has a visible garrison: the StageConfig and participant setup screens still precede RunStartScript, and moving infantry is only shown when an actual configured ARMY_DATA route is active. The exact descendant Windows x86/x64 CI result is required before distributing the refreshed executables.
+
+
+## Primary Windows Story executable and first-stage bootstrap — implementation in progress — 2027-01-01
+
+The primary Windows entrypoint is a separate CMake target, `hnr_sdl3_game.exe`; the old `hnr_sdl3_free_map_viewer.exe` remains a separate diagnostic/post-story executable. The previous generic four-button menu (New Story / Continue / Free Map / Exit) was not the native title screen and is superseded by the partial Boot/Title port below. Free Map remains a separate branch, not the default start path.
+
+Story startup uses `createFromStoryFiles(map.dat, stage.dat, stageIndex=0, playerGeneralId, ...)`, never `freemap.dat`. `StoryMapResource` accepts exactly the original thirteen `map.dat` sections; the independent Free Map loader retains its forty-section contract. `StoryStageData` reads the ten 18-byte native rows and preserves the opaque tail. The first Story factory now applies the selected player's General, the three stage-file General selectors, and the three corresponding five-slot item arrays to both its EventDataInit inputs and persistent StateData inventory projection. The player's five item slots are left at the native empty sentinel until player item selection is implemented; Free Map's random SetFreeItem path is not borrowed.
+
+The stage-zero Windows bundle includes the original `map_st00` 4×4 PVR terrain, `Introduction.strings`, `StoryTxt00.strings`, title art, `stage01.yas`/atlas, and `b_start_001.yas`/atlas. Story localization is checked before launch. The host sequence is process 0 Introduction → process 2 FadeIn → process 4 MapView → process 3 stage animation → native deferred RunStartScript/type-1 opening event in process 1 → `b_start_001` process 8 → gameplay process 9. The Story factory has a C++ regression fixture checking the thirteen-section map, selected General, stage.dat General/item rows, immediate type-0 reservation, deferred type-1 slot, and rejection of a forty-section Free Map DAT.
+
+**Verification status:** all four GitHub Actions groups passed on exact HEAD `10e37f10828022742f9c4a76184e0c199c6d998a`: Python tests, native progression tests, Windows Win32/x86 MSVC build/runtime tests, and Windows x64 MSVC build/runtime tests. The run produced `hnr_sdl3_game.exe` artifacts for both architectures (`hnr-sdl3-game-exe-windows-x86`, `hnr-sdl3-game-exe-windows-x64`). These are executable-only artifacts: the original resources are not bundled. The binaries were independently checked as PE x86 machine `0x014c` and PE x64 machine `0x8664`. PR #1 remains on `implementation/battlefunc-movement-pass`; base/`main` is unchanged. CI success verifies compilation and automated tests, not a GUI smoke test or full campaign playthrough.
+
+**GameStart(false) reset coverage:** Story calls the shared owned-runtime reset, now modelling the confirmed false-start writes to A7F4/A7F8/A7FC/A800/A744/A808/A810/A814/A828/A850 and the raw AC3C/AC40 words. A C++ Story factory test asserts those fields, the A744 countdown and Bomb loss/match fields. The Story path deliberately does not inherit Free Map's A7EC participant mask; its Story-specific initialization remains an open point rather than assigning a guessed mask.
+
+**Known scope still open:** only Story stage index 0 is bootstrapped and its `map_st00` tiles are staged. The runtime does not yet replace its owned MapState/StateData from later `map.dat` sections after a Story victory; Continue/save restoration is not exposed by the current Story menu; and no full first-stage playthrough has yet verified every original opening-event command against the SDL host. A real Windows smoke test of New Story through process 9 is still required. After the first stage is playable, connect the native next-stage map-load transition and its matching `map_st01..` resources rather than assuming the map index alone is sufficient. The separate `HRR_Story_Game_Windows_10e37f10.zip` contains the x86/x64 EXEs only; each matching EXE must be copied beside the original fully extracted loose resource tree before launch.
+
+## Native Boot / Title resource and TitlePicker port — implementation checkpoint — 2027-01-01
+
+The primary entrypoint no longer draws the former four fixed SDL buttons as its title screen. The original Mach-O exposes separate `Scene::Boot`, `Scene::Title`, `Scene::TitlePicker`, `Scene::StoryMenu` and `Scene::FreeMenu` classes. `Manager::sceneFactory` creates Boot as scene 0 and Title as scene 1; Boot's fade path requests the Title transition. The SDL entry now renders the original root `logo.png` and `copyright.png` assets in a separate Boot phase, then opens the 480×320 title canvas.
+
+The original root `title_mov.yas` is loaded through the existing YAS parser/cursor/texture renderer. The file has 101 frames and references six non-empty atlas slots: root `title_back_001.png`, `title_cha_001.png`, `title_black_white.png`, `title_black_bg.png`, `title_fog.png`, and `English.lproj/title_name_001.png`. The empty first name slot is a reserved sentinel and must be skipped. YAS atlas lookup now tries `English.lproj` first and the app root second because the native title movie mixes both locations. The renderer uses direct 480×320 canvas coordinates for this title animation, rather than the Free Map world projection. The title movie must play once and hold its final frame; its playback mode is `hold_last_frame` (native mode 0), not the looping mode 2.
+
+The original mode-label atlases were decoded and inspected rather than treated as generic buttons:
+- `title_mode_select_001.png` is 256×256 and contains six 40-pixel rows: Story Mode (ID 0), Free Mode (ID 1), Epilogue (ID 2), Resume artwork (ID 3), Network Play (ID 4) and Tutorial (ID 5).
+- `title_mode_select_002.png` is 256×128 and contains Description (ID 6) and Options (ID 7) in the same 40-pixel row layout.
+- `title_mode_select_004.png` is 256×64 and contains the Start Game artwork.
+- Alpha bounds were measured from the original CgBI PNG pixels. SDL renders individual 225×40 atlas crops, not the complete stretched sheet or debug-font labels.
+- **Resume is not a TitlePicker list entry.** Native `TitlePicker::createList` orders the potential entries Story, Free, Tutorial, Epilogue, Network, Description, Options; it includes Story, Free, Epilogue, Network, Description and Options only when their respective saved `SaveData::Mode` flags are set, while Tutorial is unconditional. The Resume art is consumed by the Story save/resume path, not by this mode vector.
+- Native `TitlePicker::createSequence` forms five circular rows around the selected entry. SDL now mirrors this five-row sequence for its unfiltered seven-mode development list, and a row tap changes selection while Start Game is a separate action. The list is **not yet filtered from the original persisted Mode flags** because the Windows entrypoint does not yet bridge the iOS `NSUserDefaults` store or a compatible Windows persistence record.
+- When the native mode list contains only one entry, `TitlePicker::draw` draws Start Game without the normal list/cursor/help layers. This single-entry branch and the full native drawMenu clipping/animation are not yet ported.
+- Native `TitlePicker::getTouchRect` returns {10,60,470,260}. Native `TitlePicker::drawGameStart` uses the 256×64 Start Game image at (221,187); those values are retained in the SDL logical canvas. The cursor currently uses the recovered anchor/size but not its native dynamic movement calculation.
+
+**This remains a partial port, not native scene parity.** The Boot fade duration and composition are an SDL approximation; the actual Manager scene object/state machine is not yet ported. The full TitlePicker clipping, per-row UV animation, cursor movement, help-text animation and draw order are not reproduced. StoryMenu and FreeMenu are still partial SDL handoffs, not native child scenes. The original Mach-O's `StoryMenu::createButton` loads `English.lproj/load_button.png` (256×512), whose first three 256×64 normal/selected row pairs are labelled Load data, New and Resume. SDL now loads that atlas and draws those actual row crops. New routes into the existing stage-zero Story bootstrap through the interim General picker; Load data and Resume deliberately fail closed because Windows Story save/load persistence is not connected. Back remains an interim SDL hit target, and the button positions, conditional visibility, selected-state animation and callback field mapping are not yet a pixel/behavior-exact port. Free still routes to the separate Free Map viewer and does not reproduce its native three-button child scene. Tutorial/Epilogue/Network Manager paths, saved Mode filtering, Story suspend detection, and native child-menu scene transitions remain open. No interactive Windows GUI smoke test or complete Story playthrough is claimed.
+
+The Windows resource preparation tool stages the original loose Boot/title PNG resources without creating BMP companions; its fixture verifies root `title_mov.yas`, all six movie atlases, and the StoryMenu button atlas. The original Mach-O directly references `load_button.png` from `StoryMenu::createButton`; the 256×512 image contains Load data/New/Resume rows in normal and selected states. SDL uses the corresponding 256×64 crops. The separate English-locale `freemap_back_button.png`, `freemap_no_button.png`, `freemap_ok_button.png`, and `freemap_yes_button.png` are 256×64 CgBI controls staged for the later FreeMenu/control port; they are not the StoryMenu atlas. The executable still reads ordinary loose files and does not open or extract repository-storage ZIPs.
+
+**Verification discipline:** exact HEAD `7e176d2e28029c175aee27b42294c3f04139108b` passed Python, native progression, Windows x86 and Windows x64 jobs. The subsequent StoryMenu `load_button.png` integration and its resource-count fixture correction are on descendants of that commit; an exact-SHA CI result for the latest branch HEAD is still required. CI success verifies compilation and automated tests, not GUI appearance, native button geometry, or a full campaign playthrough. PR #1 still targets `main`; no change to `main` is part of this checkpoint.
+
+
+
+### TitlePicker composition correction — 2027-01-02
+
+Compared the SDL title screen with the original MobyGames title-screen capture (960x640; added 2011-11-26) and re-read the original ARMv7 TitlePicker implementation. The menu labels are on the right, with the original selected Story description inside the lower frame; the old SDL port incorrectly placed five fixed labels on the left, showed all seven modes unconditionally, drew Start Game every frame, and painted the help text with SDL debug-font text.
+
+The native \`createList()\` flags/order are: Story (SaveData::Mode byte 0), Free (byte 1), Tutorial (unconditional), Epilogue (byte 2), Network (byte 5), Description (byte 3), Options (byte 4). Resume is a StoryMenu row, not a TitlePicker list entry. \`createSequence()\` wraps five neighbors around selected index. The recovered row Y values are 117, 141, 165, 205 and 245; the native row scales are 0.6, 0.8, 1.0, 0.8 and 0.6. Windows still has no NSUserDefaults bridge; its boot defaults expose Story, Free, Tutorial and Options to reproduce the public title-screen state, and are not represented as a port of user save preferences.
+
+The one-item branch of \`TitlePicker::draw()\` draws only the Start Game atlas at (221,187), 256x64. Multi-item menus do not draw Start Game. Native help frame geometry is (214,240), 244x64; native help-text texture position is (224,246). \`createHelpText()\` uses the iOS system font at size 14, so Windows now uses the existing GDI system-font rasterizer to create actual SDL textures instead of using \`SDL_RenderDebugText\`. The draw order is menu rows, help frame, separate help-text texture.
+
+**Still open:** the Windows SaveData::Mode persistence bridge, exact reproduction of both native GL clip-plane passes and their easing/alpha interpolation, and the per-mode \`drawNewStage()\` badge state/animation using \`English.lproj/freemap_new.png\`. The current row clip matches the three visible central entries in the public title-screen reference; it is not claimed to be a byte-exact translation of the original clip-plane math. No Windows GUI screenshot is claimed until the next exact-HEAD CI build can be launched with the original loose resource tree.
+
+
+### TitlePicker clip-plane and menu-X correction — 2027-01-02
+
+A re-read of `docs/RENDERER_NATIVE_PATH_AUDIT.md` section 17 and the original ARMv7 instructions confirms that `Scene::TitlePicker::draw()` makes three direct plane-0 definitions at 0xBA9B8, 0xBA9E4 and 0xBAA0C, with the corresponding `drawMenu(true)`, `drawNewStage(true)`, `drawMenu(false)` and `drawNewStage(false)` calls. These are vertical half-space planes, not a generic two-axis CGRect clip. The relevant caller constants include y boundaries 142, 125 and 230; the model-view transform still affects their final screen-space location. SDL therefore no longer imposes an invented x=214 clipping edge: its current screenshot-guided approximation spans the full 480-wide canvas and uses the visible central band 142..230. It does not claim to reproduce the three native plane updates or the two menu passes pixel-for-pixel.
+
+The native `drawMenu` literal pool also contains the 226.0 x-anchor separately from the Start Game x=221.0 anchor; the atlas row helper now uses x=226.0. The native Y table/scales remain 117/141/165/205/245 and 0.6/0.8/1.0/0.8/0.6.
+
+
+### Title copyright placement correction — 2027-01-02
+
+The earlier SDL port incorrectly rendered `copyright.png` under the publisher logo during the Boot splash. The original Mach-O separates these responsibilities: `Scene::Boot::drawLogo()` at ARMv7 0xE0E4 draws the logo texture; `Scene::Title::drawCopyright()` at 0x55578 is a distinct title-scene method. `Scene::Title::drawPicker()` (0x555A4) calls `TitlePicker::draw()` and then `drawCopyright()` at 0x55628. The copyright draw uses `Texture::drawEff(0.0F, 302.875F)`, with the image's intrinsic dimensions. The SDL port now omits copyright from the Boot loop and draws the loaded `copyright.png` at that exact logical position after the TitlePicker content, matching the original bottom-of-menu placement. Resource staging keeps the image at the app root; the preparation-script comment was corrected accordingly.
+
+
+### Windows Boot logo centering and title BGM connection — 2027-01-02
+
+- The Boot logo was horizontally centered but used the hard-coded vertical anchor `y=112`. Replaced that placement with a tested 480×320 center-fit geometry helper. The previous 340×170 maximum fit bounds and aspect ratio are preserved; the complete rendered logo rectangle is now centered at (240,160).
+- Connected the existing native BGM catalog and SDL3 playback path to the title scene: after the Boot splash, catalog track 0 (`title.m4a`) starts and its stream is serviced during the title loop. Missing audio hardware/decoder is non-fatal and does not prevent entering Story or Free Map. Playback is stopped before SDL shutdown.
+- Regression coverage checks the exact centered rectangle, fit bounds, and invalid-dimension behavior.
+- Next implementation target remains gameplay progression: replace the stage-zero-only Story runner with the confirmed native next-stage map/resource transition, keeping stage state and stage-specific animations in the same live application. The current patch does not claim that stage 1→2 progression is already connected.
+
+
+### Story Result acknowledgement and per-stage Windows handoff — 2027-01-02
+
+- Fixed a live input dead-end: the Result/GameOver overlay previously returned early whenever \`gameEndTransitionActive_\` was set, so Enter/Space/click/tap could never acknowledge it. Result acknowledgement is now handled before the transition input lock.
+- Added an explicit Story result action decision with regression coverage: ordinary victory requests the next Story section; GameOver exits the current Story session; the final stage / process-21 Congraturation exits as campaign complete; invalid stage indexes are rejected.
+- Registered the Story process-21 Congraturation presentation, and the result overlay now shows the relevant acknowledgement instruction.
+- The Windows campaign runner now recreates its GameApplication for the next \`map.dat\` section after Result acknowledgement. Each stage loads its own \`stageNN.yas\` and stage-indexed \`map_stNN_*.pvr\` set; the ten-entry result-tier history is carried forward between those stage sessions.
+- This is an explicit application-level stage handoff, not yet the native in-place \`GameStart(false) → LoadMapData(true)\` implementation. It intentionally preserves only the confirmed result-tier history across application instances; full SaveData/NSUserDefaults campaign persistence and exact same-instance Game object reset remain open.
+- At the time this Story handoff was first added, \`map.dat\` sections 6–9 (zero-based indexes 5–8) were still blocked by the mode-3/control-7-or-11 loader path. The bounded Story-only recovery described in the following checkpoint supersedes that parser limitation; later script-command/runtime coverage remains a separate requirement.
+
+
+### Story map.dat mode-3 bounded compatibility recovery — 2027-01-02
+
+- The Story factory now opts into a separate parser policy for zero-based Story section indexes 5–7 / control 7 and index 8 / control 11. These are the four map.dat sections for which the stock ARM mode-3 prefix counter never reaches its bound.
+- The compatibility path consumes exactly the control-byte number of length-prefixed name entries, then applies the existing checked 256 chained signed-BE16 cursor reads and existing descriptor/nested-command parser. It does not use hardcoded event-directory offsets from the manifest.
+- Default parser calls and Free Map remain strict and continue returning `native_nonadvancing_mode3_prefix` for unsupported controls. The Story factory exposes a provenance boolean when this recovery was used.
+- Synthetic tests cover control 7 and 11, exact prefix counts and cursor offsets, successful bounded event parsing, and rejection of the same inputs through the default/Free Map policy or mismatched Story section indexes.
+- This is a Windows Story compatibility recovery based on the saved three-pack-identical layout manifest, not a claim that the original ARM loader's counter bug is fixed or that live campaign play has been visually verified. Nested gameplay command handlers remain subject to their own implementation coverage.
+
+
+### Per-stage Story event text tables — 2027-01-02
+
+- Corrected the Story campaign loop to pass the active zero-based stage index into `loadEnglishLocalization()`. The previous fixed index 0 kept requesting `StoryTxt00.strings` after the map and `stageNN.yas` had advanced.
+- The event-text catalog formats selector 2 as `StoryTxt%02d.strings`; Story stages now request their matching `StoryTxt00` through `StoryTxt09` table.
+
+
+### Original publisher logo bounds verified — 2027-01-02
+
+- Inspected the original `logo.png` inside the companion resource archive. It is a 512×64 CgBI PNG; the nontransparent alpha bounds cover the complete 512×64 image, so transparent padding does not shift the visible artwork.
+- With the current native-fit limit, the logical SDL rectangle is exactly (x=70, y=138.75, width=340, height=42.5), centered at (240,160) on the 480×320 canvas.
+- Added a regression assertion for these exact original-resource dimensions and geometry. A live Windows screenshot is still needed to verify the complete scene scaling on the target display.
+
+
+### TitlePicker wheel/swipe scrolling and tap confirmation — 2027-01-02
+
+- Removed click-on-neighbor-row selection. The title menu selection now changes through wheel, vertical pointer drag, touch swipe, or keyboard arrows; tapping the visible title-list band confirms only the currently centered item.
+- Added a shared scroll state for wheel and touch. Finger movement tracks the list continuously; release snaps to the nearest row. Wheel steps and keyboard navigation ease the menu textures through the five native Y/scale slots rather than replacing the selected atlas row in one frame.
+- SDL3 touch events are handled directly, and virtual mouse events tagged `SDL_TOUCH_MOUSEID` are ignored so a single touch is never delivered twice.
+- The existing textured mode-select atlases and source rectangles are retained. The renderer interpolates the row positions/scales and introduces the incoming sixth row below the clip as the list wraps.
+- Regression tests cover wheel selection, swipe-vs-tap threshold, easing/settling, and texture positions at 0%, 50%, and 100% of a menu transition.
+- Controller/joystick navigation is intentionally unchanged and not connected in this pass.
+- Next: connect the confirmed `SaveData::Stage`, `NewStage`, first-clear and FreeMap purchase entitlement records to persistent Windows state and map selection; keep those stores distinct.

@@ -2,9 +2,89 @@
 
 Date: 2026-12-10
 
-Status: base-local application, calculation/application of dual-side rounds, outcome classification, non-settlement flag transitions, ordered settlement planning, and both Sally pending internal runtime branches implemented; ordinary-capture execution remains the next integration boundary.
+Status: native-profile round calculation/application, outcome classification, non-settlement transitions, engine-owned settlement planning, both Sally pending branches and their runtime mutation adapters, GameEngine ItemDrop, and ordinary/Sally-zero-pending EventCheck(2,4) continuation are implemented. The live AttackAnimation/Game callback owner and actual audio/UI callback dispatch remain external.
+## Owned DamageCalculate inputs — 2026-12-30
+
+`GameEngineRuntime::buildNativeDamageCalculateInputs(baseIndex)` assembles the one-round inputs from the state already owned by the Game runtime:
+
+- Game +0xA7EC entered-state mask and +0xA810 ruin flags are read from `GameEngineState`. Either missing value is a typed failure; the builder never assumes an all-participants mask or clears a ruin flag.
+- STATE_DATA +0x3C slots 1, 2 and 3 supply Battle, Offense and Defense counters for each of the four states. Missing counters fail the preflight.
+- When Sally mode is active for this battle base, the builder validates the active Game/Sally state, owner/active team indexes and provisional ARMY_DATA row, then obtains the temporary Sally soldier bonus from that row. Non-Sally rounds use zero only after the native mode gate is positively known to be inactive.
+- `runNativeDamageCalculateRoundFromOwnedState(baseIndex, slice)` feeds this owned snapshot into the existing transactional round implementation. It does not accept a second caller-authored copy of the same Game/STATE_DATA values.
+
+The Windows/application owner has not yet supplied the real Free Map entered-state mask (+0xA7EC), so this is not yet a live UI-triggered round. That is a startup/participant-state integration gap, not a reason to default the mask or return to broad binary research. The next implementation step is to connect the game's participant/start configuration to the Game-owned mask, then expose a deliberate combat action in the Windows host. It must still be called at the actual battle-round boundary; a UI key must not be presented as native AttackAnimation timing.
+
+Regression `testOwnedBattleInputsDriveDamageCalculateRound` checks the owned mask, four ruin values, all four states' Battle/Offense/Defense counters, a full calculation/application/outcome pass, and the explicit missing-mask failure path.
+## Windows Free Map combat control — 2026-12-30
+
+- `hnr_sdl3_free_map_viewer` accepts `--entered-state-mask <decimal|0x00..0x0F>`. The host validates four supported bits and requires State 1 (bit0) as active player; this explicit path supplies the value before `GameApplication::createFromFreeMapFile()` so EventDataInit uses it. Without the option, the application opens a participant setup screen after loading the map, starts at State 1 only, lets keys 2–4 toggle other states, and waits for Enter before writing Game +0xA7EC or calling `RunStartScript`. Process 9 and Script EventCtrl are gated during this screen. The default UI path is suitable for the current Map32 startup path; map sections whose EventDataInit appearance predicates themselves require the mask should use the CLI option so the mask exists before factory initialization.
+- Occupied bases with a nonnegative `BASE_DATA +0x1C` marker receive a `BATTLE` ring. Selecting one displays its attacker state, owner state and current soldier slots; it does not try to begin a Sally send from an already engaged base.
+- Pressing `R` on a selected battle base advances exactly one portable DamageCalculate round through `runNativeDamageCalculateRoundFromOwnedState()` using the ARMv7 combat profile. This is an explicit Windows-port phase-step control, not a claim that native AttackAnimation timing has been reconstructed or that the round runs each frame. SDL3 spells this keycode `SDLK_R`.
+- If the round requires defender-elimination settlement, the selected base is latched as settlement-pending and further `R` actions are blocked. Press `C` to run the existing ordered capture/SetBaseUser pipeline; the attempt is locked after its first mutating stage so ItemDrop or ownership writes cannot be repeated.
+- `testFreeMapViewHostAcceptsOnlyFourParticipantBits` checks absent-by-default, explicit mask propagation and rejection of unsupported bits. The GameEngineRuntime regression exercises the owned-state round itself.
+- `C` connects the ordinary and Sally-zero-pending capture phases: (optional Sally cleanup) → Windows system `MessageBeep` fallback for Sound(4) → `dispatchBattleCaptureEventCheck24()` (ItemDrop, EventCheck(2,4), marker reset, SetBaseUser preparation) → EventCheck(4,5)/PopupSetIn → SetBaseUser phase two → SetNewHead STATE_DATA writes and optional EventCheck(2,5) → phase-three Field-HQ/ArmySpeed and sorted-base refresh → BGM request queue → EventCheck(2,6) → optional attacker head-base assignment/EventCheck(2,5).
+- Sally nonzero-pending transfer follows its distinct owner-handoff + army-transfer path and does not fabricate the ordinary Sound/EventCheck sequence.
+- The Windows system beep is a temporary substitute, not the original game's Sound(4) asset. Native BGM track requests are stored in `queuedBgmRequests()` for a future audio backend; the viewer still has no BGM playback backend. The UI does not claim that queued music has played.
+- If any stage fails after mutation begins, the base is latched as settlement-attempted and duplicate retry is blocked. This preserves ItemDrop/owner mutations from accidental replay; unresolved mid-sequence failures remain visible in the status text.
+
+
+
+
+
 
 Native binary correction (2026-12-12): the Sally nonzero-pending DamageCalculate branch stores 0 to BASE_DATA +0xA0 + 4*activeState, not -1. The portable planner and runtime write now use zero, and both direct and end-to-end transfer tests assert it. Paired ARMv6/ARMv7 evidence is in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 28.
+
+
+## Engine-owned DamageCalculate round and Map32 capture EventCheck bridge — 2026-12-30
+
+`GameEngineRuntime::runNativeDamageCalculateRound` now composes the existing calculation/application/outcome layers into one caller-driven native round:
+- Reads the attacker state from the live battle base's `BASE_DATA +0x1C` marker. It does not accept a second attacker index that could disagree with the owner field.
+- Uses the engine-owned Game-local MT stream to call `calculateNativeBattleRound`, then applies both sides through the existing atomic `applyBattleRoundCasualties` transaction.
+- If calculation or casualty application fails before commit, restores the pre-round Game RNG snapshot so a rejected portable round does not consume random draws.
+- Re-evaluates native coalition totals after application. Attacker elimination clears only `+0x1C`; a continuing battle clears `+0x20` and keeps the marker; defender elimination returns `settlement_required` without changing either settlement field.
+- Inputs still supplied by the animation/Game caller are explicit: entered-state mask, four ruin flags, STATE_DATA battle-effect counters, temporary Sally army bonus and ARMv6/ARMv7 calculation profile. The method is a single `DamageCalculate` pass and must be called only at the native `AttackAnimation::isPlayEnd()` boundary, not every rendered frame.
+
+`GameEngineRuntime::dispatchBattleCaptureEventCheck24` now bridges the ordinary capture path:
+- Requires the plan's exact `Sound(4) → ItemDrop → EventCheck(2,4) → BASE_DATA +0x1C=-1 → SetBaseUser → EventCheck(2,6)` action prefix and a caller acknowledgement for Sound(4). The bridge itself runs `runNativeItemDrop(baseIndex)`; it no longer accepts an ItemDrop-completed boolean.
+- Revalidates the live base, original owner, attacker marker, raw `+0x20`, post-loss outcome, all five soldier slots and four team indices before dispatch.
+- Passes the exact pre-reset `BASE_DATA +0x1C` value as `ScriptEventCheckRequest::auxiliaryValue`; it does not normalize or replace it with a default.
+- Calls the engine-owned `runScriptEventCheck`. The SDL FreeMapViewHost's existing type-2 predicate uses `evaluateCheckBaseEvent`, so Map32 descriptors use their real grid rectangle and +19 auxiliary filter.
+- Accepts only native completion states (`reserved_active`, `queued`, `not_found`, `winner_present`). Queue-full/unknown predicate/unknown winner failures leave `+0x1C` untouched. After EventCheck returns, the existing `prepareBattleCaptureSetBaseUserTransition` prepares SetBaseUser and clears +0x1C at the confirmed point.
+- The returned `BattleCaptureEventCheck24Result` contains the exact `NativeItemDropResult`. `success`, `no_reward` and `already_processed` are valid ItemDrop outcomes; raw-table/RNG/mutation failures stop before EventCheck and do not clear +0x1C. ItemGet SE/dialog/Game+0xA880/+0xA884 are returned as presentation requests, not falsely executed by the core.
+- Sally nonzero-pending transfer remains a separate terminal branch and is not accepted by this EventCheck bridge. Sally zero-pending cleanup is now accepted only after its ordered cleanup prefix has actually completed; the bridge validates the resulting owner, raw Sally fields, pending value, ArmyInit row and +0x20 before ItemDrop/EventCheck.
+
+## Engine-owned battle settlement plan derivation — 2026-12-30
+
+`GameEngineRuntime::buildNativeBattleSettlementPlan(outcome)` now derives the ordered settlement branch from the engine's owned state instead of asking the caller to supply `IsSallyBase` results, active-state index, pending-send word, provisional army index or attacker main-head base:
+- It reads Game +0xA698/+0xA620/+0xA7E8/+0xABB8 through `SallyModeRuntimeState` and `GameEngineState`, the target BASE_DATA owner, both STATE_DATA team indices, the active state's BASE_DATA pending-send word, the selected ARMY_DATA row owner, and the attacker's STATE_DATA +0x04 main-head base.
+- The first `IsSallyBase(baseIndex)` predicate keeps its native short-circuit order. Non-Sally/owner-neutral paths do not require Sally army or pending-send inputs. An active Sally mode with unresolved active/team/selected-base data returns a typed error; it never falls through to ordinary capture.
+- Sally pending is consumed as a raw signed word. Every nonzero value, including negative values, selects `sally_nonzero_pending_transfer` and its plan excludes ordinary Sound(4), ItemDrop and EventCheck(2,4).
+- When pending is exactly zero, the plan performs the second `IsSallyBase` recheck and preserves whether it selects the Sally cleanup prefix before the ordinary capture tail.
+- Before reading the pending word, the builder now requires the imported full native BASE_DATA image. `BaseDispatchRuntime` constructor zeros are not treated as proof of a native zero pending word; absence returns `native_base_data_unavailable`.
+- Four regression groups cover inactive ordinary capture, negative nonzero Sally transfer (and bypass), zero-pending Sally cleanup plus ordinary capture, and fail-closed handling of unknown Sally/raw BASE_DATA inputs.
+
+
+
+## Engine-owned Sally settlement application and zero-pending capture continuation — 2026-12-30
+
+- GameEngineRuntime::applyNativeBattleSallySettlement(plan) now consumes only the two Sally plan branches and delegates to the existing state-validated transfer/cleanup transactions. The caller must complete the plan's optional SetBaseUser(base, activeState) owner transition first; an absent or wrong owner is rejected by the lower-level transaction.
+- On both branches, the adapter mirrors the native ArmyInit Game +0xA800 match-index clear only when the owned selector is known and exactly equals plan.currentArmyIndex. An unrelated or unknown selector is not replaced with a default.
+- Nonzero pending-send preserves its raw signed word (including negative values), writes it to the active soldier slot then overwrites dispatch from that soldier value, clears pending to zero, applies ArmyInit/raw Game cleanup and clears BASE_DATA +0x20. It bypasses the ordinary Sound(4)/ItemDrop/EventCheck(2,4) sequence and retains the battle attacker marker.
+- Zero pending performs ArmyInit/raw Game cleanup and clears +0x20, then the capture bridge recognizes the completed cleanup prefix. It validates the active owner, cleared Sally state, zero pending, reset army row and +0x20 before running native ItemDrop and EventCheck(2,4); only after EventCheck returns does SetBaseUser preparation clear BASE_DATA +0x1C.
+- End-to-end GameEngineRuntime groups now exercise inactive ordinary capture, negative nonzero Sally transfer, zero-pending Sally cleanup followed by Map32 Event10, and fail-closed missing-input cases. The native progression target is expected to report 102 GameEngineRuntime groups.
+- These are portable runtime mutations/requests. Sound(4), SetBaseUser notifications/PopupSetIn, EventText presentation callbacks and live AttackAnimation scheduling still require their real application owner; no acknowledgement is described as actual dispatch.
+
+Map32 regression coverage uses the real section-33 descriptor fields:
+- Base11 grid (4,4) with EventFlag group0 bit0 clear selects Event10 (index10).
+- Base15 grid (16,4) with EventFlag group0 bit5 clear selects Event11 (index11).
+- Both descriptors require selector4 and auxiliary +19=0. The test passes old marker 0 through unchanged; an old marker value 2 produces `not_found`, then the native ordinary path still clears +0x1C after that completed nonmatching EventCheck.
+- Tests also prove that Sound(4) acknowledgement is required before ItemDrop/EventCheck; the integrated ItemDrop fixture returns native `no_reward` after exactly three Game-local Random(255) draws and EventCheck still reserves Event10/11. When ItemDrop prerequisites are unavailable, EventCheck is not run and +0x1C remains intact.
+- The standalone ItemDrop suite covers all three short-circuit reward tiers, no reward, pre-existing guard, remote recipient, missing raw snapshots/RNG and full inventory. The full-inventory case proves the adjacent STATE_DATA +0x3C sentinel is preserved.
+
+CI for commit `96b69187ee01aeb6934b6692c2ed4d8c1392cb10` passed: Windows x64/MSVC configure/build, all 5 CTest tests, native progression (`[PASS] 98 GameEngineRuntime test groups`) and Python tests. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52662881047. Windows viewer artifact `18203603071`; PE32+ x86-64 executable 2,975,232 bytes, SHA-256 `a9d4ff548d718998d7292d1e7b5de64a35a2d6a57f2003da0638f5eb362cf94f`. This confirms compilation/tests, not a live playthrough.
+
+**Still open — live engine callback owner:** the repository has no production `Scene::Game`, `Manager`, `AttackAnimation` or concrete `GamePlayProcess9Host::updateCharacter()` implementation. The round method is callable but not yet invoked by a live animation-end callback. Sound(4) is still a caller-owned acknowledgement; ItemDrop's reward/guard/inventory effects now run in the engine, but ItemGet SE/dialog/Game-global presentation requests are not dispatched. SetBaseUser EventCheck/PopupSetIn notifications, SetNewHead, BGM and later capture callbacks also still need their real owners. Do not invent a fake portable callback dispatcher.
+
 
 ## Confirmed existing components
 
@@ -283,6 +363,44 @@ There are useful native call-graph notes, but they are not source integration po
 
 Therefore live Sound, ItemDrop, EventCheck, PopupSetIn and BGM dispatch cannot be wired from this repository alone. Do not fabricate a portable callback owner. The next required integration input is the actual game/engine source or a binding layer that owns \`Scene::Game\`, Manager/current-scene dispatch and those native callback functions. Until then continue only verifiable portable contracts and native tests; the existing boolean callback acknowledgements must remain documented as caller-provided, not as live engine execution.
 
+
+
+## Game-owned ComputerAvoidBomb evacuation — 2026-12-30
+
+`GameEngineRuntime::runNativeComputerAvoidBomb(state,eventHost)` now implements the bounded `ComputerAvoidBomb(state)` substep from the existing ARMv6/ARMv7 trace. It does not pretend to be the complete `ComputerFunc` or automatically run on every process-9 frame.
+
+- The caller-selected state must be in Game +0xA7EC and not ruined in +0xA810. Difficulty comes from Game +0xA7F0; the raw general ID comes from the same owned STATE_DATA +0x14 record used by the game.
+- The exact compiled-in 12-row `m_generalDat` raw +0x10 column is used without assigning it a user-facing semantic label: `[3,2,1,4,5,6,0,3,2,1,5,0]`. The step computes `5*d + row[+0x10]`, consumes exactly one Game-local `Random(100)` draw on each reached invocation, and continues the scan only for the native strict comparison `roll < threshold`.
+- Bomb-owner states are scanned 0..3. Each one uses its STATE_DATA +0x08 target and +0x3C[7] countdown; only countdown exactly 1 proceeds. The candidate must be an occupied base owned by the selected acting state.
+- The army limit and free-slot helpers now follow `docs/ARMY_DATA_NOTES.md`: `GetFreeArmy()` selects the first ARMY_DATA row whose +0x00 owner is -1; `GetArmy(state)` counts only rows whose +0x00 owner matches and whose movement progress +0x1C is nonnegative. An allocated Sally provisional row with +0x1C=-1 is not counted as a moving army.
+- The evacuation direction scan preserves numeric order 0..3, native passability, per-owner outgoing reservation, same-owner/IsUnion destination eligibility and squared 10×10 BASE_DATA-index distance. Strictly smaller distance replaces the current best, so earlier directions win ties.
+- A successful move initializes the selected ARMY_DATA row (+0x00/+0x04/+0x08/+0x0C), leaves one soldier at the bombed source, pre-debits the source dispatch pool, sets up/reserves the route, calculates chain and army speed, dispatches EventCheck(2,2), then performs SetArmyMove's second dispatch-pool debit and clears pending-send. The duplicate debit is the confirmed ComputerAvoidBomb caller/helper sequence and is intentionally not normalized to the single-debit ComputerSendArmy path.
+- Windows viewer input: `1`–`4` select the acting AI state, `A` runs one explicit ComputerAvoidBomb step. Status differentiates a failed native random gate from a passed gate with no eligible evacuation. This is a manual substep control for validation; it is not the native ComputerFunc/updateComputer cadence.
+- `testGameEngineComputerAvoidBombMovesBombedBaseAway` uses a seeded Game-local stream and two equidistant neighbors. It checks the exact threshold/roll, direction-0 tie choice, nine-soldier evacuation, ARMY_DATA and reservation writes, the remaining one-soldier garrison, dispatch pool 82 after the two nine-soldier debits, pending-send clear, and exclusion of an inactive Sally row from GetArmy.
+
+Verification: CI [#52818844909](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52818844909) passed on implementation HEAD `f699e531d6b40a38d56589a787223e40ef391e2a`: Python, native progression, Windows/MSVC x64 build and Windows CTest 7/7. Windows viewer artifact [18268298073](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/52818844909/artifacts/18268298073) was uploaded.
+
+
+## Native GetImportantBase / ComputerMoveHead / ComputerFunc prefix — 2026-12-30
+
+`core/game/computer_ai_runtime.hpp` now implements the isolated native `GetImportantBase(state)` score pass. It builds the same `MakeBaseList(state)` owner-equality scan over BASE_DATA indices 0..99 in ascending order, uses `getNativeBaseSolPow()` for candidate and neighbor powers, preserves the exact raw `m_generalDat` +0x0C column and the two static weight tables, computes the native independent signed divisions, and uses strict-greater score replacement so the earliest candidate wins ties. Invalid base types, unknown team/power/passability inputs fail closed rather than becoming zero.
+
+`GameEngineRuntime::runNativeGetImportantBase(state,slice)` obtains General ID, difficulty, and all map/state inputs from the owned runtime. `runNativeComputerMoveHead(state,slice,eventHost)` then follows the confirmed ARMv6/ARMv7 sequence:
+
+1. `MakeBaseList(state)` / `GetImportantBase(state)`.
+2. Compare selected base against `STATE_DATA[state] +0x10` (Field-HQ base). If the result is -1 or equals Field-HQ, stop without a main-head write or EventCheck.
+3. Otherwise store `STATE_DATA[state] +0x04 = selectedBase` first.
+4. Dispatch `EventCheck(2,5,selectedBase,state)` after the store. A later EventCheck failure does not roll back the preceding main-head write, matching the native call order.
+
+`GameEngineRuntime::runNativeComputerFuncHeadAndBomb(state,slice,eventHost)` adds the next caller-visible prefix: after the selected state has passed the entered/non-active/non-ruined checks, compare the live `TurnEndFunc` countdown owner (`turnEndCountdownRuntime_`, Game +0xA744) to `1 + 10*(5 - Game +0xA7F0)`. The exact required values for difficulty 0..4 are `51, 41, 31, 21, 11`. On mismatch, neither MoveHead nor AvoidBomb runs and the Game-local MT snapshot remains unchanged. On match the method invokes `ComputerMoveHead` then `ComputerAvoidBomb` in that order; EventCheck(2,5) reserved by MoveHead does not abort the current ComputerFunc before the Bomb step.
+
+Windows viewer controls: `1`–`4` select the computer state; `M` runs the MoveHead step alone for diagnosis; `A` runs the A744-gated ComputerFunc prefix (MoveHead → AvoidBomb); `B` invokes the Bomb step alone for diagnosis. `A` is an explicit manual validation action, not an automatic updateComputer scheduler or an A744 countdown simulation.
+
+Regression `testNativeGetImportantBaseUsesNativeScoreAndMakeBaseListTieOrder` checks owner-order candidate list, neutral-neighbor score 17/17 and stable first-candidate tie selection, then tests main-head +0x04 write before EventCheck(2,5), and the Field-HQ equality skip. The same test checks the A744 difficulty-2 gate at 31: the matching prefix performs MoveHead followed by one Bomb Random(100) draw; at countdown30 it performs neither call and preserves the full Game-local MT snapshot.
+
+Remaining AI owner boundary: native `updateComputer` still belongs to the absent production GamePlay/process-9 owner. Its outer Script-running/Game +0xA87C guards and entered/non-active/non-ruined state iteration must be called in native order. The full `ComputerFunc` tail after this prefix (`ComputerInroad`, `ComputerSendArmy`, `ComputerRetreat`, per-state `ComputerUseItem`), its no-argument pre-loop item path when Game +0xA850 == -1, and `updateSortedArmyData()` are not yet integrated. Do not equate the manual prefix action with a full automatic computer turn.
+
+Remaining AI integration boundary: this bounded method consumes the current STATE_DATA +0x04 main-head value but does not execute the preceding `ComputerMoveHead`/`MakeBaseList` stage. Its Bomb-target membership scan is equivalent to looking for that one target in the owner-equality list, but the main-head update/EventCheck side effects are still caller-owned. The portable route runtime also has no `updateSortedArmyData()` projection yet; the new ARMY_DATA route is committed and available by slot, but native sorted draw-order parity remains open. Wire the native outer `updateComputer`/`ComputerFunc` scheduling, its `Game +0xA744 == 1 + 10*(5-difficulty)` optional head/avoid gate, script/process/A87C guards and the preceding `ComputerMoveHead` before enabling this automatically. `ComputerInroad`, `ComputerSendArmy` and `ComputerRetreat` still depend on their separate GetBaseSolPow/GetImportantBase score paths; do not substitute a generic strategy score or run this single substep as a whole AI turn.
 
 ## Current verified portable battle status — 2026-12-10
 

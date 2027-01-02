@@ -247,8 +247,10 @@ bool testTwoSidedBattleRoundUsesSharedNAndNativeSliceProfile() {
 
         const auto result = game::calculateBattleRound(
             runtime, 0, 0, 0x02U, ruined, effects, 0, slice, engine);
-        const std::int32_t expectedParameter =
-            slice == battle::NativeBattleSlice::armv7 ? 101 : 100;
+        // Both Mach-O slices resolve the same coefficient bytes. Keep
+        // their profiles separate because the native pointers/call sites are
+        // slice-local, but do not retain the superseded ARMv7=101 expectation.
+        const std::int32_t expectedParameter = 100;
         const std::int32_t expectedBaseAttacker =
             17 * expectedParameter;
         const std::int32_t expectedBaseDefender =
@@ -273,7 +275,7 @@ bool testTwoSidedBattleRoundUsesSharedNAndNativeSliceProfile() {
                         result.defenderUnionParameter == expectedParameter &&
                         result.attackerBaseRating == expectedBaseAttacker &&
                         result.defenderBaseRating == expectedBaseDefender,
-                    "GetUpParam table difference between ARMv6 and ARMv7 is preserved")) {
+                    "both slice-specific GetUpParam profiles use the confirmed byte-identical coefficients")) {
             return false;
         }
         if (!expect(result.attackerRatings.offense == expectedAttackerAfterBattle * 3 &&

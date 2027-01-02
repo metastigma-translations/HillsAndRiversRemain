@@ -4,6 +4,7 @@
 #include "base_data_native_snapshot.hpp"
 #include "add_soldier_runtime.hpp"
 #include "army_movement_speed.hpp"
+#include "army_path_geometry.hpp"
 #include "base_dispatch_runtime.hpp"
 #include "bomb_item_runtime.hpp"
 #include "sally_mode_runtime_state.hpp"
@@ -25,6 +26,26 @@
 #include <vector>
 
 namespace hills_and_rivers::game {
+
+enum class NativeBasePathStatus {
+    found,
+    no_path,
+    invalid_start_base,
+    invalid_target_base,
+    invalid_owner_state,
+    unknown_team_index,
+    unknown_state_counter
+};
+
+struct NativeBasePathResult {
+    NativeBasePathStatus status{NativeBasePathStatus::no_path};
+    std::int32_t direction{-1};
+    std::int32_t pathLength{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeBasePathStatus::found;
+    }
+};
 
 enum class ArmyArrivalMergeStatus {
     success,
@@ -442,6 +463,31 @@ struct TouchGaugeSelectionResult {
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == TouchGaugeSelectionStatus::success;
+    }
+};
+
+enum class IsTroopsStatus {
+    allowed,
+    invalid_source_base,
+    invalid_state_index,
+    invalid_active_state,
+    invalid_direction,
+    unknown_hold_timer,
+    hold_active,
+    unknown_source_garrison,
+    insufficient_source_garrison,
+    unknown_passability_counter,
+    no_passable_unreserved_direction
+};
+
+struct IsTroopsResult {
+    IsTroopsStatus status{IsTroopsStatus::no_passable_unreserved_direction};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t stateIndex{-1};
+    std::int32_t allowedDirection{-1};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == IsTroopsStatus::allowed;
     }
 };
 
@@ -1386,6 +1432,302 @@ public:
         return findRuntimeChainDirection(map_, baseRuntime_, baseIndex, targetBaseIndex);
     }
 
+    // Paired ARMv6/ARMv7 Scene::Game::IsTroops(base,state,direction,minimum):
+    // - positive STATE_DATA[state].+0x3C[4] (Hold) rejects immediately;
+    // - minimum is enforced only when BASE_DATA[base].owner equals Game +0xA7E8;
+    // - the chosen direction (or every slot for direction -1) must pass
+    //   IsPassable and its BASE_DATA +0x54 reservation bit must be clear.
+    // The active Game state is supplied separately because the native routine
+    // compares against +0xA7E8, not against its state argument.
+    [[nodiscard]] IsTroopsResult checkIsTroops(
+        std::int32_t sourceBaseIndex,
+        std::int32_t stateIndex,
+        std::int32_t activeGameStateIndex,
+        std::int32_t direction,
+        std::int32_t minimumSoldierCount) const noexcept
+    {
+        if (sourceBaseIndex < 0 ||
+            sourceBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return {IsTroopsStatus::invalid_source_base,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return {IsTroopsStatus::invalid_state_index,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+        if (activeGameStateIndex < 0 ||
+            activeGameStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return {IsTroopsStatus::invalid_active_state,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+        if (direction != -1 &&
+            (direction < 0 ||
+             direction >= static_cast<std::int32_t>(kMapDirectionSlotCount))) {
+            return {IsTroopsStatus::invalid_direction,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+
+        const auto holdTimer =
+            stateDataRuntime_.processPassEffectCounter(stateIndex, 4u);
+        if (!holdTimer.has_value()) {
+            return {IsTroopsStatus::unknown_hold_timer,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+        if (*holdTimer > 0) {
+            return {IsTroopsStatus::hold_active,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+
+        const BaseRuntimeRecord* source = baseRuntime_.base(sourceBaseIndex);
+        if (source == nullptr || !source->occupied()) {
+            return {IsTroopsStatus::invalid_source_base,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+
+        const std::int32_t requiredSoldiers =
+            source->ownerStateIndex == activeGameStateIndex
+                ? minimumSoldierCount : 0;
+        const std::optional<std::int32_t> sourceSoldiers =
+            baseRuntime_.soldierSlot(sourceBaseIndex, stateIndex);
+        if (!sourceSoldiers.has_value()) {
+            return {IsTroopsStatus::unknown_source_garrison,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+        if (requiredSoldiers > *sourceSoldiers) {
+            return {IsTroopsStatus::insufficient_source_garrison,
+                    sourceBaseIndex, stateIndex, -1};
+        }
+
+        const std::int32_t firstDirection = direction == -1 ? 0 : direction;
+        const std::int32_t directionLimit =
+            direction == -1 ? static_cast<std::int32_t>(kMapDirectionSlotCount)
+                            : direction + 1;
+
+        for (std::int32_t candidateDirection = firstDirection;
+             candidateDirection < directionLimit;
+             ++candidateDirection) {
+            const std::uint8_t rule =
+                map_.bases[static_cast<std::size_t>(sourceBaseIndex)]
+                    .passabilityRules[static_cast<std::size_t>(candidateDirection)];
+
+            bool passable = false;
+            if (rule == 0) {
+                passable = static_cast<bool>(lookupRuntimeNeighborBase(
+                    map_, baseRuntime_, sourceBaseIndex, candidateDirection));
+            } else if (rule == 1) {
+                const auto passabilityCounter =
+                    stateDataRuntime_.processPassEffectCounter(stateIndex, 3u);
+                if (!passabilityCounter.has_value()) {
+                    return {IsTroopsStatus::unknown_passability_counter,
+                            sourceBaseIndex, stateIndex, -1};
+                }
+                passable = *passabilityCounter > 0;
+            }
+
+            if (!passable) continue;
+
+            const auto reserved = isDirectionReserved(
+                sourceBaseIndex, candidateDirection, stateIndex);
+            if (!reserved.has_value()) {
+                return {IsTroopsStatus::invalid_direction,
+                        sourceBaseIndex, stateIndex, -1};
+            }
+            if (!*reserved) {
+                return {IsTroopsStatus::allowed,
+                        sourceBaseIndex, stateIndex, candidateDirection};
+            }
+        }
+
+        return {IsTroopsStatus::no_passable_unreserved_direction,
+                sourceBaseIndex, stateIndex, -1};
+    }
+
+    // Mirrors native Scene::Game::GetBasePath(start, target, owner):
+    // breadth-first search outward from target over passable occupied bases
+    // owned by owner or its union partners. start is an endpoint and is
+    // admitted even when it is not owned by owner. Game +0xA890 receives the
+    // shortest edge count when a path is found.
+    [[nodiscard]] NativeBasePathResult findBasePath(
+        std::int32_t startBaseIndex,
+        std::int32_t targetBaseIndex,
+        std::int32_t ownerStateIndex) const noexcept
+    {
+        constexpr std::int32_t kUnvisited = 0x7FFD;
+        constexpr std::int32_t kStartSentinel = 0x7FFE;
+        constexpr std::int32_t kBlocked = 0x7FFF;
+
+        if (startBaseIndex < 0 ||
+            startBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return {NativeBasePathStatus::invalid_start_base, -1, 0};
+        }
+        if (targetBaseIndex < 0 ||
+            targetBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return {NativeBasePathStatus::invalid_target_base, -1, 0};
+        }
+        if (ownerStateIndex < -1 ||
+            ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return {NativeBasePathStatus::invalid_owner_state, -1, 0};
+        }
+
+        const BaseRuntimeRecord* startBase = baseRuntime_.base(startBaseIndex);
+        const BaseRuntimeRecord* targetBase = baseRuntime_.base(targetBaseIndex);
+        if (startBase == nullptr || !startBase->occupied()) {
+            return {NativeBasePathStatus::invalid_start_base, -1, 0};
+        }
+        if (targetBase == nullptr || !targetBase->occupied()) {
+            return {NativeBasePathStatus::invalid_target_base, -1, 0};
+        }
+
+        std::optional<std::int32_t> ownerTeam{};
+        if (ownerStateIndex >= 0) {
+            ownerTeam = stateDataRuntime_.teamIndex(ownerStateIndex);
+            if (!ownerTeam.has_value()) {
+                return {NativeBasePathStatus::unknown_team_index, -1, 0};
+            }
+        }
+
+        std::array<std::int32_t, kBaseCount> distance{};
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* base =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr || !base->occupied()) {
+                distance[baseIndex] = kBlocked;
+                continue;
+            }
+
+            if (ownerStateIndex == -1 ||
+                base->ownerStateIndex == ownerStateIndex) {
+                distance[baseIndex] = kUnvisited;
+                continue;
+            }
+
+            const std::int32_t baseOwner = base->ownerStateIndex;
+            if (baseOwner < 0 ||
+                baseOwner >= static_cast<std::int32_t>(kStateCount)) {
+                distance[baseIndex] = kBlocked;
+                continue;
+            }
+            const auto baseTeam = stateDataRuntime_.teamIndex(baseOwner);
+            if (!baseTeam.has_value()) {
+                return {NativeBasePathStatus::unknown_team_index, -1, 0};
+            }
+            distance[baseIndex] = *baseTeam == *ownerTeam
+                ? kUnvisited : kBlocked;
+        }
+
+        // The native routine marks these endpoints after its ownership pass:
+        // the search origin is target (distance 0), while start is a sentinel
+        // detected when an expansion reaches it.
+        distance[static_cast<std::size_t>(startBaseIndex)] = kStartSentinel;
+        distance[static_cast<std::size_t>(targetBaseIndex)] = 0;
+        if (startBaseIndex == targetBaseIndex) {
+            return {NativeBasePathStatus::no_path, -1, 0};
+        }
+
+        std::optional<std::int32_t> ownerPassabilityCounter{};
+        if (ownerStateIndex >= 0) {
+            ownerPassabilityCounter =
+                stateDataRuntime_.processPassEffectCounter(ownerStateIndex, 3u);
+        }
+
+        std::array<std::size_t, kBaseCount> queue{};
+        std::size_t readIndex = 0;
+        std::size_t writeIndex = 0;
+        queue[writeIndex++] = static_cast<std::size_t>(targetBaseIndex);
+
+        while (readIndex < writeIndex) {
+            const std::size_t currentBaseIndex = queue[readIndex++];
+            const std::int32_t currentDistance = distance[currentBaseIndex];
+
+            for (std::size_t direction = 0;
+                 direction < kDirectionReservationCount;
+                 ++direction) {
+                const BaseRuntimeRecord* currentBase =
+                    baseRuntime_.base(static_cast<std::int32_t>(currentBaseIndex));
+                if (currentBase == nullptr || !currentBase->occupied()) {
+                    continue;
+                }
+
+                const std::uint8_t passabilityRule =
+                    map_.bases[currentBaseIndex].passabilityRules[direction];
+                bool passable = false;
+                switch (passabilityRule) {
+                case 0:
+                    passable = true;
+                    break;
+                case 1:
+                    if (ownerStateIndex < 0) {
+                        return {NativeBasePathStatus::invalid_owner_state, -1, 0};
+                    }
+                    if (!ownerPassabilityCounter.has_value()) {
+                        return {NativeBasePathStatus::unknown_state_counter, -1, 0};
+                    }
+                    passable = *ownerPassabilityCounter > 0;
+                    break;
+                case 2:
+                case 3:
+                default:
+                    passable = false;
+                    break;
+                }
+                if (!passable) continue;
+
+                const std::int8_t linkedIndex =
+                    map_.bases[currentBaseIndex].neighborBaseIndices[direction];
+                if (linkedIndex < 0 ||
+                    linkedIndex >= static_cast<std::int8_t>(kBaseCount)) {
+                    continue;
+                }
+                const std::size_t neighborIndex =
+                    static_cast<std::size_t>(linkedIndex);
+                const BaseRuntimeRecord* neighborBase =
+                    baseRuntime_.base(static_cast<std::int32_t>(neighborIndex));
+                if (neighborBase == nullptr || !neighborBase->occupied()) {
+                    continue;
+                }
+
+                const std::int32_t neighborDistance = distance[neighborIndex];
+                if (neighborDistance == kBlocked) continue;
+
+                if (neighborDistance == kStartSentinel) {
+                    // GetBasePath returns the numeric direction from start
+                    // toward the adjacent BFS node, not the reverse direction
+                    // used while expanding outward from target.
+                    const auto& startLinks =
+                        map_.bases[static_cast<std::size_t>(startBaseIndex)]
+                            .neighborBaseIndices;
+                    for (std::size_t startDirection = 0;
+                         startDirection < kDirectionReservationCount;
+                         ++startDirection) {
+                        if (startLinks[startDirection] ==
+                            static_cast<std::int8_t>(currentBaseIndex)) {
+                            return {
+                                NativeBasePathStatus::found,
+                                static_cast<std::int32_t>(startDirection),
+                                currentDistance + 1
+                            };
+                        }
+                    }
+                    // Native code returns -1 immediately if the reverse link
+                    // from start to the discovered adjacent base is absent.
+                    return {NativeBasePathStatus::no_path, -1, 0};
+                }
+
+                const std::int32_t candidateDistance = currentDistance + 1;
+                if (neighborDistance <= candidateDistance) continue;
+
+                distance[neighborIndex] = candidateDistance;
+                if (writeIndex >= queue.size()) {
+                    return {NativeBasePathStatus::no_path, -1, 0};
+                }
+                queue[writeIndex++] = neighborIndex;
+            }
+        }
+
+        return {NativeBasePathStatus::no_path, -1, 0};
+    }
+
     [[nodiscard]] TurnEndReinforcementResult
     calculateTurnEndReinforcement(
         std::int32_t stateIndex,
@@ -2249,6 +2591,73 @@ public:
 
     [[nodiscard]] bool hasNativeBaseDataSnapshot() const noexcept {
         return nativeBaseDataSnapshotAvailable_;
+    }
+
+    // BASE_DATA +0x2C is shared by ItemDrop's one-shot bit and the
+    // ComputerInroad/GetImportantBase target-exclusion bit. Expose the raw
+    // word without assigning a broader semantic name to its remaining bits.
+    [[nodiscard]] std::optional<std::uint32_t> nativeBaseFlagsWord2C(
+        std::int32_t baseIndex) const noexcept {
+        if (!nativeBaseDataSnapshotAvailable_ ||
+            baseIndex < 0 ||
+            baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return std::nullopt;
+        }
+        return base_data_native_snapshot_detail::readUInt32LE(
+            nativeBaseDataSnapshot_[static_cast<std::size_t>(baseIndex)],
+            base_data_native_snapshot_detail::kItemDropGuardOffset);
+    }
+
+    [[nodiscard]] std::optional<std::uint32_t> nativeItemDropGuardWord(
+        std::int32_t baseIndex) const noexcept {
+        return nativeBaseFlagsWord2C(baseIndex);
+    }
+
+    // Commits the native ItemDrop memory writes as one map-owned transaction.
+    // slot 0..4 writes the five inventory words. slot 5 is only the native
+    // full-inventory sentinel: ItemDrop skips the inventory store entirely
+    // and lets Game::ItemGet report Game +0xA880=1. It does not write
+    // STATE_DATA +0x3C.
+    [[nodiscard]] bool commitNativeItemDrop(
+        std::int32_t baseIndex,
+        std::int32_t inventoryStateIndex,
+        std::size_t inventorySlot,
+        std::int32_t itemId) {
+        if (!nativeBaseDataSnapshotAvailable_ ||
+            !stateDataRuntime_.hasNativeRecordSnapshot() ||
+            baseIndex < 0 ||
+            baseIndex >= static_cast<std::int32_t>(kBaseCount) ||
+            inventoryStateIndex < 0 ||
+            inventoryStateIndex >= static_cast<std::int32_t>(kStateCount) ||
+            inventorySlot > kItemInventorySlotCount) {
+            return false;
+        }
+
+        MapRouteRuntime staged = *this;
+        const std::uint32_t guard =
+            base_data_native_snapshot_detail::readUInt32LE(
+                staged.nativeBaseDataSnapshot_[
+                    static_cast<std::size_t>(baseIndex)],
+                base_data_native_snapshot_detail::kItemDropGuardOffset);
+        if ((guard & 1u) != 0u) return false;
+
+        base_data_native_snapshot_detail::writeUInt32LE(
+            staged.nativeBaseDataSnapshot_[
+                static_cast<std::size_t>(baseIndex)],
+            base_data_native_snapshot_detail::kItemDropGuardOffset,
+            guard | 1u);
+
+        if (inventorySlot < kItemInventorySlotCount &&
+            !staged.stateDataRuntime_.setItemInventorySlot(
+                inventoryStateIndex, inventorySlot, itemId)) {
+            return false;
+        }
+
+        // Native ItemDrop branches around the array store when its slot scan
+        // finds all five inventory entries occupied. The reward is represented
+        // by the ItemGet/full-inventory request, not by an adjacent-word write.
+        *this = std::move(staged);
+        return true;
     }
 
     [[nodiscard]] bool hasNativeMapWorldSnapshot() const noexcept {
@@ -3336,6 +3745,50 @@ public:
             return nullptr;
         }
         return &*armyRoutes_[armySlot];
+    }
+
+    // GetArmyPoint(row) using this runtime's native BASE_DATA positions and
+    // ARMY_DATA route/progress words. The common Game +0x08/+0x0C translation
+    // is omitted so points share the same map-local coordinate space as
+    // baseNativePosition(), which is the coordinate space used by the SDL view.
+    [[nodiscard]] NativeArmyPointResult nativeArmyPoint(
+        std::size_t armySlot) const noexcept
+    {
+        const ArmyRouteState* army = armyRoute(armySlot);
+        if (army == nullptr) {
+            NativeArmyPointResult result{};
+            result.status = NativeArmyPathStatus::invalid_source_base;
+            return result;
+        }
+
+        const auto source = baseNativePosition(army->sourceBaseIndex);
+        if (!source.has_value()) {
+            NativeArmyPointResult result{};
+            result.status = NativeArmyPathStatus::invalid_source_base;
+            return result;
+        }
+        const ArmyPathBasePoint sourcePoint{
+            source->worldX84, source->worldY88};
+
+        // GetArmyPoint calls GetArmyPath before touching +0x14/+0x18 only
+        // when progress has entered the road/target segments. A stationary
+        // row (negative +0x1C) follows the source-exit path and returns its
+        // source-base center even though destination +0x14 remains -1.
+        if (army->movementProgress.rawValue() <
+            army->movementProgress.segmentSpan()) {
+            return calculateNativeArmyPoint(*army, sourcePoint, sourcePoint);
+        }
+
+        const auto target = baseNativePosition(army->nextBaseIndex);
+        if (!target.has_value()) {
+            NativeArmyPointResult result{};
+            result.status = NativeArmyPathStatus::invalid_target_base;
+            return result;
+        }
+
+        return calculateNativeArmyPoint(
+            *army, sourcePoint,
+            ArmyPathBasePoint{target->worldX84, target->worldY88});
     }
 
     [[nodiscard]] std::optional<ArmyRouteState::RawWords> armyRecordRawWords(

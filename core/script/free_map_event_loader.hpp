@@ -30,6 +30,11 @@ enum class ScriptEventMapLoadError {
     truncated_nested_command_payload,
 };
 
+enum class ScriptEventMapPrefixPolicy {
+    native_only,
+    story_mode3_compatibility
+};
+
 struct ScriptEventMapLoadResult {
     ScriptEventMapLoadError error{ScriptEventMapLoadError::empty_directory_tail};
     ScriptEventRuntimeSnapshot snapshot{};
@@ -75,6 +80,7 @@ struct ScriptEventMapInitResult {
     std::size_t processedDescriptorCount{0};
     std::size_t immediateReservations{0};
     std::size_t deferredStartWrites{0};
+    std::size_t queueFullFallbacks{0};
     std::size_t type3Mutations{0};
     std::size_t type5Mutations{0};
 
@@ -96,7 +102,8 @@ struct ScriptEventMapInitResult {
     const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices = nullptr,
     const ScriptEventBasePredicateInputs* basePredicateInputs = nullptr,
     const game::StateDataItemInventorySnapshot* itemInventories = nullptr,
-    const ScriptExpressionVariableInputs* expressionVariables = nullptr) {
+    const ScriptExpressionVariableInputs* expressionVariables = nullptr,
+    std::optional<std::int32_t> dialogExceptionValue = std::nullopt) {
     ScriptEventMapInitResult result{};
     ScriptEventRuntimeSnapshot candidate = snapshot;
 
@@ -184,7 +191,12 @@ struct ScriptEventMapInitResult {
             const std::int32_t eventIndex = static_cast<std::int32_t>(index);
             if (eventType == 0) {
                 const ScriptEventQueueResult reserved =
-                    queue.reserveScript(eventIndex);
+                    queue.reserveScript(eventIndex, dialogExceptionValue,
+                                        appearanceHost);
+                if (reserved.status ==
+                    ScriptEventQueueStatus::activated_queue_full_fallback) {
+                    ++result.queueFullFallbacks;
+                }
                 if (reserved.status ==
                     ScriptEventQueueStatus::queue_full_fallback_required) {
                     result.error =
@@ -230,13 +242,29 @@ struct ScriptEventMapInitResult {
     return result;
 }
 
-// Parses the native Free Map section tail beginning immediately after its
-// control byte. It preserves the mode-prefix records, all 256 relative BE16
-// cursor entries, all raw 30-byte descriptors, and each nested command record.
-// This is the resource-load projection only: EventDataInit mutation and
-// EventCtrl/ScriptFunc execution remain separate runtime operations.
+// Sections 6–9 (zero-based indexes 5–8) of the supplied Story map.dat have
+// mode-3 control values 7/11. The stock ARM counter is unreachable for these
+// values, but the saved cross-pack manifest validates the intended byte layout:
+// exactly control length-prefixed names, then the 256 chained signed-BE16
+// cursor reads, then the ordinary event directory. This bounded recovery is
+// an explicit Windows Story compatibility policy; Free Map and default calls
+// retain the strict native-stall result.
+[[nodiscard]] inline bool supportsStoryMode3CompatibilityRecovery(
+    const game::MapState& map) noexcept {
+    if (map.rawControlByte != 7u && map.rawControlByte != 11u) return false;
+    return map.actualMapId >= 5u && map.actualMapId <= 8u &&
+        ((map.actualMapId <= 7u && map.rawControlByte == 7u) ||
+         (map.actualMapId == 8u && map.rawControlByte == 11u));
+}
+
+// Parses the section tail beginning immediately after its control byte. It
+// preserves prefix entries, all 256 relative BE16 cursor entries, descriptors
+// and nested commands. EventDataInit and runtime script execution remain
+// separate operations.
 [[nodiscard]] inline ScriptEventMapLoadResult loadFreeMapScriptEvents(
-    const game::MapState& map) {
+    const game::MapState& map,
+    ScriptEventMapPrefixPolicy prefixPolicy =
+        ScriptEventMapPrefixPolicy::native_only) {
     ScriptEventMapLoadResult result{};
     const std::vector<std::uint8_t>& tail = map.bytesAfterControl;
     if (tail.empty()) {
@@ -252,18 +280,25 @@ struct ScriptEventMapInitResult {
         ? 4u
         : static_cast<std::size_t>(metadata.modeSelector);
 
-    // Native mode 3 resets its prefix counter to three on each iteration for
-    // control values above three. Preserve this as an explicit unsupported
-    // native path; do not make a portable parser advance past it.
-    if (metadata.modeSelector == 3u && map.rawControlByte > 3u) {
+    // Native mode 3 resets its progress counter to three for controls 7/11.
+    // Only the Story factory can opt into a bounded parser for these known
+    // section indexes; arbitrary Free Map or malformed inputs stay rejected.
+    const bool useStoryMode3Recovery =
+        metadata.modeSelector == 3u && map.rawControlByte > 3u &&
+        prefixPolicy == ScriptEventMapPrefixPolicy::story_mode3_compatibility &&
+        supportsStoryMode3CompatibilityRecovery(map);
+    if (metadata.modeSelector == 3u && map.rawControlByte > 3u &&
+        !useStoryMode3Recovery) {
         result.error = ScriptEventMapLoadError::native_nonadvancing_mode3_prefix;
         return result;
     }
     if (metadata.prefixGroupWidth == 0u ||
-        metadata.prefixEntryCount % metadata.prefixGroupWidth != 0u) {
+        (!useStoryMode3Recovery &&
+         metadata.prefixEntryCount % metadata.prefixGroupWidth != 0u)) {
         result.error = ScriptEventMapLoadError::invalid_prefix_group_width;
         return result;
     }
+    metadata.storyMode3CompatibilityRecovery = useStoryMode3Recovery;
 
     std::size_t cursor = 0;
     result.snapshot.rawMapEventDirectoryBytes = tail;

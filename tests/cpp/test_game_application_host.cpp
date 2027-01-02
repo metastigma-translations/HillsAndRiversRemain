@@ -34,6 +34,7 @@ struct RecordingGameHost final : engine::GameEngineHost {
     explicit RecordingGameHost(std::vector<std::string>& log) : calls(log) {}
 
     void updateFlagAnimation() override { calls.push_back("game.flags"); }
+    void updateNativeItemEffectPresentation() override { calls.push_back("game.item-effects"); }
     bool updateDialog() override {
         calls.push_back("game.dialog");
         return false;
@@ -152,8 +153,8 @@ bool testEachApplicationFrameRunsManagerThenGameSceneExactlyOnce() {
                      engine::ManagerDrawStatus::drawn,
                   "the bridge retains the outer Manager frame result")
         && expect(callsAre(calls, {
-                    "game.flags", "game.dialog", "game.start", "fps", "game.draw",
-                    "game.flags", "game.dialog", "game.start", "fps", "game.draw"}),
+                    "game.flags", "game.item-effects", "game.dialog", "game.start", "fps", "game.draw",
+                    "game.flags", "game.item-effects", "game.dialog", "game.start", "fps", "game.draw"}),
                   "full SDL → Manager → GameEngineScene → GameEngineRuntime update/FPS/draw order is retained");
 }
 

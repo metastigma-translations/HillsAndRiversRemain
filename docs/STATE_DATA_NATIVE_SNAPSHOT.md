@@ -22,10 +22,14 @@ This full in-memory image is separate from the existing 40-word (0xA0-byte) Stat
 | +0x08 | Bomb target BASE_DATA index | int32 |
 | +0x0C | Bomb variant index | int32 |
 | +0x10 | Field-HQ target BASE_DATA index | int32 |
-| +0x14 | General/character ID (`m_generalDat` row index; passed to `ItemUsed::show`) | int32 |\n| +0x18..+0x3B | opaque/unprojected words | raw bytes |
+| +0x14 | General/character ID (`m_generalDat` row index; passed to `ItemUsed::show`) | int32 |\n| +0x18 | AI/manual selected inventory-slot override | int32 |
+| +0x1C | item target BASE_DATA index | int32 |
+| +0x20 | opaque word | int32 |
+| +0x24 | AI item-use cooldown | int32 |
+| +0x28..+0x3B | five exact inventory item IDs (-1 = empty) | 5 × int32 |
 | +0x3C..+0x63 | ten effect-counter words | 10 × int32 |
 | +0x64..+0x83 | per-state base-type counters | 8 × int32 |
-| +0x84..+0xAB | trailing unprojected words (the header marks +0x84 as the item-use-counter region) | raw bytes |
+| +0x84..+0xAB | per-category item-use counters (categories 0..9) | 10 × int32 |
 
 Within the ten words at +0x3C:
 
@@ -34,13 +38,13 @@ Within the ten words at +0x3C:
 - [8] is the logical-turn temporary Field-HQ duration.
 - [5], [6] and [9] are retained from the raw backing and are not changed by the current projection.
 
-The table describes only the fields currently owned by this runtime layer. An unprojected word remains opaque even if its native offset is known.
+The ten words at +0x84..+0xAB are seeded to 13 by the native STATE_DATA constructor. StateDataRuntime projects these ten counters, reads them from full raw imports, and overlays them on export. The five item IDs at +0x28..+0x38 also have an independent typed projection: fresh Free Map SetFreeItem can install those five words without fabricating the other fields of the 0xAC record. A full raw record remains authoritative when present. The +0x20 word and any fields not listed above remain opaque.
 
 ## Import and export behavior
 
 StateDataRuntime::restoreNativeRecordSnapshot() stages all four rows, decodes the known scalar/effect projections and then retains the complete byte image as its raw backing. MapRouteRuntime::restoreNativeStateDataSnapshot() applies that operation to a staged runtime and also imports all eight +0x64 base-type counters for each state into StateBaseTypeCounters. A failed staged import does not replace the live runtime.
 
-StateDataRuntime::copyNativeRecordSnapshot() begins with the retained raw bytes and overlays only the fields currently represented by StateDataRuntime: team/head indices, Bomb target/variant, Field-HQ target, five process-pass counters, Bomb slot 7 and Field-HQ slot 8. MapRouteRuntime::copyNativeStateDataSnapshot() then overlays the eight state-owned base-type counters at +0x64. Unknown, AI, inventory, unused effect, item-use and other unprojected bytes remain unchanged.
+StateDataRuntime::copyNativeRecordSnapshot() begins with the retained raw bytes and overlays the represented team/head/general indices, Bomb target/variant, Field-HQ target, five process-pass counters, Bomb slot 7, Field-HQ slot 8, ten +0x84 item-use counters, and five inventory slots when that partial projection has been supplied. MapRouteRuntime::copyNativeStateDataSnapshot() then overlays the eight state-owned base-type counters at +0x64. Unknown and opaque bytes remain unchanged.
 
 The counter ownership rule across the two raw tables is explicit:
 
@@ -80,7 +84,7 @@ CI run [48785991697](https://github.com/metastigma-translations/HillsAndRiversRe
 
 ## Updated integration boundary
 
-The three native map-owned arrays can now be transferred as one atomic raw image, but this still does not attach a live Scene::Game object, import Game globals or Script object state, provide BombAnimation/Bombard/audio/UI services, or register process 9. The next implementation boundary is the logical turnEnd() coordinator: compose the already-tested entered-state reinforcement/Bomb/Field-HQ pass and unconditional Fort/Gold-Mine transitions in their confirmed native order, while keeping sound, EventCheck, BombAnimation and Bombard as explicit host operations.
+The three native map-owned arrays can now be transferred as one atomic raw image, but this still does not attach a live Scene::Game object, import all Game globals or Script object state, or provide every presentation service. The Free Map SDL host now has explicit typed owners for the starting inventory and item-use counters, not a complete native STATE_DATA object.
 
 ## General/character ID correction — `STATE_DATA +0x14`
 

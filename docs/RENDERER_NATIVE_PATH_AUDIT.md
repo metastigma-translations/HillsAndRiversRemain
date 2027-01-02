@@ -856,7 +856,7 @@ The wrapper saves the hidden return-storage pointer (`r0`) and the incoming `NSS
 
 - **Confirmed:** both ARM slices allocate and construct a `Texture`, pass the original generated name to `Texture::loadPvr`, and return shared ownership via `boost::shared_ptr`.
 - **Confirmed:** per-tile names therefore flow through the same `NSBundle mainBundle → pathForResource:ofType:@\"\" → UTF8String → PVRLoader::LoadFromFile` chain recorded above.
-- **Open:** successful availability of each of the sixteen PVR resources in the supplied reduced archive remains unproven; the native request path alone does not provide their payload bytes.
+- **Historical boundary:** successful availability in the separate reduced archive used for this checkpoint was not proven. The full companion repository now confirms pvr.zip.001 through pvr.zip.004, and the user's extracted file_catalog.csv inventories 683 PVR files under Payload/国破れて山河.app/. This establishes source-resource presence and location, but the original PVR bytes have not yet been fetched into this branch and checked against the portable parser; do not claim payload-level production validation.
 - **Next:** inspect only the native missing-resource/error path for `Texture::loadPvr` / `PVRLoader::LoadFromFile` (both slices), to establish how absent `pathForResource` results and failed file opens propagate to the caller. Do not re-audit the generated names or unrelated assets.
 
 ## `Texture::loadPvr` does not guard bundle-path or UTF8String results (2026-12-27)

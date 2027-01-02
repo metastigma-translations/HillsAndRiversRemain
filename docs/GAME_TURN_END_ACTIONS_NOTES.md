@@ -267,4 +267,24 @@ On a validated pass the observable order is:
 
 Three new GameEngineRuntime groups cover the complete entered-state/BombAnimation/Fort/Gold-Mine order, the closed +0xA850 gate with unconditional Bombard/Fort/Gold-Mine tail, and rejection of an incomplete ARMY_DATA image before entry callbacks or +0xA7F8 mutation. CI run [48789346378](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48789346378) passed exact source/test SHA `68b4e5226f287aef00cb4664dfc7bc5dd86fb2a9`: 383 native groups total (GameEngineRuntime 21; MapRouteRuntime 118; TurnEndFunc/countdown 12), Python 52/52, SDL3 CTest 3/3.
 
-**Integration boundary:** this is a caller-driven logical turnEnd composition, not a live `Scene::Game` owner. The Game globals, Script/EventCheck queue, SE playback, BombAnimation resource/object, Bombard implementation and PopupSetIn service are still injected. `GameEngineRuntime::runLogicalTurnEnd()` is not registered in process 9; BattleFunc, AI, SetGameEnd, updateBombItem and WarInfo also remain separate/open owners.
+**Live Free Map composition (2026-12-31):** `GameEngineRuntime::runLogicalTurnEnd()` is now called by the local `TurnEndBridge` inside the registered process-9 `runGamePlayProcess9()` path when `TurnEndFunc` reaches its exact-zero callback. The Free Map host supplies the logical-turn sound/EventCheck, BombAnimation target positions/play, Cannon turn-end target callback and PopupSetIn request service; the remainder of process 9 then runs SetGameEnd, BombardFunc and the post-lava Bomb/updateBombItem stage before WarInfo. This is a concrete playable-host composition, not a complete production `Scene::Game`: sound/popup presentation is approximate, `updateLavaAnimation()` and `WarInfo::update()` are no-op host services, the full raw 0xAC STATE_DATA image is unavailable, and original effect atlases are missing.
+
+## Native Cannon turn-end selection, YAS animation and BombardFunc resolution — 2026-12-31
+
+The process-9 Free Map host now connects the two Cannon stages that were previously separate:
+- Logical turnEnd's native Cannon target pass increments/reset BASE_DATA +0x24 and writes GetBombardTarget into the Cannon source row +0x28 in BASE_DATA order.
+- The concrete FreeMapViewHost turnEndBombard callback collects the aligned source/target world positions for the SDL playtest marker, then starts the original mode-0 Cannon YAS child sequence when those resources load.
+- Each process-9 BombardFunc update advances one YAS frame/update tick. Mode 0 is target c_tar_001 (15 frames) → shot c_sho_001 (7 frames) → hit c_hit_001 (19 frames). The mode0 clip durations are all one native update tick, for 41 updates total. c_hit_002 is the separate mode1 hit clip; it is not substituted into mode0.
+- Only final-hit completion calls GameEngineRuntime::runNativeCannonBombardResolvePass(). The pass stages target garrison/dispatch losses, active Sally overflow/ArmyInit, entered union partner losses, A808/A80C updates, and +0x28 consumption. It restores the Game MT19937 snapshot and leaves staged state uncommitted if a later target fails.
+
+The native Cannon animation frame clock is therefore connected to the same process-9 owner that applies the gameplay result. This is native update-tick sequencing, not milliseconds or the old 450 ms fallback interval. If the three YAS files are missing or malformed, the host keeps the bounded 450 ms marker fallback; it does not discard the pending +0x28 target.
+
+**Confirmed:** ARMv6/ARMv7 target-pass and BombardFunc ownership; mode0 clip names, frame counts, one-tick durations and target→shot→hit order; final-hit damage gate; sampled casualties and failure-atomic Game RNG/state; Windows C++ target registration.
+
+**Open:** Cannon atlas cannon_001.png is absent from the supplied archive, so SDL still draws geometry markers rather than texture-record sprites. The separate BombAnimation path is not yet attached to its expiry/turn-end owner, although its hit child also opens c_hit_001.yas.
+
+## BombAnimation hit-child playback in the live Free Map updateBombItem owner — 2026-12-31
+
+The logical turn-end callback already supplies BombAnimation target positions and sets Game +0xA806. The Free Map host now loads the original `c_hit_001.yas` one-shot and advances it once per `updateBombItem()` process-9 pass. Its 19 one-tick frames complete before `bombAnimationHasPendingEffects()` becomes false and before `MapRouteRuntime::applyBombItemUpdateAfterAnimation()` resolves the pending Bomb target losses. Missing YAS retains the bounded marker fallback; the target-loss pass remains gated by the callback's completion result.
+
+The source YAS resource references `cannon_001.png`, absent from the supplied reduced archive. This step connects the native update cadence and gameplay handoff, not textured BombAnimation drawing. See `docs/YAS_FORMAT_NOTES.md` for the ARM child/owner offsets and clip record.

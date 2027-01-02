@@ -25,8 +25,10 @@ void appendBe16(std::vector<std::uint8_t>& bytes, std::uint16_t value) {
 }
 
 game::MapState makeMap(std::uint8_t control,
-                       std::vector<std::uint8_t> tail) {
+                       std::vector<std::uint8_t> tail,
+                       std::size_t actualMapId = 0u) {
     game::MapState map{};
+    map.actualMapId = actualMapId;
     map.rawControlByte = control;
     map.controlByteOffset = 0x5A0u;
     map.bytesAfterControl = std::move(tail);
@@ -157,6 +159,71 @@ bool testRejectsNativeNonAdvancingModeThreePrefix() {
     return expect(loaded.error ==
                       script::ScriptEventMapLoadError::native_nonadvancing_mode3_prefix,
                   "mode-3 control > 3 stays an explicit native non-advancing error");
+}
+
+bool testStoryMode3CompatibilityRecoveryIsNarrowAndBounded() {
+    const auto eventPayload = makeEventPayloadWithOneCommand();
+    const auto sevenEntryTail = makeEventTail(7u, eventPayload);
+    const auto section6 = makeMap(7u, sevenEntryTail, 5u);
+    const auto recovered6 = script::loadFreeMapScriptEvents(
+        section6, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+
+    const auto section7 = makeMap(7u, sevenEntryTail, 6u);
+    const auto section8 = makeMap(7u, sevenEntryTail, 7u);
+    const auto recovered7 = script::loadFreeMapScriptEvents(
+        section7, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+    const auto recovered8 = script::loadFreeMapScriptEvents(
+        section8, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+
+    const auto elevenEntryTail = makeEventTail(11u, eventPayload);
+    const auto section9 = makeMap(11u, elevenEntryTail, 8u);
+    const auto recovered9 = script::loadFreeMapScriptEvents(
+        section9, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+
+    const auto freeMap7 = makeMap(7u, sevenEntryTail, 0u);
+    const auto invalidSection = makeMap(11u, elevenEntryTail, 7u);
+    const auto defaultSection6 = script::loadFreeMapScriptEvents(section6);
+    const auto freeMapResult = script::loadFreeMapScriptEvents(
+        freeMap7, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+    const auto invalidStoryResult = script::loadFreeMapScriptEvents(
+        invalidSection, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+
+    return expect(static_cast<bool>(recovered6) &&
+                      recovered6.directory.storyMode3CompatibilityRecovery &&
+                      recovered6.directory.prefixEntryCount == 7u &&
+                      recovered6.directory.prefixGroupWidth == 3u &&
+                      recovered6.directory.prefixEndOffset == 7u &&
+                      recovered6.directory.eventCount == 1u &&
+                      recovered6.directory.eventPayloadEndOffset == sevenEntryTail.size() &&
+                      recovered6.snapshot.rawPrefixEntries.size() == 7u &&
+                      recovered6.snapshot.descriptorTable.descriptors.size() == 1u,
+                  "Story section6 control7 uses seven prefix entries and a bounded 256-read directory parse")
+        && expect(static_cast<bool>(recovered7) &&
+                      recovered7.directory.storyMode3CompatibilityRecovery &&
+                      recovered7.directory.prefixEntryCount == 7u &&
+                      recovered7.directory.eventCount == 1u,
+                  "Story section7 control7 uses the same bounded compatibility path")
+        && expect(static_cast<bool>(recovered8) &&
+                      recovered8.directory.storyMode3CompatibilityRecovery &&
+                      recovered8.directory.prefixEntryCount == 7u &&
+                      recovered8.directory.eventCount == 1u,
+                  "Story section8 control7 uses the same bounded compatibility path")
+        && expect(static_cast<bool>(recovered9) &&
+                      recovered9.directory.storyMode3CompatibilityRecovery &&
+                      recovered9.directory.prefixEntryCount == 11u &&
+                      recovered9.directory.prefixEndOffset == 11u &&
+                      recovered9.directory.eventCount == 1u &&
+                      recovered9.directory.eventPayloadEndOffset == elevenEntryTail.size(),
+                  "Story section9 control11 consumes exactly eleven entries before the same checked directory parser")
+        && expect(defaultSection6.error ==
+                      script::ScriptEventMapLoadError::native_nonadvancing_mode3_prefix,
+                  "default parser keeps the stock native mode3 stall explicit")
+        && expect(freeMapResult.error ==
+                      script::ScriptEventMapLoadError::native_nonadvancing_mode3_prefix,
+                  "Free Map remains unable to opt into Story-only mode3 recovery")
+        && expect(invalidStoryResult.error ==
+                      script::ScriptEventMapLoadError::native_nonadvancing_mode3_prefix,
+                  "Story compatibility recovery rejects mismatched section/control pairs");
 }
 
 bool testRejectsTruncatedPrefixPayloadAndCursorTable() {
@@ -997,7 +1064,7 @@ bool testEventDataInitUnknownAppearanceIsFailureAtomic() {
                   "unknown appearance discards all candidate queue and descriptor mutations");
 }
 
-bool testEventDataInitConditionalQueueFullIsFailureAtomic() {
+bool testEventDataInitConditionalQueueFullUsesNativeFallbackAndRemainsAtomicForUnknowns() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.activeEventIndex = 99;
     snapshot.queue.commandCursor = 123;
@@ -1007,23 +1074,23 @@ bool testEventDataInitConditionalQueueFullIsFailureAtomic() {
         type0[6] = 1;
         snapshot.descriptorTable.descriptors.push_back(type0);
     }
-    const auto original = snapshot;
     ScriptEventInitPredicateHost host(
         std::vector<std::optional<bool>>(18, std::optional<bool>{true}));
 
     const auto initialized =
         script::initializeFreeMapScriptEvents(snapshot, &host);
-    return expect(initialized.error ==
-                      script::ScriptEventMapInitError::reserve_script_queue_full_fallback_required,
-                  "conditional true results still use the native 16-slot queue and explicit full fallback")
-        && expect(snapshot.queue.activeEventIndex == original.queue.activeEventIndex
-                      && snapshot.queue.commandCursor == original.queue.commandCursor
-                      && snapshot.descriptorTable.descriptors ==
-                          original.descriptorTable.descriptors
+    return expect(static_cast<bool>(initialized)
+                      && initialized.queueFullFallbacks == 1,
+                  "the eighteenth immediate reservation uses native direct activation after ScriptStackClear")
+        && expect(snapshot.queue.activeEventIndex == 17
+                      && snapshot.queue.commandCursor == std::optional<std::int32_t>{0}
+                      && snapshot.queue.operationState == -1
+                      && snapshot.queue.skipTarget11C == -1
+                      && snapshot.queue.pendingEventIndices[0] == 1
+                      && snapshot.queue.pendingEventIndices.back() == 16
                       && host.calls.size() == 18,
-                  "queue-full failure leaves the caller snapshot untouched after all appearance checks");
+                  "the fallback replaces event 0 after the first sixteen queue slots fill, preserving events 1 through 16");
 }
-
 bool testEventDataInitRejectsConditionalAppearanceAtomically() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.activeEventIndex = 9;
@@ -1043,9 +1110,9 @@ bool testEventDataInitRejectsConditionalAppearanceAtomically() {
                   "unsupported appearance conditions do not partially mutate the source snapshot");
 }
 
-bool testEventDataInitRejectsFullQueueWithoutOverwriting() {
+bool testEventDataInitUsesNativeFallbackWhenQueueFillsDuringMapLoad() {
     script::ScriptEventRuntimeSnapshot snapshot{};
-    for (std::size_t i = 0; i < 18; ++i) {
+    for (std::size_t index = 0; index < 18; ++index) {
         auto type0 = script::ScriptEventDescriptorRaw{};
         type0[1] = 0;
         type0[6] = 0;
@@ -1053,15 +1120,149 @@ bool testEventDataInitRejectsFullQueueWithoutOverwriting() {
     }
 
     const auto initialized = script::initializeFreeMapScriptEvents(snapshot);
-    return expect(initialized.error ==
-                      script::ScriptEventMapInitError::reserve_script_queue_full_fallback_required,
-                  "the native queue-full fallback remains an explicit boundary")
-        && expect(snapshot.queue.activeEventIndex == -1
-                      && snapshot.descriptorTable.descriptors.size() == 18
-                      && snapshot.queue.pendingEventIndices[0] == -1,
-                  "queue-full failure leaves the original runtime snapshot untouched");
+    return expect(static_cast<bool>(initialized)
+                      && initialized.queueFullFallbacks == 1
+                      && initialized.immediateReservations == 18,
+                  "map EventDataInit completes after the eighteenth reservation uses the full-queue fallback")
+        && expect(snapshot.queue.activeEventIndex == 17
+                      && snapshot.queue.commandCursor == std::optional<std::int32_t>{0}
+                      && snapshot.queue.pendingEventIndices[0] == 1
+                      && snapshot.queue.pendingEventIndices.back() == 16,
+                  "direct activation of event 17 retains events 1 through 16 in the native pending queue");
 }
 
+bool testEventDataInitQueueFallbackWritesTutorialB44ForNativeModeTwo() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    for (std::size_t index = 0; index < 18; ++index) {
+        auto type0 = script::ScriptEventDescriptorRaw{};
+        type0[1] = 0;
+        type0[6] = 0;
+        snapshot.descriptorTable.descriptors.push_back(type0);
+    }
+
+    const auto initialized = script::initializeFreeMapScriptEvents(
+        snapshot, nullptr, std::nullopt, nullptr, nullptr, nullptr, nullptr, 2);
+    return expect(static_cast<bool>(initialized)
+                    && initialized.queueFullFallbacks == 1
+                    && snapshot.queue.activeEventIndex == 17
+                    && snapshot.queue.tutorialEventIndexB44 == 17,
+                "mode-2 EventDataInit uses direct activation and preserves the native +0xB44 event index")
+        && expect(snapshot.queue.pendingEventIndices.front() == 1
+                    && snapshot.queue.pendingEventIndices.back() == 16,
+                "the Tutorial EventDataInit fallback preserves the sixteen queued event indices");
+}
+
+bool testReserveScriptTutorialQueueFullSidePathMatchesNativeMessageTable() {
+    const auto makeFullQueue = []() {
+        script::ScriptEventQueueRuntime queue{};
+        script::ScriptEventQueueSnapshot state{};
+        state.activeEventIndex = 99;
+        for (std::size_t slot = 0; slot < state.pendingEventIndices.size(); ++slot) {
+            state.pendingEventIndices[slot] = static_cast<std::int32_t>(100u + slot);
+        }
+        queue.restoreState(state);
+        return queue;
+    };
+
+    auto message4 = makeFullQueue();
+    const auto event0 = message4.reserveScript(0, 2);
+    const auto state0 = message4.copyState();
+    if (!expect(event0.queueFullFallbackUsed
+                    && event0.tutorialMessageNo == 4
+                    && state0.tutorialEventIndexB44 == 0,
+                "Tutorial ReserveScript event 0 stores +0xB44 and sets WarInfo message 4")) {
+        return false;
+    }
+
+    auto message12 = makeFullQueue();
+    const auto event1 = message12.reserveScript(1, 2);
+    if (!expect(event1.tutorialMessageNo == 12
+                    && message12.copyState().tutorialEventIndexB44 == 1,
+                "Tutorial event 1 maps to WarInfo message 12")) {
+        return false;
+    }
+
+    auto message16 = makeFullQueue();
+    const auto event3 = message16.reserveScript(3, 2);
+    if (!expect(event3.tutorialMessageNo == 16
+                    && message16.copyState().tutorialEventIndexB44 == 3,
+                "Tutorial event 3 maps to WarInfo message 16")) {
+        return false;
+    }
+
+    auto message8 = makeFullQueue();
+    const auto event5 = message8.reserveScript(5, 2);
+    if (!expect(event5.tutorialMessageNo == 8
+                    && message8.copyState().tutorialEventIndexB44 == 5,
+                "Tutorial event 5 maps to WarInfo message 8")) {
+        return false;
+    }
+
+    const std::array<std::int32_t, 5> excluded{{2, 7, 8, 9, 10}};
+    for (const std::int32_t index : excluded) {
+        auto queue = makeFullQueue();
+        auto seeded = queue.copyState();
+        seeded.tutorialEventIndexB44 = 77;
+        queue.restoreState(seeded);
+        const auto result = queue.reserveScript(index, 2);
+        const auto after = queue.copyState();
+        if (!expect(result.queueFullFallbackUsed
+                        && !result.tutorialMessageNo.has_value()
+                        && after.tutorialEventIndexB44 == 77,
+                    "Tutorial event indices 2/7/8/9/10 bypass the +0xB44/WarInfo branch")) {
+            return false;
+        }
+    }
+
+    auto otherMode = makeFullQueue();
+    const auto nonTutorial = otherMode.reserveScript(0, 0);
+    return expect(!nonTutorial.tutorialMessageNo.has_value()
+                    && !otherMode.copyState().tutorialEventIndexB44.has_value(),
+                "the Tutorial side path is gated strictly by Game +0xA7E4 == 2")
+        && expect(state0.activeEventIndex == 0
+                    && state0.commandCursor == std::optional<std::int32_t>{0}
+                    && state0.pendingEventIndices.front() == 100
+                    && state0.pendingEventIndices.back() == 115,
+                "Tutorial notification does not alter the generic direct-activation queue semantics");
+}
+
+class RecordingTutorialMessageHost final
+    : public script::ScriptTutorialMessageHost {
+public:
+    void setTutorialMessageNo(std::int32_t messageNo) const override {
+        messageNumbers.push_back(messageNo);
+        if (queue != nullptr) {
+            activeIndexAtCallback = queue->state().activeEventIndex;
+        }
+    }
+
+    script::ScriptEventQueueRuntime* queue{};
+    mutable std::vector<std::int32_t> messageNumbers{};
+    mutable std::optional<std::int32_t> activeIndexAtCallback{};
+};
+
+bool testReserveScriptTutorialMessageCallbackRunsBeforeDirectActivation() {
+    script::ScriptEventQueueRuntime queue{};
+    script::ScriptEventQueueSnapshot snapshot{};
+    snapshot.activeEventIndex = 99;
+    snapshot.pendingEventIndices.fill(100);
+    queue.restoreState(snapshot);
+    RecordingTutorialMessageHost host;
+    host.queue = &queue;
+
+    const auto reserved = queue.reserveScript(3, 2, &host);
+    return expect(reserved.status ==
+                      script::ScriptEventQueueStatus::activated_queue_full_fallback
+                    && reserved.tutorialMessageNo == 16,
+                  "Tutorial queue overflow returns the native message number for event 3")
+        && expect(host.messageNumbers == std::vector<std::int32_t>{16}
+                    && host.activeIndexAtCallback == 99,
+                  "WarInfo::setTutorialMessageNo is invoked before ReserveScript replaces the active script")
+        && expect(queue.state().activeEventIndex == 3
+                    && queue.state().pendingEventIndices.front() == 100
+                    && queue.state().pendingEventIndices.back() == 100,
+                  "Tutorial callback preserves the queue-full direct-activation result");
+}
 
 class RecordingScriptCommandHost final : public script::ScriptCommandExecutionHost {
 public:
@@ -1388,6 +1589,7 @@ int main() {
         testLoadsDescriptorsAndLosslessNestedCommandStrings()
         && testParsesEmptyModeZeroEventList()
         && testRejectsNativeNonAdvancingModeThreePrefix()
+        && testStoryMode3CompatibilityRecoveryIsNarrowAndBounded()
         && testRejectsTruncatedPrefixPayloadAndCursorTable()
         && testRejectsCursorUnderflowAndMissingEventCount()
         && testRejectsTruncatedDescriptorAndNegativeNestedCount()
@@ -1415,9 +1617,12 @@ int main() {
         && testEventDataInitConditionType1FalseSuppressesCandidate()
         && testEventDataInitConditionalFalseSkipsBothEventTypes()
         && testEventDataInitUnknownAppearanceIsFailureAtomic()
-        && testEventDataInitConditionalQueueFullIsFailureAtomic()
+        && testEventDataInitConditionalQueueFullUsesNativeFallbackAndRemainsAtomicForUnknowns()
         && testEventDataInitRejectsConditionalAppearanceAtomically()
-        && testEventDataInitRejectsFullQueueWithoutOverwriting()
+        && testEventDataInitUsesNativeFallbackWhenQueueFillsDuringMapLoad()
+        && testEventDataInitQueueFallbackWritesTutorialB44ForNativeModeTwo()
+        && testReserveScriptTutorialQueueFullSidePathMatchesNativeMessageTable()
+        && testReserveScriptTutorialMessageCallbackRunsBeforeDirectActivation()
         && testScriptSkipUsesExactTargetAndNativeCallOrder()
         && testScriptSkipPreservesNegativeTargetsOtherThanMinusOne()
         && testScriptSkipWithoutTargetIsANoop()
@@ -1429,6 +1634,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 43 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 47 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
