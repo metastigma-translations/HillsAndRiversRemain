@@ -5,6 +5,8 @@
 #include "../../platform/sdl3/free_map_view_host.hpp"
 #include "../../platform/sdl3/sdl3_png_texture.hpp"
 #include "../../platform/sdl3/sdl3_audio_host.hpp"
+#include "../../platform/sdl3/audio_volume_preference_store.hpp"
+#include "../../core/resources/native_audio_volume.hpp"
 #include "../../core/game/free_map_item_inventory_runtime.hpp"
 
 #include <SDL3/SDL.h>
@@ -15,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cmath>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -27,6 +30,8 @@ namespace {
 
 using hills_and_rivers::platform::sdl3::FreeMapViewHost;
 using hills_and_rivers::platform::sdl3::Sdl3AudioHost;
+using hills_and_rivers::platform::sdl3::Sdl3AudioVolumePreferenceStore;
+using hills_and_rivers::platform::sdl3::Sdl3CommonConfigPreferences;
 using hills_and_rivers::platform::sdl3::TitleMenuHelpText;
 using hills_and_rivers::resources::BinaryPlistStringTableStatus;
 using hills_and_rivers::platform::sdl3::GameApplication;
@@ -232,6 +237,66 @@ void drawMenuButton(
         text.c_str());
 }
 
+void drawTitleOptionSlider(
+    SDL_Renderer* renderer,
+    const MenuTexture& seekbar,
+    const SDL_FRect& rect,
+    float volume,
+    bool selected) {
+    if (renderer == nullptr) return;
+    const float clamped =
+        hills_and_rivers::resources::clampNativeCommonAudioVolume(volume);
+    const float knobWidth =
+        hills_and_rivers::resources::kNativeAudioSliderKnobWidth;
+    const float knobX = rect.x + (rect.w - knobWidth) * clamped;
+    const SDL_FRect trackDestination{
+        rect.x, rect.y + (rect.h - 12.0F) * 0.5F, rect.w, 12.0F
+    };
+    const SDL_FRect fillDestination{
+        rect.x, trackDestination.y,
+        std::clamp(knobX + knobWidth * 0.5F - rect.x, 0.0F, rect.w), 12.0F
+    };
+    const SDL_FRect thumbDestination{
+        knobX - 5.0F, rect.y - 5.0F, 26.0F, 26.0F
+    };
+    if (seekbar.texture != nullptr) {
+        drawTextureRegion(renderer, seekbar,
+            SDL_FRect{0.0F, 26.0F, 24.0F, 12.0F}, trackDestination);
+        if (fillDestination.w > 0.0F) {
+            drawTextureRegion(renderer, seekbar,
+                SDL_FRect{0.0F, 38.0F, 24.0F, 10.0F}, fillDestination);
+        }
+        drawTextureRegion(renderer, seekbar,
+            SDL_FRect{0.0F, 0.0F, 26.0F, 26.0F}, thumbDestination);
+    } else {
+        const SDL_FRect track{
+            rect.x, rect.y + (rect.h - 6.0F) * 0.5F, rect.w, 6.0F
+        };
+        const SDL_FRect fill{
+            rect.x, track.y,
+            std::clamp(knobX + knobWidth * 0.5F - rect.x, 0.0F, rect.w),
+            track.h
+        };
+        (void)SDL_SetRenderDrawColor(renderer, 72, 83, 101, 255);
+        (void)SDL_RenderFillRect(renderer, &track);
+        (void)SDL_SetRenderDrawColor(renderer, 216, 184, 116, 255);
+        (void)SDL_RenderFillRect(renderer, &fill);
+        const SDL_FRect knob{
+            knobX, rect.y + (rect.h - knobWidth) * 0.5F,
+            knobWidth, knobWidth
+        };
+        (void)SDL_SetRenderDrawColor(renderer, 240, 222, 181, 255);
+        (void)SDL_RenderFillRect(renderer, &knob);
+    }
+    if (selected) {
+        const SDL_FRect highlight{
+            rect.x - 4.0F, rect.y - 7.0F, rect.w + 8.0F, rect.h + 14.0F
+        };
+        (void)SDL_SetRenderDrawColor(renderer, 245, 215, 155, 255);
+        (void)SDL_RenderRect(renderer, &highlight);
+    }
+}
+
 struct TitleAssets {
     MenuTexture cursor{};
     MenuTexture logo{};
@@ -245,6 +310,7 @@ struct TitleAssets {
     MenuTexture modeSelect001{};
     MenuTexture modeSelect002{};
     MenuTexture modeSelect004{};
+    MenuTexture soundSeekbar{};
 
     void destroy() noexcept {
         cursor.destroy();
@@ -258,6 +324,7 @@ struct TitleAssets {
         modeSelect001.destroy();
         modeSelect002.destroy();
         modeSelect004.destroy();
+        soundSeekbar.destroy();
     }
 };
 
@@ -285,6 +352,10 @@ bool loadTitleAssets(
     const bool mode004 = loadPngTexture(
         renderer, english / "title_mode_select_004.png",
         assets.modeSelect004);
+    // The title Options slider uses this loose original root texture.
+    // It is optional; a primitive slider is drawn if it is unavailable.
+    (void)loadPngTexture(
+        renderer, resourceRoot / "sound_seekbar.png", assets.soundSeekbar);
     const bool helpText = assets.helpText.loadFile(
         english / "ExplainMode.strings") ==
         BinaryPlistStringTableStatus::success;
@@ -408,11 +479,29 @@ std::optional<TitleSelection> runTitleMenu(
         SDL_Delay(33);
     }
 
-    // The native Manager BGM catalog maps index 0 to title.m4a. Start it
-    // when the Boot splash has transitioned into the title scene; audio is
-    // optional so a machine without a playback device can still reach the game.
+    Sdl3AudioVolumePreferenceStore audioPreferenceStore;
+    bool audioPreferenceStoreReady = false;
+    char* preferencePath = SDL_GetPrefPath(
+        "metastigma-translations", "HillsAndRiversRemain");
+    if (preferencePath != nullptr) {
+        audioPreferenceStore = Sdl3AudioVolumePreferenceStore(
+            std::filesystem::path(preferencePath));
+        SDL_free(preferencePath);
+        audioPreferenceStoreReady = true;
+    }
+    Sdl3CommonConfigPreferences audioPreferences{};
+    if (const auto stored = audioPreferenceStore.loadPreferences()) {
+        audioPreferences = *stored;
+    }
+    bool optionsSaveFailed = false;
+
+    // Apply persisted CommonConfig before title BGM starts. The gameplay host
+    // will load the same preference record when Story or Free Map is opened.
     Sdl3AudioHost titleAudio;
     if (titleAudio.initialize(resourceRoot)) {
+        (void)titleAudio.setNativeVolume(audioPreferences.volume);
+        (void)titleAudio.setBackgroundMusicEnabled(audioPreferences.bgmEnabled);
+        (void)titleAudio.setSoundEffectsEnabled(audioPreferences.soundEffectsEnabled);
         if (!titleAudio.playBackgroundMusic(0)) {
             std::fprintf(stderr, "Title BGM unavailable: %s\n",
                 titleAudio.lastError().c_str());
@@ -450,6 +539,19 @@ std::optional<TitleSelection> runTitleMenu(
         {174.0F, 249.0F, 132.0F, 28.0F},
         {194.0F, 281.0F, 92.0F, 24.0F}
     }};
+    constexpr SDL_FRect optionsPanel{94.0F, 18.0F, 372.0F, 276.0F};
+    constexpr SDL_FRect optionsSlider{
+        hills_and_rivers::resources::kNativeAudioSliderX,
+        hills_and_rivers::resources::kNativeAudioSliderY,
+        hills_and_rivers::resources::kNativeAudioSliderWidth,
+        hills_and_rivers::resources::kNativeAudioSliderHeight
+    };
+    constexpr SDL_FRect optionsSliderHitArea{
+        218.0F, 27.0F, 247.0F, 40.0F
+    };
+    constexpr SDL_FRect optionsBgmButton{280.0F, 99.0F, 150.0F, 30.0F};
+    constexpr SDL_FRect optionsSeButton{280.0F, 149.0F, 150.0F, 30.0F};
+    constexpr SDL_FRect optionsBackButton{350.0F, 254.0F, 110.0F, 30.0F};
 
     hills_and_rivers::platform::sdl3::TitleMenuScrollState menuScroll{};
     menuScroll.reset(0); // Story Mode is the first native TitlePicker entry.
@@ -466,9 +568,53 @@ std::optional<TitleSelection> runTitleMenu(
     Uint64 nextAnimationTick = SDL_GetTicks();
 
     bool mouseMenuPointerActive = false;
+    bool optionVolumePointerActive = false;
     bool touchPointerActive = false;
     bool touchMenuDragEligible = false;
+    bool touchOptionVolumeActive = false;
+    int optionsSelectedRow = 0;
     SDL_FingerID activeTouchFinger = 0;
+
+    const auto saveAudioPreferences = [&]() {
+        if (!audioPreferenceStoreReady ||
+            !audioPreferenceStore.savePreferences(audioPreferences)) {
+            optionsSaveFailed = true;
+            return false;
+        }
+        optionsSaveFailed = false;
+        return true;
+    };
+    const auto updateOptionsVolume = [&](float pointerX) {
+        audioPreferences.volume =
+            hills_and_rivers::resources::nativeAudioVolumeFromSliderPointer(
+                pointerX, optionsSlider.x, optionsSlider.w, 1.0F);
+        (void)titleAudio.setNativeVolume(audioPreferences.volume);
+    };
+    const auto adjustOptionsVolume = [&](int direction) {
+        audioPreferences.volume =
+            hills_and_rivers::resources::stepNativeCommonAudioVolume(
+                audioPreferences.volume, direction);
+        (void)titleAudio.setNativeVolume(audioPreferences.volume);
+    };
+    const auto toggleOptionsBgm = [&]() {
+        audioPreferences.bgmEnabled = !audioPreferences.bgmEnabled;
+        (void)titleAudio.setBackgroundMusicEnabled(audioPreferences.bgmEnabled);
+    };
+    const auto toggleOptionsSe = [&]() {
+        audioPreferences.soundEffectsEnabled =
+            !audioPreferences.soundEffectsEnabled;
+        (void)titleAudio.setSoundEffectsEnabled(
+            audioPreferences.soundEffectsEnabled);
+    };
+    const auto closeOptions = [&]() {
+        if (!saveAudioPreferences()) {
+            std::fprintf(stderr,
+                "Options changed, but audio preferences could not be saved.\n");
+        }
+        optionOpen = false;
+        optionVolumePointerActive = false;
+        touchOptionVolumeActive = false;
+    };
 
     const auto mainTitlePickerActive = [&]() {
         return !generalPicker && !storyMenuOpen && !freeMenuOpen &&
@@ -521,10 +667,28 @@ std::optional<TitleSelection> runTitleMenu(
             }
             return;
         }
-        if (explainOpen || optionOpen || tutorialUnavailableOpen ||
+        if (optionOpen) {
+            if (pointInside(x, y, optionsSliderHitArea)) {
+                updateOptionsVolume(x);
+                return;
+            }
+            if (pointInside(x, y, optionsBgmButton)) {
+                toggleOptionsBgm();
+                return;
+            }
+            if (pointInside(x, y, optionsSeButton)) {
+                toggleOptionsSe();
+                return;
+            }
+            if (pointInside(x, y, optionsBackButton)) {
+                closeOptions();
+                return;
+            }
+            return;
+        }
+        if (explainOpen || tutorialUnavailableOpen ||
             storyActionUnavailableOpen) {
             explainOpen = false;
-            optionOpen = false;
             tutorialUnavailableOpen = false;
             storyActionUnavailableOpen = false;
             return;
@@ -606,12 +770,44 @@ std::optional<TitleSelection> runTitleMenu(
                     continue;
                 }
 
-                if (explainOpen || optionOpen || tutorialUnavailableOpen ||
+                if (optionOpen) {
+                    if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE) {
+                        closeOptions();
+                    } else if (key == SDLK_UP) {
+                        optionsSelectedRow = (optionsSelectedRow + 3) % 4;
+                    } else if (key == SDLK_DOWN) {
+                        optionsSelectedRow = (optionsSelectedRow + 1) % 4;
+                    } else if (key == SDLK_LEFT || key == SDLK_RIGHT ||
+                               key == SDLK_KP_MINUS || key == SDLK_KP_PLUS) {
+                        const int direction =
+                            (key == SDLK_LEFT || key == SDLK_KP_MINUS) ? -1 : 1;
+                        if (optionsSelectedRow == 0) {
+                            adjustOptionsVolume(direction);
+                        } else if (optionsSelectedRow == 1) {
+                            toggleOptionsBgm();
+                        } else if (optionsSelectedRow == 2) {
+                            toggleOptionsSe();
+                        }
+                    } else if (key == SDLK_HOME && optionsSelectedRow == 0) {
+                        audioPreferences.volume = 0.0F;
+                        (void)titleAudio.setNativeVolume(0.0F);
+                    } else if (key == SDLK_END && optionsSelectedRow == 0) {
+                        audioPreferences.volume = 1.0F;
+                        (void)titleAudio.setNativeVolume(1.0F);
+                    } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER ||
+                               key == SDLK_SPACE) {
+                        if (optionsSelectedRow == 1) toggleOptionsBgm();
+                        else if (optionsSelectedRow == 2) toggleOptionsSe();
+                        else if (optionsSelectedRow == 3) closeOptions();
+                    }
+                    continue;
+                }
+
+                if (explainOpen || tutorialUnavailableOpen ||
                     storyActionUnavailableOpen) {
                     if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE ||
                         key == SDLK_RETURN || key == SDLK_SPACE) {
                         explainOpen = false;
-                        optionOpen = false;
                         tutorialUnavailableOpen = false;
                         storyActionUnavailableOpen = false;
                     }
@@ -705,7 +901,10 @@ std::optional<TitleSelection> runTitleMenu(
                 event.button.which != SDL_TOUCH_MOUSEID) {
                 const float x = event.button.x * 0.5F;
                 const float y = event.button.y * 0.5F;
-                if (mainTitlePickerActive() &&
+                if (optionOpen && pointInside(x, y, optionsSliderHitArea)) {
+                    optionVolumePointerActive = true;
+                    updateOptionsVolume(x);
+                } else if (mainTitlePickerActive() &&
                     x >= 205.0F && y >= 112.0F && y <= 270.0F) {
                     mouseMenuPointerActive = true;
                     menuScroll.beginPointer(y);
@@ -715,10 +914,15 @@ std::optional<TitleSelection> runTitleMenu(
 
             if (event.type == SDL_EVENT_MOUSE_MOTION &&
                 event.motion.which != SDL_TOUCH_MOUSEID &&
-                mouseMenuPointerActive &&
                 (event.motion.state & SDL_BUTTON_LMASK) != 0u) {
-                menuScroll.movePointer(event.motion.y * 0.5F);
-                continue;
+                if (optionVolumePointerActive) {
+                    updateOptionsVolume(event.motion.x * 0.5F);
+                    continue;
+                }
+                if (mouseMenuPointerActive) {
+                    menuScroll.movePointer(event.motion.y * 0.5F);
+                    continue;
+                }
             }
 
             if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
@@ -726,7 +930,10 @@ std::optional<TitleSelection> runTitleMenu(
                 event.button.which != SDL_TOUCH_MOUSEID) {
                 const float x = event.button.x * 0.5F;
                 const float y = event.button.y * 0.5F;
-                if (mouseMenuPointerActive) {
+                if (optionVolumePointerActive) {
+                    updateOptionsVolume(x);
+                    optionVolumePointerActive = false;
+                } else if (mouseMenuPointerActive) {
                     const bool dragged = menuScroll.endPointer();
                     mouseMenuPointerActive = false;
                     if (!dragged) handleTitleTap(x, y);
@@ -741,18 +948,29 @@ std::optional<TitleSelection> runTitleMenu(
                 activeTouchFinger = event.tfinger.fingerID;
                 const float x = event.tfinger.x * 480.0F;
                 const float y = event.tfinger.y * 320.0F;
-                touchMenuDragEligible = mainTitlePickerActive() &&
-                    x >= 205.0F && y >= 112.0F && y <= 270.0F;
-                if (touchMenuDragEligible) menuScroll.beginPointer(y);
+                touchOptionVolumeActive =
+                    optionOpen && pointInside(x, y, optionsSliderHitArea);
+                if (touchOptionVolumeActive) {
+                    updateOptionsVolume(x);
+                } else {
+                    touchMenuDragEligible = mainTitlePickerActive() &&
+                        x >= 205.0F && y >= 112.0F && y <= 270.0F;
+                    if (touchMenuDragEligible) menuScroll.beginPointer(y);
+                }
                 continue;
             }
 
             if (event.type == SDL_EVENT_FINGER_MOTION &&
                 touchPointerActive &&
-                event.tfinger.fingerID == activeTouchFinger &&
-                touchMenuDragEligible) {
-                menuScroll.movePointer(event.tfinger.y * 320.0F);
-                continue;
+                event.tfinger.fingerID == activeTouchFinger) {
+                if (touchOptionVolumeActive) {
+                    updateOptionsVolume(event.tfinger.x * 480.0F);
+                    continue;
+                }
+                if (touchMenuDragEligible) {
+                    menuScroll.movePointer(event.tfinger.y * 320.0F);
+                    continue;
+                }
             }
 
             if (event.type == SDL_EVENT_FINGER_UP &&
@@ -762,9 +980,12 @@ std::optional<TitleSelection> runTitleMenu(
                 const float y = event.tfinger.y * 320.0F;
                 const bool dragged = touchMenuDragEligible
                     ? menuScroll.endPointer() : false;
+                const bool wasOptionsSlider = touchOptionVolumeActive;
+                if (wasOptionsSlider) updateOptionsVolume(x);
                 touchPointerActive = false;
                 touchMenuDragEligible = false;
-                if (!dragged) handleTitleTap(x, y);
+                touchOptionVolumeActive = false;
+                if (!dragged && !wasOptionsSlider) handleTitleTap(x, y);
                 continue;
             }
 
@@ -774,6 +995,7 @@ std::optional<TitleSelection> runTitleMenu(
                 if (touchMenuDragEligible) (void)menuScroll.endPointer();
                 touchPointerActive = false;
                 touchMenuDragEligible = false;
+                touchOptionVolumeActive = false;
                 continue;
             }
         }
@@ -813,14 +1035,16 @@ std::optional<TitleSelection> runTitleMenu(
         (void)SDL_RenderClear(renderer);
         (void)titleHost.drawTitleAnimationFrame(480, 320);
 
-        const SDL_FRect panel = generalPicker
-            ? SDL_FRect{145.0F, 184.0F, 190.0F, 126.0F}
-            : (freeMenuOpen)
-                ? SDL_FRect{265.0F, 180.0F, 205.0F, 110.0F}
-                : (explainOpen || optionOpen || tutorialUnavailableOpen ||
-                storyActionUnavailableOpen)
-                    ? SDL_FRect{250.0F, 180.0F, 220.0F, 110.0F}
-                    : SDL_FRect{258.0F, 124.0F, 212.0F, 180.0F};
+        const SDL_FRect panel = optionOpen
+            ? optionsPanel
+            : generalPicker
+                ? SDL_FRect{145.0F, 184.0F, 190.0F, 126.0F}
+                : (freeMenuOpen)
+                    ? SDL_FRect{265.0F, 180.0F, 205.0F, 110.0F}
+                    : (explainOpen || tutorialUnavailableOpen ||
+                    storyActionUnavailableOpen)
+                        ? SDL_FRect{250.0F, 180.0F, 220.0F, 110.0F}
+                        : SDL_FRect{258.0F, 124.0F, 212.0F, 180.0F};
         if (storyMenuOpen && !storyActionUnavailableOpen) {
             // StoryMenu::draw() uses the scene-wide Base fade; do not put a
             // small opaque card over its three source-atlas button rows.
@@ -880,9 +1104,33 @@ std::optional<TitleSelection> runTitleMenu(
             drawCenteredText(renderer, 360.0F, 224.0F,
                 "The native Tutorial Manager path is not yet ported.");
             drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");
-        } else if (explainOpen || optionOpen) {
-            drawCenteredText(renderer, 360.0F, 199.0F,
-                explainOpen ? "DESCRIPTION" : "OPTIONS");
+        } else if (optionOpen) {
+            drawCenteredText(renderer, 280.0F, 28.0F, "OPTIONS");
+            drawCenteredText(renderer, 160.0F, 43.0F, "VOLUME");
+            drawTitleOptionSlider(
+                renderer, assets.soundSeekbar, optionsSlider,
+                audioPreferences.volume, optionsSelectedRow == 0);
+            drawCenteredText(renderer, 352.0F, 65.0F,
+                std::to_string(static_cast<int>(
+                    std::lround(audioPreferences.volume * 100.0F))) + "%");
+            drawCenteredText(renderer, 185.0F, 110.0F, "BGM");
+            drawMenuButton(renderer, optionsBgmButton,
+                audioPreferences.bgmEnabled ? "ON" : "OFF",
+                optionsSelectedRow == 1, true);
+            drawCenteredText(renderer, 185.0F, 160.0F, "SOUND EFFECTS");
+            drawMenuButton(renderer, optionsSeButton,
+                audioPreferences.soundEffectsEnabled ? "ON" : "OFF",
+                optionsSelectedRow == 2, true);
+            drawCenteredText(renderer, 280.0F, 213.0F,
+                "ORIENTATION: FIXED LANDSCAPE");
+            if (optionsSaveFailed) {
+                drawCenteredText(renderer, 280.0F, 237.0F,
+                    "PREFERENCE SAVE FAILED");
+            }
+            drawMenuButton(renderer, optionsBackButton, "BACK",
+                optionsSelectedRow == 3, true);
+        } else if (explainOpen) {
+            drawCenteredText(renderer, 360.0F, 199.0F, "DESCRIPTION");
             drawCenteredText(renderer, 360.0F, 224.0F,
                 "This native child scene is not yet ported.");
             drawCenteredText(renderer, 360.0F, 263.0F, "ENTER / ESC — BACK");

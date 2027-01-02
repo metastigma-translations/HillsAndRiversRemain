@@ -4485,9 +4485,14 @@ private:
                 std::filesystem::path(preferencePath));
         SDL_free(preferencePath);
         audioVolumePreferenceStoreReady_ = true;
-        const auto savedVolume = audioVolumePreferenceStore_.load();
-        if (savedVolume.has_value()) {
-            (void)audio_.setNativeVolume(*savedVolume);
+        const auto savedPreferences =
+            audioVolumePreferenceStore_.loadPreferences();
+        if (savedPreferences.has_value()) {
+            (void)audio_.setNativeVolume(savedPreferences->volume);
+            (void)audio_.setBackgroundMusicEnabled(
+                savedPreferences->bgmEnabled);
+            (void)audio_.setSoundEffectsEnabled(
+                savedPreferences->soundEffectsEnabled);
         }
     }
 
