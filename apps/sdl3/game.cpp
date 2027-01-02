@@ -237,44 +237,28 @@ void drawMenuButton(
         text.c_str());
 }
 
-SDL_FRect nativeTwoStateSource(
-    const MenuTexture& texture,
-    bool enabled) noexcept {
-    if (texture.texture == nullptr || texture.width <= 0 || texture.height <= 0) {
-        return SDL_FRect{};
-    }
-    // The original localized switch art is a two-frame sprite. Select its
-    // second half for the enabled frame; handle both horizontal and vertical
-    // atlas layouts without modifying the source PNG.
-    if (texture.width >= texture.height * 2) {
-        const float frameWidth = static_cast<float>(texture.width) * 0.5F;
-        return SDL_FRect{
-            enabled ? frameWidth : 0.0F, 0.0F, frameWidth,
-            static_cast<float>(texture.height)
-        };
-    }
-    if (texture.height >= texture.width * 2) {
-        const float frameHeight = static_cast<float>(texture.height) * 0.5F;
-        return SDL_FRect{
-            0.0F, enabled ? frameHeight : 0.0F,
-            static_cast<float>(texture.width), frameHeight
-        };
-    }
-    return SDL_FRect{
-        0.0F, 0.0F, static_cast<float>(texture.width),
-        static_cast<float>(texture.height)
-    };
-}
-
 void drawTitleOptionSwitch(
     SDL_Renderer* renderer,
     const MenuTexture& texture,
-    const SDL_FRect& destination,
+    const SDL_FRect& nativeTouchRect,
     bool enabled,
     bool selected) {
     if (renderer == nullptr || texture.texture == nullptr) return;
-    const SDL_FRect source = nativeTwoStateSource(texture, enabled);
-    drawTextureRegion(renderer, texture, source, destination,
+    // Control::Switch::getTouchRect() returns 102x37. Its native drawButton()
+    // draws the 64x27 sound_switch artwork and moves it across the 38px track
+    // according to the switch state; the PNG is one image, not a guessed
+    // two-frame atlas.
+    constexpr float kNativeSwitchKnobWidth = 64.0F;
+    constexpr float kNativeSwitchKnobHeight = 27.0F;
+    const float travel = std::max(
+        0.0F, nativeTouchRect.w - kNativeSwitchKnobWidth);
+    const SDL_FRect knob{
+        nativeTouchRect.x + (enabled ? travel : 0.0F),
+        nativeTouchRect.y + (nativeTouchRect.h - kNativeSwitchKnobHeight) * 0.5F,
+        kNativeSwitchKnobWidth,
+        kNativeSwitchKnobHeight
+    };
+    drawTexture(renderer, texture, knob,
         static_cast<Uint8>(selected ? 255 : 220));
 }
 
@@ -613,9 +597,13 @@ std::optional<TitleSelection> runTitleMenu(
     constexpr SDL_FRect optionsSliderHitArea{
         218.0F, 27.0F, 247.0F, 40.0F
     };
-    constexpr SDL_FRect optionsBgmButton{280.0F, 99.0F, 150.0F, 30.0F};
-    constexpr SDL_FRect optionsSeButton{280.0F, 149.0F, 150.0F, 30.0F};
-    constexpr SDL_FRect optionsBackButton{350.0F, 254.0F, 110.0F, 30.0F};
+    // Native Config switch touch rectangles are 102x37. Their confirmed
+    // origins are x=370 with rows y=74 (orientation), 172 (SE), 225 (BGM).
+    constexpr SDL_FRect optionsOrientationSwitch{370.0F, 74.0F, 102.0F, 37.0F};
+    constexpr SDL_FRect optionsSeButton{370.0F, 172.0F, 102.0F, 37.0F};
+    constexpr SDL_FRect optionsBgmButton{370.0F, 225.0F, 102.0F, 37.0F};
+    // Config::createButton() sets the real freemap_back_button hit rectangle.
+    constexpr SDL_FRect optionsBackButton{382.0F, 275.0F, 90.0F, 41.0F};
 
     hills_and_rivers::platform::sdl3::TitleMenuScrollState menuScroll{};
     menuScroll.reset(0); // Story Mode is the first native TitlePicker entry.
@@ -1176,12 +1164,22 @@ std::optional<TitleSelection> runTitleMenu(
             drawTitleOptionSlider(
                 renderer, assets.soundSeekbar, optionsSlider,
                 audioPreferences.volume, optionsSelectedRow == 0);
+            // The Windows build cannot rotate the viewport. Keep the native
+            // orientation control visible in its original row, fixed enabled.
+            drawCenteredText(renderer, 218.0F, 14.0F, "VOLUME");
+            drawCenteredText(renderer, 218.0F, 84.0F, "FIX ORIENTATION");
+            drawCenteredText(renderer, 218.0F, 182.0F, "SOUND EFFECTS");
+            drawCenteredText(renderer, 218.0F, 235.0F, "BGM");
+            drawCenteredText(renderer, 225.0F, 130.0F, "OPTIONS");
             drawTitleOptionSwitch(
-                renderer, assets.soundSwitch, optionsBgmButton,
-                audioPreferences.bgmEnabled, optionsSelectedRow == 1);
+                renderer, assets.soundSwitch, optionsOrientationSwitch,
+                true, false);
             drawTitleOptionSwitch(
                 renderer, assets.soundSwitch, optionsSeButton,
                 audioPreferences.soundEffectsEnabled, optionsSelectedRow == 2);
+            drawTitleOptionSwitch(
+                renderer, assets.soundSwitch, optionsBgmButton,
+                audioPreferences.bgmEnabled, optionsSelectedRow == 1);
             drawTitleOptionBack(renderer, assets.optionsBack, optionsBackButton);
             if (optionsSaveFailed) {
                 drawCenteredText(renderer, 280.0F, 237.0F,
