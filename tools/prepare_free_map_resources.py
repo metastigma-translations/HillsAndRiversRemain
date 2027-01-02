@@ -58,6 +58,7 @@ YAS_FILES = (
     "e_bloc_002.yas",
 )
 PNG_FILES = (
+    "sound_face.png",
     "cannon_001.png",
     "effect_001.png",
     "effect_002.png",
@@ -97,6 +98,7 @@ STORY_TITLE_PNG_FILES = (
     "title_help_frame.png",
     # Original StoryMenu/FreeMenu button atlases referenced by native code.
     "English.lproj/load_button.png",
+    "English.lproj/sound_switch.png",
     "English.lproj/freemap_back_button.png",
     "English.lproj/freemap_no_button.png",
     "English.lproj/freemap_ok_button.png",
