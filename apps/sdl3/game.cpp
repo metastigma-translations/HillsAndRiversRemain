@@ -1248,7 +1248,15 @@ std::optional<TitleSelection> runTitleMenu(
             titleHost.advanceTitleAnimation();
             nextAnimationTick += 33u;
         }
-        (void)SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        // Config's transparent sound_face artwork is composited over the
+        // original deep-purple scene background. Clearing to black leaks
+        // through its transparent lower/right regions and creates the
+        // black half-screen seen in the Windows capture.
+        if (optionOpen) {
+            (void)SDL_SetRenderDrawColor(renderer, 34, 5, 43, 255);
+        } else {
+            (void)SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        }
         (void)SDL_RenderClear(renderer);
         if (!optionOpen) {
             (void)titleHost.drawTitleAnimationFrame(480, 320);
