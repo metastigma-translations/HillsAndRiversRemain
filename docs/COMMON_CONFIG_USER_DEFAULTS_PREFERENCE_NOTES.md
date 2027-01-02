@@ -133,33 +133,31 @@ The method sends the four setters; this note does not claim that a separate `syn
 
 ## Native Config screen geometry and loose artwork
 
-The original in-app `Scene::Config` screen is a 480×320 scene. Its Windows SDL3 implementation reads the original PNGs directly from the expanded resource tree:
+The original in-app `Scene::Config` is a separate 480×320 full-screen scene. It replaces the title movie while open; `sound_face.png` is the complete Config background, not a floating panel over the title animation. The Windows SDL3 implementation reads the original loose files from the expanded game directory beside the EXE:
 
-- `sound_face.png` — the Config face-panel drawn over the animated title background. The Windows title scene draws it at the texture's native dimensions from `(0,0)`; it must not be stretched or cropped to fill the full 480×320 canvas.
+- `sound_face.png` — full 480×320 Config background (`Scene::Config::drawBackground()`).
 - `sound_seekbar.png` — volume slider artwork (`Scene::Config::createSlider()`).
-- `English.lproj/sound_switch.png` — switch frame and movable thumb atlas (`Scene::Config::createSwitch()`).
-- `English.lproj/freemap_back_button.png` — two-state Back button atlas, bound to `Config+0x1BC` and the guarded save path below.
+- `English.lproj/sound_switch.png` — switch frame, ON/OFF labels and movable thumb atlas (`Scene::Config::createSwitch()`).
+- `English.lproj/freemap_back_button.png` — two-state Return/Back button atlas, bound to `Config+0x1BC` and the guarded save path below.
+- `English.lproj/Config.strings` — original labels and the two-line iPod-music advisory.
 
-No ZIP is a runtime input. `resourceRoot` is the loose game resource directory beside the EXE; localized artwork is under `English.lproj`.
+No ZIP is a runtime input. `resourceRoot` is the loose game resource directory beside the EXE; localized artwork and strings are under `English.lproj`. The Windows staging helper copies `Config.strings` alongside the other required localization resources.
 
 Confirmed geometry from the original ARMv6/ARMv7 implementation:
 
 | Element | Native geometry (x, y, w, h) | Evidence |
 |---|---:|---|
 | Volume slider | 225, 39, 238, 16 | `Scene::Config::createSlider()` |
-| Orientation switch hit box | 370, 74, 102, 37 | `Scene::Config::createSwitch()` + `Control::Switch::getTouchRect()` |
+| BGM switch hit box | 370, 74, 102, 37 | `Scene::Config::createSwitch()` + `Control::Switch::getTouchRect()` |
 | SE switch hit box | 370, 172, 102, 37 | same |
-| BGM switch hit box | 370, 225, 102, 37 | same |
+| Orientation-lock switch hit box | 370, 225, 102, 37 | same |
 | Back button | 382, 275, 90, 41 | `Scene::Config::createButton()` → `Control::Button::rect(CGRect)` |
 | Switch knob drawing area | 64×27 | `Control::Switch::drawButton()` constants |
 | Switch outer/touch area | 102×37 | `Control::Switch::drawFrame()` / `getTouchRect()` constants |
 
-`Scene::Config::drawText()` places its five text textures at `(218,14)`, `(218,84)`, `(218,182)`, `(218,235)`, and `(225,130)`. The Windows build keeps the orientation row visible but noninteractive because its viewport is fixed in landscape; BGM, SE, volume and Back remain interactive.
+`Scene::Config::drawText()` places its labels at `(218,14)`, `(218,84)`, `(225,130)`, `(218,182)`, and `(218,235)`. The original English `Config.strings` dictionary supplies `Volume`, `Bgm`, `Priority`, `Se`, and `Rotate`; the Priority value contains the two-line notice about iPod playlist playback. The visual row order is Volume, BGM, the Priority advisory, SE, and Lock screen orientation. The Back artwork uses one 128×64 half of the 256×64 atlas and is drawn in the native 90×41 control rectangle. Windows remains landscape, so the orientation state is shown but cannot rotate the desktop viewport.
 
 `Scene::Config` paired function entries: ARMv7 `createSlider 0x8F618`, `createSwitch 0x8F764`, `createButton 0x8FA40`, `drawText 0x8FDAC`, `drawBackground 0x8FE6C`; ARMv6 `0x90F98`, `0x910E4`, `0x913C0`, `0x9172C`, `0x917F0`, respectively.
-
-
-The atlas textures are not single sprites. The Windows renderer selects only the switch frame/thumb and one Back-button state; it keeps each hit rectangle independent from the displayed sprite size. In particular, the Back hit rectangle remains 90×41 while its 128×64 source frame is displayed at half scale (64×32). The lower BGM and Back controls intentionally sit over the still-running title animation below the face-panel.
 
 ## SDL3 Window display controls
 
