@@ -523,7 +523,11 @@ GameApplicationCreateResult GameApplication::createFromStoryFiles(
     }
 
     script::ScriptEventMapLoadResult scriptEvents =
-        script::loadFreeMapScriptEvents(copied.state);
+        script::loadFreeMapScriptEvents(
+            copied.state,
+            script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+    result.storyMode3CompatibilityRecoveryUsed =
+        scriptEvents.directory.storyMode3CompatibilityRecovery;
     result.scriptEventError = scriptEvents.error;
     if (!scriptEvents) {
         result.error = GameApplicationCreateError::script_event_data_parse_failed;

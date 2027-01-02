@@ -263,6 +263,7 @@ struct GameApplicationCreateResult {
         script::ScriptEventMapLoadError::empty_directory_tail};
     script::ScriptEventMapInitError scriptEventInitError{
         script::ScriptEventMapInitError::none};
+    bool storyMode3CompatibilityRecoveryUsed{false};
     game::NativeStateDataSnapshotStatus stateDataSnapshotStatus{
         game::NativeStateDataSnapshotStatus::success};
     game::NativeBaseDataSnapshotStatus baseDataSnapshotStatus{

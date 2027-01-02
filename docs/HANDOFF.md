@@ -3319,3 +3319,12 @@ The earlier SDL port incorrectly rendered `copyright.png` under the publisher lo
 - The Windows campaign runner now recreates its GameApplication for the next \`map.dat\` section after Result acknowledgement. Each stage loads its own \`stageNN.yas\` and stage-indexed \`map_stNN_*.pvr\` set; the ten-entry result-tier history is carried forward between those stage sessions.
 - This is an explicit application-level stage handoff, not yet the native in-place \`GameStart(false) → LoadMapData(true)\` implementation. It intentionally preserves only the confirmed result-tier history across application instances; full SaveData/NSUserDefaults campaign persistence and exact same-instance Game object reset remain open.
 - Known parser blocker is unchanged: \`map.dat\` sections 6–9 (zero-based indexes 5–8) still fail the supplied mode-3/control-7-or-11 loader path. The Windows runner now reports the exact stage and loader error rather than silently staying on stage 1. This handoff does not claim all ten stages are playable.
+
+
+### Story map.dat mode-3 bounded compatibility recovery — 2027-01-02
+
+- The Story factory now opts into a separate parser policy for zero-based Story section indexes 5–7 / control 7 and index 8 / control 11. These are the four map.dat sections for which the stock ARM mode-3 prefix counter never reaches its bound.
+- The compatibility path consumes exactly the control-byte number of length-prefixed name entries, then applies the existing checked 256 chained signed-BE16 cursor reads and existing descriptor/nested-command parser. It does not use hardcoded event-directory offsets from the manifest.
+- Default parser calls and Free Map remain strict and continue returning `native_nonadvancing_mode3_prefix` for unsupported controls. The Story factory exposes a provenance boolean when this recovery was used.
+- Synthetic tests cover control 7 and 11, exact prefix counts and cursor offsets, successful bounded event parsing, and rejection of the same inputs through the default/Free Map policy or mismatched Story section indexes.
+- This is a Windows Story compatibility recovery based on the saved three-pack-identical layout manifest, not a claim that the original ARM loader's counter bug is fixed or that live campaign play has been visually verified. Nested gameplay command handlers remain subject to their own implementation coverage.

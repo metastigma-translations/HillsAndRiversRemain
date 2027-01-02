@@ -776,6 +776,9 @@ struct ScriptEventDirectoryMetadata {
     std::size_t eventPayloadEndOffset{0};
     std::size_t trailingBytes{0};
     std::uint8_t eventCount{0};
+    // True only when the Windows Story compatibility parser skipped the
+    // stock ARM mode-3 counter stall using the validated Story section layout.
+    bool storyMode3CompatibilityRecovery{false};
 };
 
 

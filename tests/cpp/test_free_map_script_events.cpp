@@ -25,8 +25,10 @@ void appendBe16(std::vector<std::uint8_t>& bytes, std::uint16_t value) {
 }
 
 game::MapState makeMap(std::uint8_t control,
-                       std::vector<std::uint8_t> tail) {
+                       std::vector<std::uint8_t> tail,
+                       std::size_t actualMapId = 0u) {
     game::MapState map{};
+    map.actualMapId = actualMapId;
     map.rawControlByte = control;
     map.controlByteOffset = 0x5A0u;
     map.bytesAfterControl = std::move(tail);
@@ -157,6 +159,54 @@ bool testRejectsNativeNonAdvancingModeThreePrefix() {
     return expect(loaded.error ==
                       script::ScriptEventMapLoadError::native_nonadvancing_mode3_prefix,
                   "mode-3 control > 3 stays an explicit native non-advancing error");
+}
+
+bool testStoryMode3CompatibilityRecoveryIsNarrowAndBounded() {
+    const auto eventPayload = makeEventPayloadWithOneCommand();
+    const auto sevenEntryTail = makeEventTail(7u, eventPayload);
+    const auto section6 = makeMap(7u, sevenEntryTail, 5u);
+    const auto recovered6 = script::loadFreeMapScriptEvents(
+        section6, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+
+    const auto elevenEntryTail = makeEventTail(11u, eventPayload);
+    const auto section9 = makeMap(11u, elevenEntryTail, 8u);
+    const auto recovered9 = script::loadFreeMapScriptEvents(
+        section9, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+
+    const auto freeMap7 = makeMap(7u, sevenEntryTail, 0u);
+    const auto invalidSection = makeMap(11u, elevenEntryTail, 7u);
+    const auto defaultSection6 = script::loadFreeMapScriptEvents(section6);
+    const auto freeMapResult = script::loadFreeMapScriptEvents(
+        freeMap7, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+    const auto invalidStoryResult = script::loadFreeMapScriptEvents(
+        invalidSection, script::ScriptEventMapPrefixPolicy::story_mode3_compatibility);
+
+    return expect(static_cast<bool>(recovered6) &&
+                      recovered6.directory.storyMode3CompatibilityRecovery &&
+                      recovered6.directory.prefixEntryCount == 7u &&
+                      recovered6.directory.prefixGroupWidth == 3u &&
+                      recovered6.directory.prefixEndOffset == 7u &&
+                      recovered6.directory.eventCount == 1u &&
+                      recovered6.directory.eventPayloadEndOffset == sevenEntryTail.size() &&
+                      recovered6.snapshot.rawPrefixEntries.size() == 7u &&
+                      recovered6.snapshot.descriptorTable.descriptors.size() == 1u,
+                  "Story section6 control7 uses seven prefix entries and a bounded 256-read directory parse")
+        && expect(static_cast<bool>(recovered9) &&
+                      recovered9.directory.storyMode3CompatibilityRecovery &&
+                      recovered9.directory.prefixEntryCount == 11u &&
+                      recovered9.directory.prefixEndOffset == 11u &&
+                      recovered9.directory.eventCount == 1u &&
+                      recovered9.directory.eventPayloadEndOffset == elevenEntryTail.size(),
+                  "Story section9 control11 consumes exactly eleven entries before the same checked directory parser")
+        && expect(defaultSection6.error ==
+                      script::ScriptEventMapLoadError::native_nonadvancing_mode3_prefix,
+                  "default parser keeps the stock native mode3 stall explicit")
+        && expect(freeMapResult.error ==
+                      script::ScriptEventMapLoadError::native_nonadvancing_mode3_prefix,
+                  "Free Map remains unable to opt into Story-only mode3 recovery")
+        && expect(invalidStoryResult.error ==
+                      script::ScriptEventMapLoadError::native_nonadvancing_mode3_prefix,
+                  "Story compatibility recovery rejects mismatched section/control pairs");
 }
 
 bool testRejectsTruncatedPrefixPayloadAndCursorTable() {
@@ -1522,6 +1572,7 @@ int main() {
         testLoadsDescriptorsAndLosslessNestedCommandStrings()
         && testParsesEmptyModeZeroEventList()
         && testRejectsNativeNonAdvancingModeThreePrefix()
+        && testStoryMode3CompatibilityRecoveryIsNarrowAndBounded()
         && testRejectsTruncatedPrefixPayloadAndCursorTable()
         && testRejectsCursorUnderflowAndMissingEventCount()
         && testRejectsTruncatedDescriptorAndNegativeNestedCount()
